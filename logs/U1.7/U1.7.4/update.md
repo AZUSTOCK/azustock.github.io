@@ -13,6 +13,7 @@
 ## fix
 1. Removed redundant mobile .modal-content / .modal-top-bar breakpoint overrides that caused doubled horizontal padding on narrow screens
 2. Prevented accidental mobile browser toolbar toggling during Lightbox and web-fullscreen video gestures via `touchmove` interception and `overscroll-behavior: none`
+3. Replaced non-standard `content` keyframe animation in `.loading-text::after` with cross-browser `clip-path` steps and stopped dot animation via `.is-done` on reboot completion
 
 ## deprecate
 1. 
