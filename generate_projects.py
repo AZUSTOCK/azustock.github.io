@@ -1,4 +1,5 @@
 import os
+import argparse
 import json
 import re
 import time
@@ -146,6 +147,7 @@ _IMG_DIM_MEMO = {}
 _OG_BG_MEMO = {}
 _OG_BG_LOCK = threading.Lock()
 _GITHUB_API_MEMO = {}
+_SKIP_GITHUB_SYNC = False
 
 valid_api_files = set()
 stats = Counter()
@@ -412,6 +414,8 @@ def sync_github_metadata(raw_data, context):
       2. GitHub REST API 模式（version / date / updated / description / tags）
     任何網路或權限錯誤皆自動降級為本地 detail.json 數值，不中斷建置。
     """
+    if _SKIP_GITHUB_SYNC:
+        return raw_data, {}
     gh_cfg = raw_data.get("github")
     if not gh_cfg:
         return raw_data, {}
@@ -567,7 +571,7 @@ def sync_github_metadata(raw_data, context):
 
 def _is_github_repo_private(repo, context=""):
     """透過 GitHub API 查詢指定儲存庫是否為私人儲存庫（沿用 _GITHUB_API_MEMO 快取）"""
-    if not repo or '/' not in repo:
+    if _SKIP_GITHUB_SYNC or not repo or '/' not in repo:
         return None
     owner, repo_name = repo.split('/', 1)
     endpoint = f"/repos/{quote(owner, safe='')}/{quote(repo_name, safe='')}"
@@ -2115,7 +2119,128 @@ def cleanup_old_api_files(api_dir=API_DIR, *, keep_dirs=()):
     cout.success(f"清理完成！共刪除 {deleted_files} 個檔案, {deleted_dirs} 個資料夾。")
 
 
+def apply_local_debug_overrides(
+    js_path=JS_SOURCE_PATH,
+    *,
+    delay_ms=None,
+    force_fail=False,
+    force_pwa=False,
+    debug_version=None,
+    expire_days=None,
+    ci=False,
+):
+    """套用本地測試覆寫至 main.js（不動 site_config.json）；一般建置與 CI 一律還原安全值。"""
+    with open(js_path, 'r', encoding='utf-8') as f:
+        js_content = f.read()
+
+    new_js = js_content
+    applied = []
+
+    if ci:
+        delay_ms = 0
+        force_fail = False
+        force_pwa = False
+        debug_version = None
+        expire_days = None
+
+    if delay_ms is not None:
+        clean_delay = max(0, int(delay_ms))
+        new_js, count = re.subn(r'(DEBUG_FETCH_DELAY:\s*)\d+', rf'\g<1>{clean_delay}', new_js, count=1)
+        if count == 0:
+            raise ValueError(f"在 {js_path} 找不到 DEBUG_FETCH_DELAY 欄位。")
+        if not ci:
+            applied.append(f"DEBUG_FETCH_DELAY={clean_delay}ms")
+
+    fail_literal = 'true' if force_fail else 'false'
+    new_js, fail_count = re.subn(
+        r'(window\.DEBUG_FORCE_FETCH_FAIL\s*=\s*)(?:true|false)',
+        rf'\g<1>{fail_literal}',
+        new_js,
+        count=1,
+    )
+    if force_fail:
+        if fail_count == 0:
+            raise ValueError(f"在 {js_path} 找不到 window.DEBUG_FORCE_FETCH_FAIL 欄位。")
+        applied.append("DEBUG_FORCE_FETCH_FAIL=true")
+
+    pwa_literal = 'true' if force_pwa else 'false'
+    new_js, pwa_count = re.subn(
+        r'(window\.DEBUG_FORCE_PWA\s*=\s*)(?:true|false)',
+        rf'\g<1>{pwa_literal}',
+        new_js,
+        count=1,
+    )
+    if force_pwa:
+        if pwa_count == 0:
+            raise ValueError(f"在 {js_path} 找不到 window.DEBUG_FORCE_PWA 欄位。")
+        applied.append("DEBUG_FORCE_PWA=true")
+
+    if expire_days is not None:
+        clean_days = max(0, int(expire_days))
+        new_js, days_count = re.subn(r'(TAG_EXPIRE_DAYS:\s*)\d+', rf'\g<1>{clean_days}', new_js, count=1)
+        if days_count == 0:
+            raise ValueError(f"在 {js_path} 找不到 TAG_EXPIRE_DAYS 欄位。")
+        applied.append(f"TAG_EXPIRE_DAYS={clean_days}天")
+
+    if debug_version:
+        clean_ver = str(debug_version).strip()
+        validate_version(clean_ver, '--debug-version')
+        new_js = replace_config_version(new_js, clean_ver)
+        applied.append(f"CONFIG.VERSION={clean_ver}")
+
+    if new_js != js_content:
+        atomic_write(js_path, new_js, _FILE_HASH_MEMO)
+    return applied
+
+
+def parse_cli_args(argv=None):
+    parser = argparse.ArgumentParser(description="Azustock 全站建置與資源打包工具")
+    parser.add_argument(
+        "--debug-delay",
+        type=int,
+        default=None,
+        metavar="MS",
+        help="本地測試：設定 main.js 的 DEBUG_FETCH_DELAY (毫秒)，不動 site_config.json",
+    )
+    parser.add_argument(
+        "--debug-fail",
+        action="store_true",
+        help="本地測試：啟用 window.DEBUG_FORCE_FETCH_FAIL，模擬文章／日誌載入失敗與重試畫面",
+    )
+    parser.add_argument(
+        "--debug-pwa",
+        action="store_true",
+        help="本地測試：啟用 window.DEBUG_FORCE_PWA，模擬 PWA 模式（下拉重整、PDF/影片/樣式分支）",
+    )
+    parser.add_argument(
+        "--debug-version",
+        type=str,
+        default=None,
+        metavar="VER",
+        help="本地測試：暫時將 main.js 的 CONFIG.VERSION 設為指定舊版號（如 U1.0.0），測試自動更新與重啟過場",
+    )
+    parser.add_argument(
+        "--expire-days",
+        type=int,
+        default=None,
+        metavar="DAYS",
+        help="本地測試：暫時覆寫 TAG_EXPIRE_DAYS（同時套用於建置過期提醒與 main.js）",
+    )
+    parser.add_argument(
+        "--skip-github",
+        action="store_true",
+        help="本地測試：略過 GitHub API 遠端同步與私人儲存庫檢查以加速建置",
+    )
+    parser.add_argument(
+        "--skip-minify",
+        action="store_true",
+        help="本地測試：略過 main.min.js / style.min.css 壓縮與正式 index.html 輸出",
+    )
+    return parser.parse_args(argv)
+
+
 if __name__ == "__main__":
+    cli_args = parse_cli_args()
     os.chdir(ROOT_DIR)
     try:
       with file_lock("tools/.cache/site_build.lock"):
@@ -2134,9 +2259,29 @@ if __name__ == "__main__":
         overwrite_pdf_thumb = False
         target_folders = set()
 
+        local_debug_delay = None if is_github_actions else cli_args.debug_delay
+        local_debug_fail = False if is_github_actions else bool(cli_args.debug_fail)
+        local_debug_pwa = False if is_github_actions else bool(cli_args.debug_pwa)
+        local_debug_version = None if is_github_actions else cli_args.debug_version
+        local_expire_days = None if is_github_actions else cli_args.expire_days
+        skip_github = False if is_github_actions else bool(cli_args.skip_github)
+        skip_minify = False if is_github_actions else bool(cli_args.skip_minify)
+
+        has_cli_test_flags = any((
+            local_debug_delay is not None,
+            local_debug_fail,
+            local_debug_pwa,
+            local_debug_version is not None,
+            local_expire_days is not None,
+            skip_github,
+            skip_minify,
+        ))
+
         if is_github_actions:
             cout.stage("CI/CD 模式", "偵測到 GitHub Actions 環境", icon_key='bot')
             cout.info("自動停用互動提問，啟用【全域智慧跳過】以加速佈署流程 (僅更新修改過的檔案)。\n", indent=1, tree=True)
+        elif has_cli_test_flags:
+            cout.stage("本地測試模式 (CLI)", "已透過命令列參數啟用本地測試設定（自動套用智慧跳過）", icon_key='config')
         else:
             choice = cout.menu(
                 "請選擇整體作業模式？ (包含圖片轉檔與 JSON 打包)",
@@ -2145,8 +2290,9 @@ if __name__ == "__main__":
                     ("2", "全域強制複寫 (多核心平行重新處理所有檔案與縮圖)"),
                     ("3", "自訂義 (針對各項處理分別選擇)"),
                     ("4", "指定資料夾強制更新 (僅強制重刷特定專案或文章)"),
+                    ("5", "本地測試模式 (延遲、模擬失敗/PWA、舊版號、過期天數或略過 GitHub/壓縮)"),
                 ],
-                prompt_text="請選擇 [1, 2, 3 或 4]", default="1",
+                prompt_text="請選擇 [1, 2, 3, 4 或 5]", default="1",
             )
 
             if choice == '2':
@@ -2163,6 +2309,31 @@ if __name__ == "__main__":
                 if targets:
                     target_folders = set(targets.split())
                     cout.action("指定更新模式", f"將強制重刷以下項目及其內容: {', '.join(target_folders)}", icon_key='target', color='magenta', tree=False)
+            elif choice == '5':
+                cout.info("\n-- 本地測試模式設定（直接按 Enter 維持預設，不動 site_config.json）--", icon_key='config')
+                raw_delay = input("  [1] DEBUG_FETCH_DELAY 載入延遲毫秒 (預設 0，例如 3000): ").strip()
+                if raw_delay:
+                    try:
+                        local_debug_delay = max(0, int(raw_delay))
+                    except ValueError:
+                        cout.warn(f"延遲毫秒 {raw_delay!r} 無效，維持預設 0。")
+                local_debug_fail = input("  [2] 模擬文章／日誌載入失敗 (DEBUG_FORCE_FETCH_FAIL) [y/N]: ").strip().lower() in ('y', 'yes', '1')
+                raw_ver = input("  [3] 模擬前端舊版號 CONFIG.VERSION (留空略過，例如 U1.0.0): ").strip()
+                if raw_ver:
+                    local_debug_version = raw_ver
+                raw_days = input(f"  [4] 暫時覆寫過期天數 TAG_EXPIRE_DAYS (預設 {TAG_EXPIRE_DAYS}，留空略過): ").strip()
+                if raw_days:
+                    try:
+                        local_expire_days = max(0, int(raw_days))
+                    except ValueError:
+                        cout.warn(f"過期天數 {raw_days!r} 無效，維持預設 {TAG_EXPIRE_DAYS}。")
+                skip_github = input("  [5] 略過 GitHub API 遠端同步以加速建置 [y/N]: ").strip().lower() in ('y', 'yes', '1')
+                skip_minify = input("  [6] 略過 JS/CSS 壓縮與正式 index.html 輸出 [y/N]: ").strip().lower() in ('y', 'yes', '1')
+                local_debug_pwa = input("  [7] 模擬 PWA 模式 (DEBUG_FORCE_PWA，下拉重整／PDF／影片全螢幕) [y/N]: ").strip().lower() in ('y', 'yes', '1')
+
+        _SKIP_GITHUB_SYNC = skip_github
+        if skip_github:
+            cout.skip("已啟用 --skip-github，本次建置將略過所有 GitHub API 同步與私人儲存庫檢查。", indent=0)
 
         build_start_time = time.perf_counter()
 
@@ -2177,6 +2348,7 @@ if __name__ == "__main__":
             overwrite_json=overwrite_json, overwrite_og=overwrite_og,
             overwrite_thumb=overwrite_thumb, overwrite_pdf_thumb=overwrite_pdf_thumb,
             target_folders=target_folders,
+            expire_days=local_expire_days,
         )
 
         # 3. 產生 changelogs.json 索引與分片內文（含智慧快取與獨立計數）
@@ -2198,8 +2370,23 @@ if __name__ == "__main__":
         cleanup_old_api_files()
         generate_version_json(latest_ver, is_github_actions=is_github_actions)
 
+        # 套用（或於一般建置／CI 自動還原）本地測試覆寫，不更動 site_config.json 與 version.json
+        applied_debug = apply_local_debug_overrides(
+            delay_ms=local_debug_delay,
+            force_fail=local_debug_fail,
+            force_pwa=local_debug_pwa,
+            debug_version=local_debug_version,
+            expire_days=local_expire_days,
+            ci=is_github_actions,
+        )
+        if applied_debug:
+            cout.action("本地測試覆寫已套用", "、".join(applied_debug) + "（不動 site_config.json）", icon_key='config', color='yellow', tree=False)
+
         # 4. 壓縮 JS/CSS、單次輸出 index.html，最後發布 data_version.json
-        minify_assets(latest_version=latest_ver)
+        if skip_minify:
+            cout.skip("已啟用 --skip-minify，略過 JS/CSS 壓縮與正式 index.html 輸出。", indent=0)
+        else:
+            minify_assets(latest_version=latest_ver)
         update_data_version()
 
         # 5. 統一輸出過期或解封提醒清單

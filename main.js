@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.3",
+    VERSION: "U1.7.3.3",
     DEFAULT_THEME: "dark",
     MARQUEE_SPEED: 120,
     FAVICON_LIGHT: "./assets/OG_dark.png",
@@ -78,6 +78,10 @@ const CONFIG = {
     }
 };
 // END GENERATED SITE CONFIG
+
+// 本地測試開關（由 generate_projects.py 本地測試模式控制；正式環境與一般建置一律為 false）
+window.DEBUG_FORCE_FETCH_FAIL = false;
+window.DEBUG_FORCE_PWA = true;
 
 // ==========================================
 // ✨ 內容警告模板設定區 (Sensitive Templates)
@@ -200,8 +204,8 @@ const GLOBAL_SVGS = {
 
     // 🔺 頁尾觸底標記（支援單一 SVG 字串，或 SVG 字串陣列依序循環排列）
     endMarker: [
-        `<svg viewBox="0 0 12 10" width="9" height="8" fill="currentColor" aria-hidden="true"><polygon points="6,1 11,9 1,9"/></svg>`,
-        `<svg viewBox="0 0 12 10" width="9" height="8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><polygon points="6,1.6 10.6,8.8 1.4,8.8"/></svg>`
+        `<svg viewBox="0 0 12 10" width="14" height="12" fill="currentColor" aria-hidden="true"><polygon points="6,1 11.5,10 0.5,10"/></svg>`,
+        `<svg viewBox="0 0 12 10" width="14" height="12" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><polygon points="6,1.8 10.9,9.3 1.1,9.3"/></svg>`
     ]
 };
 
@@ -237,8 +241,8 @@ window.syncEndMarkers = function(root = document) {
         if (width <= 0) return;
 
         const style = getComputedStyle(el);
-        const itemSize = parseFloat(style.getPropertyValue('--end-marker-size')) || 9;
-        const gapSize = parseFloat(style.getPropertyValue('--end-marker-gap')) || 10;
+        const itemSize = parseFloat(style.getPropertyValue('--end-marker-size')) || 14;
+        const gapSize = parseFloat(style.getPropertyValue('--end-marker-gap')) || 5;
         const step = Math.max(4, itemSize + gapSize);
         const count = Math.max(1, Math.floor((width + gapSize) / step));
 
@@ -757,6 +761,7 @@ window.getQuotesList = () => window.loadDelimitedMarkdown('quotes', 'cachedQuote
 
 // 1. 判斷是否為 PWA (Standalone) 模式
 window.isPWAEnvironment = function() {
+    if (window.DEBUG_FORCE_PWA) return true;
     return Boolean((typeof window.matchMedia === 'function' && window.matchMedia('(display-mode: standalone)').matches) || window.navigator.standalone);
 };
 
@@ -873,6 +878,9 @@ window.safeFetchWithGuard = async function(url, options = {}) {
 
     try {
         await window.debugDelay(controller.signal);
+        if (window.DEBUG_FORCE_FETCH_FAIL) {
+            throw new Error('DEBUG_FORCE_FETCH_FAIL');
+        }
         const res = await fetch(url, { signal: controller.signal });
         status = res.status;
         if (!res.ok) throw new Error(`HTTP ${status}`);
@@ -2082,6 +2090,7 @@ window.simulateHoverFlash = function(element, duration = 700) {
 // 5. 統一系統錯誤畫面生成器
 window.formatFetchErrorReason = function(fetchResult, fallback = '請確認網路連線後重試。') {
     if (!fetchResult) return fallback;
+    if (fetchResult.error?.message === 'DEBUG_FORCE_FETCH_FAIL') return '已啟用本地模擬載入失敗（DEBUG_FORCE_FETCH_FAIL）。';
     if (fetchResult.isOffline) return '目前無網路連線，請確認連線後重試。';
     if (fetchResult.isTimeout) return '連線逾時，請稍後重試。';
     if (fetchResult.status) return `伺服器回應錯誤 (HTTP ${fetchResult.status})，請稍後重試。`;
@@ -7790,9 +7799,10 @@ window.showLicenseModal = (initialLang = 'zh') => {
 window.cachedChangelogs = null;
 window.cachedChangelogVersion = null;
 
-window.showChangelogModal = async function(isSystemFallback = false, targetLogId = null) {
+window.showChangelogModal = async function(isSystemFallback = false, targetLogId = null, forceRetry = false) {
     const navigation = window.beginModalNavigation();
     let fetchError = false;
+    let logFetchResult = null;
 
     if (!isSystemFallback) {
         // 手動點擊版本按鈕一律即時檢查（不受背景檢查冷卻時間限制），並同步最新 data_version.json
@@ -7827,10 +7837,13 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
     }
 
     const logVersion = window.getResVersion('changelogs');
-    if (window.cachedChangelogs === null || window.cachedChangelogVersion !== logVersion) {
+    if (forceRetry || window.cachedChangelogs === null || window.cachedChangelogVersion !== logVersion) {
         window.cachedChangelogs = null;
         window.cachedChangelogGroups = {};
-        const logResult = await window.safeFetchWithGuard(`./changelogs.json?v=${encodeURIComponent(logVersion)}`, { isJson: true });
+        const baseLogUrl = `./changelogs.json?v=${encodeURIComponent(logVersion)}`;
+        const logUrl = forceRetry ? window.withRetryParam(baseLogUrl) : baseLogUrl;
+        const logResult = await window.safeFetchWithGuard(logUrl, { isJson: true });
+        logFetchResult = logResult;
         if (logResult.aborted || navigation !== window._modalNavigation) return;
         if (logResult.success && Array.isArray(logResult.data)) {
             window.cachedChangelogs = logResult.data;
@@ -7964,7 +7977,9 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
 
                 const currentVersionKey = String(window.cachedChangelogVersion || '');
                 if (fetchError || !window.cachedChangelogs) {
-                    viewIndex.innerHTML = window.getSystemErrorHtml('System Error', '無法載入版本日誌。');
+                    const targetArg = targetLogId ? `'${window.escapeJsSingleQuote(targetLogId)}'` : 'null';
+                    const retryIndexBtn = `<button type="button" class="btn sys-error-btn" onclick="window.showChangelogModal(${Boolean(isSystemFallback)}, ${targetArg}, true)">${GLOBAL_SVGS.retry} 重新載入</button>`;
+                    viewIndex.innerHTML = window.getSystemErrorHtml('System Error', `無法載入版本日誌。<br>${window.formatFetchErrorReason(logFetchResult)}`, retryIndexBtn);
                     delete viewIndex.dataset.viewMode;
                     delete viewIndex.dataset.changelogVersion;
                     window.renderTocMenu?.([]);
@@ -9469,5 +9484,6 @@ document.addEventListener('DOMContentLoaded', () => {
         window.getMermaidStyles();
         initSystemQuote();
     });
+    document.documentElement.classList.toggle('is-debug-pwa', Boolean(window.DEBUG_FORCE_PWA));
     window.initPWAPullToRefresh();
 });

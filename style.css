@@ -387,7 +387,7 @@ img.is-broken { display: block; background-image: var(--svg-broken-img), linear-
 }
 
 /* Footer 區塊 */
-footer { padding: 2rem 1.5rem 4rem; display: flex; justify-content: center; }
+footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-content: center; }
 .copyright-box { max-width: 800px; width: 100%; background: var(--box-bg); border: 1px solid var(--box-border); border-radius: 0.8rem; padding: 1.5rem 2rem; text-align: center; color: var(--muted); font-size: 0.85rem; line-height: 1.6; box-shadow: 0 4px 20px rgba(0, 0, 0, 0.05); transition: background-color 0.5s ease, border-color 0.5s ease; }
 .copyright-box p { margin: 0 0 0.8rem 0; }
 .copyright-link { color: var(--text); text-decoration: none; opacity: 0.8; transition: opacity 0.3s ease, color 0.3s ease; }
@@ -653,6 +653,7 @@ footer { padding: 2rem 1.5rem 4rem; display: flex; justify-content: center; }
 .fullscreen-nav.active { transform: translateY(0); visibility: visible; pointer-events: auto; transition-delay: 0s; }
 
 .fullscreen-nav-inner {
+    position: relative;
     width: 100%;
     max-width: 880px;
     margin: 0 auto;
@@ -875,10 +876,65 @@ footer { padding: 2rem 1.5rem 4rem; display: flex; justify-content: center; }
 .fullscreen-nav-footer {
     display: flex;
     justify-content: center;
-    gap: 1rem;
+    gap: 0.85rem;
     flex-wrap: wrap;
     padding-top: 1.2rem;
     border-top: 1px dashed var(--divider-line);
+}
+
+/* 漢堡選單底部系統按鈕（方案 A：圓角卡片 + 即時字級倍率 + share-link-btn 同款 Hover） */
+.menu-sys-btn {
+    background: color-mix(in srgb, var(--card) 75%, transparent);
+    border: 1px solid var(--card-border);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.84rem;
+    font-weight: 600;
+    min-height: 38px;
+    padding: 0.45rem 1.05rem;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    white-space: nowrap;
+    transition: color 0.25s ease, border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease, transform 0.15s ease;
+}
+.menu-sys-btn svg { display: block; flex-shrink: 0; }
+.menu-sys-btn:hover {
+    color: var(--card);
+    border-color: var(--accent-2);
+    background: var(--accent-2);
+    box-shadow: 0 0 12px var(--glow-1);
+}
+.menu-sys-btn:active {
+    transform: scale(0.97);
+}
+.menu-sys-btn.is-scaled {
+    border-color: color-mix(in srgb, var(--accent-2) 55%, var(--card-border));
+    color: var(--accent-2);
+}
+.menu-sys-btn.is-scaled:hover {
+    color: var(--card);
+    border-color: var(--accent-2);
+}
+.menu-sys-scale-chip {
+    font-family: 'Courier New', monospace;
+    font-size: 0.74rem;
+    padding: 0.1rem 0.42rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted) 18%, transparent);
+    color: var(--muted);
+    transition: background-color 0.25s ease, color 0.25s ease;
+}
+.menu-sys-btn.is-scaled .menu-sys-scale-chip {
+    background: color-mix(in srgb, var(--accent-2) 18%, transparent);
+    color: var(--accent-2);
+}
+.menu-sys-btn:hover .menu-sys-scale-chip {
+    background: color-mix(in srgb, var(--card) 18%, transparent);
+    color: var(--card);
 }
 
 @media (max-width: 700px) {
@@ -892,6 +948,15 @@ footer { padding: 2rem 1.5rem 4rem; display: flex; justify-content: center; }
     }
     .nav-item {
         padding: 1rem 1.2rem;
+    }
+    .fullscreen-nav-footer {
+        gap: 0.65rem;
+    }
+    .menu-sys-btn {
+        flex: 1 1 0;
+        min-height: 40px;
+        padding: 0.45rem 0.7rem;
+        font-size: 0.82rem;
     }
 }
 
@@ -1147,28 +1212,36 @@ footer { padding: 2rem 1.5rem 4rem; display: flex; justify-content: center; }
     pointer-events: auto;
 }
 
-#sys-loader svg {
+#sys-loader > svg {
     width: 18px;
     height: 18px;
     display: block;
+    flex-shrink: 0;
 }
 
 .sys-loader-cancel {
-    background: transparent;
+    pointer-events: auto !important;
+    box-sizing: border-box;
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--glass-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     border: 1px solid var(--card-border);
-    color: var(--muted);
+    border-radius: 50%;
     width: 24px;
     height: 24px;
     margin-left: 2px;
     margin-right: -6px;
     padding: 0;
-    border-radius: 50%;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
+    line-height: 0;
+    font-size: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
     cursor: pointer;
     flex-shrink: 0;
-    transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, transform 0.2s var(--ease-smooth);
+    transition: color 0.3s var(--ease-smooth), border-color 0.3s var(--ease-smooth), background-color 0.3s var(--ease-smooth), box-shadow 0.3s var(--ease-smooth);
 }
 
 .sys-loader-cancel.is-hidden {
@@ -1176,15 +1249,19 @@ footer { padding: 2rem 1.5rem 4rem; display: flex; justify-content: center; }
 }
 
 .sys-loader-cancel svg {
-    width: 12px !important;
-    height: 12px !important;
+    width: 14px;
+    height: 14px;
+    margin: 0;
+    display: block;
+    flex-shrink: 0;
+    shape-rendering: geometricPrecision;
 }
 
 .sys-loader-cancel:hover {
     color: #fff;
     background: var(--error-color);
     border-color: var(--error-color);
-    transform: scale(1.08);
+    box-shadow: 0 0 10px var(--error-shadow);
 }
 
 
@@ -2755,20 +2832,6 @@ span.article-item-date {
     display: flow-root; 
 }
 
-/* ==========================================
-   ✨ 漢堡選單底部系統按鈕 (Text Scale & Reload)
-   ========================================== */
-.menu-sys-btn {
-    background: transparent; border: 1px solid var(--card-border); 
-    color: var(--muted); font-family: 'Courier New', monospace;
-    font-size: 0.8rem; padding: 0.4rem 1rem; cursor: pointer;
-    transition: all 0.3s ease; display: inline-flex; align-items: center; gap: 6px;
-    border-radius: 6px; font-weight: 600;
-}
-.menu-sys-btn:hover {
-    color: var(--accent-2); border-color: var(--accent-2);
-}
-.menu-sys-btn svg { display: block; }
 .markdown-body h1 { color: var(--accent); border-bottom: 2px solid var(--card-border); padding-bottom: 0.3rem; margin-top: 0.8rem; margin-bottom: 0.8rem; }
 .markdown-body h1:first-child { margin-top: 0; }
 .markdown-body h2 { color: var(--accent); border-bottom: 1px solid var(--card-border); padding-bottom: 0.3rem; margin-top: 0.5rem; margin-bottom: 0.5rem; }
@@ -5185,5 +5248,131 @@ body {
             /* ✨ 同步扣掉多出來的 0.6rem，保證底部完全貼合在安全區內，不被推出去 */
             max-height: calc(var(--vv-height) - var(--safe-top) - var(--safe-bottom) - 0.6rem) !important;
         }
+    }
+}
+
+/* ✨ 本地測試模式：模擬 PWA Standalone 樣式層（由 --debug-pwa 啟用，CI 一律關閉） */
+html.is-debug-pwa {
+    width: 100%;
+    min-height: 100dvh;
+    background-color: var(--bg);
+    overscroll-behavior-y: auto !important;
+}
+html.is-debug-pwa body {
+    width: 100%;
+    min-height: 100dvh;
+    padding-top: var(--safe-top) !important;
+    overflow-x: hidden !important;
+    overscroll-behavior-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    scroll-behavior: smooth;
+    box-sizing: border-box;
+}
+html.is-debug-pwa body::after {
+    display: none !important;
+}
+html.is-debug-pwa #pwa-status-bar-shield {
+    display: block !important;
+    position: fixed !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100vw !important;
+    --shield-paint-height: max(1px, var(--safe-top));
+    --shield-box-height: max(12px, var(--shield-paint-height));
+    height: var(--shield-box-height) !important;
+    box-sizing: border-box !important;
+    border: 0 solid transparent !important;
+    border-bottom-width: calc(var(--shield-box-height) - var(--shield-paint-height)) !important;
+    background-color: var(--bg);
+    background-clip: padding-box;
+    z-index: 999999 !important;
+    pointer-events: none !important;
+    transition: none;
+    transform: translate3d(0, 0, 0) !important;
+    -webkit-backface-visibility: hidden !important;
+    backface-visibility: hidden !important;
+    will-change: background-color;
+}
+@media (max-width: 700px) {
+    html.is-debug-pwa .modal-overlay {
+        padding-top: calc(var(--safe-top) + 0.6rem) !important;
+    }
+    html.is-debug-pwa .modal-content {
+        max-height: calc(var(--vv-height) - var(--safe-top) - var(--safe-bottom) - 0.6rem) !important;
+    }
+}
+
+/* ========================================================================== */
+/* ✨ 頁尾觸底標記 (整排鋪滿 SVG，由 GLOBAL_SVGS.endMarker 控制)               */
+/* ========================================================================== */
+.sys-end-marker {
+    --end-marker-size: 14px;
+    --end-marker-gap: 5px;
+    width: 100%;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    color: var(--muted);
+    opacity: 0.4;
+    pointer-events: none;
+    user-select: none;
+    -webkit-user-select: none;
+    line-height: 0;
+    box-sizing: border-box;
+    overflow: hidden;
+    transition: color 0.5s ease, opacity 0.3s ease;
+}
+
+.sys-end-marker-item {
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: center;
+    flex: 0 0 auto;
+}
+
+.sys-end-marker-item svg {
+    width: var(--end-marker-size, 14px);
+    height: auto;
+    display: block;
+}
+
+.sys-end-marker.is-footer-marker {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    transform: translateX(-50%);
+    width: calc(100% - 3rem);
+    max-width: 800px;
+}
+
+.sys-end-marker.is-menu-marker {
+    position: absolute;
+    left: 1.5rem;
+    right: 1.5rem;
+    bottom: 0;
+    width: auto;
+}
+
+.sys-end-marker.is-index-marker {
+    position: absolute;
+    left: 3rem;
+    right: 3rem;
+    bottom: 0;
+    width: auto;
+}
+
+@media (max-width: 700px) {
+    .sys-end-marker {
+        --end-marker-size: 12px;
+        --end-marker-gap: 4px;
+    }
+    .sys-end-marker.is-menu-marker {
+        left: 1.25rem;
+        right: 1.25rem;
+    }
+    .sys-end-marker.is-index-marker {
+        left: 1.15rem;
+        right: 1.15rem;
     }
 }
