@@ -1,0 +1,346 @@
+"""GitHub 遠端儲存庫 Metadata 同步與私人儲存庫偵測引擎。"""
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from urllib.parse import quote, urlencode
+
+from tools.common.cout import cout
+
+GITHUB_API_BASE = "https://api.github.com"
+GITHUB_API_TIMEOUT = 10
+GITHUB_TOKEN_ENV_KEYS = ("GH_SYNC_TOKEN", "GH_TOKEN", "GITHUB_SYNC_TOKEN", "GITHUB_TOKEN")
+GITHUB_LOCAL_SECRET_FILES = (".github_sync.json", "tools/.secrets.json")
+GITHUB_DEFAULT_SYNC_FIELDS = ("version", "date")
+GITHUB_REMOTE_JSON_RESERVED_KEYS = frozenset({"github", "order", "category", "cover", "groups", "hide_link"})
+
+RE_DATE_STR = re.compile(r'^\d{4}[-/]\d{2}[-/]\d{2}$')
+RE_GITHUB_REPO_URL = re.compile(r'^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$', re.IGNORECASE)
+
+_UNSET = object()
+_GITHUB_API_MEMO = {}
+_SKIP_GITHUB_SYNC = False
+
+
+def clear_github_cache():
+    _GITHUB_API_MEMO.clear()
+
+
+def set_skip_github_sync(flag: bool):
+    global _SKIP_GITHUB_SYNC
+    _SKIP_GITHUB_SYNC = bool(flag)
+
+
+def _get_github_token(cout_obj=cout):
+    """依序從環境變數與本地私密 JSON 檔取得 GitHub Token（環境變數優先，供 GitHub Actions 使用）"""
+    for env_key in GITHUB_TOKEN_ENV_KEYS:
+        token = os.getenv(env_key, "").strip()
+        if token:
+            return token
+
+    for secret_path in GITHUB_LOCAL_SECRET_FILES:
+        if not os.path.isfile(secret_path):
+            continue
+        try:
+            with open(secret_path, "r", encoding="utf-8") as f:
+                secret_data = json.load(f)
+            if isinstance(secret_data, dict):
+                for key in (*GITHUB_TOKEN_ENV_KEYS, "token"):
+                    val = secret_data.get(key)
+                    if isinstance(val, str) and val.strip():
+                        return val.strip()
+        except Exception as e:
+            cout_obj.warn(f"無法讀取本地私密設定檔 {secret_path}：{e}")
+    return ""
+
+
+def _parse_github_repo(*candidates):
+    """依序解析 'owner/repo' 或 GitHub 網址（如 github.repo / link / hide_link）為標準 'owner/repo' 字串"""
+    for candidate in candidates:
+        if not isinstance(candidate, str):
+            continue
+        text = candidate.strip()
+        if not text:
+            continue
+        url_match = RE_GITHUB_REPO_URL.match(text)
+        if url_match:
+            return f"{url_match.group(1)}/{url_match.group(2)}"
+        parts = [p for p in text.strip('/').split('/') if p]
+        if len(parts) == 2 and all(parts):
+            repo_name = parts[1][:-4] if parts[1].endswith('.git') else parts[1]
+            return f"{parts[0]}/{repo_name}"
+    return None
+
+
+def _github_api_get(endpoint, *, raw=False, allow_404=False, cout_obj=cout):
+    """對 GitHub REST API 發送 GET 請求（含單次建置記憶體快取）"""
+    cache_key = (endpoint, raw)
+    if cache_key in _GITHUB_API_MEMO:
+        cached = _GITHUB_API_MEMO[cache_key]
+        if cached is None and not allow_404:
+            raise RuntimeError(f"GitHub API 404 Not Found: {endpoint}")
+        return cached
+
+    url = f"{GITHUB_API_BASE}{endpoint}"
+    headers = {
+        "User-Agent": "Azustock-Site-Builder",
+        "X-GitHub-Api-Version": "2022-11-28",
+        "Accept": "application/vnd.github.raw+json" if raw else "application/vnd.github+json",
+    }
+    token = _get_github_token(cout_obj=cout_obj)
+    if token:
+        if not token.isascii():
+            raise RuntimeError("GitHub Token 包含非 ASCII 字元，請確認已將範例文字替換為實際的 Token。")
+        headers["Authorization"] = f"Bearer {token}"
+
+    req = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(req, timeout=GITHUB_API_TIMEOUT) as resp:
+            payload = resp.read().decode("utf-8")
+            result = json.loads(payload)
+            _GITHUB_API_MEMO[cache_key] = result
+            return result
+    except urllib.error.HTTPError as e:
+        if e.code == 404 and allow_404:
+            _GITHUB_API_MEMO[cache_key] = None
+            return None
+        hint = "（若為 Private Repo，請確認環境變數 GH_SYNC_TOKEN 具備該儲存庫讀取權限）" if e.code in (401, 403, 404) else ""
+        raise RuntimeError(f"HTTP {e.code} {e.reason}: {endpoint}{hint}") from e
+    except (urllib.error.URLError, TimeoutError) as e:
+        raise RuntimeError(f"連線失敗 ({endpoint}): {e}") from e
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"JSON 解析失敗 ({endpoint}): {e}") from e
+
+
+def _iso_to_date_str(iso_text):
+    if not isinstance(iso_text, str) or len(iso_text) < 10:
+        return None
+    date_part = iso_text[:10]
+    return date_part if RE_DATE_STR.match(date_part) else None
+
+
+def _merge_tags(local_tags, remote_tags, mode="merge"):
+    clean_remote = [str(t).strip() for t in (remote_tags or []) if str(t).strip()]
+    if mode == "replace":
+        return clean_remote
+    result = list(local_tags) if isinstance(local_tags, list) else []
+    existing_lower = {str(t).split(':')[0].strip().lower() for t in result}
+    for tag in clean_remote:
+        if tag.lower() not in existing_lower:
+            result.append(tag)
+            existing_lower.add(tag.lower())
+    return result
+
+
+def normalize_github_version(raw_version):
+    """遠端版號僅在以數字開頭時補上小寫 v；保留既有前綴及大小寫。"""
+    version = str(raw_version).strip() if raw_version is not None else ""
+    return f"v{version}" if version.startswith(tuple("0123456789")) else version
+
+
+def sync_github_metadata(raw_data, context, *, cout_obj=cout):
+    """
+    依 detail.json 內的 'github' 設定，從外部 GitHub 儲存庫同步 Metadata。
+    同時支援遠端 JSON 檔模式 (github.source_file) 與 GitHub REST API 模式。
+    任何網路或權限錯誤皆自動降級為本地 detail.json 數值，不中斷建置。
+    """
+    if _SKIP_GITHUB_SYNC:
+        return raw_data, {}
+    gh_cfg = raw_data.get("github")
+    if not gh_cfg:
+        return raw_data, {}
+
+    if isinstance(gh_cfg, str):
+        gh_cfg = {"repo": gh_cfg}
+    elif not isinstance(gh_cfg, dict):
+        cout_obj.warn(f"{context} 的 github 設定格式無效，已略過。")
+        return raw_data, {}
+
+    repo = _parse_github_repo(gh_cfg.get("repo"), raw_data.get("link"), raw_data.get("hide_link"))
+    if not repo:
+        cout_obj.warn(f"{context} 的 github.repo 無法解析，已略過遠端同步。")
+        return raw_data, {}
+
+    owner, repo_name = repo.split('/', 1)
+    repo_api_base = f"/repos/{quote(owner, safe='')}/{quote(repo_name, safe='')}"
+    branch = str(gh_cfg.get("branch") or "").strip() or None
+    source_file = str(gh_cfg.get("source_file") or "").strip().lstrip('/') or None
+    target_file = str(gh_cfg.get("file") or "").strip().lstrip('/') or None
+    date_source = str(gh_cfg.get("date_source") or "release").strip().lower()
+    tags_mode = str(gh_cfg.get("tags_mode") or "merge").strip().lower()
+
+    explicit_sync = gh_cfg.get("sync")
+    if isinstance(explicit_sync, list):
+        sync_fields = [str(f).strip() for f in explicit_sync if str(f).strip()]
+    elif source_file:
+        sync_fields = None
+    else:
+        sync_fields = list(GITHUB_DEFAULT_SYNC_FIELDS)
+
+    merged = dict(raw_data)
+    synced = {}
+
+    try:
+        if source_file:
+            file_endpoint = f"{repo_api_base}/contents/{quote(source_file, safe='/')}"
+            if branch:
+                file_endpoint += f"?{urlencode({'ref': branch})}"
+            remote_json = _github_api_get(file_endpoint, raw=True, allow_404=True, cout_obj=cout_obj)
+            if remote_json is None:
+                cout_obj.warn(f"{context} 在 {repo} 找不到遠端檔案 '{source_file}'。")
+            elif not isinstance(remote_json, dict):
+                cout_obj.warn(f"{context} 的遠端檔案 '{source_file}' 頂層不是 JSON 物件，已略過。")
+            else:
+                if sync_fields is None:
+                    candidate_keys = [k for k in remote_json.keys() if k not in GITHUB_REMOTE_JSON_RESERVED_KEYS]
+                else:
+                    candidate_keys = [k for k in sync_fields if k in remote_json and k != "github"]
+
+                for key in candidate_keys:
+                    val = remote_json.get(key)
+                    if val is None or val == "":
+                        continue
+                    if key == "tags" and isinstance(val, list):
+                        merged["tags"] = _merge_tags(merged.get("tags"), val, mode=tags_mode)
+                        synced["tags"] = merged["tags"]
+                    elif key == "version":
+                        clean_ver = normalize_github_version(val)
+                        if clean_ver:
+                            merged["version"] = clean_ver
+                            synced["version"] = clean_ver
+                    else:
+                        merged[key] = val
+                        synced[key] = val
+
+        api_needed = set(sync_fields or []) - set(synced.keys())
+        if api_needed:
+            repo_info = None
+            latest_release = _UNSET
+
+            def get_repo_info():
+                nonlocal repo_info
+                if repo_info is None:
+                    repo_info = _github_api_get(repo_api_base, cout_obj=cout_obj)
+                return repo_info
+
+            def get_latest_release():
+                nonlocal latest_release
+                if latest_release is _UNSET:
+                    latest_release = _github_api_get(f"{repo_api_base}/releases/latest", allow_404=True, cout_obj=cout_obj)
+                return latest_release
+
+            if "version" in api_needed:
+                rel = get_latest_release()
+                raw_tag = rel.get("tag_name") if isinstance(rel, dict) else None
+                clean_ver = normalize_github_version(raw_tag)
+                if not clean_ver:
+                    tags_resp = _github_api_get(f"{repo_api_base}/tags?per_page=1", allow_404=True, cout_obj=cout_obj)
+                    if isinstance(tags_resp, list) and tags_resp:
+                        clean_ver = normalize_github_version(tags_resp[0].get("name"))
+                if clean_ver:
+                    merged["version"] = clean_ver
+                    synced["version"] = clean_ver
+
+            synced_date = synced.get("date")
+            if ("date" in api_needed or "updated" in api_needed) and not synced_date:
+                if target_file:
+                    commit_params = {"path": target_file, "per_page": 1}
+                    if branch:
+                        commit_params["sha"] = branch
+                    commits = _github_api_get(f"{repo_api_base}/commits?{urlencode(commit_params)}", allow_404=True, cout_obj=cout_obj)
+                    if isinstance(commits, list) and commits:
+                        commit_info = commits[0].get("commit", {})
+                        iso = (commit_info.get("committer") or commit_info.get("author") or {}).get("date")
+                        synced_date = _iso_to_date_str(iso)
+                else:
+                    if date_source != "push":
+                        rel = get_latest_release()
+                        if isinstance(rel, dict):
+                            synced_date = _iso_to_date_str(rel.get("published_at") or rel.get("created_at"))
+                    if not synced_date:
+                        info = get_repo_info()
+                        if isinstance(info, dict):
+                            synced_date = _iso_to_date_str(info.get("pushed_at") or info.get("updated_at"))
+
+            if "date" in api_needed and synced_date:
+                merged["date"] = synced_date
+                synced["date"] = synced_date
+
+            if "updated" in api_needed and synced_date:
+                merged["updated"] = synced_date
+                synced["updated"] = synced_date
+
+            if "description" in api_needed:
+                info = get_repo_info()
+                desc = (info.get("description") or "").strip() if isinstance(info, dict) else ""
+                if desc:
+                    merged["description"] = desc
+                    synced["description"] = desc
+
+            if "tags" in api_needed:
+                info = get_repo_info()
+                topics = info.get("topics") if isinstance(info, dict) else None
+                if isinstance(topics, list) and topics:
+                    merged["tags"] = _merge_tags(merged.get("tags"), topics, mode=tags_mode)
+                    synced["tags"] = merged["tags"]
+
+        if synced:
+            summary = ", ".join(f"{k}={synced[k]}" for k in synced if k != "tags")
+            if "tags" in synced:
+                summary = f"{summary}, tags({len(synced['tags'])})" if summary else f"tags({len(synced['tags'])})"
+            cout_obj.action("GitHub 同步", f"{context} ← {repo} ({summary})", icon_key='refresh', color='cyan', tree=True)
+
+    except Exception as error:
+        cout_obj.warn(f"GitHub 同步失敗 ({context} / {repo})，將沿用本地 detail.json：{error}")
+        return raw_data, {}
+
+    return merged, synced
+
+
+def _is_github_repo_private(repo, context="", *, cout_obj=cout):
+    """透過 GitHub API 查詢指定儲存庫是否為私人儲存庫（沿用 _GITHUB_API_MEMO 快取）"""
+    if _SKIP_GITHUB_SYNC or not repo or '/' not in repo:
+        return None
+    owner, repo_name = repo.split('/', 1)
+    endpoint = f"/repos/{quote(owner, safe='')}/{quote(repo_name, safe='')}"
+    try:
+        info = _github_api_get(endpoint, allow_404=True, cout_obj=cout_obj)
+        if isinstance(info, dict) and isinstance(info.get("private"), bool):
+            return info["private"]
+    except Exception as error:
+        if context:
+            cout_obj.warn(f"無法檢查 {context} ({repo}) 的公開狀態，將依本地設定處理：{error}")
+    return None
+
+
+def _should_omit_project_link(raw_proj_data, context, *, cout_obj=cout):
+    """判斷是否應從 all_projects.json 中略過 link 欄位。"""
+    link = raw_proj_data.get("link")
+    if not link:
+        return False
+
+    explicit = raw_proj_data.get("hide_link")
+    if isinstance(explicit, bool):
+        return explicit
+    if isinstance(explicit, str) and explicit.strip():
+        return True
+
+    gh_cfg = raw_proj_data.get("github")
+    if isinstance(gh_cfg, dict):
+        gh_hide = gh_cfg.get("hide_link")
+        if isinstance(gh_hide, bool):
+            return gh_hide
+        if gh_cfg.get("private") is True:
+            return True
+
+    link_repo = _parse_github_repo(link)
+    if link_repo and _is_github_repo_private(link_repo, context, cout_obj=cout_obj) is True:
+        cout_obj.action(
+            "隱藏私人連結",
+            f"{context} 的 link 指向私人儲存庫 ({link_repo})，已略過寫入 all_projects.json。",
+            icon_key='skip', color='yellow', tree=True,
+        )
+        return True
+
+    return False

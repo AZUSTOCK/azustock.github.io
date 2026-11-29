@@ -105,6 +105,7 @@ h2,h3,p{margin:0}
     <button class="nav-btn" data-tab="sensitive" type="button"><span>敏感警告模板</span><small id="cnt-sensitive">0</small></button>
     <button class="nav-btn" data-tab="resources" type="button"><span>共用資源路徑</span><small id="cnt-resources">0</small></button>
     <button class="nav-btn" data-tab="raw" type="button"><span>原始 JSON</span><small>Raw</small></button>
+    <button class="nav-btn" data-tab="debug" type="button"><span>本地測試控制台</span><small id="cnt-debug">OFF</small></button>
     <div id="side-meta" class="side-meta"></div>
   </aside>
   <main id="main" class="main"></main>
@@ -154,7 +155,9 @@ const state = {
   originalJson: '',
   backups: [],
   pendingRestore: null,
-  themeSearch: ''
+  themeSearch: '',
+  debug: null,
+  debugMinify: false
 };
 
 const KNOWN_SOCIAL_ICONS = ['socialGithub','socialYoutube','socialPiapro','socialPixiv','socialX','socialDiscord','socialShare','linkLg'];
@@ -219,6 +222,8 @@ async function loadConfig() {
     state.backups = data.backups || [];
     $('side-meta').textContent = data.config_path;
     if (!data.valid) showBanner('目前設定檔驗證警告：' + data.validation_error, 'warn');
+    try { state.debug = await api('/api/debug'); } catch {}
+    updateDebugBadge();
     updateDirty();
     renderTab();
   } catch (e) {
@@ -566,6 +571,137 @@ function renderTab() {
   else if (state.tab === 'sensitive') renderSensitive(main);
   else if (state.tab === 'resources') renderResources(main);
   else if (state.tab === 'raw') renderRaw(main);
+  else if (state.tab === 'debug') renderDebug(main);
+}
+
+function updateDebugBadge() {
+  const el = $('cnt-debug');
+  if (!el || !state.debug) return;
+  const d = state.debug;
+  const activeCount = [
+    d.delay_ms > 0,
+    d.fetch_timeout_ms > 0,
+    d.bg_cooldown_ms !== null && d.bg_cooldown_ms !== '',
+    d.force_fail,
+    d.force_pwa,
+    d.force_override,
+    d.force_touch,
+    d.force_revert,
+    d.current_version && d.real_version && d.current_version !== d.real_version,
+    Number(d.expire_days) !== Number(d.default_expire_days)
+  ].filter(Boolean).length;
+  el.textContent = activeCount > 0 ? `${activeCount} 項啟用` : 'OFF';
+}
+
+function renderDebug(root) {
+  if (!state.debug) {
+    root.append(h('p', { class: 'hint' }, '尚未載入 main.js 測試狀態，請按右上角「重新讀取」。'));
+    return;
+  }
+  const d = state.debug;
+
+  const makeCheck = (key, title, desc) => {
+    const cb = h('input', { type: 'checkbox', checked: Boolean(d[key]), style: 'width:auto;margin-top:3px' });
+    cb.addEventListener('change', () => { d[key] = cb.checked; updateDebugBadge(); });
+    return h('label', { class: 'row-card', style: 'display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin-bottom:8px' },
+      cb,
+      h('div', {}, h('strong', {}, title), h('div', { class: 'hint' }, desc))
+    );
+  };
+
+  const applyDebug = async () => {
+    try {
+      const payload = {
+        delay_ms: Number(d.delay_ms || 0),
+        fetch_timeout_ms: Number(d.fetch_timeout_ms || 0),
+        bg_cooldown_ms: (d.bg_cooldown_ms === null || d.bg_cooldown_ms === '') ? null : Number(d.bg_cooldown_ms),
+        force_fail: Boolean(d.force_fail),
+        force_pwa: Boolean(d.force_pwa),
+        force_override: Boolean(d.force_override),
+        force_touch: Boolean(d.force_touch),
+        force_revert: Boolean(d.force_revert),
+        debug_version: d.current_version || d.real_version,
+        expire_days: Number(d.expire_days ?? d.default_expire_days),
+        minify: Boolean(state.debugMinify)
+      };
+      const res = await post('/api/debug/apply', payload);
+      state.debug = res.debug;
+      updateDebugBadge();
+      renderTab();
+      const extra = res.minified ? '（已同步更新 main.min.js）' : (res.minify_note ? `（${res.minify_note}）` : '（請以 index_local.html 測試，或勾選同步壓縮）');
+      showBanner('已將本地測試開關套用至 main.js' + extra, 'ok');
+    } catch (e) {
+      showBanner('套用測試設定失敗：' + e.message, 'err');
+    }
+  };
+
+  const resetDebug = async () => {
+    try {
+      const res = await post('/api/debug/reset', { minify: Boolean(state.debugMinify) });
+      state.debug = res.debug;
+      updateDebugBadge();
+      renderTab();
+      showBanner('已將 main.js 的所有本地測試開關歸零還原！', 'ok');
+    } catch (e) {
+      showBanner('重設失敗：' + e.message, 'err');
+    }
+  };
+
+  const preset = (label, patch) => h('button', { class: 'mini-btn', type: 'button', onClick: () => {
+    Object.assign(d, {
+      delay_ms: 0, fetch_timeout_ms: 0, bg_cooldown_ms: null,
+      force_fail: false, force_pwa: false, force_override: false, force_touch: false, force_revert: false,
+      current_version: d.real_version, expire_days: d.default_expire_days
+    }, patch);
+    updateDebugBadge();
+    renderTab();
+  }}, label);
+
+  const minCb = h('input', { type: 'checkbox', checked: Boolean(state.debugMinify), style: 'width:auto' });
+  minCb.addEventListener('change', () => { state.debugMinify = minCb.checked; });
+
+  root.append(
+    h('div', { class: 'sec-head' },
+      h('h2', {}, '本地測試控制台 (直接控制 main.js)'),
+      h('div', { class: 'actions' },
+        h('button', { class: 'danger', type: 'button', onClick: resetDebug }, '↺ 全部歸零還原'),
+        h('button', { class: 'primary', type: 'button', onClick: applyDebug }, '套用至 main.js')
+      )
+    ),
+    h('p', { class: 'hint', style: 'margin-bottom:14px' }, '只修改本地 main.js 的測試開關，不動 site_config.json 與 version.json；下次一般建置或上 GitHub Actions 會自動歸零。'),
+    h('div', { class: 'card' },
+      h('h3', {}, '⚡ 一鍵測試情境預設（點選後再按右上角「套用至 main.js」）'),
+      h('div', { class: 'actions' },
+        preset('測載入膠囊取消 (3秒)', { delay_ms: 3000 }),
+        preset('測逾時重試 (500ms 逾時)', { delay_ms: 1500, fetch_timeout_ms: 500 }),
+        preset('測強制載入失敗', { force_fail: true }),
+        preset('測更新回退落後版本', { current_version: 'U1.0.0', force_revert: true }),
+        preset('測背景更新 Toast (無冷卻)', { current_version: 'U1.0.0', bg_cooldown_ms: 0 }),
+        preset('測 PWA + 觸控模式', { force_pwa: true, force_touch: true })
+      )
+    ),
+    h('div', { class: 'card' },
+      h('h3', {}, '數值覆寫'),
+      h('div', { class: 'grid-2' },
+        fieldInput('載入延遲毫秒 (DEBUG_FETCH_DELAY，0=關閉)', d.delay_ms, v => { d.delay_ms = Math.max(0, Math.trunc(v || 0)); updateDebugBadge(); }, { type: 'number', min: 0 }),
+        fieldInput('Fetch 逾時毫秒 (DEBUG_FETCH_TIMEOUT，0=預設8000)', d.fetch_timeout_ms, v => { d.fetch_timeout_ms = Math.max(0, Math.trunc(v || 0)); updateDebugBadge(); }, { type: 'number', min: 0 }),
+        fieldInput('背景檢查冷卻毫秒 (留空=預設300000，0=無冷卻)', d.bg_cooldown_ms ?? '', v => { d.bg_cooldown_ms = v === '' ? null : Math.max(0, Math.trunc(Number(v))); updateDebugBadge(); }, { placeholder: '留空使用預設 5 分鐘' }),
+        fieldInput(`模擬前端版號 CONFIG.VERSION (目前正式版: ${d.real_version})`, d.current_version, v => { d.current_version = v; updateDebugBadge(); }, { mono: true }),
+        fieldInput(`標籤／高光過期天數 TAG_EXPIRE_DAYS (預設 ${d.default_expire_days})`, d.expire_days, v => { d.expire_days = Math.max(0, Math.trunc(v || 0)); updateDebugBadge(); }, { type: 'number', min: 0 })
+      )
+    ),
+    h('div', { class: 'card' },
+      h('h3', {}, '布林開關'),
+      makeCheck('force_fail', 'DEBUG_FORCE_FETCH_FAIL · 模擬載入失敗', '讓文章、日誌與系統頁的 safeFetchWithGuard 強制失敗，直接驗收 Loading failed 與重試按鈕。'),
+      makeCheck('force_pwa', 'DEBUG_FORCE_PWA · 模擬 PWA 模式', '強制 isPWAEnvironment() 回傳 true 並套用 html.is-debug-pwa 樣式（下拉重整、PDF 選單、影片自製全螢幕）。'),
+      makeCheck('force_touch', 'DEBUG_FORCE_TOUCH · 強制觸控裝置模式', '在桌面寬度下強制加上 body.is-touch-device（隱藏 .desktop-only、PDF 封面模式、Mermaid 簡化工具列）。'),
+      makeCheck('force_override', 'DEBUG_FORCE_OVERRIDE · 啟動自動解封隱藏內容', '頁面載入時自動套用 system-override-active，不用連點 5 次首頁標題。'),
+      makeCheck('force_revert', 'DEBUG_FORCE_REVERT · 模擬重啟回退上限', '強制 sys_reboot_count >= 2；搭配將版號改為 U1.0.0 可立即驗收「已還原為落後版本」提示。')
+    ),
+    h('label', { class: 'hint', style: 'display:inline-flex;align-items:center;gap:6px;cursor:pointer' },
+      minCb, '套用／還原時同步更新 main.min.js（給正式 index.html 測試用，需已安裝 rjsmin）'
+    )
+  );
 }
 
 function renderDiff(container, diffText) {

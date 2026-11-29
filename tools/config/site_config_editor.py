@@ -16,8 +16,13 @@ HERE = Path(__file__).resolve().parent
 if not __package__:
     sys.path.insert(0, str(HERE.parents[1]))
 
+from tools.build.debug_overrides import (
+    apply_and_maybe_minify,
+    read_local_debug_state,
+    reset_local_debug_overrides,
+)
 from tools.common.build_cache import atomic_write, file_lock
-from tools.common.paths import ROOT_DIR, CONFIG_DIR
+from tools.common.paths import ROOT_DIR
 from tools.config import site_config as sc
 
 ENGINE_LOCK = threading.RLock()
@@ -121,7 +126,6 @@ class ConfigEditorEngine:
         stamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]
         backup_path = self.backup_dir / f'site_config_{stamp}.json'
         atomic_write(backup_path, raw_text)
-        # 保留最新 MAX_BACKUPS 份備份
         old_files = sorted(self.backup_dir.glob('site_config_*.json'), reverse=True)[MAX_BACKUPS:]
         for old in old_files:
             try:
@@ -194,6 +198,31 @@ class ConfigEditorEngine:
         preview = self.preview_restore(backup_name)
         return self.save(preview['config'], run_inject=run_inject)
 
+    # ==========================================
+    # 🧪 本地測試控制台（委派至共用模組 tools.build.debug_overrides）
+    # ==========================================
+    def get_debug_state(self):
+        with ENGINE_LOCK:
+            return read_local_debug_state(self.root, config_path=self.config_path)
+
+    def apply_debug_state(self, body: dict):
+        with ENGINE_LOCK:
+            return apply_and_maybe_minify(
+                self.root,
+                body,
+                lock_path=self.lock_path,
+                config_path=self.config_path,
+            )
+
+    def reset_debug_state(self, *, minify: bool = False):
+        with ENGINE_LOCK:
+            return reset_local_debug_overrides(
+                self.root,
+                minify=minify,
+                lock_path=self.lock_path,
+                config_path=self.config_path,
+            )
+
 
 def create_handler(engine: ConfigEditorEngine, html_path: Path):
     class ConfigEditorHandler(BaseHTTPRequestHandler):
@@ -234,6 +263,8 @@ def create_handler(engine: ConfigEditorEngine, html_path: Path):
                     self._send_html(html_path.read_bytes())
                 elif path == '/api/config':
                     self._send_json(200, engine.get_state())
+                elif path == '/api/debug':
+                    self._send_json(200, engine.get_debug_state())
                 else:
                     self._send_json(404, {'error': 'Not Found'})
             except Exception as exc:
@@ -259,6 +290,10 @@ def create_handler(engine: ConfigEditorEngine, html_path: Path):
                 elif path == '/api/restore':
                     result = engine.restore(str(body.get('name') or ''), run_inject=bool(body.get('inject')))
                     self._send_json(200, result)
+                elif path == '/api/debug/apply':
+                    self._send_json(200, engine.apply_debug_state(body))
+                elif path == '/api/debug/reset':
+                    self._send_json(200, engine.reset_debug_state(minify=bool(body.get('minify'))))
                 else:
                     self._send_json(404, {'error': 'Not Found'})
             except PermissionError as exc:
