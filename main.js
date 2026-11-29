@@ -79,9 +79,14 @@ const CONFIG = {
 };
 // END GENERATED SITE CONFIG
 
-// 本地測試開關（由 generate_projects.py 本地測試模式控制；正式環境與一般建置一律為 false）
+// 本地測試開關（由 generate_projects.py 或 site_config_editor 本地測試控制台控制；正式環境與一般建置一律歸零／關閉）
 window.DEBUG_FORCE_FETCH_FAIL = false;
 window.DEBUG_FORCE_PWA = false;
+window.DEBUG_FETCH_TIMEOUT = 0;
+window.DEBUG_BG_COOLDOWN_MS = null;
+window.DEBUG_FORCE_OVERRIDE = false;
+window.DEBUG_FORCE_TOUCH = false;
+window.DEBUG_FORCE_REVERT = false;
 
 // ==========================================
 // ✨ 內容警告模板設定區 (Sensitive Templates)
@@ -719,7 +724,8 @@ window.loadSharedResource = async function(id, cacheKey, transform, fallback) {
     entry.promise = Promise.resolve().then(async () => {
         let result = fallback;
         const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 8000);
+        const resTimeoutMs = (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0) ? window.DEBUG_FETCH_TIMEOUT : 8000;
+        const timeout = setTimeout(() => controller.abort(), resTimeoutMs);
         try {
             const res = await fetch(`./${CONFIG.RESOURCES[id]}?v=${encodeURIComponent(version)}`, { signal: controller.signal });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -874,7 +880,8 @@ window.safeFetchWithGuard = async function(url, options = {}) {
 
     let isTimeout = false;
     let status = null;
-    const timeoutId = setTimeout(() => { isTimeout = true; controller.abort(); }, 8000);
+    const guardTimeoutMs = (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0) ? window.DEBUG_FETCH_TIMEOUT : 8000;
+    const timeoutId = setTimeout(() => { isTimeout = true; controller.abort(); }, guardTimeoutMs);
 
     try {
         await window.debugDelay(controller.signal);
@@ -8312,7 +8319,7 @@ async function checkSystemVersionAndBoot() {
         window._lastBgUpdateCheckAt = Date.now();
 
         if (needReboot) {
-            const rebootCount = parseInt(sessionStorage.getItem('sys_reboot_count') || '0');
+            const rebootCount = window.DEBUG_FORCE_REVERT ? 2 : parseInt(sessionStorage.getItem('sys_reboot_count') || '0');
             if (rebootCount >= 2) {
                 console.error("[SYS_UPDATE] 自動更新/同步失敗，已強制啟動緩存版本。");
                 window.clearRebootState(true);
@@ -8392,7 +8399,7 @@ window._bgUpdateCheckRunning = false;
 window._notifiedSysVersion = null;
 
 window.checkUpdatesInBackground = function() {
-    const COOLDOWN_MS = 5 * 60 * 1000;
+    const COOLDOWN_MS = (typeof window.DEBUG_BG_COOLDOWN_MS === 'number' && window.DEBUG_BG_COOLDOWN_MS >= 0) ? window.DEBUG_BG_COOLDOWN_MS : (5 * 60 * 1000);
     const now = Date.now();
     if (window._bgUpdateCheckRunning || (now - window._lastBgUpdateCheckAt) < COOLDOWN_MS) return;
     if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
@@ -9259,7 +9266,7 @@ function initMobileLayoutAndLightboxGestures() {
         const isTouch = (('ontouchstart' in window) || (navigator.maxTouchPoints > 0) || (navigator.msMaxTouchPoints > 0));
         const isNarrowScreen = window.innerWidth < 700; // ✨ 螢幕寬度小於 700px 時強制啟動收合工具列
         
-        if (isTouch || isNarrowScreen) {
+        if (window.DEBUG_FORCE_TOUCH || isTouch || isNarrowScreen) {
             document.body.classList.add('is-touch-device');
             
             // ✨ 強制替換手機版工具列開關的圖示，確保結構可被 CSS 動畫精準控制
@@ -9473,6 +9480,7 @@ async function initSystemQuote() {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    if (window.DEBUG_FORCE_OVERRIDE) document.body.classList.add('system-override-active');
     window.applyTextScale();
     window.adjustModalViewports();
     initThemeAndMenu();
