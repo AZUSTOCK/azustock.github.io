@@ -1,0 +1,687 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AZUSTOCK Site Config 設定編輯器</title>
+<style>
+:root{color-scheme:light;--bg:#f1f3ed;--paper:#fffefa;--ink:#26352c;--muted:#748076;--line:#dce3d6;--accent:#30694e;--accent-hover:#24523b;--accent-ink:#ffffff;--soft:#e7efdf;--soft-border:#90aa8a;--surface-alt:#f1f4ec;--surface-code:#f7f8f3;--focus-ring:#9fb895;--warn:#a56a37;--danger:#ab4c45;--danger-border:#d5aaa1;--alert-bg:#fff5e5;--alert-border:#dcc7ad;--alert-ink:#865a30;--ok-bg:#e8f5ee;--ok-border:#9fd0b4;--ok-ink:#1e5638;--backdrop:#17261ec4}
+:root[data-theme='dark']{color-scheme:dark;--bg:#020617;--paper:#0b1220;--ink:#e5e7eb;--muted:#9ca3af;--line:rgba(255,255,255,.14);--accent:#38bdf8;--accent-hover:#f5d547;--accent-ink:#020617;--soft:rgba(34,211,238,.14);--soft-border:rgba(56,189,248,.45);--surface-alt:rgba(23,35,59,.65);--surface-code:#070d19;--focus-ring:rgba(56,189,248,.55);--warn:#f5d547;--danger:#ef4444;--danger-border:rgba(239,68,68,.45);--alert-bg:rgba(245,213,71,.12);--alert-border:rgba(245,213,71,.35);--alert-ink:#fde68a;--ok-bg:rgba(16,185,129,.14);--ok-border:rgba(16,185,129,.4);--ok-ink:#6ee7b7;--backdrop:rgba(2,6,23,.78)}
+*{box-sizing:border-box}
+html{height:100%;overflow:hidden}
+body{height:100vh;height:100dvh;overflow:hidden;margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,'Microsoft JhengHei',sans-serif;transition:background-color .25s ease,color .25s ease}
+:root[data-theme='dark'] body{background:radial-gradient(900px 450px at 15% -10%,rgba(16,85,137,.35),transparent),radial-gradient(700px 350px at 85% 0%,rgba(4,47,46,.35),transparent),var(--bg)}
+button,input,select,textarea{font:inherit;border:1px solid var(--line);border-radius:8px;background:var(--paper);color:var(--ink)}
+button{padding:7px 12px;cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease}
+button:hover:enabled{border-color:var(--soft-border);background:var(--soft)}
+button:disabled{opacity:.42;cursor:default}
+input,select,textarea{padding:8px 10px;min-width:0}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--focus-ring);outline-offset:2px}
+.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.primary:hover:enabled{background:var(--accent-hover);border-color:var(--accent-hover);color:var(--accent-ink)}
+.danger{color:var(--danger);border-color:var(--danger-border)}
+.danger:hover:enabled{background:var(--danger);color:#fff;border-color:var(--danger)}
+.top{padding:16px 24px;background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0;flex-wrap:wrap}
+.eyebrow{font-size:10px;font-weight:700;letter-spacing:2.5px;color:var(--accent)}
+h1{font-size:20px;margin:2px 0}
+h2,h3,p{margin:0}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.status{font-size:12px;color:var(--muted)}
+.status.dirty{color:var(--warn);font-weight:600}
+.banner{margin:10px 20px 0;padding:10px 14px;border-radius:9px;font-size:12px;white-space:pre-wrap;flex-shrink:0}
+.banner.warn{border:1px solid var(--alert-border);background:var(--alert-bg);color:var(--alert-ink)}
+.banner.ok{border:1px solid var(--ok-border);background:var(--ok-bg);color:var(--ok-ink)}
+.banner.err{border:1px solid var(--danger-border);background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
+.shell{display:grid;grid-template-columns:224px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
+.sidebar{padding:18px 14px;border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column;gap:6px}
+.nav-btn{border:0;background:transparent;text-align:left;padding:9px 11px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.nav-btn small{font-size:11px;color:var(--muted)}
+.nav-btn.active{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.nav-btn.active small{color:inherit;opacity:.8}
+.side-meta{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:11px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
+.main{overflow:auto;padding:24px 28px 40px;min-height:0}
+.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:18px;flex-wrap:wrap}
+.sec-head h2{font-size:18px}
+.hint{font-size:12px;color:var(--muted);line-height:1.6}
+.grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.card h3{font-size:14px;margin-bottom:12px;color:var(--accent)}
+.field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
+.field:last-child{margin-bottom:0}
+.field label{font-size:12px;font-weight:600;color:var(--muted)}
+.field input,.field select,.field textarea{width:100%;font-size:13px}
+.row-card{background:var(--surface-alt);border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px}
+.row-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.row-head strong{font-size:13px}
+.mini-btn{padding:4px 8px;font-size:12px}
+.theme-table{width:100%;border-collapse:collapse;font-size:12px}
+.theme-table th,.theme-table td{border-bottom:1px solid var(--line);padding:8px 6px;vertical-align:middle;text-align:left}
+.theme-table th{color:var(--muted);font-size:11px;position:sticky;top:0;background:var(--paper);z-index:2}
+.color-cell{display:flex;align-items:center;gap:6px}
+.swatch{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);flex-shrink:0;position:relative;overflow:hidden;cursor:pointer}
+.swatch input[type='color']{position:absolute;inset:-6px;width:40px;height:40px;opacity:0;cursor:pointer;border:0;padding:0}
+.mono{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+.check-grid{display:flex;flex-wrap:wrap;gap:8px}
+.check-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface-alt);font-size:12px;cursor:pointer;user-select:none}
+.check-pill input{width:auto;margin:0}
+.raw-editor{width:100%;min-height:62vh;font:12px/1.75 ui-monospace,Consolas,monospace;background:var(--surface-code);padding:14px;resize:vertical;tab-size:2}
+.dialog{width:820px;max-width:95vw;max-height:90vh;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink)}
+.dialog::backdrop{background:var(--backdrop)}
+.dialog-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
+.dialog-body{padding:16px 18px;overflow:auto;max-height:calc(90vh - 64px)}
+.diff-box{font:12px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-code);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:52vh;overflow:auto}
+.diff-add{color:#10b981}
+.diff-del{color:#ef4444}
+.diff-hunk{color:var(--accent)}
+.dialog-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
+.backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:var(--surface-alt)}
+[hidden]{display:none!important}
+@media(max-width:860px){.shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:1fr}.main{padding:16px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <div class="eyebrow">AZUSTOCK / SITE CONFIG</div>
+    <h1>網站核心設定編輯器</h1>
+  </div>
+  <div class="actions">
+    <span id="dirty-status" class="status">連線中…</span>
+    <button id="theme-toggle" type="button">☾ 深色</button>
+    <button id="btn-reload" type="button">↻ 重新讀取</button>
+    <button id="btn-backups" type="button">備份還原</button>
+    <button id="btn-inject" type="button">僅執行注入</button>
+    <button id="btn-preview" class="primary" type="button">驗證並預覽變更 →</button>
+  </div>
+</header>
+<div id="banner" class="banner" hidden></div>
+
+<div class="shell">
+  <aside class="sidebar">
+    <button class="nav-btn active" data-tab="general" type="button"><span>網站與前端</span><small>site / frontend</small></button>
+    <button class="nav-btn" data-tab="social" type="button"><span>社群連結</span><small id="cnt-social">0</small></button>
+    <button class="nav-btn" data-tab="themes" type="button"><span>深淺色主題</span><small id="cnt-themes">0</small></button>
+    <button class="nav-btn" data-tab="status" type="button"><span>狀態標籤</span><small id="cnt-status">0</small></button>
+    <button class="nav-btn" data-tab="sensitive" type="button"><span>敏感警告模板</span><small id="cnt-sensitive">0</small></button>
+    <button class="nav-btn" data-tab="resources" type="button"><span>共用資源路徑</span><small id="cnt-resources">0</small></button>
+    <button class="nav-btn" data-tab="raw" type="button"><span>原始 JSON</span><small>Raw</small></button>
+    <div id="side-meta" class="side-meta"></div>
+  </aside>
+  <main id="main" class="main"></main>
+</div>
+
+<dialog id="preview-dialog" class="dialog">
+  <header class="dialog-head">
+    <h2 id="preview-title">驗證與變更預覽</h2>
+    <button type="button" data-close="preview-dialog">關閉</button>
+  </header>
+  <div class="dialog-body">
+    <p id="preview-summary" class="hint" style="margin-bottom:10px"></p>
+    <div id="preview-diff" class="diff-box"></div>
+    <p id="preview-error" class="banner err" hidden></p>
+    <footer class="dialog-foot">
+      <label class="hint" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+        <input id="chk-inject" type="checkbox" checked style="width:auto">
+        儲存後立即同步注入 <code>main.js</code> 與 <code>style.css</code>
+      </label>
+      <div class="actions">
+        <button id="btn-save-confirm" class="primary" type="button">確認儲存</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+
+<dialog id="backups-dialog" class="dialog">
+  <header class="dialog-head">
+    <h2>備份紀錄與還原</h2>
+    <button type="button" data-close="backups-dialog">關閉</button>
+  </header>
+  <div class="dialog-body">
+    <p class="hint" style="margin-bottom:12px">每次儲存前都會自動備份至 <code>tools/config/backups/</code>，還原前會先顯示差異。</p>
+    <div id="backup-list"></div>
+  </div>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const THEME_KEY = 'azustock_config_editor_theme';
+const state = {
+  tab: 'general',
+  token: '',
+  digest: '',
+  config: null,
+  originalJson: '',
+  backups: [],
+  pendingRestore: null,
+  themeSearch: ''
+};
+
+const KNOWN_SOCIAL_ICONS = ['socialGithub','socialYoutube','socialPiapro','socialPixiv','socialX','socialDiscord','socialShare','linkLg'];
+
+function applyTheme(mode) {
+  const m = mode === 'dark' ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-theme', m);
+  try { localStorage.setItem(THEME_KEY, m); } catch {}
+  $('theme-toggle').textContent = m === 'dark' ? '☀ 淺色' : '☾ 深色';
+}
+(() => {
+  let saved = '';
+  try { saved = localStorage.getItem(THEME_KEY) || ''; } catch {}
+  const init = (saved === 'dark' || saved === 'light') ? saved : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  applyTheme(init);
+})();
+
+function showBanner(msg, type = 'ok') {
+  const b = $('banner');
+  if (!msg) { b.hidden = true; return; }
+  b.className = 'banner ' + type;
+  b.textContent = msg;
+  b.hidden = false;
+}
+
+function updateDirty() {
+  const el = $('dirty-status');
+  if (!state.config) return;
+  const cur = JSON.stringify(state.config, null, 2);
+  const dirty = cur !== state.originalJson;
+  el.textContent = dirty ? '● 尚有未儲存變更' : '已與磁碟同步';
+  el.classList.toggle('dirty', dirty);
+  $('cnt-social').textContent = String((state.config.social_links || []).length);
+  $('cnt-themes').textContent = String(Object.keys(state.config.themes?.dark || {}).length);
+  $('cnt-status').textContent = String(Object.keys(state.config.status?.tags || {}).length);
+  $('cnt-sensitive').textContent = String(Object.keys(state.config.sensitive_templates || {}).length);
+  $('cnt-resources').textContent = String(Object.keys(state.config.resources || {}).length);
+}
+
+async function api(url, opts = {}) {
+  const res = await fetch(url, opts);
+  const data = await res.json().catch(() => ({ error: '無法解析伺服器回應' }));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+function post(url, body) {
+  return api(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Config-Token': state.token },
+    body: JSON.stringify(body)
+  });
+}
+
+async function loadConfig() {
+  showBanner('');
+  try {
+    const data = await api('/api/config');
+    state.token = data.token;
+    state.digest = data.digest;
+    state.config = data.config;
+    state.originalJson = JSON.stringify(data.config, null, 2);
+    state.backups = data.backups || [];
+    $('side-meta').textContent = data.config_path;
+    if (!data.valid) showBanner('目前設定檔驗證警告：' + data.validation_error, 'warn');
+    updateDirty();
+    renderTab();
+  } catch (e) {
+    showBanner('讀取設定檔失敗：' + e.message, 'err');
+  }
+}
+
+function h(tag, attrs = {}, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === 'class') el.className = v;
+    else if (k === 'style') el.style.cssText = v;
+    else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+    else if (v !== false && v !== null && v !== undefined) el.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (const c of children) {
+    if (c === null || c === undefined || c === false) continue;
+    el.append(typeof c === 'string' ? document.createTextNode(c) : c);
+  }
+  return el;
+}
+
+function fieldInput(label, value, onChange, opts = {}) {
+  const input = h('input', {
+    type: opts.type || 'text',
+    value: value ?? '',
+    placeholder: opts.placeholder || '',
+    class: opts.mono ? 'mono' : ''
+  });
+  if (opts.min !== undefined) input.min = String(opts.min);
+  input.addEventListener('input', () => {
+    const v = opts.type === 'number' ? (input.value === '' ? 0 : Number(input.value)) : input.value;
+    onChange(v);
+    updateDirty();
+  });
+  return h('div', { class: 'field' }, h('label', {}, label), input);
+}
+
+function resolveColorHex(val, themeObj) {
+  if (!val || typeof val !== 'string') return '#888888';
+  const v = val.trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(v)) return v;
+  const m = /^var\((--[\w-]+)\)$/.exec(v);
+  if (m && themeObj && themeObj[m[1]]) return resolveColorHex(themeObj[m[1]], themeObj);
+  return '#888888';
+}
+
+function colorEditor(value, themeObj, onChange) {
+  const textInput = h('input', { type: 'text', value: value || '', class: 'mono', style: 'flex:1' });
+  const picker = h('input', { type: 'color', value: resolveColorHex(value, themeObj) });
+  const swatch = h('span', { class: 'swatch', style: `background:${/^#|rgb/.test(value || '') ? value : resolveColorHex(value, themeObj)}` }, picker);
+  picker.addEventListener('input', () => {
+    textInput.value = picker.value;
+    swatch.style.background = picker.value;
+    onChange(picker.value);
+    updateDirty();
+  });
+  textInput.addEventListener('input', () => {
+    const val = textInput.value;
+    const hex = resolveColorHex(val, themeObj);
+    picker.value = hex;
+    swatch.style.background = /^#|rgb/.test(val.trim()) ? val.trim() : hex;
+    onChange(val);
+    updateDirty();
+  });
+  return h('div', { class: 'color-cell' }, swatch, textInput);
+}
+
+function renderGeneral(root) {
+  const site = state.config.site;
+  const fe = state.config.frontend;
+  const themeSel = h('select', {},
+    h('option', { value: 'dark', selected: site.default_theme === 'dark' }, 'dark（深色預設）'),
+    h('option', { value: 'light', selected: site.default_theme === 'light' }, 'light（淺色預設）')
+  );
+  themeSel.addEventListener('change', () => { site.default_theme = themeSel.value; updateDirty(); });
+
+  root.append(
+    h('div', { class: 'sec-head' }, h('h2', {}, '網站與前端核心設定'), h('span', { class: 'hint' }, '修改後按右上角「驗證並預覽變更」即可同步注入 main.js')),
+    h('div', { class: 'card' },
+      h('h3', {}, 'site（站台基本資訊）'),
+      h('div', { class: 'grid-2' },
+        fieldInput('網站主網址 (url，不可有尾斜線)', site.url, v => site.url = v, { mono: true }),
+        fieldInput('預設分享橫幅 (banner，須為 assets/...)', site.banner, v => site.banner = v, { mono: true }),
+        fieldInput('GitHub Repository (repo)', site.repo, v => site.repo = v, { mono: true }),
+        h('div', { class: 'field' }, h('label', {}, '預設主題 (default_theme)'), themeSel)
+      )
+    ),
+    h('div', { class: 'card' },
+      h('h3', {}, 'frontend（前端參數）'),
+      h('div', { class: 'grid-2' },
+        fieldInput('跑馬燈週期秒數 (MARQUEE_SPEED，>= 1)', fe.MARQUEE_SPEED, v => fe.MARQUEE_SPEED = Math.trunc(v), { type: 'number', min: 1 }),
+        fieldInput('預設載入延遲毫秒 (DEBUG_FETCH_DELAY，正式環境請維持 0)', fe.DEBUG_FETCH_DELAY, v => fe.DEBUG_FETCH_DELAY = Math.max(0, Math.trunc(v)), { type: 'number', min: 0 }),
+        fieldInput('淺色 Favicon (FAVICON_LIGHT)', fe.FAVICON_LIGHT, v => fe.FAVICON_LIGHT = v, { mono: true }),
+        fieldInput('深色 Favicon (FAVICON_DARK)', fe.FAVICON_DARK, v => fe.FAVICON_DARK = v, { mono: true }),
+        fieldInput('資料來源 (DATA_SOURCE，固定 ./all_projects.json)', fe.DATA_SOURCE, v => fe.DATA_SOURCE = v, { mono: true })
+      )
+    )
+  );
+}
+
+function renderSocial(root) {
+  const list = state.config.social_links;
+  const addBtn = h('button', { class: 'primary mini-btn', type: 'button', onClick: () => {
+    list.push({ name: '新連結', url: 'https://', icon: 'linkLg' });
+    updateDirty();
+    renderTab();
+  }}, '＋ 新增社群按鈕');
+
+  root.append(
+    h('div', { class: 'sec-head' }, h('h2', {}, 'Header 社群與分享按鈕 (social_links)'), addBtn)
+  );
+
+  list.forEach((item, idx) => {
+    const mode = item.copy_site_url ? 'copy_site_url' : ('copyUrl' in item ? 'copyUrl' : 'url');
+    const modeSel = h('select', {},
+      h('option', { value: 'url', selected: mode === 'url' }, '外部連結 (url)'),
+      h('option', { value: 'copy_site_url', selected: mode === 'copy_site_url' }, '複製本站網址 (copy_site_url: true)'),
+      h('option', { value: 'copyUrl', selected: mode === 'copyUrl' }, '複製指定網址 (copyUrl)')
+    );
+    modeSel.addEventListener('change', () => {
+      delete item.url; delete item.copyUrl; delete item.copy_site_url;
+      if (modeSel.value === 'copy_site_url') item.copy_site_url = true;
+      else if (modeSel.value === 'copyUrl') item.copyUrl = state.config.site.url + '/';
+      else item.url = '';
+      updateDirty();
+      renderTab();
+    });
+
+    const iconInput = h('input', { type: 'text', value: item.icon || '', list: 'social-icon-list', class: 'mono' });
+    iconInput.addEventListener('input', () => { item.icon = iconInput.value; updateDirty(); });
+
+    const valueEl = mode === 'copy_site_url'
+      ? h('div', { class: 'field' }, h('label', {}, '複製內容'), h('input', { value: state.config.site.url + '/（自動跟隨 site.url）', disabled: true, class: 'mono' }))
+      : fieldInput(mode === 'copyUrl' ? '複製網址 (copyUrl)' : '連結網址 (url，留空代表停用灰階按鈕)', item[mode] || '', v => item[mode] = v, { mono: true });
+
+    root.append(
+      h('div', { class: 'row-card' },
+        h('div', { class: 'row-head' },
+          h('strong', {}, `#${idx + 1} ${item.name || '(未命名)'}`),
+          h('div', { class: 'actions' },
+            h('button', { class: 'mini-btn', type: 'button', disabled: idx === 0, onClick: () => { [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]]; updateDirty(); renderTab(); } }, '↑'),
+            h('button', { class: 'mini-btn', type: 'button', disabled: idx === list.length - 1, onClick: () => { [list[idx + 1], list[idx]] = [list[idx], list[idx + 1]]; updateDirty(); renderTab(); } }, '↓'),
+            h('button', { class: 'mini-btn danger', type: 'button', onClick: () => { list.splice(idx, 1); updateDirty(); renderTab(); } }, '刪除')
+          )
+        ),
+        h('div', { class: 'grid-2' },
+          fieldInput('顯示名稱 (name)', item.name, v => item.name = v),
+          h('div', { class: 'field' }, h('label', {}, '圖示名稱 (GLOBAL_SVGS key 或 inline SVG)'), iconInput),
+          h('div', { class: 'field' }, h('label', {}, '按鈕類型'), modeSel),
+          valueEl
+        )
+      )
+    );
+  });
+
+  const dl = h('datalist', { id: 'social-icon-list' }, ...KNOWN_SOCIAL_ICONS.map(k => h('option', { value: k })));
+  root.append(dl);
+}
+
+function renderThemes(root) {
+  const dark = state.config.themes.dark;
+  const light = state.config.themes.light;
+  const keys = Object.keys(dark);
+
+  const search = h('input', { type: 'search', placeholder: '篩選變數名稱（如 --accent、--group、--bg）…', value: state.themeSearch, style: 'max-width:340px' });
+  search.addEventListener('input', () => { state.themeSearch = search.value; renderThemeRows(); });
+
+  const tbody = h('tbody');
+  function renderThemeRows() {
+    tbody.replaceChildren();
+    const q = state.themeSearch.trim().toLowerCase();
+    keys.filter(k => !q || k.toLowerCase().includes(q)).forEach(key => {
+      const isColor = key !== 'color-scheme' && key !== '--cursor-link';
+      const darkCell = isColor
+        ? colorEditor(dark[key], dark, v => dark[key] = v)
+        : h('input', { type: 'text', value: dark[key], class: 'mono', style: 'width:100%', onInput: e => { dark[key] = e.target.value; updateDirty(); } });
+      const lightCell = isColor
+        ? colorEditor(light[key], light, v => light[key] = v)
+        : h('input', { type: 'text', value: light[key], class: 'mono', style: 'width:100%', onInput: e => { light[key] = e.target.value; updateDirty(); } });
+      tbody.append(h('tr', {}, h('td', { class: 'mono' }, key), h('td', {}, darkCell), h('td', {}, lightCell)));
+    });
+  }
+  renderThemeRows();
+
+  root.append(
+    h('div', { class: 'sec-head' }, h('h2', {}, '深淺色主題色盤 (themes.dark / themes.light)'), search),
+    h('div', { class: 'card', style: 'padding:0;overflow:auto' },
+      h('table', { class: 'theme-table' },
+        h('thead', {}, h('tr', {}, h('th', { style: 'width:210px;padding-left:14px' }, 'CSS 變數'), h('th', {}, '深色模式 (dark)'), h('th', {}, '淺色模式 (light)'))),
+        tbody
+      )
+    )
+  );
+}
+
+function renderStatus(root) {
+  const st = state.config.status;
+  const dark = state.config.themes.dark;
+  const allNames = st.groups.flat();
+
+  const toggleArr = (arr, name, checked) => {
+    const idx = arr.indexOf(name);
+    if (checked && idx === -1) arr.push(name);
+    else if (!checked && idx !== -1) arr.splice(idx, 1);
+    updateDirty();
+  };
+
+  const expChecks = h('div', { class: 'check-grid' }, ...allNames.map(name => {
+    const cb = h('input', { type: 'checkbox', checked: st.expirable_tags.includes(name) });
+    cb.addEventListener('change', () => toggleArr(st.expirable_tags, name, cb.checked));
+    return h('label', { class: 'check-pill' }, cb, name);
+  }));
+
+  const metaChecks = h('div', { class: 'check-grid' }, ...allNames.map(name => {
+    const cb = h('input', { type: 'checkbox', checked: st.metadata_flag_tags.includes(name) });
+    cb.addEventListener('change', () => toggleArr(st.metadata_flag_tags, name, cb.checked));
+    return h('label', { class: 'check-pill' }, cb, name);
+  }));
+
+  const groupsText = h('textarea', { class: 'mono', rows: 5, style: 'width:100%' }, st.groups.map(g => g.join(', ')).join('\n'));
+  groupsText.addEventListener('input', () => {
+    const parsed = groupsText.value.split('\n').map(line => line.split(',').map(s => s.trim().toUpperCase()).filter(Boolean)).filter(g => g.length);
+    if (parsed.length) { st.groups = parsed; updateDirty(); }
+  });
+
+  const tagsCard = h('div', { class: 'card' }, h('h3', {}, '標籤色盤 (status.tags)'));
+  Object.entries(st.tags).forEach(([tag, spec]) => {
+    tagsCard.append(
+      h('div', { class: 'row-card' },
+        h('div', { class: 'row-head' },
+          h('strong', { class: 'mono' }, tag),
+          h('button', { class: 'mini-btn danger', type: 'button', onClick: () => { delete st.tags[tag]; updateDirty(); renderTab(); } }, '移除色票')
+        ),
+        h('div', { class: 'grid-2' },
+          h('div', { class: 'field' }, h('label', {}, 'color'), colorEditor(spec.color, dark, v => spec.color = v)),
+          h('div', { class: 'field' }, h('label', {}, 'shadow'), colorEditor(spec.shadow, dark, v => spec.shadow = v))
+        )
+      )
+    );
+  });
+  tagsCard.append(h('button', { class: 'mini-btn', type: 'button', onClick: () => {
+    const name = prompt('請輸入新標籤大寫名稱（例如 BETA）：');
+    if (!name) return;
+    const key = name.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_-]*$/.test(key)) { alert('標籤名稱只允許大寫英數與 _ -'); return; }
+    st.tags[key] = { color: '#38bdf8', shadow: 'rgba(56, 189, 248, 0.4)' };
+    if (!st.groups.flat().includes(key)) st.groups.push([key]);
+    updateDirty();
+    renderTab();
+  }}, '＋ 新增標籤色票'));
+
+  root.append(
+    h('div', { class: 'sec-head' }, h('h2', {}, '狀態標籤與過期規則 (status)')),
+    h('div', { class: 'card' },
+      h('h3', {}, '基本設定與群組'),
+      h('div', { class: 'grid-2' },
+        fieldInput('過期天數 (expire_days)', st.expire_days, v => st.expire_days = Math.max(1, Math.trunc(v)), { type: 'number', min: 1 }),
+        h('div', { class: 'field' }, h('label', {}, 'Discord 預設色 (discord_default_color)'), colorEditor(st.discord_default_color, dark, v => st.discord_default_color = v))
+      ),
+      h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, '會自動過期的標籤 (expirable_tags)'), expChecks),
+      h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, '支援 is_xxx 布林欄位的標籤 (metadata_flag_tags)'), metaChecks),
+      h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, '互斥群組與優先序 (groups，每行一組，逗號分隔)'), groupsText)
+    ),
+    tagsCard
+  );
+}
+
+function renderSensitive(root) {
+  const templates = state.config.sensitive_templates;
+  const dark = state.config.themes.dark;
+  const addBtn = h('button', { class: 'primary mini-btn', type: 'button', onClick: () => {
+    const name = prompt('請輸入新模板大寫代號（例如 SPOILER）：');
+    if (!name) return;
+    const key = name.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_-]*$/.test(key)) { alert('代號只允許大寫英數與 _ -'); return; }
+    templates[key] = { title: '內容提示', desc: '請確認後再繼續閱讀。', btn_text: '我已了解並前往', color: 'var(--accent)' };
+    updateDirty();
+    renderTab();
+  }}, '＋ 新增警告模板');
+
+  root.append(h('div', { class: 'sec-head' }, h('h2', {}, '敏感內容警告模板 (sensitive_templates)'), addBtn));
+
+  Object.entries(templates).forEach(([key, tpl]) => {
+    const required = ['DEFAULT', 'MAIN', 'INSIDE'].includes(key);
+    const descArea = h('textarea', { rows: 3, style: 'width:100%' }, tpl.desc || '');
+    descArea.addEventListener('input', () => { tpl.desc = descArea.value; updateDirty(); });
+    root.append(
+      h('div', { class: 'card' },
+        h('div', { class: 'row-head' },
+          h('strong', { class: 'mono' }, key + (required ? '（系統必備）' : '')),
+          required ? null : h('button', { class: 'mini-btn danger', type: 'button', onClick: () => { delete templates[key]; updateDirty(); renderTab(); } }, '刪除')
+        ),
+        h('div', { class: 'grid-2' },
+          fieldInput('標題 (title)', tpl.title, v => tpl.title = v),
+          fieldInput('確認按鈕文字 (btn_text)', tpl.btn_text, v => tpl.btn_text = v)
+        ),
+        h('div', { class: 'field' }, h('label', {}, '說明文字 (desc，支援 <br>)'), descArea),
+        h('div', { class: 'field' }, h('label', {}, '警告主色 (color，支援 hex 或 var(--xxx))'), colorEditor(tpl.color, dark, v => tpl.color = v))
+      )
+    );
+  });
+}
+
+function renderResources(root) {
+  const res = state.config.resources;
+  root.append(
+    h('div', { class: 'sec-head' }, h('h2', {}, '共用資源檔案路徑 (resources)'), h('span', { class: 'hint' }, 'content/*.md 與 config/*.txt')),
+    h('div', { class: 'card' },
+      ...Object.keys(res).map(k => fieldInput(k, res[k], v => res[k] = v, { mono: true }))
+    )
+  );
+}
+
+function renderRaw(root) {
+  const ta = h('textarea', { class: 'raw-editor', spellcheck: 'false' }, JSON.stringify(state.config, null, 2));
+  const errEl = h('p', { class: 'banner err', hidden: true });
+  const applyBtn = h('button', { class: 'mini-btn', type: 'button', onClick: () => {
+    try {
+      state.config = JSON.parse(ta.value);
+      errEl.hidden = true;
+      updateDirty();
+      showBanner('已套用原始 JSON 至表單（尚未存檔）。', 'ok');
+    } catch (e) {
+      errEl.textContent = 'JSON 語法錯誤：' + e.message;
+      errEl.hidden = false;
+    }
+  }}, '同步至表單');
+  root.append(
+    h('div', { class: 'sec-head' }, h('h2', {}, '原始 JSON 檢視與編輯'), applyBtn),
+    errEl,
+    ta
+  );
+}
+
+function renderTab() {
+  const main = $('main');
+  main.replaceChildren();
+  if (!state.config) return;
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === state.tab));
+  if (state.tab === 'general') renderGeneral(main);
+  else if (state.tab === 'social') renderSocial(main);
+  else if (state.tab === 'themes') renderThemes(main);
+  else if (state.tab === 'status') renderStatus(main);
+  else if (state.tab === 'sensitive') renderSensitive(main);
+  else if (state.tab === 'resources') renderResources(main);
+  else if (state.tab === 'raw') renderRaw(main);
+}
+
+function renderDiff(container, diffText) {
+  container.replaceChildren();
+  if (!diffText) {
+    container.textContent = '（與目前磁碟檔案完全一致，無差異）';
+    return;
+  }
+  diffText.split('\n').forEach(line => {
+    const cls = line.startsWith('@@') ? 'diff-hunk' : line.startsWith('+') && !line.startsWith('+++') ? 'diff-add' : line.startsWith('-') && !line.startsWith('---') ? 'diff-del' : '';
+    container.append(h('div', { class: cls }, line || ' '));
+  });
+}
+
+async function openPreview() {
+  state.pendingRestore = null;
+  $('preview-error').hidden = true;
+  $('preview-title').textContent = '驗證與變更預覽';
+  $('btn-save-confirm').textContent = '確認儲存';
+  try {
+    const res = await post('/api/validate', { config: state.config });
+    $('preview-summary').textContent = res.changed
+      ? 'validate_config 驗證通過！以下為即將寫入 tools/config/site_config.json 的變更：'
+      : 'validate_config 驗證通過！設定檔內容無變動（仍可直接執行注入）。';
+    renderDiff($('preview-diff'), res.diff);
+    $('btn-save-confirm').disabled = false;
+    $('preview-dialog').showModal();
+  } catch (e) {
+    showBanner('驗證失敗：' + e.message, 'err');
+  }
+}
+
+async function confirmSave() {
+  $('preview-error').hidden = true;
+  const runInject = $('chk-inject').checked;
+  try {
+    const res = state.pendingRestore
+      ? await post('/api/restore', { name: state.pendingRestore, inject: runInject })
+      : await post('/api/save', { config: state.config, digest: state.digest, inject: runInject });
+    state.digest = res.digest;
+    state.config = res.config;
+    state.originalJson = JSON.stringify(res.config, null, 2);
+    state.backups = res.backups || [];
+    state.pendingRestore = null;
+    $('preview-dialog').close();
+    updateDirty();
+    renderTab();
+    const parts = [];
+    if (res.saved) parts.push('已儲存 site_config.json');
+    if (res.backup) parts.push(`已自動備份 ${res.backup}`);
+    if (runInject) parts.push(res.injected?.length ? `已注入 ${res.injected.join(', ')}` : 'main.js / style.css 已是最新');
+    showBanner(parts.join('；') || '操作完成。', 'ok');
+  } catch (e) {
+    $('preview-error').textContent = e.message;
+    $('preview-error').hidden = false;
+  }
+}
+
+function openBackups() {
+  const host = $('backup-list');
+  host.replaceChildren();
+  if (!state.backups.length) {
+    host.append(h('p', { class: 'hint' }, '尚無任何備份檔案。'));
+  } else {
+    state.backups.forEach(item => {
+      const btn = h('button', { class: 'mini-btn', type: 'button', onClick: async () => {
+        try {
+          const res = await post('/api/restore/preview', { name: item.name });
+          $('backups-dialog').close();
+          state.pendingRestore = item.name;
+          $('preview-title').textContent = `還原預覽：${item.name}`;
+          $('preview-summary').textContent = '還原前會再次備份目前檔案。以下為還原差異：';
+          renderDiff($('preview-diff'), res.diff);
+          $('preview-error').hidden = true;
+          $('btn-save-confirm').textContent = '確認還原此備份';
+          $('btn-save-confirm').disabled = false;
+          $('preview-dialog').showModal();
+        } catch (e) {
+          showBanner('無法預覽備份：' + e.message, 'err');
+        }
+      }}, '預覽還原');
+      host.append(
+        h('div', { class: 'backup-item' },
+          h('div', {}, h('strong', { class: 'mono' }, item.name), h('div', { class: 'hint' }, `${new Date(item.modified_at).toLocaleString()} · ${(item.size / 1024).toFixed(1)} KB`)),
+          btn
+        )
+      );
+    });
+  }
+  $('backups-dialog').showModal();
+}
+
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => { state.tab = btn.dataset.tab; renderTab(); });
+});
+document.querySelectorAll('[data-close]').forEach(btn => {
+  btn.addEventListener('click', () => $(btn.dataset.close).close());
+});
+$('theme-toggle').addEventListener('click', () => {
+  const cur = document.documentElement.getAttribute('data-theme');
+  applyTheme(cur === 'dark' ? 'light' : 'dark');
+});
+$('btn-reload').addEventListener('click', loadConfig);
+$('btn-backups').addEventListener('click', openBackups);
+$('btn-preview').addEventListener('click', openPreview);
+$('btn-save-confirm').addEventListener('click', confirmSave);
+$('btn-inject').addEventListener('click', async () => {
+  try {
+    const res = await post('/api/inject', {});
+    showBanner(res.injected?.length ? `已同步注入：${res.injected.join(', ')}` : 'main.js 與 style.css 設定區塊已是最新，無須更新。', 'ok');
+  } catch (e) {
+    showBanner('注入失敗：' + e.message, 'err');
+  }
+});
+
+loadConfig();
+</script>
+</body>
+</html>

@@ -81,7 +81,7 @@ const CONFIG = {
 
 // 本地測試開關（由 generate_projects.py 本地測試模式控制；正式環境與一般建置一律為 false）
 window.DEBUG_FORCE_FETCH_FAIL = false;
-window.DEBUG_FORCE_PWA = true;
+window.DEBUG_FORCE_PWA = false;
 
 // ==========================================
 // ✨ 內容警告模板設定區 (Sensitive Templates)
@@ -7681,7 +7681,7 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
     window.checkUpdatesInBackground?.();
     const navigation = window.beginModalNavigation();
 
-    let mdText = "載入失敗"; let isError = false;
+    let mdText = "載入失敗"; let isError = false; let lastFetchResult = null;
 
     const version = window.getResVersion(cacheKey);
     const cached = window.cachedMarkdownFiles[cacheKey];
@@ -7689,6 +7689,7 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
         mdText = cached.text;
     } else {
         const fetchResult = await window.safeFetchWithGuard(`${fetchUrl}?v=${encodeURIComponent(version)}`, { isJson: false });
+        lastFetchResult = fetchResult;
         if (fetchResult.aborted || navigation !== window._modalNavigation) return;
 
         if (fetchResult.success) {
@@ -7724,7 +7725,7 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
             if (isError) {
                 window._retrySystemMarkdownModal = () => window.showSystemMarkdownModal(title, badgeText, fetchUrl, cacheKey, extraHtml, options);
                 const sysRetryBtn = `<button type="button" class="btn sys-error-btn" onclick="window._retrySystemMarkdownModal?.()">${GLOBAL_SVGS.retry} 重新載入</button>`;
-                modalBody.innerHTML = window.getSystemErrorHtml('System Error', `無法載入 ${title} 檔案。`, sysRetryBtn);
+                modalBody.innerHTML = window.getSystemErrorHtml('Loading failed', `無法載入 ${title} 檔案。<br>${window.formatFetchErrorReason(lastFetchResult)}`, sysRetryBtn);
             } else {
                 // ✨ 核心修改：將 ${extraHtml} 移到 .markdown-body 的上方！
                 // 同時微調 markdown-body 的 marginTop，讓它與上方按鈕保持完美間距
@@ -7979,7 +7980,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                 if (fetchError || !window.cachedChangelogs) {
                     const targetArg = targetLogId ? `'${window.escapeJsSingleQuote(targetLogId)}'` : 'null';
                     const retryIndexBtn = `<button type="button" class="btn sys-error-btn" onclick="window.showChangelogModal(${Boolean(isSystemFallback)}, ${targetArg}, true)">${GLOBAL_SVGS.retry} 重新載入</button>`;
-                    viewIndex.innerHTML = window.getSystemErrorHtml('System Error', `無法載入版本日誌。<br>${window.formatFetchErrorReason(logFetchResult)}`, retryIndexBtn);
+                    viewIndex.innerHTML = window.getSystemErrorHtml('Loading failed', `無法載入版本日誌。<br>${window.formatFetchErrorReason(logFetchResult)}`, retryIndexBtn);
                     delete viewIndex.dataset.viewMode;
                     delete viewIndex.dataset.changelogVersion;
                     window.renderTocMenu?.([]);
@@ -8156,7 +8157,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                 const safeLogId = window.escapeJsSingleQuote(targetLog.id);
                 const logRetryBtn = `<button type="button" class="btn sys-error-btn" onclick="window.renderChangelogDetail('${safeLogId}', true)">${GLOBAL_SVGS.retry} 重新載入</button>`;
                 const renderedBody = contentLoadError
-                    ? window.getSystemErrorHtml('日誌載入失敗', `無法讀取該版本的更新記錄。<br>${window.formatFetchErrorReason(chunkResult)}`, logRetryBtn)
+                    ? window.getSystemErrorHtml('Loading failed', `無法讀取該版本的更新記錄。<br>${window.formatFetchErrorReason(chunkResult)}`, logRetryBtn)
                     : `<div class="markdown-body" style="margin-top: -0.5rem;">${marked.parse(logContent || '')}</div>`;
                 modalBody.innerHTML = `${renderedBody}${navCardsHtml}`;
 
@@ -8327,7 +8328,7 @@ async function checkSystemVersionAndBoot() {
                 if (fallbackP) setTimeout(() => window.openProjectIndex(fallbackP), 300);
 
                 if (sysIntent === 'changelog' && (new URLSearchParams(window.location.search).get('sys') || '').toLowerCase() !== 'changelog') setTimeout(() => { if (window.showChangelogModal) window.showChangelogModal(true); }, 600); 
-                setTimeout(() => { window.showSystemToast('>_ UPDATE_FAILED', 'CDN_CACHE_DELAY_DETECTED', `已還原為安全狀態`, 12000, 'error'); }, 1000);
+                setTimeout(() => { window.showSystemToast('>_ UPDATE_FAILED', 'CDN_CACHE_DELAY_DETECTED', `已還原為落後版本 ${CONFIG.VERSION}`, 12000, 'error'); }, 1000);
                 return;
             }
             
