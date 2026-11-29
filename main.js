@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.3.3",
+    VERSION: "U1.7.3",
     DEFAULT_THEME: "dark",
     MARQUEE_SPEED: 120,
     FAVICON_LIGHT: "./assets/OG_dark.png",
@@ -192,7 +192,111 @@ const GLOBAL_SVGS = {
     closeXLg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>`,
     refreshLg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"></path><path d="M21 3v5h-5"></path></svg>`,
     trashLg: `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>`,
-    socialShare: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"></path><polyline points="8.5 6.5 12 3 15.5 6.5"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>`
+    socialShare: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 10H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2h-2"></path><polyline points="8.5 6.5 12 3 15.5 6.5"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>`,
+
+    // ⚙️ 選單底部系統工具圖示
+    textScale: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 7 4 4 20 4 20 7"></polyline><line x1="9" y1="20" x2="15" y2="20"></line><line x1="12" y1="4" x2="12" y2="20"></line></svg>`,
+    sysControl: `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>`,
+
+    // 🔺 頁尾觸底標記（支援單一 SVG 字串，或 SVG 字串陣列依序循環排列）
+    endMarker: [
+        `<svg viewBox="0 0 12 10" width="9" height="8" fill="currentColor" aria-hidden="true"><polygon points="6,1 11,9 1,9"/></svg>`,
+        `<svg viewBox="0 0 12 10" width="9" height="8" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linejoin="round" aria-hidden="true"><polygon points="6,1.6 10.6,8.8 1.4,8.8"/></svg>`
+    ]
+};
+
+// ==========================================
+// ✨ 頁尾觸底標記渲染引擎（支援單一 SVG 字串或陣列依序鋪滿）
+// ==========================================
+window.getEndMarkerHtml = function(extraClass = '') {
+    const cls = extraClass ? `sys-end-marker ${extraClass}` : 'sys-end-marker';
+    return `<div class="${cls}" aria-hidden="true"></div>`;
+};
+
+window.syncEndMarkers = function(root = document) {
+    const raw = GLOBAL_SVGS.endMarker;
+    const svgs = Array.isArray(raw)
+        ? raw.filter(item => typeof item === 'string' && item.trim())
+        : (typeof raw === 'string' && raw.trim() ? [raw] : []);
+
+    const scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+    const markers = scope.classList?.contains('sys-end-marker')
+        ? [scope]
+        : Array.from(scope.querySelectorAll('.sys-end-marker'));
+    if (markers.length === 0) return;
+
+    const patternKey = svgs.join('||');
+    markers.forEach((el) => {
+        if (svgs.length === 0) {
+            el.innerHTML = '';
+            delete el.dataset.endMarkerCount;
+            delete el.dataset.endMarkerKey;
+            return;
+        }
+        const width = el.clientWidth;
+        if (width <= 0) return;
+
+        const style = getComputedStyle(el);
+        const itemSize = parseFloat(style.getPropertyValue('--end-marker-size')) || 9;
+        const gapSize = parseFloat(style.getPropertyValue('--end-marker-gap')) || 10;
+        const step = Math.max(4, itemSize + gapSize);
+        const count = Math.max(1, Math.floor((width + gapSize) / step));
+
+        if (Number(el.dataset.endMarkerCount) === count && el.dataset.endMarkerKey === patternKey) {
+            return;
+        }
+
+        let html = '';
+        for (let i = 0; i < count; i++) {
+            html += `<span class="sys-end-marker-item">${svgs[i % svgs.length]}</span>`;
+        }
+        el.innerHTML = html;
+        el.dataset.endMarkerCount = String(count);
+        el.dataset.endMarkerKey = patternKey;
+    });
+};
+
+window.syncTextScaleButtonUI = function() {
+    const sizes = ['100%', '110%', '125%'];
+    const idx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
+    const label = sizes[idx] || '100%';
+    const scaleBtn = document.querySelector('#fullscreen-menu .menu-sys-btn[data-sys-role="text-scale"]')
+        || document.querySelector('#fullscreen-menu .menu-sys-btn[onclick*="toggleTextScale"]');
+    if (!scaleBtn) return;
+    scaleBtn.classList.toggle('is-scaled', idx > 0);
+    const chip = scaleBtn.querySelector('.menu-sys-scale-chip');
+    if (chip) chip.textContent = label;
+};
+
+window.initMenuFooterControls = function() {
+    const menuFooter = document.querySelector('#fullscreen-menu .fullscreen-nav-footer');
+    if (!menuFooter) return;
+
+    const scaleBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="toggleTextScale"]');
+    if (scaleBtn) {
+        scaleBtn.dataset.sysRole = 'text-scale';
+        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span>字體</span><span class="menu-sys-scale-chip" id="menu-text-scale-label">100%</span>`;
+    }
+
+    const sysBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="showSystemReloadModal"]');
+    if (sysBtn) {
+        sysBtn.dataset.sysRole = 'sys-control';
+        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span>系統管理</span>`;
+    }
+
+    window.syncTextScaleButtonUI();
+};
+
+window.initStaticEndMarkers = function() {
+    const footer = document.querySelector('footer');
+    if (footer && !footer.querySelector('.sys-end-marker')) {
+        footer.insertAdjacentHTML('beforeend', window.getEndMarkerHtml('is-footer-marker'));
+    }
+    const menuFooter = document.querySelector('#fullscreen-menu .fullscreen-nav-footer');
+    if (menuFooter && !menuFooter.querySelector('.sys-end-marker')) {
+        menuFooter.insertAdjacentHTML('beforeend', window.getEndMarkerHtml('is-menu-marker'));
+    }
+    window.syncEndMarkers(document);
 };
 
 // ==========================================
@@ -663,10 +767,30 @@ window.downloadViaBlob = async function(url, filename, isNewTab = false) {
         if (!response.ok) throw new Error("Network response was not ok");
         const blob = await response.blob();
         
-        // ✨ 記憶體防護鎖：把 Blob 綁在頂層物件，告訴 iOS「我還在用它，不要清掉！」
-        if (isNewTab) window.__pwa_blob_cache = blob; 
-        
         const blobUrl = window.URL.createObjectURL(blob);
+        // ✨ 記憶體防護鎖：暫存目前開啟的 Blob，返回前景後再延遲釋放，避免大 PDF 撐爆 iOS PWA 記憶體導致系統殺程序重載
+        if (isNewTab) {
+            if (window.__pwa_blob_url && window.__pwa_blob_url !== blobUrl) {
+                try { window.URL.revokeObjectURL(window.__pwa_blob_url); } catch (_) {}
+            }
+            window.__pwa_blob_cache = blob;
+            window.__pwa_blob_url = blobUrl;
+            if (!window._pwaBlobCleanupBound) {
+                window._pwaBlobCleanupBound = true;
+                document.addEventListener('visibilitychange', () => {
+                    if (document.visibilityState === 'visible' && window.__pwa_blob_url) {
+                        const urlToRevoke = window.__pwa_blob_url;
+                        setTimeout(() => {
+                            if (window.__pwa_blob_url === urlToRevoke) {
+                                try { window.URL.revokeObjectURL(urlToRevoke); } catch (_) {}
+                                window.__pwa_blob_url = null;
+                                window.__pwa_blob_cache = null;
+                            }
+                        }, 2000);
+                    }
+                });
+            }
+        }
         const a = document.createElement('a');
         a.style.display = 'none';
         a.href = blobUrl;
@@ -738,7 +862,9 @@ window.safeFetchWithGuard = async function(url, options = {}) {
     window._activeFetcher = new AbortController();
     const controller = window._activeFetcher;
 
-    window.toggleLoading(true, options.loadingText || 'FETCHING_DATA...');
+    window.toggleLoading(true, options.loadingText || 'FETCHING_DATA...', {
+        onCancel: () => controller.abort()
+    });
     document.body.style.cursor = 'wait';
 
     let isTimeout = false;
@@ -746,7 +872,7 @@ window.safeFetchWithGuard = async function(url, options = {}) {
     const timeoutId = setTimeout(() => { isTimeout = true; controller.abort(); }, 8000);
 
     try {
-        await window.debugDelay();
+        await window.debugDelay(controller.signal);
         const res = await fetch(url, { signal: controller.signal });
         status = res.status;
         if (!res.ok) throw new Error(`HTTP ${status}`);
@@ -770,10 +896,24 @@ window.safeFetchWithGuard = async function(url, options = {}) {
 // ==========================================
 // ✨ 測試用延遲引擎 (Debug Delay Engine)
 // ==========================================
-window.debugDelay = async function() {
+window.debugDelay = async function(signal = null) {
     if (CONFIG.DEBUG_FETCH_DELAY > 0) {
         console.log(`[SYS_DEBUG] 強制暫停 ${CONFIG.DEBUG_FETCH_DELAY} 毫秒...`);
-        await new Promise(resolve => setTimeout(resolve, CONFIG.DEBUG_FETCH_DELAY));
+        await new Promise((resolve, reject) => {
+            if (signal?.aborted) {
+                reject(new DOMException('Aborted', 'AbortError'));
+                return;
+            }
+            const onAbort = () => {
+                clearTimeout(timer);
+                reject(new DOMException('Aborted', 'AbortError'));
+            };
+            const timer = setTimeout(() => {
+                signal?.removeEventListener('abort', onAbort);
+                resolve();
+            }, CONFIG.DEBUG_FETCH_DELAY);
+            signal?.addEventListener('abort', onAbort, { once: true });
+        });
     }
 };
 
@@ -1468,6 +1608,7 @@ window.applyTextScale = function() {
     // ✨ 全站縮放：100% (標準) -> 110% (微放) -> 125% (大字)
     const sizes = ['100%', '110%', '125%'];
     document.documentElement.style.setProperty('--sys-base-font-size', sizes[window.currentTextScale]);
+    if (window.syncTextScaleButtonUI) window.syncTextScaleButtonUI();
     
     const recalcTabs = () => {
         const viewArticle = document.getElementById('view-article');
@@ -1939,12 +2080,21 @@ window.simulateHoverFlash = function(element, duration = 700) {
 };
 
 // 5. 統一系統錯誤畫面生成器
-window.getSystemErrorHtml = function(title, msg) {
+window.formatFetchErrorReason = function(fetchResult, fallback = '請確認網路連線後重試。') {
+    if (!fetchResult) return fallback;
+    if (fetchResult.isOffline) return '目前無網路連線，請確認連線後重試。';
+    if (fetchResult.isTimeout) return '連線逾時，請稍後重試。';
+    if (fetchResult.status) return `伺服器回應錯誤 (HTTP ${fetchResult.status})，請稍後重試。`;
+    return fallback;
+};
+
+window.getSystemErrorHtml = function(title, msg, actionHtml = '') {
     return `
     <div class="sys-error-layout" style="padding: 3rem 0;">
         ${GLOBAL_SVGS.errorAlert.replace('<svg ', '<svg class="sys-error-icon" ')}
         <h2 style="margin:0; color:var(--error-color); font-size:1.5rem;">${title}</h2>
         <p class="sys-error-desc">${msg}</p>
+        ${actionHtml}
     </div>`;
 };
 
@@ -2276,7 +2426,7 @@ window.showSystemToast = function(title, msg, subMsg, duration = 12000, type = '
 // ==========================================
 // ✨ 全域載入中指示器 (Global Loading Engine)
 // ==========================================
-window.toggleLoading = function(show, text = 'FETCHING_DATA...') {
+window.toggleLoading = function(show, text = 'FETCHING_DATA...', options = {}) {
     let loader = document.getElementById('sys-loader');
     if (!loader) {
         loader = document.createElement('div');
@@ -2284,15 +2434,29 @@ window.toggleLoading = function(show, text = 'FETCHING_DATA...') {
         loader.innerHTML = `
             ${GLOBAL_SVGS.spinner}
             <span id="sys-loader-text"></span>
+            <button type="button" id="sys-loader-cancel" class="sys-loader-cancel is-hidden" aria-label="取消載入" title="取消載入">${GLOBAL_SVGS.closeX}</button>
         `;
         document.body.appendChild(loader);
     }
-    
+    const cancelBtn = document.getElementById('sys-loader-cancel');
     if (show) {
         document.getElementById('sys-loader-text').innerText = text;
+        if (cancelBtn) {
+            if (typeof options?.onCancel === 'function') {
+                cancelBtn.classList.remove('is-hidden');
+                cancelBtn.onclick = (e) => {
+                    e.stopPropagation();
+                    options.onCancel();
+                };
+            } else {
+                cancelBtn.classList.add('is-hidden');
+                cancelBtn.onclick = null;
+            }
+        }
         void loader.offsetWidth; // 強制重繪，確保動畫順暢
         loader.classList.add('is-active');
     } else {
+        if (cancelBtn) cancelBtn.onclick = null;
         loader.classList.remove('is-active');
     }
 };
@@ -6153,6 +6317,7 @@ window.syncModalHeaderLayouts = function() {
     if (window.syncIndexHeaderLayout) window.syncIndexHeaderLayout();
     if (window.syncArticleHeaderLayout) window.syncArticleHeaderLayout();
     if (window.syncIndexDescWrap) window.syncIndexDescWrap();
+    if (window.syncEndMarkers) window.syncEndMarkers(document.getElementById('view-index') || document);
     if (window.updateTopBarHeight) window.updateTopBarHeight();
 };
 
@@ -6631,6 +6796,7 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
                         });
                         html += `</ul>`;
                     }
+                    html += window.getEndMarkerHtml('is-index-marker');
                     listContainer.innerHTML = html;
                 } // ✨ 結束 forceRegenerateHTML 區塊
 
@@ -6753,7 +6919,7 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
 // ==========================================
 // 打開具體的「文章內文」
 // ==========================================
-window.openArticle = async function(projectId, articleIndex, isFromHistory = false, restoreScrollTop = 0, targetHash = null, restoreInnerScrolls = [], restoreActiveTabs = []) {
+window.openArticle = async function(projectId, articleIndex, isFromHistory = false, restoreScrollTop = 0, targetHash = null, restoreInnerScrolls = [], restoreActiveTabs = [], forceRetry = false) {
     window.checkUpdatesInBackground?.();
     const proj = window.siteProjects.find(p => p.id === projectId);
     if (!proj || !Array.isArray(proj.articles)) return;
@@ -6865,12 +7031,24 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
     
     // 驗證 contents.json，失敗時保留文章操作，只替換內文。
     const hasContentPath = typeof article.content_path === 'string' && article.content_path.trim() !== '';
+    const requestUrl = hasContentPath
+        ? (forceRetry ? window.withRetryParam(article.content_path) : article.content_path)
+        : '';
     const navigation = window.beginModalNavigation();
     const fetchResult = hasContentPath
-        ? await window.safeFetchWithGuard(article.content_path, { isJson: true })
+        ? await window.safeFetchWithGuard(requestUrl, { isJson: true })
         : { success: false, isInvalidData: true };
 
-    if (fetchResult.aborted || navigation !== window._modalNavigation) return;
+    if (fetchResult.aborted || navigation !== window._modalNavigation) {
+        // 取消載入時回滾剛推入的歷史紀錄，避免返回鍵出現幽靈項目
+        if (!isFromHistory && Array.isArray(window.historyStack) && window.historyStack.length > 0) {
+            const last = window.historyStack[window.historyStack.length - 1];
+            if (last.projectId === projectId && last.articleIndex === articleIndex) {
+                window.historyStack.pop();
+            }
+        }
+        return;
+    }
 
     const hasContent = fetchResult.success && fetchResult.data && typeof fetchResult.data.content === 'string';
     if (!hasContent) {
@@ -6911,7 +7089,11 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                     window.grantDetailKeys([proj.key, article.key]);
                 } else {
                     const articleName = window.escapeHtml(window.parseDynamicText(String(article.title || article.id || articleIndex), 'TOOLTIP'));
-                    viewArticle.innerHTML = window.getSystemErrorHtml('Loading failed', `文章「${articleName}」載入失敗。`);
+                    const reason = window.formatFetchErrorReason(fetchResult, '無法讀取文章內容，請稍後重試。');
+                    const safeProjId = window.escapeJsSingleQuote(projectId);
+                    const hashArg = targetHash ? `'${window.escapeJsSingleQuote(targetHash)}'` : 'null';
+                    const retryBtnHtml = `<button type="button" class="btn sys-error-btn" onclick="window.openArticle('${safeProjId}', ${articleIndex}, true, ${restoreScrollTop || 0}, ${hashArg}, [], [], true)">${GLOBAL_SVGS.retry} 重新載入</button>`;
+                    viewArticle.innerHTML = window.getSystemErrorHtml('Loading failed', `文章「${articleName}」載入失敗。<br>${reason}`, retryBtnHtml);
                     window.updateRouteState(projectId, article.id || articleIndex, targetHash);
                 }
             }
@@ -7531,7 +7713,9 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
             }
 
             if (isError) {
-                modalBody.innerHTML = window.getSystemErrorHtml('System Error', `無法載入 ${title} 檔案。`);
+                window._retrySystemMarkdownModal = () => window.showSystemMarkdownModal(title, badgeText, fetchUrl, cacheKey, extraHtml, options);
+                const sysRetryBtn = `<button type="button" class="btn sys-error-btn" onclick="window._retrySystemMarkdownModal?.()">${GLOBAL_SVGS.retry} 重新載入</button>`;
+                modalBody.innerHTML = window.getSystemErrorHtml('System Error', `無法載入 ${title} 檔案。`, sysRetryBtn);
             } else {
                 // ✨ 核心修改：將 ${extraHtml} 移到 .markdown-body 的上方！
                 // 同時微調 markdown-body 的 marginTop，讓它與上方按鈕保持完美間距
@@ -7841,6 +8025,9 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                             isFirstGroup = false;
                         });
 
+                        if (listHTML) {
+                            listHTML += window.getEndMarkerHtml('is-index-marker');
+                        }
                         viewIndex.innerHTML = listHTML;
                         viewIndex.dataset.viewMode = 'changelog';
                         viewIndex.dataset.changelogVersion = currentVersionKey;
@@ -7889,7 +8076,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
     };
 
     // 3. 渲染第二層：詳細記錄
-    window.renderChangelogDetail = async function(logId) {
+    window.renderChangelogDetail = async function(logId, forceRetry = false) {
         // ✨ 若目前正位於版本清單頁 (#view-index)，記錄當下的清單捲動位置
         const viewIndex = document.getElementById('view-index');
         const isFromChangelogIndex = Boolean(viewIndex && viewIndex.style.display !== 'none' && viewIndex.dataset.viewMode === 'changelog');
@@ -7908,10 +8095,12 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
         // ✨ 比照一般文章：一律走 beginModalNavigation + safeFetchWithGuard 顯示載入中膠囊（由 ?v=Hash 走瀏覽器快取）
         let logContent = typeof targetLog.content === 'string' ? targetLog.content : null;
         let contentLoadError = false;
+        let chunkResult = null;
         if (logContent === null) {
             const detailNav = window.beginModalNavigation();
-            const fetchUrl = targetLog.content_path || `./api/_changelogs/${encodeURIComponent(targetLog.id)}.json`;
-            const chunkResult = await window.safeFetchWithGuard(fetchUrl, { isJson: true });
+            const baseFetchUrl = targetLog.content_path || `./api/_changelogs/${encodeURIComponent(targetLog.id)}.json`;
+            const fetchUrl = forceRetry ? window.withRetryParam(baseFetchUrl) : baseFetchUrl;
+            chunkResult = await window.safeFetchWithGuard(fetchUrl, { isJson: true });
             if (chunkResult.aborted || detailNav !== window._modalNavigation) return;
             if (chunkResult.success && chunkResult.data && typeof chunkResult.data.content === 'string') {
                 logContent = chunkResult.data.content;
@@ -7949,8 +8138,10 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                     ? `<div class="article-nav-cards">${makeNavCard(prevLog, 'prev')}${makeNavCard(nextLog, 'next')}</div>`
                     : '';
 
+                const safeLogId = window.escapeJsSingleQuote(targetLog.id);
+                const logRetryBtn = `<button type="button" class="btn sys-error-btn" onclick="window.renderChangelogDetail('${safeLogId}', true)">${GLOBAL_SVGS.retry} 重新載入</button>`;
                 const renderedBody = contentLoadError
-                    ? window.getSystemErrorHtml('日誌載入失敗', '無法讀取該版本的更新記錄，請確認網路連線後重試。')
+                    ? window.getSystemErrorHtml('日誌載入失敗', `無法讀取該版本的更新記錄。<br>${window.formatFetchErrorReason(chunkResult)}`, logRetryBtn)
                     : `<div class="markdown-body" style="margin-top: -0.5rem;">${marked.parse(logContent || '')}</div>`;
                 modalBody.innerHTML = `${renderedBody}${navCardsHtml}`;
 
@@ -8751,13 +8942,18 @@ document.addEventListener('click', (e) => {
 // ==========================================
 // ✨ 全域網路狀態監聽引擎 (Network Status Monitor)
 // ==========================================
+let _wasNetworkOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+
 window.addEventListener('online', () => {
+    // iOS PWA 從外部 PDF 檢視器或背景切回時常會補發 online 事件；僅在確實斷線過後才重整
+    if (!_wasNetworkOffline) return;
+    _wasNetworkOffline = false;
     console.log("[SYS_NET] 網路連線已恢復，準備重新載入...");
-    // 網路恢復時，為了確保資料完整性，直接重整頁面
     window.location.reload(); 
 });
 
 window.addEventListener('offline', () => {
+    _wasNetworkOffline = true;
     console.warn("[SYS_NET] 網路連線已中斷！");
     
     // 如果系統有載入畫面的遮罩卡著，強制關閉它
@@ -8787,6 +8983,7 @@ window.addEventListener('resize', () => {
         window._checkMobileLayout?.();
         window.syncCardMetaLayout?.();
         window.syncSocialIconsLayout?.();
+        window.syncEndMarkers?.(document);
         if (modalOverlay?.classList.contains('active')) {
             window.syncModalHeaderLayouts?.();
         }
@@ -8894,6 +9091,7 @@ function initThemeAndMenu() {
         setInteractiveLayer(fullscreenMenu, !fullscreenMenu.classList.contains('active'));
         if (fullscreenMenu.classList.contains('active')) {
             window.lockScroll();
+            window.syncEndMarkers?.(fullscreenMenu);
         } else {
             // ✨ 延遲 600 毫秒，等選單完全滑出畫面後，再解鎖捲軸！
             setTimeout(() => window.unlockScroll(), 600); 
@@ -9264,6 +9462,8 @@ document.addEventListener('DOMContentLoaded', () => {
     initThemeAndMenu();
     initMobileLayoutAndLightboxGestures();
     window.renderSocialLinks();
+    window.initMenuFooterControls();
+    window.initStaticEndMarkers();
     // Read the current data-version manifest before prefetching independent resources.
     checkSystemVersionAndBoot().then(() => {
         window.getMermaidStyles();
