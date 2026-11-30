@@ -90,9 +90,9 @@ CLI_TASKS = {
     },
     'prepare': {
         'num': '8',
-        'name': '打包公開站點驗證',
-        'desc': '執行 tools.deployment.prepare_public_site 檢查 .gh-pages-temp 與排除規則',
-        'cmd': [sys.executable, '-u', '-m', 'tools.deployment.prepare_public_site'],
+        'name': '公開站點驗證（不產出暫存目錄）',
+        'desc': '執行 tools.deployment.prepare_public_site --no-stage 驗證發布完整性與排除規則（不建立 .gh-pages-temp）',
+        'cmd': [sys.executable, '-u', '-m', 'tools.deployment.prepare_public_site', '--no-stage'],
     },
 }
 

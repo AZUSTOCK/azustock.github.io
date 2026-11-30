@@ -1911,7 +1911,7 @@ window.initPWAPullToRefresh = function() {
     hideIndicator(false);
 
     document.addEventListener('touchstart', (e) => {
-        if (isRefreshing) return;
+        if (isRefreshing || Date.now() < ignorePullUntil) return;
         if (e.touches.length !== 1) {
             if (gesture) cancelGesture();
             ignoreUntilAllReleased = true;
@@ -2038,8 +2038,13 @@ window.initPWAPullToRefresh = function() {
         ignoreUntilAllReleased = e.touches.length > 0;
     });
 
+    let ignorePullUntil = 0;
     document.addEventListener('visibilitychange', () => {
-        if (document.hidden && gesture && !isRefreshing) cancelGesture();
+        if (gesture && !isRefreshing) cancelGesture();
+        ignoreUntilAllReleased = false;
+        if (!document.hidden) {
+            ignorePullUntil = Date.now() + 600;
+        }
     });
 };
 
@@ -8992,14 +8997,30 @@ document.addEventListener('click', (e) => {
 let _wasNetworkOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
 
 window.addEventListener('online', () => {
-    // iOS PWA 從外部 PDF 檢視器或背景切回時常會補發 online 事件；僅在確實斷線過後才重整
+    // iOS/行動端 PWA 從外部 PDF 檢視器或背景切回時，系統常會先觸發背景 offline 再補發 online。
+    // 若頁面已完成初始化或正在閱讀文章／彈窗，絕不自動重整，僅提示連線恢復。
     if (!_wasNetworkOffline) return;
     _wasNetworkOffline = false;
-    console.log("[SYS_NET] 網路連線已恢復，準備重新載入...");
-    window.location.reload(); 
+    const hasLoadedSite = Array.isArray(window.siteProjects) && window.siteProjects.length > 0;
+    const modalOpen = Boolean(document.getElementById('md-modal')?.classList.contains('active'));
+    if (hasLoadedSite || modalOpen) {
+        console.log("[SYS_NET] 網路連線已恢復（保留目前閱讀狀態，不觸發重整）。");
+        window.showSystemToast?.(
+            '>_ SYSTEM_ONLINE',
+            '網路連線已恢復',
+            '已保留您目前的閱讀進度。',
+            4000,
+            'success'
+        );
+        return;
+    }
+    console.log("[SYS_NET] 網路連線已恢復，重新載入初始資料...");
+    window.location.reload();
 });
 
 window.addEventListener('offline', () => {
+    // 頁面處於背景（例如 PWA 開啟外部 PDF 檢視器）時忽略系統休眠造成的假性斷線。
+    if (document.hidden) return;
     _wasNetworkOffline = true;
     console.warn("[SYS_NET] 網路連線已中斷！");
     
@@ -9012,7 +9033,7 @@ window.addEventListener('offline', () => {
     window.showSystemToast(
         '>_ SYSTEM_OFFLINE', 
         '網路連線中斷', 
-        '請檢查您的網路設定，連線恢復後系統將自動重整。', 
+        '請檢查您的網路設定，連線恢復後可繼續瀏覽。', 
         12000, 
         'error'
     );

@@ -421,20 +421,26 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, s
     else:
         svgs = validate_svgs(svgs)
     config=CONFIG if config is None else validate_config(config, svgs=svgs)
+    from tools.build.bundle_frontend import JS_CONFIG_MODULE, JS_SRC_REL, assemble_js, has_js_modules
     jp,cp=root/'main.js',root/'style.css'
-    js,css=jp.read_text(encoding='utf-8'),cp.read_text(encoding='utf-8')
+    modular_js = has_js_modules(root)
+    cfg_jp = (root / JS_SRC_REL / JS_CONFIG_MODULE) if modular_js else jp
+    cfg_js = cfg_jp.read_text(encoding='utf-8')
+    main_js_old = jp.read_text(encoding='utf-8') if jp.is_file() else ''
+    css=cp.read_text(encoding='utf-8')
     if version is None:
-        version = extract_js_version(js)
+        version = extract_js_version(cfg_js)
     if not isinstance(version,str) or not version or any(c.isspace() or c in '<>"\'&\\' for c in version):
         raise ValueError('Invalid system version')
-    generated_js=replace_region(js,'SITE CONFIG',render_js_config(config,version,ci))
-    generated_js=replace_region(generated_js,'SENSITIVE TEMPLATES','window.SENSITIVE_TEMPLATES = '+js_json(config['sensitive_templates'])+';')
-    generated_js=replace_region(generated_js,'STATUS GROUPS','window.STATUS_LIST = '+js_json(config['status']['groups'])+';')
-    if svgs is not None and '// BEGIN GENERATED GLOBAL SVGS' in generated_js:
-        generated_js=replace_region(generated_js,'GLOBAL SVGS',render_global_svgs(svgs))
+    generated_cfg_js=replace_region(cfg_js,'SITE CONFIG',render_js_config(config,version,ci))
+    generated_cfg_js=replace_region(generated_cfg_js,'SENSITIVE TEMPLATES','window.SENSITIVE_TEMPLATES = '+js_json(config['sensitive_templates'])+';')
+    generated_cfg_js=replace_region(generated_cfg_js,'STATUS GROUPS','window.STATUS_LIST = '+js_json(config['status']['groups'])+';')
+    if svgs is not None and '// BEGIN GENERATED GLOBAL SVGS' in generated_cfg_js:
+        generated_cfg_js=replace_region(generated_cfg_js,'GLOBAL SVGS',render_global_svgs(svgs))
+    generated_js = assemble_js(root, overrides={JS_CONFIG_MODULE: generated_cfg_js}) if modular_js else generated_cfg_js
     generated_css=replace_region(css,'THEMES',render_themes(config),True)
     generated_css=replace_region(generated_css,'STATUS PALETTE',render_palette(config),True)
-    targets=[(jp,js,generated_js),(cp,css,generated_css)]
+    targets=[(cfg_jp,cfg_js,generated_cfg_js),(jp,main_js_old,generated_js),(cp,css,generated_css)] if modular_js else [(jp,cfg_js,generated_js),(cp,css,generated_css)]
     hp=root/'index_local.html'
     if hp.is_file():
         html=hp.read_text(encoding='utf-8')

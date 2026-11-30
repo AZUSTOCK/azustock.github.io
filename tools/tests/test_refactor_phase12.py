@@ -116,5 +116,52 @@ class Phase12RefactorTests(unittest.TestCase):
                 self.assertIsNotNone(importlib.import_module(mod))
 
 
+
+    def test_frontend_js_modules_assemble_identically_and_excluded_from_public(self):
+        from tools.build.bundle_frontend import assemble_js, has_js_modules, list_js_modules
+        from tools.deployment.prepare_public_site import should_exclude
+        self.assertTrue(has_js_modules(cfg.ROOT_DIR))
+        self.assertEqual(len(list_js_modules(cfg.ROOT_DIR)), 9)
+        self.assertEqual(assemble_js(cfg.ROOT_DIR), (cfg.ROOT_DIR / 'main.js').read_text(encoding='utf-8'))
+        self.assertTrue(should_exclude('src/js/01_config.js'))
+
+    def test_inject_syncs_modular_src_js_and_main_js(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'src' / 'js').mkdir(parents=True)
+            for p in (cfg.ROOT_DIR / 'src' / 'js').glob('*.js'):
+                (root / 'src' / 'js' / p.name).write_text(p.read_text(encoding='utf-8'), encoding='utf-8')
+            for name in ('main.js', 'style.css', 'index_local.html'):
+                (root / name).write_text((cfg.ROOT_DIR / name).read_text(encoding='utf-8'), encoding='utf-8')
+            config = deepcopy(cfg.CONFIG)
+            config['frontend']['DEBUG_FETCH_DELAY'] = 77
+            changed = cfg.inject(root, config=config, minify=False)
+            self.assertIn('01_config.js', changed)
+            self.assertIn('main.js', changed)
+            self.assertIn('DEBUG_FETCH_DELAY: 77', (root / 'src' / 'js' / '01_config.js').read_text(encoding='utf-8'))
+            self.assertIn('DEBUG_FETCH_DELAY: 77', (root / 'main.js').read_text(encoding='utf-8'))
+            mod2 = root / 'src' / 'js' / '02_core_utils.js'
+            mod2.write_text(mod2.read_text(encoding='utf-8') + '\n// modular test edit\n', encoding='utf-8')
+            with self.assertRaises(ValueError):
+                cfg.inject(root, config=config, check=True, minify=False)
+            cfg.inject(root, config=config, minify=False)
+            self.assertIn('// modular test edit', (root / 'main.js').read_text(encoding='utf-8'))
+
+
+
+    def test_prepare_public_site_no_stage_leaves_no_gh_pages_temp(self):
+        from tools.deployment import prepare_public_site as pps
+        from tools.tests.test_public_site import PublicSiteTests
+        case = PublicSiteTests()
+        case.setUp()
+        try:
+            rc = pps.main(['--root', str(case.root), '--no-stage'])
+            self.assertEqual(rc, 0)
+            self.assertFalse((case.root / '.gh-pages-temp').exists())
+            self.assertTrue((case.root / 'tools' / 'public-site-inventory' / 'summary.md').is_file())
+        finally:
+            case.doCleanups()
+
+
 if __name__ == '__main__':
     unittest.main()

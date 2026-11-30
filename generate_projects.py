@@ -690,6 +690,12 @@ def generate_version_json(latest_version=_UNSET, is_github_actions=False, *, pre
         new_js_content = replace_config_version(js_content, latest_version)
         if js_content != new_js_content:
             atomic_write(JS_SOURCE_PATH, new_js_content, _FILE_HASH_MEMO)
+            cfg_mod_path = ROOT_DIR / 'src' / 'js' / '01_config.js'
+            if cfg_mod_path.is_file():
+                cfg_mod_txt = cfg_mod_path.read_text(encoding='utf-8')
+                new_cfg_mod = replace_config_version(cfg_mod_txt, latest_version)
+                if new_cfg_mod != cfg_mod_txt:
+                    atomic_write(cfg_mod_path, new_cfg_mod, _FILE_HASH_MEMO)
             cout.success(f"成功將 {JS_SOURCE_PATH} 版號同步更新為 {latest_version}")
         else:
             cout.skip(f"{JS_SOURCE_PATH} 設定已是最新，無須修改。", indent=0)
@@ -1353,6 +1359,14 @@ if __name__ == "__main__":
       with file_lock("tools/.cache/site_build.lock"):
         is_github_actions = os.getenv("GITHUB_ACTIONS") == "true"
         cout.start_timer("full_build")
+        from tools.build.bundle_frontend import bundle_js, has_js_modules, list_js_modules
+        if has_js_modules(ROOT_DIR):
+            cout.stage("前端模組合併", "從 src/js/*.js 合併輸出 main.js...", icon_key='stage')
+            with cout.timer("前端模組合併"):
+                if bundle_js(ROOT_DIR, hash_memo=_FILE_HASH_MEMO):
+                    cout.success(f"已從 {len(list_js_modules(ROOT_DIR))} 個模組重新合併 main.js", icon_key='stage')
+                else:
+                    cout.skip("main.js 與 src/js/*.js 已完全同步，無須重新合併。", indent=0)
         cout.stage("設定檢查與注入", "驗證 site_config.json / svgs.json 並同步至 main.js、style.css 與 index_local.html...", icon_key='config')
         changed_cfg = inject(ROOT_DIR, ci=is_github_actions, minify=False)
         if changed_cfg:
