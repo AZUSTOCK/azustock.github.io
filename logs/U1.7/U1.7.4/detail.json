@@ -1,7 +1,7 @@
 {
   "version": "U1.7.3.3",
-  "date": "",
-  "status": "MAJOR,HOTFIX,FEATURE,REFACTOR,PATCH",
-  "description": "",
+  "date": "2026-11-30",
+  "status": "FEATURE,REFACTOR,PATCH",
+  "description": "Modularized build pipeline & CI workflow, added local Site Config/Debug web console & end markers, and refined error/tooltip/mobile UX.",
   "hidden": true
 }
