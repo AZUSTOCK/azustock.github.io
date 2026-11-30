@@ -1,4 +1,4 @@
-"""Azustock UI Live Studio：本機即時預覽、主題變數調參、元件點選微調、Diff 預覽與安全寫回。"""
+"""Azustock UI Live Studio：本機即時預覽、主題變數調參、全規則樣式/動效/顏色檢視、SVG 替換(可接 azusvg)、Diff 預覽與安全寫回。"""
 import argparse
 from datetime import datetime, timezone
 import difflib
@@ -35,6 +35,8 @@ RE_OVERRIDE_BLOCK = re.compile(
 RE_CSS_RULE = re.compile(r'([^{}]+?)\s*\{([^{}]*)\}', re.DOTALL)
 RE_ROOT_BLOCK = re.compile(r'(?m)^:root\s*\{([^}]*)\}')
 RE_CSS_VAR = re.compile(r'(--[\w-]+)\s*:\s*([^;]+);')
+RE_SVG_TAG = re.compile(r'<svg\b[^>]*>.*?</svg>', re.DOTALL | re.IGNORECASE)
+RE_GLOBAL_SVGS_BLOCK = re.compile(r'const\s+GLOBAL_SVGS\s*=\s*\{(.*?)\n\};', re.DOTALL)
 
 
 def _format_json(data: dict) -> str:
@@ -54,6 +56,22 @@ def _build_diff(old_text: str, new_text: str, label: str) -> str:
 def _check_balanced_braces(css_text: str):
     if css_text.count('{') != css_text.count('}'):
         raise ValueError(f"CSS 大括號數量不平衡（{{={css_text.count('{')}, }}={css_text.count('}')}），已取消寫入。")
+
+
+def _normalize_svg(svg_text: str) -> str:
+    s = re.sub(r'\s+', ' ', str(svg_text or '').strip())
+    s = re.sub(r'>\s+<', '><', s)
+    s = s.replace('"', "'")
+    return s
+
+
+def _validate_svg(svg_text: str) -> str:
+    s = str(svg_text or '').strip()
+    if not re.match(r'^<svg\b', s, re.IGNORECASE) or not re.search(r'</svg>$', s, re.IGNORECASE):
+        raise ValueError('SVG 內容必須以 <svg ...> 開頭並以 </svg> 結尾。')
+    if re.search(r'<script\b', s, re.IGNORECASE):
+        raise ValueError('基於安全考量，SVG 內容不可包含 <script> 標籤。')
+    return s
 
 
 def parse_root_vars(css_text: str) -> list:
@@ -97,6 +115,95 @@ def parse_override_rules(css_text: str) -> list:
         if decls:
             rules.append({'selector': selector, 'declarations': decls})
     return rules
+
+
+def index_css_selector_lines(css_text: str) -> dict:
+    """建立 selector -> style.css 行號的對照表，方便檢視器顯示原始出處。"""
+    line_map = {}
+    for m in re.finditer(r'(?m)^([ \t]*[^/@\n][^{\n]+?)\s*\{', css_text):
+        sel = re.sub(r'\s+', ' ', m.group(1).strip())
+        if sel.startswith('/*') or not sel:
+            continue
+        line_no = css_text.count('\n', 0, m.start()) + 1
+        line_map.setdefault(sel, line_no)
+    return line_map
+
+
+def locate_svg_in_sources(root: Path, svg_html: str, *, parent_id: str = '') -> dict:
+    """反查被選取的 <svg> 來自 index_local.html 或 main.js (GLOBAL_SVGS)。"""
+    norm_target = _normalize_svg(svg_html)
+    if not norm_target:
+        return {'found': False}
+
+    # 1. Check index_local.html (prefer matching near parent_id if provided)
+    idx_path = root / 'index_local.html'
+    if idx_path.is_file():
+        html = idx_path.read_text(encoding='utf-8')
+        candidates = []
+        for m in RE_SVG_TAG.finditer(html):
+            raw = m.group(0)
+            if _normalize_svg(raw) == norm_target:
+                line_no = html.count('\n', 0, m.start()) + 1
+                near_parent = bool(parent_id and f'id="{parent_id}"' in html[max(0, m.start() - 400):m.start()])
+                candidates.append((0 if near_parent else 1, line_no, raw))
+        if candidates:
+            candidates.sort(key=lambda x: x[0])
+            _, line_no, raw = candidates[0]
+            return {
+                'found': True,
+                'file': 'index_local.html',
+                'target': f'index_local.html:L{line_no}' + (f' (#{parent_id})' if parent_id else ''),
+                'line': line_no,
+                'original_svg': raw,
+            }
+
+    # 2. Check main.js GLOBAL_SVGS
+    js_path = root / 'main.js'
+    if js_path.is_file():
+        js = js_path.read_text(encoding='utf-8')
+        blk = RE_GLOBAL_SVGS_BLOCK.search(js)
+        if blk:
+            block_text = blk.group(1)
+            block_offset = blk.start(1)
+            for m in RE_SVG_TAG.finditer(block_text):
+                raw = m.group(0)
+                if _normalize_svg(raw) == norm_target:
+                    abs_pos = block_offset + m.start()
+                    line_no = js.count('\n', 0, abs_pos) + 1
+                    prefix = block_text[:m.start()]
+                    keys = re.findall(r'(\w+)\s*:\s*(?:`|\[)', prefix)
+                    key_name = keys[-1] if keys else 'unknown'
+                    return {
+                        'found': True,
+                        'file': 'main.js',
+                        'target': f'GLOBAL_SVGS.{key_name} (main.js:L{line_no})',
+                        'line': line_no,
+                        'original_svg': raw,
+                    }
+
+    return {'found': False}
+
+
+def apply_svg_replacements_to_text(text: str, replacements: list, *, is_js_template: bool = False) -> str:
+    out = text
+    for item in replacements:
+        orig = item.get('original_svg') or ''
+        new_svg = _validate_svg(item.get('new_svg') or '')
+        if is_js_template:
+            new_svg = new_svg.replace('`', '\\`').replace('${', '\\${')
+        if orig and orig in out:
+            out = out.replace(orig, new_svg, 1)
+        else:
+            norm_orig = _normalize_svg(orig)
+            replaced = False
+            for m in RE_SVG_TAG.finditer(out):
+                if _normalize_svg(m.group(0)) == norm_orig:
+                    out = out[:m.start()] + new_svg + out[m.end():]
+                    replaced = True
+                    break
+            if not replaced:
+                raise ValueError(f"在檔案中找不到原始 SVG（{item.get('target', 'unknown')}），可能已被外部修改。")
+    return out
 
 
 def render_override_block(rules: list) -> str:
@@ -165,6 +272,8 @@ class UIStudioEngine:
         self.root = Path(root).expanduser().resolve()
         self.config_path = self.root / 'tools' / 'config' / 'site_config.json'
         self.style_path = self.root / 'style.css'
+        self.html_path = self.root / 'index_local.html'
+        self.js_path = self.root / 'main.js'
         self.backup_dir = HERE / 'backups'
         self.lock_path = self.root / 'tools' / '.cache' / 'site_build.lock'
         self.token = secrets.token_hex(24)
@@ -199,8 +308,17 @@ class UIStudioEngine:
                 'default_theme': cfg.get('site', {}).get('default_theme', 'dark'),
                 'root_vars': parse_root_vars(css),
                 'override_rules': parse_override_rules(css),
+                'css_line_map': index_css_selector_lines(css),
                 'backups': self.list_backups(),
             }
+
+    def locate_svg(self, payload: dict) -> dict:
+        with ENGINE_LOCK:
+            return locate_svg_in_sources(
+                self.root,
+                str(payload.get('svg') or ''),
+                parent_id=str(payload.get('parent_id') or ''),
+            )
 
     def get_mtimes(self) -> dict:
         result = {}
@@ -213,6 +331,8 @@ class UIStudioEngine:
         old_cfg = self._read_config()
         old_cfg_raw = self.config_path.read_text(encoding='utf-8-sig')
         old_css = self._read_style()
+        old_html = self.html_path.read_text(encoding='utf-8') if self.html_path.is_file() else ''
+        old_js = self.js_path.read_text(encoding='utf-8') if self.js_path.is_file() else ''
 
         new_cfg = json.loads(json.dumps(old_cfg, ensure_ascii=False))
         theme_updates = payload.get('themes') or {}
@@ -226,7 +346,6 @@ class UIStudioEngine:
         new_cfg_raw = _format_json(new_cfg)
         cfg_changed = (new_cfg_raw != old_cfg_raw)
 
-        # Simulate site_config theme injection into style.css in-memory
         working_css = old_css
         if cfg_changed:
             working_css = sc.replace_region(working_css, 'DARK THEME', sc.render_theme(new_cfg, 'dark'), True)
@@ -238,14 +357,18 @@ class UIStudioEngine:
             override_rules=payload.get('override_rules'),
         )
         css_changed = (new_css != old_css)
+
+        svg_reps = payload.get('svg_replacements') or []
+        html_reps = [r for r in svg_reps if r.get('file') == 'index_local.html']
+        js_reps = [r for r in svg_reps if r.get('file') == 'main.js']
+        new_html = apply_svg_replacements_to_text(old_html, html_reps, is_js_template=False) if html_reps else old_html
+        new_js = apply_svg_replacements_to_text(old_js, js_reps, is_js_template=True) if js_reps else old_js
+
         return {
-            'old_cfg_raw': old_cfg_raw,
-            'new_cfg': new_cfg,
-            'new_cfg_raw': new_cfg_raw,
-            'cfg_changed': cfg_changed,
-            'old_css': old_css,
-            'new_css': new_css,
-            'css_changed': css_changed,
+            'old_cfg_raw': old_cfg_raw, 'new_cfg_raw': new_cfg_raw, 'cfg_changed': cfg_changed,
+            'old_css': old_css, 'new_css': new_css, 'css_changed': css_changed,
+            'old_html': old_html, 'new_html': new_html, 'html_changed': (new_html != old_html),
+            'old_js': old_js, 'new_js': new_js, 'js_changed': (new_js != old_js),
         }
 
     def preview_diff(self, payload: dict) -> dict:
@@ -254,15 +377,24 @@ class UIStudioEngine:
             return {
                 'cfg_changed': res['cfg_changed'],
                 'css_changed': res['css_changed'],
+                'html_changed': res['html_changed'],
+                'js_changed': res['js_changed'],
                 'cfg_diff': _build_diff(res['old_cfg_raw'], res['new_cfg_raw'], 'tools/config/site_config.json') if res['cfg_changed'] else '',
                 'css_diff': _build_diff(res['old_css'], res['new_css'], 'style.css') if res['css_changed'] else '',
+                'html_diff': _build_diff(res['old_html'], res['new_html'], 'index_local.html') if res['html_changed'] else '',
+                'js_diff': _build_diff(res['old_js'], res['new_js'], 'main.js') if res['js_changed'] else '',
             }
 
-    def _write_backup(self, cfg_raw: str, css_raw: str) -> str:
+    def _write_backup(self, cfg_raw: str, css_raw: str, html_raw: str, js_raw: str) -> str:
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]
         path = self.backup_dir / f'snapshot_{stamp}.json'
-        payload = json.dumps({'site_config': cfg_raw, 'style_css': css_raw}, ensure_ascii=False)
+        payload = json.dumps({
+            'site_config': cfg_raw,
+            'style_css': css_raw,
+            'index_local_html': html_raw,
+            'main_js': js_raw,
+        }, ensure_ascii=False)
         atomic_write(path, payload)
         for old in sorted(self.backup_dir.glob('snapshot_*.json'), reverse=True)[MAX_BACKUPS:]:
             try:
@@ -274,36 +406,42 @@ class UIStudioEngine:
     def save(self, payload: dict) -> dict:
         with ENGINE_LOCK:
             res = self._compute_proposed(payload)
-            if not res['cfg_changed'] and not res['css_changed']:
-                return {
-                    'saved': False,
-                    'backup': None,
-                    'minified': False,
-                    'minify_note': '',
-                    'state': self.get_state(),
-                }
+            if not any((res['cfg_changed'], res['css_changed'], res['html_changed'], res['js_changed'])):
+                return {'saved': False, 'backup': None, 'minified': False, 'minify_note': '', 'state': self.get_state()}
 
             minified = False
-            minify_note = ''
+            minify_notes = []
             with file_lock(self.lock_path):
-                backup_name = self._write_backup(res['old_cfg_raw'], res['old_css'])
+                backup_name = self._write_backup(res['old_cfg_raw'], res['old_css'], res['old_html'], res['old_js'])
                 if res['cfg_changed']:
                     atomic_write(self.config_path, res['new_cfg_raw'])
                 if res['css_changed']:
                     atomic_write(self.style_path, res['new_css'])
+                if res['html_changed']:
+                    atomic_write(self.html_path, res['new_html'])
+                if res['js_changed']:
+                    atomic_write(self.js_path, res['new_js'])
                 if bool(payload.get('minify')):
-                    try:
-                        import rcssmin  # type: ignore
-                        atomic_write(self.root / 'style.min.css', rcssmin.cssmin(res['new_css']))
-                        minified = True
-                    except Exception as exc:
-                        minify_note = f'未更新 style.min.css（{exc}）'
+                    if res['css_changed']:
+                        try:
+                            import rcssmin  # type: ignore
+                            atomic_write(self.root / 'style.min.css', rcssmin.cssmin(res['new_css']))
+                            minified = True
+                        except Exception as exc:
+                            minify_notes.append(f'未更新 style.min.css（{exc}）')
+                    if res['js_changed']:
+                        try:
+                            import rjsmin  # type: ignore
+                            atomic_write(self.root / 'main.min.js', rjsmin.jsmin(res['new_js']))
+                            minified = True
+                        except Exception as exc:
+                            minify_notes.append(f'未更新 main.min.js（{exc}）')
 
             return {
                 'saved': True,
                 'backup': backup_name,
                 'minified': minified,
-                'minify_note': minify_note,
+                'minify_note': '；'.join(minify_notes),
                 'state': self.get_state(),
             }
 
@@ -315,17 +453,25 @@ class UIStudioEngine:
             snap = json.loads(target.read_text(encoding='utf-8'))
             cfg_raw = snap['site_config']
             css_raw = snap['style_css']
+            html_raw = snap.get('index_local_html')
+            js_raw = snap.get('main_js')
             _check_balanced_braces(css_raw)
             sc.validate_config(json.loads(cfg_raw))
 
             old_cfg_raw = self.config_path.read_text(encoding='utf-8-sig')
             old_css = self._read_style()
+            old_html = self.html_path.read_text(encoding='utf-8') if self.html_path.is_file() else ''
+            old_js = self.js_path.read_text(encoding='utf-8') if self.js_path.is_file() else ''
             minified = False
             minify_note = ''
             with file_lock(self.lock_path):
-                backup_name = self._write_backup(old_cfg_raw, old_css)
+                backup_name = self._write_backup(old_cfg_raw, old_css, old_html, old_js)
                 atomic_write(self.config_path, cfg_raw)
                 atomic_write(self.style_path, css_raw)
+                if html_raw:
+                    atomic_write(self.html_path, html_raw)
+                if js_raw:
+                    atomic_write(self.js_path, js_raw)
                 if minify:
                     try:
                         import rcssmin  # type: ignore
@@ -410,7 +556,9 @@ def create_handler(engine: UIStudioEngine, html_path: Path):
             path = urlsplit(self.path).path
             try:
                 body = self._read_json_body()
-                if path == '/api/preview-diff':
+                if path == '/api/locate-svg':
+                    self._send_json(200, engine.locate_svg(body))
+                elif path == '/api/preview-diff':
                     self._send_json(200, engine.preview_diff(body))
                 elif path == '/api/save':
                     self._send_json(200, engine.save(body))

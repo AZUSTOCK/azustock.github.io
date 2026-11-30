@@ -37,6 +37,7 @@
       background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3);
     }
     .badge.dirty { background: rgba(245, 213, 71, 0.15); color: var(--accent-2); border-color: rgba(245, 213, 71, 0.4); }
+    .badge.ok { background: rgba(34, 197, 94, 0.14); color: #4ade80; border-color: rgba(34, 197, 94, 0.35); }
     .btn {
       background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
       border-radius: 7px; padding: 5px 10px; cursor: pointer; font-size: 12px; font-weight: 600;
@@ -46,6 +47,8 @@
     .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: var(--accent); }
     .btn.primary { background: var(--accent); color: #020617; border-color: var(--accent); }
     .btn.primary:hover { filter: brightness(1.1); color: #020617; }
+    .btn.gold { background: rgba(245, 213, 71, 0.16); color: var(--accent-2); border-color: rgba(245, 213, 71, 0.45); }
+    .btn.gold:hover { background: var(--accent-2); color: #020617; }
     .btn.danger { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
     .btn.danger:hover { background: var(--err); color: #fff; border-color: var(--err); }
     .btn.small { padding: 3px 8px; font-size: 11px; }
@@ -59,7 +62,7 @@
 
     .workspace { display: flex; flex: 1; min-height: 0; }
     .sidebar {
-      width: 400px; min-width: 320px; max-width: 520px;
+      width: 440px; min-width: 340px; max-width: 560px;
       background: var(--panel); border-right: 1px solid var(--border);
       display: flex; flex-direction: column; min-height: 0;
     }
@@ -72,7 +75,6 @@
     .tab-pane { flex: 1; overflow-y: auto; padding: 12px; display: none; }
     .tab-pane.active { display: block; }
 
-    .search-row { display: flex; gap: 6px; margin-bottom: 10px; }
     input[type="text"], textarea, select {
       width: 100%; background: #060b16; color: var(--text); border: 1px solid var(--border);
       border-radius: 6px; padding: 6px 8px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -100,20 +102,49 @@
       background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
       padding: 10px; margin-bottom: 10px;
     }
-    .prop-grid { display: grid; grid-template-columns: 112px 1fr; gap: 6px; align-items: center; margin-top: 8px; }
+    .prop-grid { display: grid; grid-template-columns: 108px 1fr; gap: 6px; align-items: center; margin-top: 8px; }
     .prop-label { font-family: monospace; font-size: 11.5px; color: var(--muted); }
     .rule-item {
       background: #060b16; border: 1px solid var(--border); border-radius: 7px;
       padding: 8px; margin-bottom: 8px;
     }
-    .rule-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
-    .rule-sel { font-family: monospace; color: var(--accent); font-weight: 700; font-size: 12px; word-break: break-all; }
-    .rule-body { font-family: monospace; font-size: 11px; color: var(--muted); white-space: pre-wrap; margin: 0; }
+    .rule-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; flex-wrap: wrap; }
+    .rule-sel { font-family: monospace; color: var(--accent); font-weight: 700; font-size: 11.5px; word-break: break-all; }
+    .rule-line { font-family: monospace; font-size: 10.5px; color: var(--muted); }
+    .rule-body { font-family: monospace; font-size: 11px; color: #cbd5e1; white-space: pre-wrap; margin: 0; line-height: 1.45; }
+    .swatch {
+      display: inline-block; width: 11px; height: 11px; border-radius: 3px;
+      border: 1px solid rgba(255,255,255,0.3); vertical-align: middle; margin-right: 4px;
+    }
+    details.cat-group {
+      background: #060b16; border: 1px solid var(--border); border-radius: 8px;
+      padding: 6px 8px; margin-bottom: 8px;
+    }
+    details.cat-group summary {
+      cursor: pointer; font-weight: 700; font-size: 12px; color: var(--text);
+      display: flex; justify-content: space-between; align-items: center; list-style: none;
+    }
+    details.cat-group summary::-webkit-details-marker { display: none; }
+    .cat-items { margin-top: 8px; }
+
+    .svg-preview-box {
+      display: flex; align-items: center; justify-content: center; gap: 16px;
+      background: repeating-conic-gradient(#0f172a 0% 25%, #1e293b 0% 50%) 50% / 14px 14px;
+      border: 1px solid var(--border); border-radius: 8px; padding: 14px; min-height: 76px;
+      margin: 8px 0; color: var(--text);
+    }
+    .svg-preview-box svg { max-width: 64px; max-height: 64px; }
+    .drop-zone {
+      border: 1.5px dashed rgba(56, 189, 248, 0.4); border-radius: 7px; padding: 8px;
+      text-align: center; color: var(--muted); font-size: 11.5px; margin-bottom: 8px;
+      transition: all 0.15s ease;
+    }
+    .drop-zone.over { border-color: var(--accent); background: rgba(56, 189, 248, 0.12); color: #fff; }
 
     .diff-box {
       background: #050a14; border: 1px solid var(--border); border-radius: 7px;
       padding: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
-      white-space: pre-wrap; word-break: break-all; max-height: 280px; overflow: auto;
+      white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto;
     }
     .diff-add { color: #4ade80; }
     .diff-del { color: #f87171; }
@@ -155,12 +186,12 @@
         <button data-theme="dark" class="active">Dark</button>
         <button data-theme="light">Light</button>
       </div>
-      <button id="inspect-btn" class="btn">🎯 選取元件</button>
+      <button id="inspect-btn" class="btn">🎯 選取元件 / SVG</button>
       <button id="reload-iframe-btn" class="btn">↻ 重載預覽</button>
       <label class="check-label"><input type="checkbox" id="live-reload-chk" checked /> 熱重載</label>
     </div>
     <div class="topbar-group">
-      <label class="check-label"><input type="checkbox" id="minify-chk" checked /> 同步壓縮 style.min.css</label>
+      <label class="check-label"><input type="checkbox" id="minify-chk" checked /> 同步壓縮 .min</label>
       <button id="reset-btn" class="btn danger">還原預覽</button>
       <button id="diff-btn" class="btn">預覽 Diff</button>
       <button id="save-btn" class="btn primary">💾 採用並寫入</button>
@@ -171,14 +202,14 @@
     <aside class="sidebar">
       <div class="tabs">
         <button class="active" data-tab="tokens">主題色與變數</button>
-        <button data-tab="inspect">元件微調</button>
+        <button data-tab="inspect">元件 / 動效 / SVG</button>
         <button data-tab="diff">Diff 與備份</button>
       </div>
 
       <!-- Tab 1: Design Tokens -->
       <section class="tab-pane active" id="tab-tokens">
-        <div class="search-row">
-          <input type="text" id="token-search" placeholder="搜尋變數名稱（如 accent, bg, radius）..." />
+        <div style="margin-bottom:10px;">
+          <input type="text" id="token-search" placeholder="搜尋變數名稱（如 accent, bg, glow, ease）..." />
         </div>
         <div class="hint">修改主題色會同步寫回 <code>site_config.json</code>（SSOT）並重新注入 <code>style.css</code>，下次建置不會被覆蓋。</div>
         <div class="section-title">
@@ -194,15 +225,60 @@
         <div id="root-tokens-list"></div>
       </section>
 
-      <!-- Tab 2: Element Inspect & Overrides -->
+      <!-- Tab 2: Element Inspect, Full Style/Motion/Color Breakdown & SVG Redraw -->
       <section class="tab-pane" id="tab-inspect">
+        <!-- SVG Redraw / Replace Card (auto-shown when SVG is picked or inside picked element) -->
+        <div class="card" id="svg-card" style="display:none;border-color:rgba(245,213,71,0.45);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
+            <strong style="color:var(--accent-2);">🎨 偵測到 SVG — 重繪與替換</strong>
+            <span id="svg-source-badge" class="badge">檢查來源中...</span>
+          </div>
+          <div id="svg-preview-box" class="svg-preview-box"></div>
+          <div style="display:flex;gap:6px;margin-bottom:6px;align-items:center;">
+            <input type="text" id="azusvg-url" value="https://svg.azustock.com/" title="azusvg 編輯器網址（可改為本機 URL）" />
+            <button id="open-azusvg-btn" class="btn gold" style="white-space:nowrap;">↗ 用 azusvg 重繪</button>
+          </div>
+          <div id="svg-drop-zone" class="drop-zone">拖放 <code>.svg</code> 檔案到此處，或從 azusvg 複製後直接貼到下方即時替換</div>
+          <textarea id="svg-code-input" rows="5" placeholder="<svg ...>...</svg>"></textarea>
+          <div style="display:flex;gap:6px;margin-top:6px;">
+            <button id="preview-svg-btn" class="btn primary" style="flex:1;">即時替換預覽</button>
+            <button id="copy-svg-btn" class="btn">複製 SVG</button>
+            <button id="revert-svg-btn" class="btn danger">還原此 SVG</button>
+          </div>
+        </div>
+
+        <!-- Matched Style Breakdown: Color / UI Layout / Motion & States -->
+        <div class="card" id="matched-styles-card" style="display:none;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong>🔍 命中樣式完整分析</strong>
+            <span id="matched-sel-label" class="badge"></span>
+          </div>
+          <div class="hint" style="margin-top:0;">已掃描 <code>style.css</code> 所有命中此元件的規則（含 <code>:hover</code>、<code>:active</code>、<code>::before/::after</code> 與 <code>@keyframes</code>），點任一規則即可帶入微調。</div>
+
+          <details class="cat-group" open>
+            <summary><span>🎨 顏色與視覺設計 (Color & Surface)</span><span id="cnt-color" class="badge">0</span></summary>
+            <div class="cat-items" id="list-color"></div>
+          </details>
+
+          <details class="cat-group" open>
+            <summary><span>📐 版面與 UI 設計 (Layout & UI)</span><span id="cnt-ui" class="badge">0</span></summary>
+            <div class="cat-items" id="list-ui"></div>
+          </details>
+
+          <details class="cat-group" open>
+            <summary><span>✨ 動效與互動狀態 (Motion, States & Keyframes)</span><span id="cnt-motion" class="badge">0</span></summary>
+            <div class="cat-items" id="list-motion"></div>
+          </details>
+        </div>
+
+        <!-- Quick CSS Override Editor -->
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <strong>目標選擇器 (CSS Selector)</strong>
-            <button id="inspect-btn-2" class="btn small">🎯 點選畫面元件</button>
+            <strong>目標選擇器微調 (CSS Selector)</strong>
+            <button id="inspect-btn-2" class="btn small">🎯 點選元件</button>
           </div>
-          <div class="hint">開啟選取後，直接在右側預覽頁面點擊任何按鈕、卡片或彈窗即可抓取。</div>
-          <input type="text" id="sel-input" placeholder="例如：.footer-btn 或 .modal-content" />
+          <div class="hint">可編輯一般選擇器或 <code>:hover</code> / <code>::after</code> 偽類規則。</div>
+          <input type="text" id="sel-input" placeholder="例如：.footer-btn 或 .footer-btn:hover" />
 
           <div class="prop-grid" id="quick-props">
             <span class="prop-label">padding</span><input type="text" data-prop="padding" placeholder="如 0.4rem 0.8rem" />
@@ -213,11 +289,12 @@
             <span class="prop-label">color</span><input type="text" data-prop="color" placeholder="如 var(--text)" />
             <span class="prop-label">background</span><input type="text" data-prop="background" placeholder="如 var(--card)" />
             <span class="prop-label">border-color</span><input type="text" data-prop="border-color" placeholder="如 var(--accent)" />
-            <span class="prop-label">opacity</span><input type="text" data-prop="opacity" placeholder="如 0.9" />
+            <span class="prop-label">transition</span><input type="text" data-prop="transition" placeholder="如 all 0.2s ease" />
+            <span class="prop-label">transform</span><input type="text" data-prop="transform" placeholder="如 scale(1.04)" />
           </div>
           <div style="margin-top:8px;">
             <span class="prop-label">額外自訂宣告（每行一條 prop: value;）</span>
-            <textarea id="custom-decls" rows="3" placeholder="box-shadow: 0 4px 14px rgba(0,0,0,0.2);"></textarea>
+            <textarea id="custom-decls" rows="3" placeholder="box-shadow: 0 0 12px var(--glow-1);"></textarea>
           </div>
           <div style="display:flex;gap:6px;margin-top:8px;">
             <button id="apply-rule-btn" class="btn primary" style="flex:1;">加入 / 更新覆寫規則</button>
@@ -226,7 +303,7 @@
         </div>
 
         <div class="section-title">
-          <span>已套用的元件覆寫（寫入 style.css 尾端標記區）</span>
+          <span>待寫入的覆寫規則 & SVG 替換</span>
           <span id="rules-count">0</span>
         </div>
         <div id="rules-list"></div>
@@ -235,13 +312,15 @@
       <!-- Tab 3: Diff & Backups -->
       <section class="tab-pane" id="tab-diff">
         <div class="section-title">
-          <span>site_config.json Diff</span>
+          <span>檔案變更 Diff 預覽</span>
           <button id="refresh-diff-btn" class="btn small">重新計算</button>
         </div>
-        <div id="cfg-diff-box" class="diff-box">尚無變更</div>
-
-        <div class="section-title"><span>style.css Diff</span></div>
-        <div id="css-diff-box" class="diff-box">尚無變更</div>
+        <div class="section-title"><span>site_config.json</span></div>
+        <div id="cfg-diff-box" class="diff-box">無變更</div>
+        <div class="section-title"><span>style.css</span></div>
+        <div id="css-diff-box" class="diff-box">無變更</div>
+        <div class="section-title"><span>index_local.html / main.js (SVG 替換)</span></div>
+        <div id="svg-diff-box" class="diff-box">無變更</div>
 
         <div class="section-title"><span>歷史備份快照（一鍵還原）</span></div>
         <div id="backups-list"></div>
@@ -268,9 +347,13 @@ const state = {
   rootVars: {},
   origRules: [],
   rules: [],
+  svgReplacements: [],
+  activeSvgTarget: null,
+  cssLineMap: {},
   backups: [],
   inspecting: false,
   lastMtimes: null,
+  azusvgWindow: null,
 };
 
 const iframe = document.getElementById('preview-iframe');
@@ -278,11 +361,21 @@ const previewWrap = document.getElementById('preview-wrap');
 const toastEl = document.getElementById('toast');
 let toastTimer = null;
 
+// Restore saved azusvg URL
+const azusvgUrlInput = document.getElementById('azusvg-url');
+try {
+  const savedUrl = localStorage.getItem('ui_studio_azusvg_url');
+  if (savedUrl) azusvgUrlInput.value = savedUrl;
+} catch {}
+azusvgUrlInput.addEventListener('change', () => {
+  try { localStorage.setItem('ui_studio_azusvg_url', azusvgUrlInput.value.trim()); } catch {}
+});
+
 function showToast(msg, isErr = false) {
   toastEl.textContent = msg;
   toastEl.className = 'toast show' + (isErr ? ' err' : '');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3400);
 }
 
 async function api(path, method = 'GET', body = null) {
@@ -301,7 +394,8 @@ async function api(path, method = 'GET', body = null) {
 function isDirty() {
   return JSON.stringify(state.themes) !== JSON.stringify(state.origThemes)
     || JSON.stringify(state.rootVars) !== JSON.stringify(state.origRootVars)
-    || JSON.stringify(state.rules) !== JSON.stringify(state.origRules);
+    || JSON.stringify(state.rules) !== JSON.stringify(state.origRules)
+    || state.svgReplacements.length > 0;
 }
 
 function updateDirtyBadge() {
@@ -318,9 +412,7 @@ function updateDirtyBadge() {
 function toHexColor(val) {
   const v = String(val || '').trim();
   if (/^#[0-9a-fA-F]{6}$/.test(v)) return v;
-  if (/^#[0-9a-fA-F]{3}$/.test(v)) {
-    return '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
-  }
+  if (/^#[0-9a-fA-F]{3}$/.test(v)) return '#' + v[1]+v[1] + v[2]+v[2] + v[3]+v[3];
   const m = v.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
   if (m) {
     const h = n => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0');
@@ -400,9 +492,7 @@ function renderTokens() {
       syncIframePreview();
     };
     textInput.addEventListener('input', () => onChange(textInput.value));
-    if (colorInput) {
-      colorInput.addEventListener('input', () => onChange(applyHexToOriginalFormat(state.themes[mode][key], colorInput.value)));
-    }
+    if (colorInput) colorInput.addEventListener('input', () => onChange(applyHexToOriginalFormat(state.themes[mode][key], colorInput.value)));
     themeBox.appendChild(row);
   }
   document.getElementById('theme-count').textContent = String(shownTheme);
@@ -435,14 +525,299 @@ function renderTokens() {
   document.getElementById('root-count').textContent = String(shownRoot);
 }
 
+// === Full Matched Style / Motion / Color Breakdown ===
+const COLOR_PROPS = /^(color|background|border-color|border-(top|right|bottom|left)-color|outline-color|box-shadow|text-shadow|fill|stroke|opacity|filter|backdrop-filter|-webkit-backdrop-filter)/i;
+const MOTION_PROPS = /^(transition|transform|animation|will-change|cursor|pointer-events|user-select)/i;
+
+function stripPseudos(sel) {
+  return sel
+    .replace(/::?[a-z-]+(\([^)]*\))?/gi, '')
+    .trim();
+}
+
+function collectMatchedStyles(el) {
+  const doc = iframe.contentDocument;
+  const colorRules = [];
+  const uiRules = [];
+  const motionRules = [];
+  const keyframesMap = new Map();
+  const usedAnimNames = new Set();
+
+  function walkRules(ruleList, mediaLabel = '') {
+    for (const rule of Array.from(ruleList || [])) {
+      if (rule.type === CSSRule.KEYFRAMES_RULE) {
+        keyframesMap.set(rule.name, rule.cssText);
+      } else if (rule.type === CSSRule.MEDIA_RULE) {
+        walkRules(rule.cssRules, `@media ${rule.conditionText}`);
+      } else if (rule.type === CSSRule.STYLE_RULE) {
+        const selectors = rule.selectorText.split(',').map(s => s.trim()).filter(Boolean);
+        let matchedSel = null;
+        let hasStatePseudo = false;
+        for (const s of selectors) {
+          const base = stripPseudos(s);
+          if (!base) continue;
+          try {
+            if (el.matches(base)) {
+              matchedSel = s;
+              hasStatePseudo = (base !== s);
+              break;
+            }
+          } catch {}
+        }
+        if (!matchedSel) continue;
+
+        const cDecls = {}, uDecls = {}, mDecls = {};
+        for (let i = 0; i < rule.style.length; i++) {
+          const prop = rule.style[i];
+          const val = rule.style.getPropertyValue(prop);
+          if (!val) continue;
+          if (prop === 'animation-name' || prop === 'animation') {
+            val.split(/[\s,]+/).forEach(tok => { if (tok && !/^\d/.test(tok)) usedAnimNames.add(tok); });
+          }
+          if (MOTION_PROPS.test(prop)) mDecls[prop] = val;
+          else if (COLOR_PROPS.test(prop)) cDecls[prop] = val;
+          else uDecls[prop] = val;
+        }
+        const lineNo = state.cssLineMap[rule.selectorText] || state.cssLineMap[matchedSel] || null;
+        const meta = { selector: matchedSel, media: mediaLabel, line: lineNo, isState: hasStatePseudo };
+        if (Object.keys(cDecls).length) colorRules.push({ ...meta, decls: cDecls });
+        if (Object.keys(uDecls).length) uiRules.push({ ...meta, decls: uDecls });
+        if (Object.keys(mDecls).length || hasStatePseudo) {
+          const combined = hasStatePseudo ? { ...cDecls, ...uDecls, ...mDecls } : mDecls;
+          if (Object.keys(combined).length) motionRules.push({ ...meta, decls: combined });
+        }
+      }
+    }
+  }
+
+  for (const sheet of Array.from(doc.styleSheets || [])) {
+    if (sheet.ownerNode && sheet.ownerNode.id === '__ui_studio_live__') continue;
+    try { walkRules(sheet.cssRules); } catch {}
+  }
+
+  const matchedKeyframes = [];
+  for (const name of usedAnimNames) {
+    if (keyframesMap.has(name)) matchedKeyframes.push({ name, cssText: keyframesMap.get(name) });
+  }
+  return { colorRules, uiRules, motionRules, matchedKeyframes };
+}
+
+function renderStyleBreakdown(el, selector) {
+  const card = document.getElementById('matched-styles-card');
+  card.style.display = 'block';
+  document.getElementById('matched-sel-label').textContent = selector;
+
+  const { colorRules, uiRules, motionRules, matchedKeyframes } = collectMatchedStyles(el);
+
+  const renderList = (containerId, countId, list, extraKeyframes = []) => {
+    const box = document.getElementById(containerId);
+    box.innerHTML = '';
+    document.getElementById(countId).textContent = String(list.length + extraKeyframes.length);
+    if (!list.length && !extraKeyframes.length) {
+      box.innerHTML = '<div class="hint">無直接命中的規則</div>';
+      return;
+    }
+    for (const item of list) {
+      const div = document.createElement('div');
+      div.className = 'rule-item';
+      const lineStr = item.line ? `style.css:L${item.line}` : '';
+      const mediaStr = item.media ? ` · ${item.media}` : '';
+      div.innerHTML = `<div class="rule-head"><span class="rule-sel"></span><span class="rule-line">${lineStr}${mediaStr}</span><button class="btn small">帶入微調</button></div><pre class="rule-body"></pre>`;
+      div.querySelector('.rule-sel').textContent = item.selector;
+      const bodyEl = div.querySelector('.rule-body');
+      bodyEl.innerHTML = Object.entries(item.decls).map(([p, v]) => {
+        const hex = toHexColor(v);
+        const sw = hex ? `<span class="swatch" style="background:${hex}"></span>` : '';
+        const safeV = String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+        return `${p}: ${sw}${safeV};`;
+      }).join('\n');
+      div.querySelector('button').onclick = () => {
+        loadRuleIntoEditor({ selector: item.selector, declarations: item.decls });
+        showToast(`已帶入規則：${item.selector}`);
+      };
+      box.appendChild(div);
+    }
+    for (const kf of extraKeyframes) {
+      const div = document.createElement('div');
+      div.className = 'rule-item';
+      div.innerHTML = `<div class="rule-head"><span class="rule-sel">@keyframes ${kf.name}</span><span class="badge">動效關鍵影格</span></div><pre class="rule-body"></pre>`;
+      div.querySelector('.rule-body').textContent = kf.cssText;
+      box.appendChild(div);
+    }
+  };
+
+  renderList('list-color', 'cnt-color', colorRules);
+  renderList('list-ui', 'cnt-ui', uiRules);
+  renderList('list-motion', 'cnt-motion', motionRules, matchedKeyframes);
+}
+
+// === SVG Redraw / Replace + azusvg Integration ===
+async function inspectSvgElement(svgEl) {
+  const card = document.getElementById('svg-card');
+  const previewBox = document.getElementById('svg-preview-box');
+  const codeInput = document.getElementById('svg-code-input');
+  const badge = document.getElementById('svg-source-badge');
+
+  const rawSvg = svgEl.outerHTML;
+  const parentWithId = svgEl.closest('[id]');
+  const parentId = parentWithId ? parentWithId.id : '';
+
+  card.style.display = 'block';
+  previewBox.innerHTML = rawSvg;
+  codeInput.value = rawSvg;
+  badge.textContent = '反查來源中...';
+  badge.className = 'badge';
+
+  state.activeSvgTarget = {
+    el: svgEl,
+    originalDomSvg: rawSvg,
+    source: null,
+  };
+
+  try {
+    const loc = await api('/api/locate-svg', 'POST', { svg: rawSvg, parent_id: parentId });
+    state.activeSvgTarget.source = loc;
+    if (loc.found) {
+      badge.textContent = `來源：${loc.target}`;
+      badge.className = 'badge ok';
+      // Check if we already queued a replacement for this exact SVG
+      const existing = state.svgReplacements.find(r => r.file === loc.file && r.original_svg === loc.original_svg);
+      if (existing) {
+        codeInput.value = existing.new_svg;
+        previewBox.innerHTML = existing.new_svg;
+      }
+    } else {
+      badge.textContent = '僅支援即時預覽（動態生成 SVG）';
+      badge.className = 'badge dirty';
+    }
+  } catch (e) {
+    badge.textContent = '來源反查失敗';
+    showToast(e.message, true);
+  }
+}
+
+function applySvgLiveReplacement(newSvgRaw) {
+  const target = state.activeSvgTarget;
+  if (!target || !target.el) return showToast('請先點選一個 SVG 元件', true);
+  const clean = String(newSvgRaw || '').trim();
+  if (!/^<svg\b/i.test(clean) || !/<\/svg>$/i.test(clean)) {
+    return showToast('請貼上完整的 <svg ...>...</svg> 程式碼', true);
+  }
+  const doc = iframe.contentDocument;
+  const wrap = doc.createElement('div');
+  wrap.innerHTML = clean;
+  const newNode = wrap.querySelector('svg');
+  if (!newNode) return showToast('無法解析 SVG 內容', true);
+
+  target.el.replaceWith(newNode);
+  target.el = newNode;
+  document.getElementById('svg-preview-box').innerHTML = clean;
+  document.getElementById('svg-code-input').value = clean;
+
+  if (target.source && target.source.found) {
+    const idx = state.svgReplacements.findIndex(
+      r => r.file === target.source.file && r.original_svg === target.source.original_svg
+    );
+    const entry = {
+      file: target.source.file,
+      target: target.source.target,
+      original_svg: target.source.original_svg,
+      new_svg: clean,
+    };
+    if (idx >= 0) state.svgReplacements[idx] = entry;
+    else state.svgReplacements.push(entry);
+    renderRules();
+    updateDirtyBadge();
+    showToast(`已即時替換並排程寫回 ${target.source.file}`);
+  } else {
+    showToast('已套用至即時預覽（此 SVG 為動態生成，未排程寫回）');
+  }
+}
+
+document.getElementById('preview-svg-btn').onclick = () => {
+  applySvgLiveReplacement(document.getElementById('svg-code-input').value);
+};
+
+document.getElementById('copy-svg-btn').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById('svg-code-input').value);
+    showToast('已複製 SVG 程式碼');
+  } catch { showToast('複製失敗，請手動選取複製', true); }
+};
+
+document.getElementById('revert-svg-btn').onclick = () => {
+  const target = state.activeSvgTarget;
+  if (!target) return;
+  if (target.source && target.source.found) {
+    state.svgReplacements = state.svgReplacements.filter(
+      r => !(r.file === target.source.file && r.original_svg === target.source.original_svg)
+    );
+  }
+  applySvgLiveReplacement(target.originalDomSvg);
+  if (target.source && target.source.found) {
+    state.svgReplacements = state.svgReplacements.filter(
+      r => !(r.file === target.source.file && r.original_svg === target.source.original_svg)
+    );
+  }
+  renderRules();
+  updateDirtyBadge();
+  showToast('已還原此 SVG');
+};
+
+document.getElementById('open-azusvg-btn').onclick = async () => {
+  const svgCode = document.getElementById('svg-code-input').value.trim();
+  const url = azusvgUrlInput.value.trim() || 'https://svg.azustock.com/';
+  try { await navigator.clipboard.writeText(svgCode); } catch {}
+  state.azusvgWindow = window.open(url, 'azusvg_editor');
+  showToast('已複製 SVG 並開啟 azusvg！改完後複製回貼或拖放 .svg 即可替換');
+  // Also emit postMessage bridge for future direct 2-way azusvg integration
+  setTimeout(() => {
+    try { state.azusvgWindow && state.azusvgWindow.postMessage({ type: 'azusvg:load', svg: svgCode }, '*'); } catch {}
+  }, 1500);
+};
+
+// Listen for optional postMessage return from azusvg
+window.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'azusvg:export' && typeof e.data.svg === 'string') {
+    applySvgLiveReplacement(e.data.svg);
+    showToast('已接收來自 azusvg 的重繪 SVG！');
+  }
+});
+
+// Drag & Drop .svg file onto drop zone
+const dropZone = document.getElementById('svg-drop-zone');
+dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('over'); });
+dropZone.addEventListener('dragleave', () => dropZone.classList.remove('over'));
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  dropZone.classList.remove('over');
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => applySvgLiveReplacement(String(reader.result || ''));
+  reader.readAsText(file, 'utf-8');
+});
+
 function renderRules() {
   const box = document.getElementById('rules-list');
   box.innerHTML = '';
-  document.getElementById('rules-count').textContent = String(state.rules.length);
-  if (!state.rules.length) {
-    box.innerHTML = '<div class="hint">尚未新增任何元件覆寫規則。</div>';
+  document.getElementById('rules-count').textContent = String(state.rules.length + state.svgReplacements.length);
+  if (!state.rules.length && !state.svgReplacements.length) {
+    box.innerHTML = '<div class="hint">尚未新增任何元件覆寫規則或 SVG 替換。</div>';
     return;
   }
+  state.svgReplacements.forEach((rep, idx) => {
+    const div = document.createElement('div');
+    div.className = 'rule-item';
+    div.style.borderColor = 'rgba(245,213,71,0.45)';
+    div.innerHTML = `<div class="rule-head"><span class="rule-sel" style="color:var(--accent-2);">🎨 SVG 替換：${rep.target}</span><button class="btn small danger del-btn">移除</button></div><div class="hint" style="margin:0;">寫回目標：<code>${rep.file}</code></div>`;
+    div.querySelector('.del-btn').onclick = () => {
+      state.svgReplacements.splice(idx, 1);
+      renderRules();
+      updateDirtyBadge();
+    };
+    box.appendChild(div);
+  });
   state.rules.forEach((rule, idx) => {
     const div = document.createElement('div');
     div.className = 'rule-item';
@@ -488,7 +863,7 @@ function renderBackups() {
     div.className = 'rule-item';
     div.innerHTML = `<div class="rule-head"><span class="rule-sel">${b.name}</span><button class="btn small">還原</button></div><div class="hint" style="margin:0;">${new Date(b.modified_at).toLocaleString()}</div>`;
     div.querySelector('button').onclick = async () => {
-      if (!confirm(`確定還原快照 ${b.name}（將同時還原 site_config.json 與 style.css）？`)) return;
+      if (!confirm(`確定還原快照 ${b.name}（將同步還原 site_config.json、style.css、index_local.html 與 main.js）？`)) return;
       try {
         const res = await api('/api/restore', 'POST', { name: b.name, minify: document.getElementById('minify-chk').checked });
         applyServerState(res.state);
@@ -501,10 +876,7 @@ function renderBackups() {
 }
 
 function renderDiffText(el, diffText) {
-  if (!diffText) {
-    el.textContent = '無變更';
-    return;
-  }
+  if (!diffText) { el.textContent = '無變更'; return; }
   el.innerHTML = diffText.split('\n').map(line => {
     const safe = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
     if (line.startsWith('+') && !line.startsWith('+++')) return `<span class="diff-add">${safe}</span>`;
@@ -523,6 +895,7 @@ function buildPayload() {
     themes: state.themes,
     root_vars: changedRoot,
     override_rules: state.rules,
+    svg_replacements: state.svgReplacements,
     minify: document.getElementById('minify-chk').checked,
   };
 }
@@ -532,6 +905,7 @@ async function refreshDiff() {
     const res = await api('/api/preview-diff', 'POST', buildPayload());
     renderDiffText(document.getElementById('cfg-diff-box'), res.cfg_diff);
     renderDiffText(document.getElementById('css-diff-box'), res.css_diff);
+    renderDiffText(document.getElementById('svg-diff-box'), [res.html_diff, res.js_diff].filter(Boolean).join('\n'));
   } catch (e) { showToast(e.message, true); }
 }
 
@@ -548,6 +922,8 @@ function applyServerState(data) {
   }
   state.origRules = JSON.parse(JSON.stringify(data.override_rules || []));
   state.rules = JSON.parse(JSON.stringify(data.override_rules || []));
+  state.svgReplacements = [];
+  state.cssLineMap = data.css_line_map || {};
   state.backups = data.backups || [];
   renderTokens();
   renderRules();
@@ -594,24 +970,45 @@ function attachIframeInspector() {
       if (!state.inspecting) { hl.style.display = 'none'; return; }
       const target = e.target;
       if (!target || target === hl || target === doc.body || target === doc.documentElement) return;
-      const r = target.getBoundingClientRect();
+      const svgHit = target.closest('svg');
+      const boxTarget = svgHit || target;
+      const r = boxTarget.getBoundingClientRect();
       hl.style.display = 'block';
       hl.style.left = r.left + 'px';
       hl.style.top = r.top + 'px';
       hl.style.width = r.width + 'px';
       hl.style.height = r.height + 'px';
-      hl.firstChild.textContent = bestSelector(target);
+      hl.style.borderColor = svgHit ? '#f5d547' : '#38bdf8';
+      hl.firstChild.style.background = svgHit ? '#f5d547' : '#38bdf8';
+      hl.firstChild.textContent = svgHit ? '🎨 SVG · ' + bestSelector(svgHit.parentElement || svgHit) : bestSelector(target);
     }, true);
 
     doc.addEventListener('click', (e) => {
       if (!state.inspecting) return;
       e.preventDefault();
       e.stopPropagation();
-      const sel = bestSelector(e.target);
-      const cs = iframe.contentWindow.getComputedStyle(e.target);
+      const clicked = e.target;
+      const svgEl = clicked.closest('svg') || clicked.querySelector(':scope > svg');
+      const inspectEl = clicked.closest('svg') ? (clicked.closest('svg').parentElement || clicked.closest('svg')) : clicked;
+      const sel = bestSelector(inspectEl);
+      const cs = iframe.contentWindow.getComputedStyle(inspectEl);
+
       setInspectMode(false);
       hl.style.display = 'none';
       switchTab('inspect');
+
+      // 1. Show full Color / UI / Motion breakdown
+      renderStyleBreakdown(inspectEl, sel);
+
+      // 2. If SVG clicked or inside clicked button, open SVG Redraw/Replace card
+      if (svgEl) {
+        inspectSvgElement(svgEl);
+      } else {
+        document.getElementById('svg-card').style.display = 'none';
+        state.activeSvgTarget = null;
+      }
+
+      // 3. Populate quick editor
       document.getElementById('sel-input').value = sel;
       const existing = state.rules.find(r => r.selector === sel);
       if (existing) {
@@ -623,7 +1020,7 @@ function attachIframeInspector() {
         });
         document.getElementById('custom-decls').value = '';
       }
-      showToast(`已選取元件：${sel}`);
+      showToast(svgEl ? `已選取 ${sel}（含 SVG 重繪面板）` : `已選取 ${sel}`);
     }, true);
   }
   if (!state.inspecting) hl.style.display = 'none';
@@ -635,10 +1032,8 @@ function switchTab(name) {
   if (name === 'diff') refreshDiff();
 }
 
-// === Event Wiring ===
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
 document.getElementById('token-search').addEventListener('input', renderTokens);
-
 document.querySelectorAll('#viewport-seg button').forEach(b => {
   b.onclick = () => {
     document.querySelectorAll('#viewport-seg button').forEach(x => x.classList.remove('active'));
@@ -646,7 +1041,6 @@ document.querySelectorAll('#viewport-seg button').forEach(b => {
     previewWrap.style.width = b.dataset.w;
   };
 });
-
 document.querySelectorAll('#theme-seg button').forEach(b => {
   b.onclick = () => {
     document.querySelectorAll('#theme-seg button').forEach(x => x.classList.remove('active'));
@@ -656,7 +1050,6 @@ document.querySelectorAll('#theme-seg button').forEach(b => {
     syncIframePreview();
   };
 });
-
 document.getElementById('inspect-btn').onclick = () => setInspectMode(!state.inspecting);
 document.getElementById('inspect-btn-2').onclick = () => setInspectMode(!state.inspecting);
 document.getElementById('reload-iframe-btn').onclick = () => iframe.contentWindow.location.reload();
@@ -667,10 +1060,11 @@ document.getElementById('reset-btn').onclick = () => {
   state.themes = JSON.parse(JSON.stringify(state.origThemes));
   state.rootVars = JSON.parse(JSON.stringify(state.origRootVars));
   state.rules = JSON.parse(JSON.stringify(state.origRules));
+  state.svgReplacements = [];
   renderTokens();
   renderRules();
   updateDirtyBadge();
-  syncIframePreview();
+  iframe.contentWindow.location.reload();
   showToast('已還原預覽至目前檔案狀態');
 };
 
@@ -711,7 +1105,7 @@ document.getElementById('save-btn').onclick = async () => {
     const res = await api('/api/save', 'POST', buildPayload());
     if (!res.saved) return showToast('目前沒有任何需要寫入的變更');
     applyServerState(res.state);
-    const note = res.minified ? '（已同步壓縮 style.min.css）' : (res.minify_note ? `（${res.minify_note}）` : '');
+    const note = res.minified ? '（已同步壓縮 .min）' : (res.minify_note ? `（${res.minify_note}）` : '');
     showToast(`已寫入檔案並備份 ${res.backup}${note}`);
   } catch (e) { showToast(e.message, true); }
 };
@@ -721,7 +1115,6 @@ iframe.addEventListener('load', () => {
   attachIframeInspector();
 });
 
-// Live Reload polling (hot-swap CSS without full flicker; reload on JS/HTML edit)
 setInterval(async () => {
   if (!document.getElementById('live-reload-chk').checked) return;
   try {
