@@ -2,8 +2,8 @@
 /* 🔖 第一層：系統核心與變數 (System & Variables)                               */
 /* ========================================================================== */
 
-/* 1-1. 深色模式 (Dark Mode) */
-/* BEGIN GENERATED DARK THEME */
+/* 1-1. 主題配色變數 (Themes) */
+/* BEGIN GENERATED THEMES */
 [data-theme="dark"] {
     color-scheme: dark;
     --bg: #020617;
@@ -49,10 +49,7 @@
     --c5-text: #E0F2FE;
     --cursor-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23ef4444' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' style='transform: rotate(-15deg); filter: drop-shadow(0 0 4px rgba(255, 77, 121, 0.5));'%3E%3Cpath d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/%3E%3Cpath d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/%3E%3C/svg%3E") 6 6, pointer;
 }
-/* END GENERATED DARK THEME */
 
-/* 2. 淺色模式 (Light Mode) - 極淨透亮調色盤 */
-/* BEGIN GENERATED LIGHT THEME */
 [data-theme="light"] {
     color-scheme: light;
     --bg: #F1F5F9;
@@ -98,7 +95,7 @@
     --c5-text: #082F49;
     --cursor-link: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24' fill='none' stroke='%23DB3069' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round' style='transform: rotate(-15deg); filter: drop-shadow(0 0 4px rgba(255, 77, 121, 0.5));'%3E%3Cpath d='M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71'/%3E%3Cpath d='M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71'/%3E%3C/svg%3E") 6 6, pointer;
 }
-/* END GENERATED LIGHT THEME */
+/* END GENERATED THEMES */
 
 /* ========================================================================== */
 /* ✨ 1. 全域字體與多語系設定                                                  */
@@ -966,8 +963,8 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
 .theme-img { position: absolute; width: 30px; height: 30px; object-fit: contain; top: 50%; left: 50%; margin-top: -15px; margin-left: -15px; -webkit-backface-visibility: hidden; backface-visibility: hidden; -webkit-font-smoothing: antialiased; transition: transform 0.6s cubic-bezier(0.68, -0.55, 0.265, 1.55), opacity 0.6s ease; pointer-events: none; }
 #icon-sun { opacity: 1; transform: rotate(0deg); }
 #icon-moon { opacity: 0; transform: rotate(90deg); }
-[data-theme="light"] #icon-sun { opacity: 0; transform: rotate(-90deg); }
-[data-theme="light"] #icon-moon { opacity: 1; transform: rotate(0deg); }
+[data-theme="light"] #icon-sun, [data-theme-scheme="light"] #icon-sun { opacity: 0; transform: rotate(-90deg); }
+[data-theme="light"] #icon-moon, [data-theme-scheme="light"] #icon-moon { opacity: 1; transform: rotate(0deg); }
 
 /* 3-6. 標籤與跑馬燈 */
 .tag { position: relative; display: inline-flex; align-items: center; vertical-align: middle; background: var(--tag-bg); color: var(--accent); padding: 0.3rem 0.65rem; line-height: 1.4; border-radius: 999px; font-size: 0.72rem; margin-right: 0.3rem; margin-top: 0.3rem; font-weight: 600; cursor: pointer; transform: translateY(0) translateZ(0); will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, transform 0.25s var(--ease-smooth); }
@@ -1073,8 +1070,8 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
     font-weight: bold; 
     transition: color 0.5s ease; 
 }
-[data-theme="dark"] .stock-up { color: #DB3069; } [data-theme="dark"] .stock-down { color: #44D4BE; }
-[data-theme="light"] .stock-up { color: #F93435; } [data-theme="light"] .stock-down { color: #333AFD; }
+[data-theme="dark"] .stock-up, [data-theme-scheme="dark"] .stock-up { color: #DB3069; } [data-theme="dark"] .stock-down, [data-theme-scheme="dark"] .stock-down { color: #44D4BE; }
+[data-theme="light"] .stock-up, [data-theme-scheme="light"] .stock-up { color: #F93435; } [data-theme="light"] .stock-down, [data-theme-scheme="light"] .stock-down { color: #333AFD; }
 .marquee-content.paused { animation-play-state: paused !important; }
 
 /* 狀態徽章與特殊標籤特效 */
@@ -2788,11 +2785,13 @@ span.article-item-date {
 }
 
 /* 深色模式 MAIN 無推薦卡片時，修正亮青底配白字對比度偏低的問題 */
-[data-theme="dark"] .sensitive-modal-content[data-sensitive-type="MAIN"]:not(.has-jump-card) #sensitive-agree-btn {
+[data-theme="dark"] .sensitive-modal-content[data-sensitive-type="MAIN"]:not(.has-jump-card) #sensitive-agree-btn,
+[data-theme-scheme="dark"] .sensitive-modal-content[data-sensitive-type="MAIN"]:not(.has-jump-card) #sensitive-agree-btn {
     color: var(--bg) !important;
     font-weight: 700;
 }
-[data-theme="dark"] .sensitive-modal-content[data-sensitive-type="MAIN"]:not(.has-jump-card) #sensitive-agree-btn:hover {
+[data-theme="dark"] .sensitive-modal-content[data-sensitive-type="MAIN"]:not(.has-jump-card) #sensitive-agree-btn:hover,
+[data-theme-scheme="dark"] .sensitive-modal-content[data-sensitive-type="MAIN"]:not(.has-jump-card) #sensitive-agree-btn:hover {
     color: #fff !important;
 }
 
@@ -4568,7 +4567,8 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
     width: auto;
     height: auto !important;
 }
-[data-theme="dark"] .lightbox-mermaid-clone {
+[data-theme="dark"] .lightbox-mermaid-clone,
+[data-theme-scheme="dark"] .lightbox-mermaid-clone {
     background-color: var(--bg); /* 深色模式自動切換 */
 }
 

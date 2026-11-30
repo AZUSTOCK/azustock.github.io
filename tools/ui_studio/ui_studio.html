@@ -182,10 +182,10 @@
         <button data-w="768px">平板</button>
         <button data-w="390px">手機</button>
       </div>
-      <div class="seg" id="theme-seg">
-        <button data-theme="dark" class="active">Dark</button>
-        <button data-theme="light">Light</button>
-      </div>
+      <div class="seg" id="theme-seg"></div>
+      <button id="add-theme-btn" class="btn" title="以目前主題為基底複製新增">＋ 新增主題</button>
+      <button id="del-theme-btn" class="btn danger" title="刪除目前自訂主題（不可刪除 dark / light）" disabled>刪除主題</button>
+      <button id="export-theme-btn" class="btn" title="匯出目前主題為 JSON">匯出 JSON</button>
       <button id="inspect-btn" class="btn">🎯 選取元件 / SVG</button>
       <button id="reload-iframe-btn" class="btn">↻ 重載預覽</button>
       <label class="check-label"><input type="checkbox" id="live-reload-chk" checked /> 熱重載</label>
@@ -433,12 +433,39 @@ function applyHexToOriginalFormat(origVal, newHex) {
   return newHex;
 }
 
+const CORE_THEMES = new Set(['dark', 'light']);
+
+function renderThemeSeg() {
+  const seg = document.getElementById('theme-seg');
+  const names = Object.keys(state.themes || {});
+  if (!names.includes(state.activeTheme)) state.activeTheme = names[0] || 'dark';
+  seg.innerHTML = '';
+  for (const name of names) {
+    const btn = document.createElement('button');
+    btn.dataset.theme = name;
+    btn.textContent = name === 'dark' ? 'Dark' : (name === 'light' ? 'Light' : name);
+    if (name === state.activeTheme) btn.classList.add('active');
+    btn.onclick = () => {
+      state.activeTheme = name;
+      renderThemeSeg();
+      renderTokens();
+      syncIframePreview();
+    };
+    seg.appendChild(btn);
+  }
+  const delBtn = document.getElementById('del-theme-btn');
+  if (delBtn) delBtn.disabled = CORE_THEMES.has(state.activeTheme);
+}
+
 function syncIframePreview() {
   let doc;
   try { doc = iframe.contentDocument; } catch { return; }
   if (!doc || !doc.documentElement) return;
 
+  const activeVars = state.themes[state.activeTheme] || {};
+  const activeScheme = activeVars['color-scheme'] === 'light' ? 'light' : 'dark';
   doc.documentElement.setAttribute('data-theme', state.activeTheme);
+  doc.documentElement.setAttribute('data-theme-scheme', activeScheme);
   let styleEl = doc.getElementById('__ui_studio_live__');
   if (!styleEl) {
     styleEl = doc.createElement('style');
@@ -446,10 +473,15 @@ function syncIframePreview() {
     doc.head.appendChild(styleEl);
   }
   const lines = [];
-  for (const mode of ['dark', 'light']) {
-    const entries = Object.entries(state.themes[mode] || {});
+  for (const [mode, vars] of Object.entries(state.themes || {})) {
+    const entries = Object.entries(vars || {});
     if (entries.length) {
-      lines.push(`[data-theme="${mode}"] {\n` + entries.map(([k, v]) => `  --${k.replace(/^--/, '')}: ${v};`).join('\n') + '\n}');
+      const errHex = String(vars['--error-color'] || '#ef4444').replace(/^#/, '');
+      const body = entries.map(([k, v]) => {
+        const prop = k === 'color-scheme' ? 'color-scheme' : (k.startsWith('--') ? k : '--' + k);
+        return `  ${prop}: ${String(v).replaceAll('@error-color-hex@', errHex)};`;
+      }).join('\n');
+      lines.push(`[data-theme="${mode}"] {\n${body}\n}`);
     }
   }
   const rootEntries = Object.entries(state.rootVars || {});
@@ -466,14 +498,15 @@ function syncIframePreview() {
 function renderTokens() {
   const q = document.getElementById('token-search').value.trim().toLowerCase();
   const mode = state.activeTheme;
-  document.getElementById('theme-tokens-heading').textContent = `${mode === 'dark' ? 'Dark' : 'Light'} 主題色票（site_config.json）`;
+  const headingLabel = mode === 'dark' ? 'Dark' : (mode === 'light' ? 'Light' : mode);
+  document.getElementById('theme-tokens-heading').textContent = `${headingLabel} 主題色票（site_config.json）`;
 
   const themeBox = document.getElementById('theme-tokens-list');
   themeBox.innerHTML = '';
   const themeMap = state.themes[mode] || {};
   let shownTheme = 0;
   for (const [key, val] of Object.entries(themeMap)) {
-    const cssVar = key.startsWith('--') ? key : '--' + key;
+    const cssVar = key === 'color-scheme' ? 'color-scheme' : (key.startsWith('--') ? key : '--' + key);
     if (q && !cssVar.toLowerCase().includes(q) && !String(val).toLowerCase().includes(q)) continue;
     shownTheme++;
     const row = document.createElement('div');
@@ -925,6 +958,7 @@ function applyServerState(data) {
   state.svgReplacements = [];
   state.cssLineMap = data.css_line_map || {};
   state.backups = data.backups || [];
+  renderThemeSeg();
   renderTokens();
   renderRules();
   renderBackups();
@@ -1041,15 +1075,51 @@ document.querySelectorAll('#viewport-seg button').forEach(b => {
     previewWrap.style.width = b.dataset.w;
   };
 });
-document.querySelectorAll('#theme-seg button').forEach(b => {
-  b.onclick = () => {
-    document.querySelectorAll('#theme-seg button').forEach(x => x.classList.remove('active'));
-    b.classList.add('active');
-    state.activeTheme = b.dataset.theme;
-    renderTokens();
-    syncIframePreview();
-  };
-});
+document.getElementById('add-theme-btn').onclick = () => {
+  const raw = prompt('輸入新主題 ID（小寫英文、數字、- 或 _，例如 sepia、forest）：');
+  if (!raw) return;
+  const id = raw.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) return showToast('主題 ID 僅限小寫英文、數字、- 或 _，且須以英數開頭', true);
+  if (state.themes[id]) return showToast(`主題「${id}」已存在`, true);
+  const base = JSON.parse(JSON.stringify(state.themes[state.activeTheme] || state.themes.dark || {}));
+  const schemeRaw = prompt('此主題的系統亮暗基底（輸入 dark 或 light）：', base['color-scheme'] || 'dark');
+  if (!schemeRaw) return;
+  const scheme = schemeRaw.trim().toLowerCase();
+  if (scheme !== 'dark' && scheme !== 'light') return showToast('color-scheme 僅能為 dark 或 light', true);
+  base['color-scheme'] = scheme;
+  state.themes[id] = base;
+  state.activeTheme = id;
+  renderThemeSeg();
+  renderTokens();
+  updateDirtyBadge();
+  syncIframePreview();
+  showToast(`已新增主題「${id}」（基底：${scheme}），記得按「採用並寫入」保存`);
+};
+
+document.getElementById('del-theme-btn').onclick = () => {
+  const id = state.activeTheme;
+  if (CORE_THEMES.has(id)) return showToast('系統核心主題 dark / light 不可刪除', true);
+  if (!confirm(`確定刪除自訂主題「${id}」？`)) return;
+  delete state.themes[id];
+  state.activeTheme = 'dark';
+  renderThemeSeg();
+  renderTokens();
+  updateDirtyBadge();
+  syncIframePreview();
+  showToast(`已移除主題「${id}」，按「採用並寫入」生效`);
+};
+
+document.getElementById('export-theme-btn').onclick = () => {
+  const id = state.activeTheme;
+  const data = { [id]: state.themes[id] || {} };
+  const blob = new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `theme_${id}.json`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+  showToast(`已匯出 theme_${id}.json`);
+};
 document.getElementById('inspect-btn').onclick = () => setInspectMode(!state.inspecting);
 document.getElementById('inspect-btn-2').onclick = () => setInspectMode(!state.inspecting);
 document.getElementById('reload-iframe-btn').onclick = () => iframe.contentWindow.location.reload();
@@ -1061,6 +1131,7 @@ document.getElementById('reset-btn').onclick = () => {
   state.rootVars = JSON.parse(JSON.stringify(state.origRootVars));
   state.rules = JSON.parse(JSON.stringify(state.origRules));
   state.svgReplacements = [];
+  renderThemeSeg();
   renderTokens();
   renderRules();
   updateDirtyBadge();

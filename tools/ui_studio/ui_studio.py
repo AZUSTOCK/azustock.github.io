@@ -335,21 +335,41 @@ class UIStudioEngine:
         old_js = self.js_path.read_text(encoding='utf-8') if self.js_path.is_file() else ''
 
         new_cfg = json.loads(json.dumps(old_cfg, ensure_ascii=False))
-        theme_updates = payload.get('themes') or {}
-        for mode in ('dark', 'light'):
-            if isinstance(theme_updates.get(mode), dict) and mode in new_cfg.get('themes', {}):
-                for key, val in theme_updates[mode].items():
-                    if key in new_cfg['themes'][mode]:
-                        new_cfg['themes'][mode][key] = str(val).strip()
+        theme_updates = payload.get('themes')
+        if isinstance(theme_updates, dict) and theme_updates:
+            base_keys = set(old_cfg['themes']['dark'].keys())
+            updated_themes = {}
+            for raw_mode, tmap in theme_updates.items():
+                mode = str(raw_mode).strip()
+                if not isinstance(tmap, dict):
+                    raise ValueError(f'主題 {mode!r} 格式錯誤，必須為物件。')
+                template = old_cfg['themes'].get(mode) or old_cfg['themes']['dark']
+                merged = dict(template)
+                for key, val in tmap.items():
+                    if key in base_keys:
+                        merged[key] = str(val).strip()
+                updated_themes[mode] = merged
+            for core in sc.CORE_THEMES:
+                if core not in updated_themes:
+                    raise ValueError(f'不可刪除系統核心主題：{core}')
+            new_cfg['themes'] = updated_themes
+            if new_cfg['site'].get('default_theme') not in updated_themes:
+                new_cfg['site']['default_theme'] = 'dark'
 
         sc.validate_config(new_cfg)
         new_cfg_raw = _format_json(new_cfg)
         cfg_changed = (new_cfg_raw != old_cfg_raw)
 
         working_css = old_css
+        working_html = old_html
+        working_js = old_js
         if cfg_changed:
-            working_css = sc.replace_region(working_css, 'DARK THEME', sc.render_theme(new_cfg, 'dark'), True)
-            working_css = sc.replace_region(working_css, 'LIGHT THEME', sc.render_theme(new_cfg, 'light'), True)
+            working_css = sc.replace_region(working_css, 'THEMES', sc.render_themes(new_cfg), True)
+            if working_js and '// BEGIN GENERATED SITE CONFIG' in working_js:
+                js_version = sc.extract_js_version(working_js)
+                working_js = sc.replace_region(working_js, 'SITE CONFIG', sc.render_js_config(new_cfg, js_version), False)
+            if working_html and '// BEGIN GENERATED THEME PREPAINT' in working_html:
+                working_html = sc.replace_region(working_html, 'THEME PREPAINT', sc.render_prepaint_map(new_cfg), False)
 
         new_css = apply_style_updates(
             working_css,
@@ -361,8 +381,8 @@ class UIStudioEngine:
         svg_reps = payload.get('svg_replacements') or []
         html_reps = [r for r in svg_reps if r.get('file') == 'index_local.html']
         js_reps = [r for r in svg_reps if r.get('file') == 'main.js']
-        new_html = apply_svg_replacements_to_text(old_html, html_reps, is_js_template=False) if html_reps else old_html
-        new_js = apply_svg_replacements_to_text(old_js, js_reps, is_js_template=True) if js_reps else old_js
+        new_html = apply_svg_replacements_to_text(working_html, html_reps, is_js_template=False) if html_reps else working_html
+        new_js = apply_svg_replacements_to_text(working_js, js_reps, is_js_template=True) if js_reps else working_js
 
         return {
             'old_cfg_raw': old_cfg_raw, 'new_cfg_raw': new_cfg_raw, 'cfg_changed': cfg_changed,

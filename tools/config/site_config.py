@@ -12,6 +12,8 @@ CONFIG_PATH = CONFIG_DIR / 'site_config.json'
 HEX = re.compile(r'#[0-9a-fA-F]{6}\Z')
 VAR = re.compile(r'var\((--[\w-]+)\)\Z')
 NAME = re.compile(r'[A-Z][A-Z0-9_-]*\Z')
+CORE_THEMES = ('dark', 'light')
+THEME_ID = re.compile(r'[a-z0-9][a-z0-9_-]*\Z')
 RGBA = re.compile(r'rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*(?:\d+(?:\.\d+)?|\.\d+))?\s*\)\Z')
 VERSION = re.compile(r'\bconst\s+CONFIG\s*=\s*\{\s*VERSION\s*:\s*("[^"\n]+")')
 
@@ -108,8 +110,14 @@ def validate_config(config):
             raise ValueError(f'Invalid public resource path: {key}')
     if len({v.lower() for v in resources.values()}) != len(resources):
         raise ValueError('Duplicate public resource path')
-    if site['default_theme'] not in ('dark', 'light'):
-        raise ValueError('Invalid default theme')
+    themes = config.get('themes')
+    if not isinstance(themes, dict) or not set(CORE_THEMES).issubset(themes):
+        raise ValueError(f"themes must include at least 'dark' and 'light' (got: {', '.join(sorted(themes)) if isinstance(themes, dict) else type(themes).__name__})")
+    for mode in themes:
+        if not isinstance(mode, str) or not THEME_ID.fullmatch(mode):
+            raise ValueError(f'Invalid theme id: {mode!r}')
+    if site['default_theme'] not in themes:
+        raise ValueError(f"Invalid default theme: {site['default_theme']!r}")
     for name in ('MARQUEE_SPEED', 'DEBUG_FETCH_DELAY'):
         n = frontend[name]
         if type(n) is not int or n < (1 if name == 'MARQUEE_SPEED' else 0):
@@ -153,21 +161,21 @@ def validate_config(config):
         raise ValueError('Invalid metadata flag tags')
     if not HEX.fullmatch(status['discord_default_color']):
         raise ValueError('Invalid Discord default color')
-    themes = config['themes']
-    if set(themes) != {'dark', 'light'}:
-        raise ValueError(f"Theme variables must match (expected themes 'dark' and 'light', got: {', '.join(sorted(themes))})")
-    dark_only = sorted(set(themes['dark']) - set(themes['light']))
-    light_only = sorted(set(themes['light']) - set(themes['dark']))
-    if dark_only or light_only:
-        parts = []
-        if dark_only:
-            parts.append('light 缺少: ' + ', '.join(dark_only))
-        if light_only:
-            parts.append('dark 缺少: ' + ', '.join(light_only))
-        raise ValueError(f"Theme variables must match ({'; '.join(parts)})")
+    base_keys = set(themes['dark'])
     for mode, theme in themes.items():
-        if theme.get('color-scheme') != mode:
-            raise ValueError(f"Theme color-scheme mismatch (theme={mode}, got={theme.get('color-scheme')!r})")
+        if not isinstance(theme, dict):
+            raise ValueError(f'Theme {mode!r} must be an object')
+        missing_keys = sorted(base_keys - set(theme))
+        extra_keys = sorted(set(theme) - base_keys)
+        if missing_keys or extra_keys:
+            parts = []
+            if missing_keys:
+                parts.append(f'{mode} 缺少: ' + ', '.join(missing_keys))
+            if extra_keys:
+                parts.append(f'{mode} 多出: ' + ', '.join(extra_keys))
+            raise ValueError(f"Theme variables must match ({'; '.join(parts)})")
+        if theme.get('color-scheme') not in CORE_THEMES:
+            raise ValueError(f"Theme color-scheme must be 'dark' or 'light' (theme={mode}, got={theme.get('color-scheme')!r})")
         for key, value in theme.items():
             if not isinstance(value,str) or not (key == 'color-scheme' or re.fullmatch(r'--[\w-]+',key)) or any(c in value for c in '\r\n{}') or '/*' in value:
                 raise ValueError(f'Invalid theme declaration [{mode}] {key}')
@@ -242,7 +250,9 @@ def render_js_config(config, version, ci=False):
         if item.pop('copy_site_url',False):
             item['copyUrl'] = site['url'] + '/'
         links.append(item)
-    fields = {'VERSION':version,'DEFAULT_THEME':site['default_theme'],**config['frontend'],
+    fields = {'VERSION':version,'DEFAULT_THEME':site['default_theme'],
+              'THEMES':list(config['themes'].keys()),'THEME_META':build_theme_meta(config),
+              **config['frontend'],
               'TAG_EXPIRE_DAYS':status['expire_days'],'EXPIRABLE_TAGS':status['expirable_tags'],
               'STATUS_FLAG_KEYS':['is_'+tag.lower() for tag in status['metadata_flag_tags']], 'SOCIAL_LINKS':links,
               'RESOURCES':config['resources'], 'LEGACY_HASH_KEYS':LEGACY_HASH_KEYS}
@@ -256,6 +266,33 @@ def render_theme(config, mode):
     theme = config['themes'][mode]
     stroke = resolve_value(theme['--error-color'],theme)[1:]
     return f'[data-theme="{mode}"] {{\n' + '\n'.join(f'    {key}: {value.replace("@error-color-hex@",stroke)};' for key,value in theme.items()) + '\n}'
+
+
+def render_themes(config):
+    return '\n\n'.join(render_theme(config, mode) for mode in config['themes'])
+
+
+def build_theme_meta(config):
+    return {
+        mode: {
+            'bg': resolve_value(theme['--bg'], theme),
+            'scheme': theme['color-scheme'],
+        }
+        for mode, theme in config['themes'].items()
+    }
+
+
+def render_prepaint_map(config):
+    return f'      var THEME_MAP = {json.dumps(build_theme_meta(config), ensure_ascii=False)};'
+
+
+def extract_js_version(js):
+    m = VERSION.search(js)
+    if not m:
+        m = re.search(r'\bVERSION\s*:\s*("[^"\n]+")', js)
+    if not m:
+        raise ValueError('Missing CONFIG.VERSION')
+    return json.loads(m[1])
 
 
 def render_palette(config):
@@ -276,21 +313,22 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None):
     jp,cp=root/'main.js',root/'style.css'
     js,css=jp.read_text(encoding='utf-8'),cp.read_text(encoding='utf-8')
     if version is None:
-        m=VERSION.search(js)
-        if not m:
-            # Legacy source still contains comments before VERSION.
-            m=re.search(r'\bVERSION\s*:\s*("[^"\n]+")',js)
-        if not m: raise ValueError('Missing CONFIG.VERSION')
-        version=json.loads(m[1])
+        version = extract_js_version(js)
     if not isinstance(version,str) or not version or any(c.isspace() or c in '<>"\'&\\' for c in version):
         raise ValueError('Invalid system version')
     generated_js=replace_region(js,'SITE CONFIG',render_js_config(config,version,ci))
     generated_js=replace_region(generated_js,'SENSITIVE TEMPLATES','window.SENSITIVE_TEMPLATES = '+js_json(config['sensitive_templates'])+';')
     generated_js=replace_region(generated_js,'STATUS GROUPS','window.STATUS_LIST = '+js_json(config['status']['groups'])+';')
-    generated_css=replace_region(css,'DARK THEME',render_theme(config,'dark'),True)
-    generated_css=replace_region(generated_css,'LIGHT THEME',render_theme(config,'light'),True)
+    generated_css=replace_region(css,'THEMES',render_themes(config),True)
     generated_css=replace_region(generated_css,'STATUS PALETTE',render_palette(config),True)
-    changes=[(p,new) for p,old,new in [(jp,js,generated_js),(cp,css,generated_css)] if new!=old]
+    targets=[(jp,js,generated_js),(cp,css,generated_css)]
+    hp=root/'index_local.html'
+    if hp.is_file():
+        html=hp.read_text(encoding='utf-8')
+        if '// BEGIN GENERATED THEME PREPAINT' in html:
+            generated_html=replace_region(html,'THEME PREPAINT',render_prepaint_map(config))
+            targets.append((hp,html,generated_html))
+    changes=[(p,new) for p,old,new in targets if new!=old]
     if check:
         if changes: raise ValueError('Stale generated configuration: '+', '.join(p.name for p,_ in changes))
     else:

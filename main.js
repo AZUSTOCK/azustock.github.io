@@ -6,6 +6,20 @@
 const CONFIG = {
     VERSION: "U1.7.3.3",
     DEFAULT_THEME: "dark",
+    THEMES: [
+        "dark",
+        "light"
+    ],
+    THEME_META: {
+        "dark": {
+            "bg": "#020617",
+            "scheme": "dark"
+        },
+        "light": {
+            "bg": "#F1F5F9",
+            "scheme": "light"
+        }
+    },
     MARQUEE_SPEED: 120,
     FAVICON_LIGHT: "./assets/OG_dark.png",
     FAVICON_DARK: "./assets/OG_light.png",
@@ -3091,10 +3105,19 @@ window.handleLightboxDownload = function(btn) {
 // ✨ 新增：動態非同步引入 Mermaid 引擎 (ESM 模組)
 // ==========================================
 window.mermaid = null;
+window.getThemeScheme = function(theme) {
+    const meta = CONFIG.THEME_META && CONFIG.THEME_META[theme];
+    if (meta && (meta.scheme === 'dark' || meta.scheme === 'light')) return meta.scheme;
+    const rootScheme = document.documentElement.getAttribute('data-theme-scheme')
+        || getComputedStyle(document.documentElement).getPropertyValue('color-scheme').trim();
+    if (rootScheme === 'dark' || rootScheme === 'light') return rootScheme;
+    return theme === 'light' ? 'light' : 'dark';
+};
 window.initMermaidWithTheme = function(theme) {
+    const scheme = window.getThemeScheme(theme);
     window.mermaid.initialize({
         startOnLoad: false,
-        theme: theme === 'dark' ? 'dark' : 'default',
+        theme: scheme === 'dark' ? 'dark' : 'default',
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif',
         securityLevel: 'loose',
         useMaxWidth: false,
@@ -3533,11 +3556,12 @@ window.downloadMermaidPNG = function(btn) {
         const ctx = canvas.getContext('2d');
         
         // ✨ 智慧背景色補全：從主題 CSS 變數讀取背景色，防止 PNG 變透明導致字看不見！
-        const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+        const currentTheme = document.documentElement.getAttribute('data-theme') || CONFIG.DEFAULT_THEME;
+        const currentScheme = window.getThemeScheme ? window.getThemeScheme(currentTheme) : (currentTheme === 'light' ? 'light' : 'dark');
         const rootStyles = getComputedStyle(document.documentElement);
-        const themeBg = rootStyles.getPropertyValue(currentTheme === 'dark' ? '--bg' : '--card').trim()
+        const themeBg = rootStyles.getPropertyValue(currentScheme === 'dark' ? '--bg' : '--card').trim()
             || rootStyles.getPropertyValue('--bg').trim();
-        ctx.fillStyle = themeBg || (currentTheme === 'dark' ? '#020617' : '#ffffff');
+        ctx.fillStyle = themeBg || (currentScheme === 'dark' ? '#020617' : '#ffffff');
         ctx.fillRect(0, 0, canvas.width, canvas.height);
         
         ctx.scale(scale, scale);
@@ -9043,22 +9067,36 @@ function initThemeAndMenu() {
     const savedTheme = localStorage.getItem('theme');
     const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
 
-    let initialTheme = CONFIG.DEFAULT_THEME; 
-    if (savedTheme) initialTheme = savedTheme;
-    else if (prefersLight) initialTheme = 'light';
+    const getAvailableThemes = () => (Array.isArray(CONFIG.THEMES) && CONFIG.THEMES.length ? CONFIG.THEMES : ['dark', 'light']);
+    const getNextTheme = (current) => {
+        const list = getAvailableThemes();
+        const idx = list.indexOf(current);
+        return list[(idx + 1 + list.length) % list.length];
+    };
+
+    let initialTheme = CONFIG.DEFAULT_THEME;
+    if (savedTheme && getAvailableThemes().includes(savedTheme)) initialTheme = savedTheme;
+    else if (prefersLight && getAvailableThemes().includes('light')) initialTheme = 'light';
 
     function applyTheme(theme) {
         const root = document.documentElement;
+        const available = getAvailableThemes();
+        const activeTheme = available.includes(theme) ? theme : CONFIG.DEFAULT_THEME;
+        const meta = CONFIG.THEME_META && CONFIG.THEME_META[activeTheme];
 
         // 先切換 data-theme，再從 CSS 主題變數讀取最新底色與色彩提示。
-        root.setAttribute('data-theme', theme);
+        root.setAttribute('data-theme', activeTheme);
         const rootStyles = getComputedStyle(root);
-        const fallbackBg = theme === 'light' ? '#F1F5F9' : '#020617';
+        const fallbackScheme = (meta && meta.scheme) || (activeTheme === 'light' ? 'light' : 'dark');
+        const fallbackBg = (meta && meta.bg) || (fallbackScheme === 'light' ? '#F1F5F9' : '#020617');
         const bgHex = rootStyles.getPropertyValue('--bg').trim() || fallbackBg;
-        const scheme = rootStyles.getPropertyValue('color-scheme').trim() || (theme === 'light' ? 'light' : 'dark');
+        const rawScheme = rootStyles.getPropertyValue('color-scheme').trim();
+        const scheme = (rawScheme === 'dark' || rawScheme === 'light') ? rawScheme : fallbackScheme;
 
+        root.setAttribute('data-theme-scheme', scheme);
         root.style.backgroundColor = bgHex;
         root.style.colorScheme = scheme;
+        if (themeToggle) themeToggle.title = `切換主題（目前：${activeTheme}）`;
 
         // ✨ 2. 原地更新 meta 屬性（嚴禁 remove() 重建，避免觸發 iOS WebKit 將 env(safe-area-inset-top) 歸零的 Bug！）
         let metaTheme = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');
@@ -9095,8 +9133,8 @@ function initThemeAndMenu() {
     applyTheme(initialTheme);
 
     themeToggle.addEventListener('click', () => {
-        let currentAttr = document.documentElement.getAttribute('data-theme');
-        let newTheme = currentAttr === 'light' ? 'dark' : 'light';
+        const currentAttr = document.documentElement.getAttribute('data-theme') || CONFIG.DEFAULT_THEME;
+        const newTheme = getNextTheme(currentAttr);
         applyTheme(newTheme);
         localStorage.setItem('theme', newTheme);
     });

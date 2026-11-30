@@ -295,9 +295,10 @@ function colorEditor(value, themeObj, onChange) {
 function renderGeneral(root) {
   const site = state.config.site;
   const fe = state.config.frontend;
+  const themeNames = Object.keys(state.config.themes || { dark: {}, light: {} });
   const themeSel = h('select', {},
-    h('option', { value: 'dark', selected: site.default_theme === 'dark' }, 'dark（深色預設）'),
-    h('option', { value: 'light', selected: site.default_theme === 'light' }, 'light（淺色預設）')
+    ...themeNames.map(name => h('option', { value: name, selected: site.default_theme === name },
+      name === 'dark' ? 'dark（深色預設）' : (name === 'light' ? 'light（淺色預設）' : name)))
   );
   themeSel.addEventListener('change', () => { site.default_theme = themeSel.value; updateDirty(); });
 
@@ -385,9 +386,8 @@ function renderSocial(root) {
 }
 
 function renderThemes(root) {
-  const dark = state.config.themes.dark;
-  const light = state.config.themes.light;
-  const keys = Object.keys(dark);
+  const themeNames = Object.keys(state.config.themes || {});
+  const keys = Object.keys(state.config.themes.dark || {});
 
   const search = h('input', { type: 'search', placeholder: '篩選變數名稱（如 --accent、--group、--bg）…', value: state.themeSearch, style: 'max-width:340px' });
   search.addEventListener('input', () => { state.themeSearch = search.value; renderThemeRows(); });
@@ -398,22 +398,23 @@ function renderThemes(root) {
     const q = state.themeSearch.trim().toLowerCase();
     keys.filter(k => !q || k.toLowerCase().includes(q)).forEach(key => {
       const isColor = key !== 'color-scheme' && key !== '--cursor-link';
-      const darkCell = isColor
-        ? colorEditor(dark[key], dark, v => dark[key] = v)
-        : h('input', { type: 'text', value: dark[key], class: 'mono', style: 'width:100%', onInput: e => { dark[key] = e.target.value; updateDirty(); } });
-      const lightCell = isColor
-        ? colorEditor(light[key], light, v => light[key] = v)
-        : h('input', { type: 'text', value: light[key], class: 'mono', style: 'width:100%', onInput: e => { light[key] = e.target.value; updateDirty(); } });
-      tbody.append(h('tr', {}, h('td', { class: 'mono' }, key), h('td', {}, darkCell), h('td', {}, lightCell)));
+      const cells = themeNames.map(name => {
+        const themeObj = state.config.themes[name];
+        const cell = isColor
+          ? colorEditor(themeObj[key], themeObj, v => themeObj[key] = v)
+          : h('input', { type: 'text', value: themeObj[key], class: 'mono', style: 'width:100%', onInput: e => { themeObj[key] = e.target.value; updateDirty(); } });
+        return h('td', {}, cell);
+      });
+      tbody.append(h('tr', {}, h('td', { class: 'mono' }, key), ...cells));
     });
   }
   renderThemeRows();
 
   root.append(
-    h('div', { class: 'sec-head' }, h('h2', {}, '深淺色主題色盤 (themes.dark / themes.light)'), search),
+    h('div', { class: 'sec-head' }, h('h2', {}, `主題色盤 (${themeNames.join(' / ')})`), search),
     h('div', { class: 'card', style: 'padding:0;overflow:auto' },
       h('table', { class: 'theme-table' },
-        h('thead', {}, h('tr', {}, h('th', { style: 'width:210px;padding-left:14px' }, 'CSS 變數'), h('th', {}, '深色模式 (dark)'), h('th', {}, '淺色模式 (light)'))),
+        h('thead', {}, h('tr', {}, h('th', { style: 'width:210px;padding-left:14px' }, 'CSS 變數'), ...themeNames.map(name => h('th', {}, name)))),
         tbody
       )
     )

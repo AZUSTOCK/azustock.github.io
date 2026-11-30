@@ -21,16 +21,21 @@
   <script>
     // 在首次繪製前同步主題，讓系統取得目前的頁面底色。
     (function () {
+      // BEGIN GENERATED THEME PREPAINT
+      var THEME_MAP = {"dark": {"bg": "#020617", "scheme": "dark"}, "light": {"bg": "#F1F5F9", "scheme": "light"}};
+// END GENERATED THEME PREPAINT
       var savedTheme = null;
       try { savedTheme = localStorage.getItem('theme'); } catch (error) { /* 使用系統偏好 */ }
       var prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
-      var theme = savedTheme || (prefersLight ? 'light' : 'dark');
-      var bgHex = theme === 'light' ? '#F1F5F9' : '#020617';
+      var theme = (savedTheme && THEME_MAP[savedTheme]) ? savedTheme : (prefersLight ? 'light' : 'dark');
+      var meta = THEME_MAP[theme] || THEME_MAP.dark || { bg: '#020617', scheme: 'dark' };
       var root = document.documentElement;
       root.setAttribute('data-theme', theme);
-      root.style.backgroundColor = bgHex;
-      root.style.colorScheme = theme === 'light' ? 'light' : 'dark';
-      document.getElementById('meta-theme-color').setAttribute('content', bgHex);
+      root.setAttribute('data-theme-scheme', meta.scheme);
+      root.style.backgroundColor = meta.bg;
+      root.style.colorScheme = meta.scheme;
+      var metaEl = document.getElementById('meta-theme-color');
+      if (metaEl) metaEl.setAttribute('content', meta.bg);
     })();
   </script>
   
