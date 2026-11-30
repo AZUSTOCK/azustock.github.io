@@ -226,7 +226,62 @@ class LauncherManager:
                 'root': str(self.root),
                 'tools': tools_out,
                 'tasks': tasks_out,
+                'guides': self.list_guides(),
             }
+
+    def list_guides(self) -> list:
+        guide_dir = self.root / 'guide'
+        if not guide_dir.is_dir():
+            return []
+        items = []
+        files = sorted(
+            (p for p in guide_dir.iterdir() if p.is_file() and p.suffix.lower() == '.md'),
+            key=lambda p: (0 if p.name.upper() == 'README.MD' else 1, p.name.lower()),
+        )
+        for p in files:
+            try:
+                raw = p.read_text(encoding='utf-8')
+            except OSError:
+                continue
+            title = p.stem
+            summary = ''
+            for line in raw.splitlines():
+                s = line.strip()
+                if not s:
+                    continue
+                if s.startswith('# ') and title == p.stem:
+                    title = s[2:].strip()
+                    continue
+                if not s.startswith('#') and not s.startswith('|') and not s.startswith('>') and not s.startswith('```'):
+                    summary = re.sub(r'[*`]', '', s)[:90]
+                    break
+            items.append({
+                'file': p.name,
+                'title': title,
+                'summary': summary or f'檢視 guide/{p.name}',
+            })
+        return items
+
+    def get_guide(self, filename: str) -> dict:
+        clean = str(filename or '').strip()
+        if not clean or '/' in clean or '\\' in clean or '..' in clean or not clean.lower().endswith('.md'):
+            raise ValueError('無效的指南檔案名稱。')
+        guide_dir = (self.root / 'guide').resolve()
+        target = (guide_dir / clean).resolve()
+        try:
+            target.relative_to(guide_dir)
+        except ValueError as exc:
+            raise ValueError('只能讀取 guide/ 目錄內的文件。') from exc
+        if not target.is_file():
+            raise FileNotFoundError(f'找不到指南檔案：guide/{clean}')
+        raw = target.read_text(encoding='utf-8')
+        title = target.stem
+        for line in raw.splitlines():
+            s = line.strip()
+            if s.startswith('# '):
+                title = s[2:].strip()
+                break
+        return {'file': target.name, 'title': title, 'markdown': raw}
 
     def get_task_status(self, task_id: str) -> dict:
         if task_id not in self.task_states:
@@ -458,11 +513,17 @@ def create_handler(manager: LauncherManager, html_path: Path):
                     qs = parse_qs(parsed.query)
                     tid = (qs.get('id') or [''])[0]
                     self._send_json(200, manager.get_task_status(tid))
+                elif path == '/api/guide':
+                    qs = parse_qs(parsed.query)
+                    fname = (qs.get('file') or [''])[0]
+                    self._send_json(200, manager.get_guide(fname))
                 elif path == '/favicon.ico':
                     self.send_response(204)
                     self.end_headers()
                 else:
                     self._send_json(404, {'error': 'Not Found'})
+            except FileNotFoundError as exc:
+                self._send_json(404, {'error': str(exc)})
             except ValueError as exc:
                 self._send_json(400, {'error': str(exc)})
             except Exception as exc:

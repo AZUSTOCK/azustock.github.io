@@ -163,5 +163,17 @@ class Phase12RefactorTests(unittest.TestCase):
             case.doCleanups()
 
 
+
+    def test_launcher_guides_listing_and_safe_reading(self):
+        mgr = launcher.LauncherManager(cfg.ROOT_DIR)
+        guides = mgr.list_guides()
+        names = [g['file'] for g in guides]
+        self.assertIn('js_architecture_guide.md', names)
+        doc = mgr.get_guide('js_architecture_guide.md')
+        self.assertIn('01_config.js', doc['markdown'])
+        with self.assertRaises(ValueError):
+            mgr.get_guide('../README.md')
+
+
 if __name__ == '__main__':
     unittest.main()
