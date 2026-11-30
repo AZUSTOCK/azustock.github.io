@@ -217,5 +217,17 @@ class GlobalSvgsTests(unittest.TestCase):
             self.assertNotIn('customTestIcon', (root / 'main.js').read_text(encoding='utf-8'))
 
 
+class ToolsHubLauncherTests(unittest.TestCase):
+    def test_launcher_status_lists_all_tools_and_tasks(self):
+        from tools.launcher import LauncherManager
+        mgr = LauncherManager(root=sc.ROOT_DIR)
+        st = mgr.get_status()
+        tool_ids = [t['id'] for t in st['tools']]
+        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'check_exif'])
+        task_ids = [t['id'] for t in st['tasks']]
+        self.assertIn('site_config', task_ids)
+        self.assertIn('build', task_ids)
+
+
 if __name__ == '__main__':
     unittest.main()

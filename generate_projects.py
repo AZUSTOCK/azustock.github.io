@@ -281,8 +281,7 @@ class BuildState:
         )
         current_hashes[hash_key] = detail_hash
         if html_status in ('NEW', 'UPDATED') or extra_needs_update:
-            self.deferred_html_writes.append(ShareHtmlTask(html_path=html_path, **task_kwargs))
-            stats[f"{stat_prefix}_{'new' if html_status == 'NEW' else 'updated'}"] += 1
+            self.deferred_html_writes.append((stat_prefix, html_status, ShareHtmlTask(html_path=html_path, **task_kwargs)))
             return True
         stats[f"{stat_prefix}_skipped"] += 1
         return False
@@ -1270,7 +1269,7 @@ def generate_projects_json(
     for target_dict, field_name, resolver in state.deferred_asset_bindings:
         target_dict[field_name] = resolver()
 
-    resolved_html = [(task.html_path, task.render()) for task in state.deferred_html_writes]
+    resolved_html = [(stat_prefix, html_status, task.html_path, task.render()) for stat_prefix, html_status, task in state.deferred_html_writes]
     for task in state.deferred_content_writes:
         content = resolve_content_tokens(task.raw_content, task.replacements)
         if not task.force_overwrite and task.previous_content == content:
@@ -1280,8 +1279,9 @@ def generate_projects_json(
             changed = atomic_write(task.path, json.dumps({'content': content}, ensure_ascii=False), _FILE_HASH_MEMO)
             stats[f"json_{status if changed else 'skipped'}"] += 1
         task.article['content_path'] = get_hash_url(task.path, task.article['content_path'])
-    for path, html in resolved_html:
-        atomic_write(path, html, _FILE_HASH_MEMO)
+    for stat_prefix, html_status, path, html in resolved_html:
+        changed = atomic_write(path, html, _FILE_HASH_MEMO)
+        stats[f"{stat_prefix}_{'new' if html_status == 'NEW' else ('updated' if changed else 'skipped')}"] += 1
     for path, hashes in state.deferred_meta_writes:
         atomic_write(path, json.dumps(hashes, ensure_ascii=False, sort_keys=True), _FILE_HASH_MEMO)
 
@@ -1348,12 +1348,12 @@ if __name__ == "__main__":
     try:
       with file_lock("tools/.cache/site_build.lock"):
         is_github_actions = os.getenv("GITHUB_ACTIONS") == "true"
-        cout.stage("設定檢查與注入", "驗證 site_config.json 並同步至 main.js 與 style.css...", icon_key='config')
-        changed_cfg = inject(ROOT_DIR, ci=is_github_actions)
+        cout.stage("設定檢查與注入", "驗證 site_config.json / svgs.json 並同步至 main.js、style.css 與 index_local.html...", icon_key='config')
+        changed_cfg = inject(ROOT_DIR, ci=is_github_actions, minify=False)
         if changed_cfg:
             cout.success(f"已同步更新設定區塊：{', '.join(changed_cfg)}")
         else:
-            cout.skip("main.js 與 style.css 設定區塊已是最新，無須更新。", indent=0)
+            cout.skip("main.js、style.css 與 index_local.html 設定區塊已是最新，無須更新。", indent=0)
 
         overwrite_webp = overwrite_json = overwrite_og = overwrite_thumb = overwrite_pdf_thumb = False
         target_folders = set()

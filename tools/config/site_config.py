@@ -415,12 +415,16 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, s
     for p,new in changes: atomic_write(p,new)
     changed_names = [p.name for p,_ in changes]
     if minify and changes:
-        written_min, _ = minify_assets(
+        written_min, notes = minify_assets(
             root,
             js_text=generated_js if 'main.js' in changed_names else None,
             css_text=generated_css if 'style.css' in changed_names else None,
         )
         changed_names.extend(written_min)
+        if notes:
+            from tools.common.cout import cout
+            for note in notes:
+                cout.warn(note)
     return changed_names
 
 
@@ -439,7 +443,7 @@ def main(argv=None):
     if changed:
         cout.success('已同步更新設定區塊：' + ', '.join(changed))
     else:
-        cout.skip('main.js 與 style.css 設定區塊已是最新，無須更新。', indent=0)
+        cout.skip('main.js、style.css 與 index_local.html 設定區塊已是最新，無須更新。', indent=0)
     return 0
 
 

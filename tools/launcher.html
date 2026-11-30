@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azustock Tools Hub</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #0b1220;
+      --panel-2: #111b2e;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #f5d547;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      font-size: 13.5px;
+    }
+    .hub-shell { display: flex; flex-direction: column; height: 100vh; }
+
+    /* Top persistent navigation bar (visible in tool view so user can jump back or switch tools anytime) */
+    .nav-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 14px; background: #070d1a; border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .nav-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .brand { font-weight: 800; color: var(--accent); letter-spacing: 0.03em; margin-right: 6px; cursor: pointer; }
+    .btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 5px 10px; cursor: pointer; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); color: #fff; }
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: var(--accent); }
+    .btn.primary { background: var(--accent); color: #020617; border-color: var(--accent); }
+    .btn.danger { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn.danger:hover { background: var(--err); color: #fff; border-color: var(--err); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; }
+    .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+
+    /* Hub Home View */
+    .hub-home {
+      flex: 1; overflow-y: auto; padding: 24px 28px 40px;
+      background: radial-gradient(900px 420px at 15% -10%, rgba(56,189,248,0.12), transparent),
+                  radial-gradient(700px 380px at 90% 10%, rgba(245,213,71,0.08), transparent);
+    }
+    .hub-container { max-width: 1060px; margin: 0 auto; }
+    .hub-title { margin: 0 0 6px; font-size: 22px; color: #fff; }
+    .hub-sub { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
+    .sec-label {
+      font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--accent-2); margin: 22px 0 10px; font-weight: 700;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; cursor: pointer;
+    }
+    .card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 28px rgba(0,0,0,0.35); }
+    .card.disabled { opacity: 0.45; cursor: not-allowed; }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .num-pill {
+      font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-weight: 700;
+      width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(56, 189, 248, 0.16); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .tag {
+      font-size: 11px; padding: 2px 7px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12); color: var(--muted); border: 1px solid var(--border);
+    }
+    .card h3 { margin: 8px 0 4px; font-size: 15px; color: #fff; }
+    .card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(148,163,184,0.12); }
+
+    /* CLI Console Box */
+    .console-card {
+      margin-top: 16px; background: #050a14; border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; display: none;
+    }
+    .console-card.show { display: block; }
+    .console-head {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px;
+    }
+    .console-pre {
+      margin: 0; padding: 12px; max-height: 260px; overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+      line-height: 1.5; white-space: pre-wrap; color: #cbd5e1;
+    }
+
+    /* Tool Embedded Workspace */
+    .tool-stage { flex: 1; display: none; position: relative; background: #020617; }
+    .tool-stage.active { display: flex; flex-direction: column; }
+    .tool-stage iframe { width: 100%; height: 100%; border: none; flex: 1; background: #020617; }
+    .loading-mask {
+      position: absolute; inset: 0; background: rgba(2,6,23,0.85);
+      display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+      color: var(--accent); font-size: 14px; font-weight: 600;
+    }
+    .loading-mask.show { display: flex; }
+  </style>
+</head>
+<body>
+<div class="hub-shell">
+  <header class="nav-bar">
+    <div class="nav-group">
+      <span class="brand" id="home-brand-btn" title="返回工具選單 (Esc)">AZUSTOCK TOOLS HUB</span>
+      <button id="back-menu-btn" class="btn" style="display:none;">← 返回選單</button>
+      <div id="quick-switch-bar" class="nav-group"></div>
+    </div>
+    <div class="nav-group" id="active-tool-actions" style="display:none;">
+      <button id="open-newtab-btn" class="btn">↗ 新分頁開啟</button>
+      <button id="stop-tool-btn" class="btn danger">■ 停止此工具</button>
+    </div>
+  </header>
+
+  <main id="hub-home" class="hub-home">
+    <div class="hub-container">
+      <h1 class="hub-title">Azustock 本機工具中心</h1>
+      <p class="hub-sub">點擊任一工具卡片即可啟動並直接切換；進入工具後可隨時透過頂部列返回選單或切換其他工具（鍵盤 <code>1–4</code> 快速開啟，<code>Esc</code> 返回選單）。</p>
+
+      <div class="sec-label">網頁互動工具（可即時互切）</div>
+      <div id="tools-grid" class="grid"></div>
+
+      <div class="sec-label">建置與驗證指令（一鍵執行）</div>
+      <div id="tasks-grid" class="grid"></div>
+
+      <div id="console-card" class="console-card">
+        <div class="console-head">
+          <strong id="console-title">指令輸出</strong>
+          <button id="console-close-btn" class="btn" style="padding:2px 8px;font-size:11px;">隱藏</button>
+        </div>
+        <pre id="console-pre" class="console-pre"></pre>
+      </div>
+    </div>
+  </main>
+
+  <section id="tool-stage" class="tool-stage">
+    <div id="loading-mask" class="loading-mask">
+      <span id="loading-text">正在啟動工具服務...</span>
+    </div>
+    <iframe id="tool-iframe" src="about:blank"></iframe>
+  </section>
+</div>
+
+<script>
+const hub = {
+  token: '',
+  tools: [],
+  tasks: [],
+  activeToolId: '',
+  activeUrl: '',
+  runningTask: false,
+};
+
+async function api(path, method = 'GET', body = null) {
+  const opts = { method, headers: {} };
+  if (method !== 'GET') {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.headers['X-Hub-Token'] = hub.token;
+    opts.body = JSON.stringify(body || {});
+  }
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function showHome() {
+  hub.activeToolId = '';
+  hub.activeUrl = '';
+  document.getElementById('hub-home').style.display = 'block';
+  document.getElementById('tool-stage').classList.remove('active');
+  document.getElementById('back-menu-btn').style.display = 'none';
+  document.getElementById('active-tool-actions').style.display = 'none';
+  renderQuickBar();
+  refreshStatus();
+}
+
+function renderQuickBar() {
+  const bar = document.getElementById('quick-switch-bar');
+  bar.innerHTML = '';
+  for (const t of hub.tools) {
+    const btn = document.createElement('button');
+    btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
+    btn.disabled = !t.available;
+    btn.innerHTML = `<span class="dot ${t.running ? 'on' : ''}"></span>[${t.num}] ${t.name}`;
+    btn.onclick = () => openTool(t.id);
+    bar.appendChild(btn);
+  }
+}
+
+function renderHomeGrids() {
+  const tGrid = document.getElementById('tools-grid');
+  tGrid.innerHTML = '';
+  for (const t of hub.tools) {
+    const card = document.createElement('div');
+    card.className = 'card' + (t.available ? '' : ' disabled');
+    card.innerHTML = `
+      <div>
+        <div class="card-top">
+          <span class="num-pill">${t.num}</span>
+          <span class="tag">${t.tag}</span>
+        </div>
+        <h3>${t.name}</h3>
+        <p>${t.desc}</p>
+      </div>
+      <div class="card-foot">
+        <span style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
+          <span class="dot ${t.running ? 'on' : ''}"></span>${t.running ? '執行中' : (t.available ? '未啟動' : '未安裝')}
+        </span>
+        <span style="font-size:12px;color:var(--accent);font-weight:600;">${t.running ? '前往 →' : '啟動 →'}</span>
+      </div>`;
+    if (t.available) card.onclick = () => openTool(t.id);
+    tGrid.appendChild(card);
+  }
+
+  const cGrid = document.getElementById('tasks-grid');
+  cGrid.innerHTML = '';
+  for (const task of hub.tasks) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div>
+        <div class="card-top">
+          <span class="num-pill">${task.num}</span>
+          <span class="tag">指令</span>
+        </div>
+        <h3>${task.name}</h3>
+        <p>${task.desc}</p>
+      </div>
+      <div class="card-foot">
+        <span style="font-size:11.5px;color:var(--muted);">點擊執行並檢視輸出</span>
+        <span style="font-size:12px;color:var(--accent-2);font-weight:600;">▶ 執行</span>
+      </div>`;
+    card.onclick = () => runTask(task.id, task.name);
+    cGrid.appendChild(card);
+  }
+}
+
+async function openTool(toolId) {
+  const tool = hub.tools.find(t => t.id === toolId);
+  if (!tool || !tool.available) return;
+  hub.activeToolId = toolId;
+  document.getElementById('hub-home').style.display = 'none';
+  document.getElementById('tool-stage').classList.add('active');
+  document.getElementById('back-menu-btn').style.display = 'inline-flex';
+  document.getElementById('active-tool-actions').style.display = 'flex';
+  renderQuickBar();
+
+  const mask = document.getElementById('loading-mask');
+  const ltext = document.getElementById('loading-text');
+  ltext.textContent = `正在啟動 ${tool.name}...`;
+  mask.classList.add('show');
+
+  try {
+    const res = await api('/api/start', 'POST', { id: toolId });
+    hub.activeUrl = res.url;
+    const frame = document.getElementById('tool-iframe');
+    if (frame.src !== res.url) frame.src = res.url;
+    await refreshStatus();
+  } catch (err) {
+    alert(`啟動 ${tool.name} 失敗：\n${err.message}`);
+    showHome();
+  } finally {
+    mask.classList.remove('show');
+  }
+}
+
+async function runTask(taskId, taskName) {
+  if (hub.runningTask) return;
+  hub.runningTask = true;
+  const card = document.getElementById('console-card');
+  const title = document.getElementById('console-title');
+  const pre = document.getElementById('console-pre');
+  card.classList.add('show');
+  title.textContent = `⏳ 執行中：${taskName}...`;
+  pre.textContent = '請稍候...';
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  try {
+    const res = await api('/api/run-task', 'POST', { id: taskId });
+    title.textContent = `${res.ok ? '✅ 完成' : '❌ 失敗'}：${res.name}（耗時 ${res.elapsed}s，結束碼 ${res.returncode}）`;
+    pre.textContent = res.output || '(無輸出)';
+  } catch (err) {
+    title.textContent = `❌ 執行錯誤：${taskName}`;
+    pre.textContent = err.message;
+  } finally {
+    hub.runningTask = false;
+  }
+}
+
+async function refreshStatus() {
+  const data = await api('/api/status');
+  hub.token = data.token;
+  hub.tools = data.tools || [];
+  hub.tasks = data.tasks || [];
+  renderQuickBar();
+  renderHomeGrids();
+}
+
+document.getElementById('home-brand-btn').onclick = showHome;
+document.getElementById('back-menu-btn').onclick = showHome;
+document.getElementById('open-newtab-btn').onclick = () => { if (hub.activeUrl) window.open(hub.activeUrl, '_blank'); };
+document.getElementById('stop-tool-btn').onclick = async () => {
+  if (!hub.activeToolId) return;
+  await api('/api/stop', 'POST', { id: hub.activeToolId });
+  document.getElementById('tool-iframe').src = 'about:blank';
+  showHome();
+};
+document.getElementById('console-close-btn').onclick = () => document.getElementById('console-card').classList.remove('show');
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && hub.activeToolId) {
+    showHome();
+    return;
+  }
+  if (!hub.activeToolId && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const matchTool = hub.tools.find(t => t.num === e.key && t.available);
+    if (matchTool) { openTool(matchTool.id); return; }
+    const matchTask = hub.tasks.find(t => t.num === e.key);
+    if (matchTask) { runTask(matchTask.id, matchTask.name); }
+  }
+});
+
+(async function init() {
+  await refreshStatus();
+  const initialTool = new URLSearchParams(window.location.search).get('tool');
+  if (initialTool) openTool(initialTool);
+})();
+</script>
+</body>
+</html>
