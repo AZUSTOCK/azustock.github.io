@@ -12,6 +12,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 
+from tools.common.cout import cout
 from tools.config.site_config import CONFIG as SITE_CONFIG, SITE_URL, BANNER_URL, status_colors
 
 # Dark-theme colors are resolved from the canonical site configuration.
@@ -247,7 +248,7 @@ def send_webhook(payload, webhook):
             data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers={"Content-Type": "application/json", "User-Agent": "Mozilla/5.0"})
         with urllib.request.urlopen(req, timeout=15) as resp:
-            print(f"Discord notification sent (HTTP {resp.status}).")
+            cout.success(f"Discord notification sent (HTTP {resp.status}).", icon_key='rocket')
     except urllib.error.HTTPError as exc:
         raise NotificationError(f"Discord 拒絕通知（HTTP {exc.code}），請檢查 webhook 與訊息設定。") from None
     except (urllib.error.URLError, TimeoutError, ValueError):
@@ -303,7 +304,7 @@ def main(argv=None):
         elif not should_send:
             print(payload["embeds"][0]["description"])
             print(f"\nEmbed color: #{payload['embeds'][0]['color']:06X}")
-            print("預覽完成（未發送到 Discord）。")
+            cout.success("預覽完成（未發送到 Discord）。", icon_key='search')
         else:
             send_webhook(payload, config.webhook)
         return 0

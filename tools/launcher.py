@@ -19,6 +19,7 @@ HERE = Path(__file__).resolve().parent
 if not __package__:
     sys.path.insert(0, str(HERE.parent))
 
+from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
 from tools.common.web_server import LocalToolHandler
 
@@ -504,15 +505,15 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
     actual_port = server.server_address[1]
     query = f'?tool={initial_tool}' if initial_tool else ''
     url = f'http://127.0.0.1:{actual_port}/{query}'
-    print(f'[Azustock Tools Hub] 本機工具中心已啟動：{url}')
-    print(f'  專案目錄：{manager.root}')
-    print('  關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
+    cout.stage('Azustock Tools Hub', f'本機工具中心已啟動：{url}', icon_key='rocket')
+    cout.info(f'專案目錄：{manager.root}', icon_key='folder')
+    cout.info('關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
     if open_browser:
         threading.Timer(0.3, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print('\n[Azustock Tools Hub] 正在停止所有子工具並結束服務...')
+        cout.info('正在停止所有子工具並結束服務...', icon_key='clean')
     finally:
         manager.stop_all()
         server.server_close()

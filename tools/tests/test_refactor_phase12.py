@@ -6,6 +6,7 @@ import tempfile
 import unittest
 
 from tools.build import expiration_check as ec
+from tools.common.cout import Cout
 from tools.common.json_utils import strict_json, read_strict_json
 from tools.common.web_server import build_local_csp
 from tools.config import site_config as cfg
@@ -81,6 +82,21 @@ class Phase12RefactorTests(unittest.TestCase):
             cfg.inject(root, config=config, minify=False)
             html = (root / 'index_local.html').read_text(encoding='utf-8')
             self.assertIn('<html lang="zh-TW" data-theme="light">', html)
+
+
+
+    def test_cout_timer_formatting_and_context_manager(self):
+        self.assertEqual(Cout.format_duration(0.42), '0.42s')
+        self.assertEqual(Cout.format_duration(72.3), '1m 12.3s')
+        self.assertEqual(Cout.format_duration(3665.5), '1h 01m 05.5s')
+        c = Cout(mode='text')
+        c.start_timer('unit')
+        self.assertGreaterEqual(c.elapsed('unit'), 0.0)
+        secs = c.end_timer('unit', log=False)
+        self.assertGreaterEqual(secs, 0.0)
+        self.assertEqual(c.elapsed('unit'), 0.0)
+        with c.timer('測試階段', '驗證上下文計時'):
+            pass
 
 
 if __name__ == '__main__':

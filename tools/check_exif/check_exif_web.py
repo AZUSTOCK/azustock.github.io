@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 import hashlib
 from http.server import ThreadingHTTPServer
+from tools.common.cout import cout
 from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
 from io import BytesIO
 import json
@@ -538,6 +539,6 @@ def serve(root, port=8765, open_browser=True, folder_aliases=folder_terms):
         lambda p: CatalogServer(root, p, aliases=folder_aliases),
         port=port,
         open_browser=open_browser,
-        banner_fn=lambda srv, url: print(f'圖片與版權檢視：{url}\n專案根目錄：{srv.catalog.root}\n按 Ctrl+C 關閉。', flush=True),
+        banner_fn=lambda srv, url: (cout.stage('EXIF Inspector', f'本機服務已啟動：{url}', icon_key='image'), cout.info(f'專案根目錄：{srv.catalog.root}', icon_key='folder'), cout.info('按 Ctrl+C 關閉。')),
         stop_message='\n已關閉圖片檢視介面。',
     )

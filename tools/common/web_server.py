@@ -6,6 +6,7 @@ import secrets
 import threading
 import webbrowser
 
+from tools.common.cout import cout
 from tools.common.json_utils import strict_json
 
 
@@ -123,14 +124,14 @@ def serve_local_http(
     except OSError:
         if not port or not fallback_random_port:
             raise
-        print(f'連接埠 {port} 無法使用，改用可用連接埠。', flush=True)
+        cout.warn(f'連接埠 {port} 無法使用，改用可用連接埠。')
         server = server_factory(0)
 
     url = f'http://127.0.0.1:{server.server_port}/'
     if banner_fn:
         banner_fn(server, url)
     else:
-        print(f'本機服務已啟動：{url}', flush=True)
+        cout.success(f'本機服務已啟動：{url}', icon_key='rocket')
 
     if open_browser and os.environ.get('AZUSTOCK_NO_BROWSER') != '1':
         timer = threading.Timer(0.3, lambda: webbrowser.open(url))
@@ -141,7 +142,7 @@ def serve_local_http(
         server.serve_forever()
     except KeyboardInterrupt:
         if stop_message:
-            print(stop_message)
+            cout.info(stop_message.strip(), icon_key='clean')
     finally:
         server.server_close()
     return 0

@@ -1,6 +1,7 @@
 import os
 import re
 import sys
+import time
 import unicodedata
 from contextlib import contextmanager
 
@@ -32,7 +33,7 @@ class Cout:
             'search': '🔍', 'rocket': '🚀', 'bot': '🤖', 'target': '🎯', 'pin': '📌',
             'image': '🖼️', 'pdf': '📄', 'folder': '📁', 'delete': '🗑️', 'refresh': '🔄',
             'expired': '⏰', 'unlock': '🔓', 'stats': '📊', 'party': '🎉', 'prompt': '👉',
-            'edit': '📝'
+            'edit': '📝', 'timer': '⏱️'
         },
         'text': {
             'info': '[INFO]', 'success': '[OK]', 'warn': '[WARN]', 'error': '[ERR]', 'skip': '[SKIP]',
@@ -40,7 +41,7 @@ class Cout:
             'search': '[SCAN]', 'rocket': '[START]', 'bot': '[CI/CD]', 'target': '[TARGET]', 'pin': '[NOTE]',
             'image': '[IMG]', 'pdf': '[PDF]', 'folder': '[DIR]', 'delete': '[DEL]', 'refresh': '[SYNC]',
             'expired': '[EXPIRED]', 'unlock': '[UNLOCK]', 'stats': '[STATS]', 'party': '[DONE]', 'prompt': '>>>',
-            'edit': '[EDIT]'
+            'edit': '[EDIT]', 'timer': '[TIME]'
         }
     }
 
@@ -49,6 +50,7 @@ class Cout:
         self.indent_str = indent_str
         self.min_level = self.LEVELS.get(min_level.upper(), 20)
         self.reminders = []
+        self._timers = {}
         self.set_icon_mode(mode, custom_icons)
 
     def set_icon_mode(self, mode='emoji', custom_icons=None):
@@ -103,6 +105,63 @@ class Cout:
         finally:
             self.indent_level = max(0, self.indent_level - steps)
 
+    @staticmethod
+    def format_duration(seconds):
+        """將秒數格式化為易讀耗時字串（如 0.42s、1m 12.3s）。"""
+        secs = max(0.0, float(seconds))
+        if secs < 60.0:
+            return f"{secs:.2f}s"
+        if secs < 3600.0:
+            mins = int(secs // 60)
+            rem = secs % 60.0
+            return f"{mins}m {rem:04.1f}s"
+        hours = int(secs // 3600)
+        mins = int((secs % 3600) // 60)
+        rem = secs % 60.0
+        return f"{hours}h {mins:02d}m {rem:04.1f}s"
+
+    def start_timer(self, name='default'):
+        """開始計時並回傳起始時間戳（perf_counter）。"""
+        now = time.perf_counter()
+        self._timers[name] = now
+        return now
+
+    def elapsed(self, name='default'):
+        """取得指定計時器目前已累積的秒數（未啟動時回傳 0.0）。"""
+        start = self._timers.get(name)
+        if start is None:
+            return 0.0
+        return max(0.0, time.perf_counter() - start)
+
+    def end_timer(self, name='default', title='耗時統計', message='', *,
+                  icon_key='timer', color='cyan', tree=False, indent=0, log=True):
+        """結束計時、選擇性輸出耗時紀錄，並回傳經過秒數。"""
+        start = self._timers.pop(name, None)
+        secs = max(0.0, time.perf_counter() - start) if start is not None else 0.0
+        if log:
+            dur = styled(self.format_duration(secs), 'bold', color)
+            detail = f"{message} ({dur})" if message else dur
+            self.action(title, detail, icon_key=icon_key, color=color, tree=tree, indent=indent)
+        return secs
+
+    @contextmanager
+    def timer(self, title='執行耗時', message='', *, name=None,
+              icon_key='timer', color='cyan', tree=False, indent=0, show_start=False):
+        """計時上下文管理器：with cout.timer('建置階段'): ..."""
+        key = name if name is not None else f"__ctx_{id(title)}_{time.perf_counter_ns()}"
+        if show_start:
+            self.info(f"開始計時：{message or title}", icon_key=icon_key, indent=indent)
+        self.start_timer(key)
+        try:
+            yield key
+        except BaseException:
+            self.end_timer(key, title=f"{title}（中斷）", message=message,
+                           icon_key='warn', color='yellow', tree=tree, indent=indent, log=True)
+            raise
+        else:
+            self.end_timer(key, title=title, message=message,
+                           icon_key=icon_key, color=color, tree=tree, indent=indent, log=True)
+
     def _prefix(self, extra_indent=0, tree=False):
         lvl = self.indent_level + extra_indent
         if tree:
@@ -113,7 +172,7 @@ class Cout:
     def _emit(self, text, level='INFO', extra_indent=0, tree=False):
         if self.LEVELS.get(level, 20) < self.min_level:
             return
-        print(f"{self._prefix(extra_indent, tree)}{text}")
+        print(f"{self._prefix(extra_indent, tree)}{text}", flush=True)
 
     def stage(self, tag, message="", icon_key='stage'):
         line = styled("=" * 42, 'gray')

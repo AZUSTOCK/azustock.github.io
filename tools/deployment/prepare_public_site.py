@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from tools.deployment.release_validation import SITE_URL, CORE_FILES, validate_release
 from tools.common.build_cache import file_hash
+from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
 STAGING = ".gh-pages-temp"
 REPORT_DIR = "tools/public-site-inventory"

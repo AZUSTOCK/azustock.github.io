@@ -6,6 +6,7 @@
   <title>Azustock Tools Hub</title>
   <style>
     :root {
+      color-scheme: dark;
       --bg: #020617;
       --panel: #0b1220;
       --panel-2: #111b2e;
@@ -16,8 +17,30 @@
       --accent-2: #f5d547;
       --ok: #22c55e;
       --err: #ef4444;
+      --scroll-track: #070d1a;
+      --scroll-thumb: rgba(148, 163, 184, 0.32);
+      --scroll-thumb-hover: rgba(56, 189, 248, 0.58);
     }
-    * { box-sizing: border-box; }
+    [data-theme="light"] {
+      color-scheme: light;
+      --scroll-track: #e2e8f0;
+      --scroll-thumb: rgba(100, 116, 139, 0.42);
+      --scroll-thumb-hover: rgba(2, 132, 199, 0.65);
+    }
+    * {
+      box-sizing: border-box;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    }
+    *::-webkit-scrollbar { width: 9px; height: 9px; }
+    *::-webkit-scrollbar-track { background: var(--scroll-track); }
+    *::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 999px;
+      border: 2px solid var(--scroll-track);
+    }
+    *::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+    *::-webkit-scrollbar-corner { background: var(--scroll-track); }
     html, body {
       margin: 0; height: 100%; overflow: hidden;
       background: var(--bg); color: var(--text);

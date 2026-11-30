@@ -24,6 +24,7 @@ from tools.build.debug_overrides import (
 from tools.common.build_cache import atomic_write, file_lock
 from tools.common.json_utils import strict_json
 from tools.common.web_server import LocalToolHandler, serve_local_http
+from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
 from tools.config import site_config as sc
 
@@ -297,7 +298,7 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True):
         port=port,
         fallback_random_port=False,
         open_browser=open_browser,
-        banner_fn=lambda srv, url: print(f'[Site Config Editor] 本機服務已啟動：{url}\n  設定檔：{engine.config_path}\n  按 Ctrl+C 停止服務。', flush=True),
+        banner_fn=lambda srv, url: (cout.stage('Site Config Editor', f'本機服務已啟動：{url}', icon_key='config'), cout.info(f'設定檔：{engine.config_path}', icon_key='folder'), cout.info('按 Ctrl+C 停止服務。')),
         stop_message='\n[Site Config Editor] 已停止服務。',
     )
 

@@ -1352,6 +1352,7 @@ if __name__ == "__main__":
     try:
       with file_lock("tools/.cache/site_build.lock"):
         is_github_actions = os.getenv("GITHUB_ACTIONS") == "true"
+        cout.start_timer("full_build")
         cout.stage("設定檢查與注入", "驗證 site_config.json / svgs.json 並同步至 main.js、style.css 與 index_local.html...", icon_key='config')
         changed_cfg = inject(ROOT_DIR, ci=is_github_actions, minify=False)
         if changed_cfg:
@@ -1460,6 +1461,7 @@ if __name__ == "__main__":
             cout.skip("已啟用 --skip-minify，略過 JS/CSS 壓縮與正式 index.html 輸出。", indent=0)
         else:
             minify_assets(latest_version=latest_ver)
+        cout.end_timer("full_build", "全站建置總耗時")
         update_data_version()
 
         cout.flush_reminders("過期 tag / highlight 提示")
