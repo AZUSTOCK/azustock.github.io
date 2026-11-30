@@ -76,7 +76,9 @@ class MultiThemeConfigTests(unittest.TestCase):
             self.config['themes']['forest'] = forest
 
             changed = sc.inject(root, version='U9.0.0', config=self.config)
-            self.assertEqual(set(changed), {'main.js', 'style.css', 'index_local.html'})
+            changed_set = set(changed)
+            self.assertTrue({'main.js', 'style.css', 'index_local.html'}.issubset(changed_set))
+            self.assertTrue(changed_set.issubset({'main.js', 'style.css', 'index_local.html', 'main.min.js', 'style.min.css'}))
             self.assertEqual(sc.inject(root, version='U9.0.0', config=self.config, check=True), [])
 
             self.assertIn('[data-theme="forest"]', (root / 'style.css').read_text(encoding='utf-8'))

@@ -5362,7 +5362,8 @@ html.is-debug-pwa #pwa-status-bar-shield {
     width: auto;
 }
 
-.sys-end-marker.is-index-marker {
+.sys-end-marker.is-index-marker,
+.sys-end-marker.is-article-marker {
     position: absolute;
     left: 3rem;
     right: 3rem;
@@ -5379,7 +5380,8 @@ html.is-debug-pwa #pwa-status-bar-shield {
         left: 1.25rem;
         right: 1.25rem;
     }
-    .sys-end-marker.is-index-marker {
+    .sys-end-marker.is-index-marker,
+    .sys-end-marker.is-article-marker {
         left: 1.15rem;
         right: 1.15rem;
     }

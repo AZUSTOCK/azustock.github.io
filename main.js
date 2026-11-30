@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.3.3",
+    VERSION: "U1.7.4",
     DEFAULT_THEME: "dark",
     THEMES: [
         "dark",
@@ -6337,7 +6337,7 @@ window.syncModalHeaderLayouts = function() {
     if (window.syncIndexHeaderLayout) window.syncIndexHeaderLayout();
     if (window.syncArticleHeaderLayout) window.syncArticleHeaderLayout();
     if (window.syncIndexDescWrap) window.syncIndexDescWrap();
-    if (window.syncEndMarkers) window.syncEndMarkers(document.getElementById('view-index') || document);
+    if (window.syncEndMarkers) window.syncEndMarkers(document.getElementById('modal-body') || document);
     if (window.updateTopBarHeight) window.updateTopBarHeight();
 };
 
@@ -7216,6 +7216,11 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 activeView.appendChild(navContainer);
             }
 
+            if (hasContent && window.getEndMarkerHtml) {
+                activeView.insertAdjacentHTML('beforeend', window.getEndMarkerHtml('is-article-marker'));
+                window.syncEndMarkers?.(activeView);
+            }
+
             activeView.querySelectorAll('img').forEach(img => {
                 if (!img.getAttribute('onerror')) {
                     img.classList.add('is-loading');
@@ -7740,11 +7745,13 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
             } else {
                 // ✨ 核心修改：將 ${extraHtml} 移到 .markdown-body 的上方！
                 // 同時微調 markdown-body 的 marginTop，讓它與上方按鈕保持完美間距
+                const endMarkerHtml = window.getEndMarkerHtml ? window.getEndMarkerHtml('is-article-marker') : '';
                 modalBody.innerHTML = `
                     ${extraHtml}
                     <div class="markdown-body" style="margin-top: 0; padding-bottom: 2rem;">
                         ${marked.parse(mdText)}
                     </div>
+                    ${endMarkerHtml}
                 `;
             }
 
@@ -7761,10 +7768,12 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
 
             setInteractiveLayer(modalOverlay, true);
             window.lockScroll();
+            window.syncEndMarkers?.(modalBody);
         },
         () => {
             const modalContainer = document.querySelector('.modal-content');
             if (modalContainer) modalContainer.scrollTo({ top: 0, behavior: 'auto' });
+            window.syncEndMarkers?.(document.getElementById('modal-body') || document);
         }
     );
 };
@@ -8170,7 +8179,10 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                 const renderedBody = contentLoadError
                     ? window.getSystemErrorHtml('Loading failed', `無法讀取該版本的更新記錄。<br>${window.formatFetchErrorReason(chunkResult)}`, logRetryBtn)
                     : `<div class="markdown-body" style="margin-top: -0.5rem;">${marked.parse(logContent || '')}</div>`;
-                modalBody.innerHTML = `${renderedBody}${navCardsHtml}`;
+                const endMarkerHtml = (!contentLoadError && window.getEndMarkerHtml)
+                    ? window.getEndMarkerHtml('is-article-marker')
+                    : '';
+                modalBody.innerHTML = `${renderedBody}${navCardsHtml}${endMarkerHtml}`;
 
                 window.buildHeadingTocMenu(contentLoadError ? null : modalBody.querySelector('.markdown-body'), '本頁目錄', 'changelog-heading');
 
@@ -8184,6 +8196,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                 window.updateSystemModalUrl('changelog', { v: targetLog.id });
                 setInteractiveLayer(modalOverlay, true);
                 window.lockScroll();
+                window.syncEndMarkers?.(modalBody);
             },
             // 替換這一段
             () => {

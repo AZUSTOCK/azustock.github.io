@@ -3,6 +3,7 @@ import argparse
 import atexit
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import re
 import secrets
@@ -11,7 +12,7 @@ import subprocess
 import sys
 import threading
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 import webbrowser
 
 HERE = Path(__file__).resolve().parent
@@ -71,7 +72,7 @@ CLI_TASKS = {
         'num': '5',
         'name': '同步設定與圖示注入',
         'desc': '驗證 site_config.json / svgs.json 並同步注入 main.js、style.css、index_local.html 與 .min',
-        'cmd': [sys.executable, '-m', 'tools.config.site_config'],
+        'cmd': [sys.executable, '-u', '-m', 'tools.config.site_config'],
     },
     'build': {
         'num': '6',
@@ -83,7 +84,7 @@ CLI_TASKS = {
         'num': '7',
         'name': '執行 Python 單元測試',
         'desc': '執行 python -m unittest discover -s tools/tests -v',
-        'cmd': [sys.executable, '-m', 'unittest', 'discover', '-s', 'tools/tests', '-v'],
+        'cmd': [sys.executable, '-u', '-m', 'unittest', 'discover', '-s', 'tools/tests', '-v'],
     },
     'prepare': {
         'num': '8',
@@ -101,6 +102,17 @@ CLI_SHORTCUTS = {
     'exif': 'check_exif',
 }
 
+MAX_TASK_OUTPUT_CHARS = 200_000
+
+
+def _child_env() -> dict:
+    """Force UTF-8 and unbuffered stdio for all child Python processes (fixes Windows cp950 pipe errors)."""
+    env = os.environ.copy()
+    env['PYTHONUTF8'] = '1'
+    env['PYTHONIOENCODING'] = 'utf-8:replace'
+    env['PYTHONUNBUFFERED'] = '1'
+    return env
+
 
 def _find_free_port() -> int:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
@@ -113,8 +125,11 @@ def _probe_help_flags(module: str, root: Path) -> set:
         out = subprocess.check_output(
             [sys.executable, '-m', module, '--help'],
             cwd=str(root),
+            env=_child_env(),
             stderr=subprocess.STDOUT,
             text=True,
+            encoding='utf-8',
+            errors='replace',
             timeout=6,
         )
         flags = set()
@@ -133,6 +148,22 @@ class LauncherManager:
         self.token = secrets.token_hex(24)
         self.lock = threading.RLock()
         self.procs = {}  # tool_id -> {'proc': Popen, 'url': str, 'logs': list[str]}
+        self.task_states = {
+            tid: {
+                'id': tid,
+                'num': spec['num'],
+                'name': spec['name'],
+                'desc': spec['desc'],
+                'status': 'idle',      # idle | running | ok | failed | stopped
+                'returncode': None,
+                'elapsed': 0.0,
+                'started_at': '',
+                'started_mono': 0.0,
+                'output': '',
+                'proc': None,
+            }
+            for tid, spec in CLI_TASKS.items()
+        }
         self._tool_map = {t['id']: t for t in WEB_TOOLS}
         self._help_cache = {}
         atexit.register(self.stop_all)
@@ -144,6 +175,30 @@ class LauncherManager:
     def _is_alive(self, tool_id: str) -> bool:
         entry = self.procs.get(tool_id)
         return bool(entry and entry['proc'].poll() is None)
+
+    def _serialize_task(self, task_id: str, *, include_output: bool = False) -> dict:
+        st = self.task_states[task_id]
+        elapsed = (
+            round(time.perf_counter() - st['started_mono'], 2)
+            if st['status'] == 'running' and st['started_mono']
+            else st['elapsed']
+        )
+        out = {
+            'id': st['id'],
+            'num': st['num'],
+            'name': st['name'],
+            'desc': st['desc'],
+            'status': st['status'],
+            'running': st['status'] == 'running',
+            'ok': st['status'] == 'ok',
+            'returncode': st['returncode'],
+            'elapsed': elapsed,
+            'started_at': st['started_at'],
+            'has_output': bool(st['output']),
+        }
+        if include_output:
+            out['output'] = st['output']
+        return out
 
     def get_status(self) -> dict:
         with self.lock:
@@ -162,16 +217,32 @@ class LauncherManager:
                     'running': running,
                     'url': url,
                 })
-            tasks_out = [
-                {'id': k, 'num': v['num'], 'name': v['name'], 'desc': v['desc']}
-                for k, v in CLI_TASKS.items()
-            ]
+            tasks_out = [self._serialize_task(k, include_output=False) for k in CLI_TASKS]
             return {
                 'token': self.token,
                 'root': str(self.root),
                 'tools': tools_out,
                 'tasks': tasks_out,
             }
+
+    def get_task_status(self, task_id: str) -> dict:
+        if task_id not in self.task_states:
+            raise ValueError(f'未知的指令任務：{task_id}')
+        with self.lock:
+            return self._serialize_task(task_id, include_output=True)
+
+    def clear_task_output(self, task_id: str) -> dict:
+        if task_id not in self.task_states:
+            raise ValueError(f'未知的指令任務：{task_id}')
+        with self.lock:
+            st = self.task_states[task_id]
+            if st['status'] != 'running':
+                st['status'] = 'idle'
+                st['returncode'] = None
+                st['elapsed'] = 0.0
+                st['started_at'] = ''
+            st['output'] = ''
+            return self._serialize_task(task_id, include_output=True)
 
     def start_tool(self, tool_id: str) -> dict:
         if tool_id not in self._tool_map:
@@ -221,6 +292,7 @@ class LauncherManager:
             proc = subprocess.Popen(
                 cmd,
                 cwd=str(self.root),
+                env=_child_env(),
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 text=True,
@@ -252,14 +324,12 @@ class LauncherManager:
 
             threading.Thread(target=_reader, daemon=True).start()
 
-        # Wait briefly for the subprocess to print its listening URL or bind its port
         deadline = time.monotonic() + 8.0
         while time.monotonic() < deadline:
             if proc.poll() is not None:
                 err_tail = '\n'.join(entry['logs'][-10:])
                 raise RuntimeError(f"{tool['name']} 啟動失敗（結束碼 {proc.returncode}）：\n{err_tail}")
             if entry['url']:
-                # Verify port is accepting connections
                 parsed = urlsplit(entry['url'])
                 try:
                     with socket.create_connection((parsed.hostname or '127.0.0.1', parsed.port or 80), timeout=0.3):
@@ -290,35 +360,94 @@ class LauncherManager:
                     entry['proc'].kill()
             return {'id': tool_id, 'running': False}
 
+    def start_cli_task(self, task_id: str) -> dict:
+        if task_id not in CLI_TASKS:
+            raise ValueError(f'未知的指令任務：{task_id}')
+        spec = CLI_TASKS[task_id]
+        with self.lock:
+            st = self.task_states[task_id]
+            if st['status'] == 'running' and st['proc'] is not None and st['proc'].poll() is None:
+                return self._serialize_task(task_id, include_output=True)
+
+            proc = subprocess.Popen(
+                spec['cmd'],
+                cwd=str(self.root),
+                env=_child_env(),
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                bufsize=1,
+            )
+            st['status'] = 'running'
+            st['returncode'] = None
+            st['elapsed'] = 0.0
+            st['started_at'] = time.strftime('%H:%M:%S')
+            st['started_mono'] = time.perf_counter()
+            st['output'] = ''
+            st['proc'] = proc
+
+        def _stream():
+            assert proc.stdout is not None
+            try:
+                for line in proc.stdout:
+                    with self.lock:
+                        if st['proc'] is not proc:
+                            return
+                        st['output'] += line
+                        if len(st['output']) > MAX_TASK_OUTPUT_CHARS:
+                            st['output'] = '...(略過較早輸出)...\n' + st['output'][-MAX_TASK_OUTPUT_CHARS:]
+            finally:
+                rc = proc.wait()
+                with self.lock:
+                    if st['proc'] is not proc:
+                        return
+                    st['elapsed'] = round(time.perf_counter() - st['started_mono'], 2)
+                    st['returncode'] = rc
+                    if st['status'] != 'stopped':
+                        st['status'] = 'ok' if rc == 0 else 'failed'
+                    st['proc'] = None
+
+        threading.Thread(target=_stream, daemon=True).start()
+        with self.lock:
+            return self._serialize_task(task_id, include_output=True)
+
+    def stop_cli_task(self, task_id: str) -> dict:
+        if task_id not in self.task_states:
+            raise ValueError(f'未知的指令任務：{task_id}')
+        with self.lock:
+            st = self.task_states[task_id]
+            proc = st.get('proc')
+            if proc is not None and proc.poll() is None:
+                st['status'] = 'stopped'
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                st['elapsed'] = round(time.perf_counter() - st['started_mono'], 2)
+                st['returncode'] = proc.returncode
+                st['output'] += '\n[已手動停止執行]\n'
+                st['proc'] = None
+            return self._serialize_task(task_id, include_output=True)
+
     def stop_all(self):
         with self.lock:
             for tid in list(self.procs.keys()):
                 self.stop_tool(tid)
-
-    def run_cli_task(self, task_id: str) -> dict:
-        if task_id not in CLI_TASKS:
-            raise ValueError(f'未知的指令任務：{task_id}')
-        spec = CLI_TASKS[task_id]
-        started = time.perf_counter()
-        proc = subprocess.run(
-            spec['cmd'],
-            cwd=str(self.root),
-            stdout=subprocess.PIPE,
-            stderr=subprocess.STDOUT,
-            text=True,
-            encoding='utf-8',
-            errors='replace',
-            timeout=300,
-        )
-        elapsed = round(time.perf_counter() - started, 2)
-        return {
-            'id': task_id,
-            'name': spec['name'],
-            'returncode': proc.returncode,
-            'ok': proc.returncode == 0,
-            'elapsed': elapsed,
-            'output': proc.stdout,
-        }
+            for tid in list(self.task_states.keys()):
+                proc = self.task_states[tid].get('proc')
+                if proc is not None and proc.poll() is None:
+                    try:
+                        proc.terminate()
+                        proc.wait(timeout=2)
+                    except Exception:
+                        try:
+                            proc.kill()
+                        except Exception:
+                            pass
+                    self.task_states[tid]['proc'] = None
 
 
 def create_handler(manager: LauncherManager, html_path: Path):
@@ -346,17 +475,24 @@ def create_handler(manager: LauncherManager, html_path: Path):
             return json.loads(raw)
 
         def do_GET(self):
-            path = urlsplit(self.path).path
+            parsed = urlsplit(self.path)
+            path = parsed.path
             try:
                 if path in ('/', '/index.html'):
                     self._send_bytes(200, 'text/html; charset=utf-8', html_path.read_bytes())
                 elif path == '/api/status':
                     self._send_json(200, manager.get_status())
+                elif path == '/api/task-status':
+                    qs = parse_qs(parsed.query)
+                    tid = (qs.get('id') or [''])[0]
+                    self._send_json(200, manager.get_task_status(tid))
                 elif path == '/favicon.ico':
                     self.send_response(204)
                     self.end_headers()
                 else:
                     self._send_json(404, {'error': 'Not Found'})
+            except ValueError as exc:
+                self._send_json(400, {'error': str(exc)})
             except Exception as exc:
                 self._send_json(500, {'error': str(exc)})
 
@@ -369,7 +505,11 @@ def create_handler(manager: LauncherManager, html_path: Path):
                 elif path == '/api/stop':
                     self._send_json(200, manager.stop_tool(str(body.get('id') or '')))
                 elif path == '/api/run-task':
-                    self._send_json(200, manager.run_cli_task(str(body.get('id') or '')))
+                    self._send_json(200, manager.start_cli_task(str(body.get('id') or '')))
+                elif path == '/api/stop-task':
+                    self._send_json(200, manager.stop_cli_task(str(body.get('id') or '')))
+                elif path == '/api/clear-task':
+                    self._send_json(200, manager.clear_task_output(str(body.get('id') or '')))
                 else:
                     self._send_json(404, {'error': 'Not Found'})
             except PermissionError as exc:
