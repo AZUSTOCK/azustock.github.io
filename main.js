@@ -2054,7 +2054,7 @@ window.handleCopy = function(element, shareUrl) {
     // ✨ 抓取原本的 tooltip (如果有)
     const originalTooltip = element.getAttribute('data-tooltip');
     // ✨ 判斷這是不是一個「純圖示」按鈕
-    const isIconOnly = element.classList.contains('icon-only-copy');
+    const isIconOnly = element.classList.contains('icon-only-copy') || Boolean(element.closest('.is-icon-only'));
     
     // 依據按鈕類型，給予不同大小的打勾圖示
     const checkSvg = isIconOnly ? GLOBAL_SVGS.checkBold16 : GLOBAL_SVGS.checkBold14;
@@ -7389,7 +7389,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 const createZoomBtn = (isFloating) => {
                     const btn = document.createElement('button');
                     btn.className = isFloating ? 'zoom-btn floating' : 'zoom-btn';
-                    if (isFloating) btn.setAttribute('data-tooltip', '放大檢視');
+                    btn.setAttribute('data-tooltip', '放大檢視');
                     btn.innerHTML = GLOBAL_SVGS.zoomIcon;
                     btn.onclick = (e) => { e.stopPropagation(); window.openLightbox(btn, e); };
                     return btn;

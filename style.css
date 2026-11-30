@@ -1383,6 +1383,14 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
     opacity: 1; transform: translateX(-50%) translateY(0); 
 }
 
+/* 隱藏空值 Tooltip 與不需要氣泡的 Credits 按鈕 */
+[data-tooltip=""]::after,
+[data-tooltip=""]::before,
+[onclick*="showCreditsModal"][data-tooltip]::after,
+[onclick*="showCreditsModal"][data-tooltip]::before {
+    display: none !important;
+}
+
 /* ⬇️ 將特定按鈕加入往下彈出的清單中，避免被容器頂部切掉 */
 .capsule-btn::after, .zoom-btn.floating::after, .toolbar-btn::after, .lightbox-capsule-btn::after, .mermaid-btn::after, .share-link-btn::after, .modal-tool-btn::after, .modal-close-btn::after, .toc-toggle-btn::after { 
     top: 100%; margin-top: 10px; bottom: auto; transform: translateX(-50%) translateY(-8px); 
@@ -2462,7 +2470,9 @@ span.article-item-date {
     white-space: nowrap;
 }
 :is(.index-header-actions, .header-right):not(.is-icon-only) [data-tooltip]::after,
-:is(.index-header-actions, .header-right):not(.is-icon-only) [data-tooltip]::before {
+:is(.index-header-actions, .header-right):not(.is-icon-only) [data-tooltip]::before,
+.unified-nav-capsule:not(.capsule-compact-1) .capsule-btn.main-back[data-tooltip]::after,
+.unified-nav-capsule:not(.capsule-compact-1) .capsule-btn.main-back[data-tooltip]::before {
     display: none !important;
 }
 :is(.index-header-actions, .header-right).is-icon-only .btn-text-hideable {
