@@ -177,7 +177,8 @@ class GlobalSvgsTests(unittest.TestCase):
         svgs = sc.load_svgs()
         self.assertIsInstance(svgs, dict)
         self.assertIn('socialNiconico', svgs)
-        self.assertIn('<svg', svgs['socialNiconico'])
+        self.assertIn('polygon', svgs['socialNiconico'])
+        self.assertIn('circle', svgs['socialNiconico'])
 
     def test_social_link_icon_validation_catches_typos_and_accepts_niconico(self):
         cfg = deepcopy(sc.CONFIG)

@@ -358,7 +358,29 @@ def replace_region(text, name, replacement, css=False):
     return text[:start]+'\n'+replacement+'\n'+text[text.index(end):]
 
 
-def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, svgs=None):
+def minify_assets(root=ROOT_DIR, *, js_text=None, css_text=None):
+    """同步壓縮 main.js / style.css 至 main.min.js / style.min.css（未安裝壓縮套件時回傳提示而不中斷）。"""
+    root = Path(root)
+    written = []
+    notes = []
+    if js_text is not None:
+        try:
+            import rjsmin  # type: ignore
+            atomic_write(root / 'main.min.js', rjsmin.jsmin(js_text))
+            written.append('main.min.js')
+        except Exception as exc:
+            notes.append(f'未更新 main.min.js（{exc}）')
+    if css_text is not None:
+        try:
+            import rcssmin  # type: ignore
+            atomic_write(root / 'style.min.css', rcssmin.cssmin(css_text))
+            written.append('style.min.css')
+        except Exception as exc:
+            notes.append(f'未更新 style.min.css（{exc}）')
+    return written, notes
+
+
+def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, svgs=None, minify=True):
     root=Path(root)
     if svgs is None:
         root_svgs_path = root / 'tools' / 'config' / 'svgs.json'
@@ -389,19 +411,28 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, s
     changes=[(p,new) for p,old,new in targets if new!=old]
     if check:
         if changes: raise ValueError('Stale generated configuration: '+', '.join(p.name for p,_ in changes))
-    else:
-        for p,new in changes: atomic_write(p,new)
-    return [p.name for p,_ in changes]
+        return []
+    for p,new in changes: atomic_write(p,new)
+    changed_names = [p.name for p,_ in changes]
+    if minify and changes:
+        written_min, _ = minify_assets(
+            root,
+            js_text=generated_js if 'main.js' in changed_names else None,
+            css_text=generated_css if 'style.css' in changed_names else None,
+        )
+        changed_names.extend(written_min)
+    return changed_names
 
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check',action='store_true',help='Check generated configuration without modifying files')
+    parser.add_argument('--no-minify',action='store_true',help='Skip automatic minification of main.min.js / style.min.css')
     args=parser.parse_args(argv)
     from tools.common.cout import cout
     try:
         with file_lock(ROOT_DIR/'tools/.cache/site_build.lock'):
-            changed=inject(check=args.check)
+            changed=inject(check=args.check, minify=not args.no_minify)
     except Exception as exc:
         cout.error(f'設定檢查或注入失敗：{exc}')
         return 1

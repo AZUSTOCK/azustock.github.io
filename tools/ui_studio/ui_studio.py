@@ -504,8 +504,26 @@ class UIStudioEngine:
         svg_reps = payload.get('svg_replacements') or []
         html_reps = [r for r in svg_reps if r.get('file') == 'index_local.html']
         js_reps = [r for r in svg_reps if r.get('file') == 'main.js']
+        remaining_js_reps = []
+        if js_reps and new_svgs:
+            svgs_updated_from_inspect = False
+            for rep in js_reps:
+                m_key = re.search(r'GLOBAL_SVGS\.(\w+)', str(rep.get('target') or ''))
+                if m_key and m_key.group(1) in new_svgs and isinstance(new_svgs[m_key.group(1)], str):
+                    new_svgs[m_key.group(1)] = _validate_svg(rep.get('new_svg') or '')
+                    svgs_updated_from_inspect = True
+                else:
+                    remaining_js_reps.append(rep)
+            if svgs_updated_from_inspect:
+                sc.validate_svgs(new_svgs)
+                new_svgs_raw = _format_json(new_svgs)
+                svgs_changed = (new_svgs_raw != old_svgs_raw)
+                if working_js and '// BEGIN GENERATED GLOBAL SVGS' in working_js:
+                    working_js = sc.replace_region(working_js, 'GLOBAL SVGS', sc.render_global_svgs(new_svgs), False)
+        else:
+            remaining_js_reps = js_reps
         new_html = apply_svg_replacements_to_text(working_html, html_reps, is_js_template=False) if html_reps else working_html
-        new_js = apply_svg_replacements_to_text(working_js, js_reps, is_js_template=True) if js_reps else working_js
+        new_js = apply_svg_replacements_to_text(working_js, remaining_js_reps, is_js_template=True) if remaining_js_reps else working_js
 
         return {
             'old_cfg_raw': old_cfg_raw, 'new_cfg_raw': new_cfg_raw, 'cfg_changed': cfg_changed,
@@ -570,21 +588,14 @@ class UIStudioEngine:
                     atomic_write(self.html_path, res['new_html'])
                 if res['js_changed']:
                     atomic_write(self.js_path, res['new_js'])
-                if bool(payload.get('minify')):
-                    if res['css_changed']:
-                        try:
-                            import rcssmin  # type: ignore
-                            atomic_write(self.root / 'style.min.css', rcssmin.cssmin(res['new_css']))
-                            minified = True
-                        except Exception as exc:
-                            minify_notes.append(f'未更新 style.min.css（{exc}）')
-                    if res['js_changed']:
-                        try:
-                            import rjsmin  # type: ignore
-                            atomic_write(self.root / 'main.min.js', rjsmin.jsmin(res['new_js']))
-                            minified = True
-                        except Exception as exc:
-                            minify_notes.append(f'未更新 main.min.js（{exc}）')
+                if bool(payload.get('minify', True)):
+                    written_min, notes = sc.minify_assets(
+                        self.root,
+                        js_text=res['new_js'] if res['js_changed'] else None,
+                        css_text=res['new_css'] if res['css_changed'] else None,
+                    )
+                    minified = bool(written_min)
+                    minify_notes.extend(notes)
 
             return {
                 'saved': True,
@@ -594,7 +605,7 @@ class UIStudioEngine:
                 'state': self.get_state(),
             }
 
-    def restore(self, name: str, *, minify: bool = False) -> dict:
+    def restore(self, name: str, *, minify: bool = True) -> dict:
         with ENGINE_LOCK:
             target = (self.backup_dir / Path(name).name).resolve()
             if target.parent != self.backup_dir.resolve() or not target.is_file():
@@ -627,20 +638,12 @@ class UIStudioEngine:
                 if js_raw:
                     atomic_write(self.js_path, js_raw)
                 if minify:
-                    notes = []
-                    try:
-                        import rcssmin  # type: ignore
-                        atomic_write(self.root / 'style.min.css', rcssmin.cssmin(css_raw))
-                        minified = True
-                    except Exception as exc:
-                        notes.append(f'未更新 style.min.css（{exc}）')
-                    if js_raw:
-                        try:
-                            import rjsmin  # type: ignore
-                            atomic_write(self.root / 'main.min.js', rjsmin.jsmin(js_raw))
-                            minified = True
-                        except Exception as exc:
-                            notes.append(f'未更新 main.min.js（{exc}）')
+                    written_min, notes = sc.minify_assets(
+                        self.root,
+                        js_text=js_raw if js_raw else None,
+                        css_text=css_raw,
+                    )
+                    minified = bool(written_min)
                     minify_note = '；'.join(notes)
             return {
                 'restored': target.name,
@@ -738,7 +741,7 @@ def create_handler(engine: UIStudioEngine, html_path: Path):
                 elif path == '/api/save':
                     self._send_json(200, engine.save(body))
                 elif path == '/api/restore':
-                    self._send_json(200, engine.restore(str(body.get('name') or ''), minify=bool(body.get('minify'))))
+                    self._send_json(200, engine.restore(str(body.get('name') or ''), minify=bool(body.get('minify', True))))
                 else:
                     self._send_json(404, {'error': 'Not Found'})
             except PermissionError as exc:

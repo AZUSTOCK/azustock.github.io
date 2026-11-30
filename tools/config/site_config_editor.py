@@ -208,14 +208,15 @@ class ConfigEditorEngine:
 
     def apply_debug_state(self, body: dict):
         with ENGINE_LOCK:
+            opts = {'minify': True, **(body or {})}
             return apply_and_maybe_minify(
                 self.root,
-                body,
+                opts,
                 lock_path=self.lock_path,
                 config_path=self.config_path,
             )
 
-    def reset_debug_state(self, *, minify: bool = False):
+    def reset_debug_state(self, *, minify: bool = True):
         with ENGINE_LOCK:
             return reset_local_debug_overrides(
                 self.root,
@@ -294,7 +295,7 @@ def create_handler(engine: ConfigEditorEngine, html_path: Path):
                 elif path == '/api/debug/apply':
                     self._send_json(200, engine.apply_debug_state(body))
                 elif path == '/api/debug/reset':
-                    self._send_json(200, engine.reset_debug_state(minify=bool(body.get('minify'))))
+                    self._send_json(200, engine.reset_debug_state(minify=bool(body.get('minify', True))))
                 else:
                     self._send_json(404, {'error': 'Not Found'})
             except PermissionError as exc:
