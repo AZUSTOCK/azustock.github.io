@@ -57,7 +57,7 @@ from tools.build.debug_overrides import (
 from tools.common.cout import cout
 try:
     from tools.config.site_config import (
-        SITE_URL, BANNER_PATH, SYS_TAGS, TAG_EXPIRE_DAYS, METADATA_FLAG_TAGS, inject,
+        SITE_URL, BANNER_PATH, SYS_TAGS, TAG_EXPIRE_DAYS, METADATA_FLAG_TAGS, inject, minify_js_css,
     )
 except Exception as _cfg_err:
     cout.error(f"讀取或驗證 tools/config/site_config.json 失敗：{_cfg_err}")
@@ -545,14 +545,18 @@ def minify_assets(latest_version=None):
         with open('style.css', 'r', encoding='utf-8') as f:
             css_content = f.read()
 
-        min_js = rjsmin.jsmin(js_content)
-        min_css = rcssmin.cssmin(css_content)
+        _, _, stats = minify_js_css(
+            ROOT_DIR,
+            js_text=js_content,
+            css_text=css_content,
+            hash_memo=_FILE_HASH_MEMO,
+            strict=True,
+        )
 
-        atomic_write('main.min.js', min_js, _FILE_HASH_MEMO)
-        atomic_write('style.min.css', min_css, _FILE_HASH_MEMO)
-
-        cout.size_action("JS 壓縮成功", "main.min.js", len(js_content) / 1024, len(min_js) / 1024, icon_key='stage')
-        cout.size_action("CSS 壓縮成功", "style.min.css", len(css_content) / 1024, len(min_css) / 1024, icon_key='stage')
+        js_orig, js_min = stats['main.min.js']
+        css_orig, css_min = stats['style.min.css']
+        cout.size_action("JS 壓縮成功", "main.min.js", js_orig / 1024, js_min / 1024, icon_key='stage')
+        cout.size_action("CSS 壓縮成功", "style.min.css", css_orig / 1024, css_min / 1024, icon_key='stage')
 
         if latest_version and os.path.isfile('index_local.html'):
             source_html = 'index_local.html'

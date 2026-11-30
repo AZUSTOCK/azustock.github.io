@@ -20,6 +20,7 @@ if not __package__:
     sys.path.insert(0, str(HERE.parent))
 
 from tools.common.paths import ROOT_DIR
+from tools.common.web_server import LocalToolHandler
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -51,7 +52,7 @@ WEB_TOOLS = [
         'desc': '管理金鑰、版號、敏感標記、狀態標籤、隱藏與置頂狀態',
         'module': 'tools.tracker.tracker',
         'base_args': ['--web'],
-        'supports_port_and_no_open': False,
+        'supports_port_and_no_open': True,
         'fallback_port': 8766,
         'tag': '內容追蹤',
     },
@@ -62,7 +63,7 @@ WEB_TOOLS = [
         'desc': '檢查與驗證專案圖片的 EXIF 與版權保護資訊',
         'module': 'tools.check_exif.check_exif',
         'base_args': ['--web'],
-        'supports_port_and_no_open': False,
+        'supports_port_and_no_open': True,
         'tag': '媒體檢查',
     },
 ]
@@ -109,6 +110,7 @@ def _child_env() -> dict:
     """Force UTF-8 and unbuffered stdio for all child Python processes (fixes Windows cp950 pipe errors)."""
     env = os.environ.copy()
     env['PYTHONUTF8'] = '1'
+    env['AZUSTOCK_NO_BROWSER'] = '1'
     env['PYTHONIOENCODING'] = 'utf-8:replace'
     env['PYTHONUNBUFFERED'] = '1'
     return env
@@ -271,23 +273,8 @@ class LauncherManager:
                 if '--no-open' in flags:
                     mod_args.append('--no-open')
 
-            # Suppress webbrowser.open() and strip iframe-blocking headers inside Hub-managed child tools.
-            bootstrap = (
-                "import http.server as _hs, re as _re, runpy, sys, webbrowser\n"
-                "webbrowser.open = webbrowser.open_new = webbrowser.open_new_tab = (lambda *a, **kw: False)\n"
-                "_orig_sh = _hs.BaseHTTPRequestHandler.send_header\n"
-                "def _hub_sh(self, k, v):\n"
-                "    kl = str(k).lower()\n"
-                "    if kl == 'x-frame-options': return\n"
-                "    if kl == 'content-security-policy':\n"
-                "        v = _re.sub(r'frame-ancestors[^;]*;?', '', str(v), flags=_re.I).strip()\n"
-                "        if not v: return\n"
-                "    return _orig_sh(self, k, v)\n"
-                "_hs.BaseHTTPRequestHandler.send_header = _hub_sh\n"
-                "mod = sys.argv[1]; sys.argv = [mod, *sys.argv[2:]]\n"
-                "runpy.run_module(mod, run_name='__main__')"
-            )
-            cmd = [sys.executable, '-u', '-c', bootstrap, tool['module'], *mod_args]
+            # Child tools share tools.common.web_server (native --port/--no-open and localhost iframe CSP).
+            cmd = [sys.executable, '-u', '-m', tool['module'], *mod_args]
 
             proc = subprocess.Popen(
                 cmd,
@@ -451,28 +438,12 @@ class LauncherManager:
 
 
 def create_handler(manager: LauncherManager, html_path: Path):
-    class LauncherHandler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):
-            pass
-
-        def _send_bytes(self, code: int, content_type: str, data: bytes):
-            self.send_response(code)
-            self.send_header('Content-Type', content_type)
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def _send_json(self, code: int, payload: dict):
-            self._send_bytes(code, 'application/json; charset=utf-8', json.dumps(payload, ensure_ascii=False).encode('utf-8'))
-
+    class LauncherHandler(LocalToolHandler):
         def _read_json(self) -> dict:
-            tok = self.headers.get('X-Hub-Token', '')
-            if not secrets.compare_digest(tok, manager.token):
-                raise PermissionError('無效的安全性權杖，請重新整理頁面。')
-            length = int(self.headers.get('Content-Length') or '0')
-            raw = self.rfile.read(length).decode('utf-8') if length else '{}'
-            return json.loads(raw)
+            return self._read_json_body(
+                token_header='X-Hub-Token',
+                expected_token=manager.token,
+            )
 
         def do_GET(self):
             parsed = urlsplit(self.path)

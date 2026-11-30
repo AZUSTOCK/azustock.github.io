@@ -22,6 +22,8 @@ from tools.build.debug_overrides import (
     reset_local_debug_overrides,
 )
 from tools.common.build_cache import atomic_write, file_lock
+from tools.common.json_utils import strict_json
+from tools.common.web_server import LocalToolHandler, serve_local_http
 from tools.common.paths import ROOT_DIR
 from tools.config import site_config as sc
 
@@ -35,9 +37,7 @@ def _digest(text: str) -> str:
 
 
 def _strict_json(text: str):
-    def reject(value):
-        raise ValueError(f'JSON 不接受常數：{value}')
-    return json.loads(text, object_pairs_hook=sc.unique_object, parse_constant=reject)
+    return strict_json(text, object_pairs_hook=sc.unique_object)
 
 
 def _format_config(data: dict) -> str:
@@ -227,36 +227,13 @@ class ConfigEditorEngine:
 
 
 def create_handler(engine: ConfigEditorEngine, html_path: Path):
-    class ConfigEditorHandler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):
-            pass
-
-        def _send_json(self, code: int, payload: dict):
-            body = json.dumps(payload, ensure_ascii=False).encode('utf-8')
-            self.send_response(code)
-            self.send_header('Content-Type', 'application/json; charset=utf-8')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-
-        def _send_html(self, html_bytes: bytes):
-            self.send_response(200)
-            self.send_header('Content-Type', 'text/html; charset=utf-8')
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(html_bytes)))
-            self.end_headers()
-            self.wfile.write(html_bytes)
-
+    class ConfigEditorHandler(LocalToolHandler):
         def _read_json_body(self):
-            token = self.headers.get('X-Config-Token', '')
-            if not secrets.compare_digest(token, engine.token):
-                raise PermissionError('無效的安全性驗證權杖，請重新整理頁面。')
-            length = int(self.headers.get('Content-Length') or '0')
-            if length > MAX_BODY_BYTES:
-                raise ValueError('請求內容超過大小上限。')
-            raw = self.rfile.read(length).decode('utf-8') if length else '{}'
-            return json.loads(raw)
+            return super()._read_json_body(
+                max_bytes=MAX_BODY_BYTES,
+                token_header='X-Config-Token',
+                expected_token=engine.token,
+            )
 
         def do_GET(self):
             path = urlsplit(self.path).path
@@ -315,20 +292,14 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True):
     html_path = HERE / 'site_config_editor.html'
     if not html_path.is_file():
         raise FileNotFoundError(f'找不到前端介面檔案：{html_path}')
-    server = ThreadingHTTPServer(('127.0.0.1', port), create_handler(engine, html_path))
-    actual_port = server.server_address[1]
-    url = f'http://127.0.0.1:{actual_port}/'
-    print(f'[Site Config Editor] 本機服務已啟動：{url}')
-    print(f'  設定檔：{engine.config_path}')
-    print('  按 Ctrl+C 停止服務。')
-    if open_browser:
-        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print('\n[Site Config Editor] 已停止服務。')
-    finally:
-        server.server_close()
+    serve_local_http(
+        lambda p: ThreadingHTTPServer(('127.0.0.1', p), create_handler(engine, html_path)),
+        port=port,
+        fallback_random_port=False,
+        open_browser=open_browser,
+        banner_fn=lambda srv, url: print(f'[Site Config Editor] 本機服務已啟動：{url}\n  設定檔：{engine.config_path}\n  按 Ctrl+C 停止服務。', flush=True),
+        stop_message='\n[Site Config Editor] 已停止服務。',
+    )
 
 
 def main(argv=None):

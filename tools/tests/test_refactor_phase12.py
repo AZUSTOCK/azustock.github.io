@@ -1,0 +1,87 @@
+"""Regression tests for Phase 1 & Phase 2 refactoring."""
+from copy import deepcopy
+from datetime import datetime, timedelta
+from pathlib import Path
+import tempfile
+import unittest
+
+from tools.build import expiration_check as ec
+from tools.common.json_utils import strict_json, read_strict_json
+from tools.common.web_server import build_local_csp
+from tools.config import site_config as cfg
+from tools import launcher
+from tools.tracker import track_tags
+
+
+class Phase12RefactorTests(unittest.TestCase):
+    def test_strict_json_rejects_nan_and_infinity(self):
+        self.assertEqual(strict_json('{"ok": 1}'), {'ok': 1})
+        for bad in ('{"x": NaN}', '{"x": Infinity}', '{"x": -Infinity}'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                strict_json(bad)
+
+    def test_read_strict_json_validates_type(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'sample.json'
+            p.write_text('[1, 2, 3]', encoding='utf-8')
+            self.assertEqual(read_strict_json(p, list), [1, 2, 3])
+            with self.assertRaises(ValueError):
+                read_strict_json(p, dict)
+
+    def test_highlight_parser_unified_between_build_and_tracker(self):
+        old_date = (datetime.now() - timedelta(days=cfg.TAG_EXPIRE_DAYS + 5)).strftime('%Y-%m-%d')
+        sample_md = (
+            f"> ```md\n> ++[NEW: {old_date}]inside quote fence++\n> ```\n"
+            f"++[NEW: {old_date}|EXPIRE]real highlight++\n"
+        )
+        masked_ec = ec.mask_markdown_code(sample_md)
+        masked_tt = track_tags.mask_fenced_code(sample_md)
+        self.assertEqual(masked_ec, masked_tt)
+        self.assertNotIn('inside quote fence', masked_tt)
+        self.assertIn('real highlight', masked_tt)
+
+        tag_key, expire_date, is_exp, hide_on_exp = track_tags.parse_highlight_badge(f'NEW: {old_date}|EXPIRE')
+        self.assertEqual(tag_key, 'NEW')
+        self.assertEqual(expire_date, old_date)
+        self.assertTrue(is_exp)
+        self.assertTrue(hide_on_exp)
+
+    def test_launcher_uses_native_cli_without_monkeypatch(self):
+        for tool in launcher.WEB_TOOLS:
+            self.assertTrue(tool['supports_port_and_no_open'])
+        src = Path(launcher.__file__).read_text(encoding='utf-8')
+        self.assertNotIn('_hub_sh', src)
+        self.assertIn('http://127.0.0.1:*', build_local_csp(allow_local_frame=True))
+
+    def test_extensible_resources_and_sensitive_templates(self):
+        config = deepcopy(cfg.CONFIG)
+        config['resources']['glossary'] = 'content/glossary.md'
+        config['sensitive_templates']['CUSTOM_STORY'] = {
+            'title': '自訂警告',
+            'desc': '測試自訂模板',
+            'btn_text': '繼續',
+            'color': '#38bdf8',
+            'project_scope': True,
+            'show_jump_card': False,
+        }
+        cfg.validate_config(config)
+
+        bad_flag = deepcopy(config)
+        bad_flag['sensitive_templates']['CUSTOM_STORY']['project_scope'] = 'yes'
+        with self.assertRaises(ValueError):
+            cfg.validate_config(bad_flag)
+
+    def test_inject_syncs_index_local_default_theme(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in ('main.js', 'style.css', 'index_local.html'):
+                (root / name).write_text((cfg.ROOT_DIR / name).read_text(encoding='utf-8'), encoding='utf-8')
+            config = deepcopy(cfg.CONFIG)
+            config['site']['default_theme'] = 'light'
+            cfg.inject(root, config=config, minify=False)
+            html = (root / 'index_local.html').read_text(encoding='utf-8')
+            self.assertIn('<html lang="zh-TW" data-theme="light">', html)
+
+
+if __name__ == '__main__':
+    unittest.main()

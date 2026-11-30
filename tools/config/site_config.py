@@ -135,12 +135,21 @@ def validate_config(config, svgs=None):
     if not isinstance(banner, str) or not banner.startswith('assets/') or any(p in ('', '.', '..') for p in banner.split('/')) or any(c in banner for c in '\\?#'):
         raise ValueError('site.banner must be a relative assets path')
     resources = config.get('resources')
-    if not isinstance(resources, dict) or set(resources) != set(LEGACY_RESOURCE_PATHS):
-        raise ValueError('Unknown or missing resource identifiers')
+    if not isinstance(resources, dict) or not set(LEGACY_RESOURCE_PATHS).issubset(resources):
+        raise ValueError('Missing required resource identifiers')
     for key, value in resources.items():
-        prefix = 'config/' if key == 'mermaid_styles' else 'content/'
-        suffix = '.txt' if key == 'mermaid_styles' else '.md'
-        if (not isinstance(value, str) or not value.startswith(prefix) or not value.endswith(suffix)
+        if not isinstance(key, str) or not re.fullmatch(r'[a-z][a-z0-9_]*', key):
+            raise ValueError(f'Invalid resource identifier: {key!r}')
+        if key == 'mermaid_styles':
+            valid_location = isinstance(value, str) and value.startswith('config/') and value.endswith('.txt')
+        elif key in LEGACY_RESOURCE_PATHS:
+            valid_location = isinstance(value, str) and value.startswith('content/') and value.endswith('.md')
+        else:
+            valid_location = isinstance(value, str) and (
+                (value.startswith('content/') and value.endswith('.md'))
+                or (value.startswith('config/') and value.endswith('.txt'))
+            )
+        if (not valid_location
                 or any(not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', part)
                        or part.lower() in {'private', 'node_modules', '__pycache__'}
                        for part in value.split('/'))):
@@ -232,12 +241,20 @@ def validate_config(config, svgs=None):
             if not valid_css_color(shadow):
                 raise ValueError(f"Invalid tag shadow: {tag} (theme={mode}, value={spec['shadow']!r})")
     templates = config['sensitive_templates']
-    missing_tpl = sorted({'DEFAULT', 'MAIN', 'INSIDE'} - set(templates))
-    if missing_tpl:
-        raise ValueError(f"Required sensitive template missing: {', '.join(missing_tpl)}")
+    if not isinstance(templates, dict) or 'DEFAULT' not in templates:
+        raise ValueError("Required sensitive template missing: DEFAULT")
+    _tpl_required = {'title', 'desc', 'btn_text', 'color'}
+    _tpl_optional_bool = {'project_scope', 'show_jump_card'}
     for name, template in templates.items():
-        if not NAME.fullmatch(name) or set(template) != {'title','desc','btn_text','color'} or any(not isinstance(v,str) for v in template.values()):
+        if not NAME.fullmatch(name) or not isinstance(template, dict):
             raise ValueError(f'Invalid sensitive template {name}')
+        keys = set(template)
+        if not _tpl_required.issubset(keys) or not keys.issubset(_tpl_required | _tpl_optional_bool):
+            raise ValueError(f'Invalid sensitive template {name}')
+        if any(not isinstance(template[k], str) for k in _tpl_required):
+            raise ValueError(f'Invalid sensitive template {name}')
+        if any(not isinstance(template[k], bool) for k in keys & _tpl_optional_bool):
+            raise ValueError(f'Invalid sensitive template flag in {name}')
         for mode, theme in themes.items():
             if not HEX.fullmatch(resolve_value(template['color'],theme)):
                 raise ValueError(f"Invalid sensitive template color {name} (theme={mode}, value={template['color']!r})")
@@ -358,25 +375,41 @@ def replace_region(text, name, replacement, css=False):
     return text[:start]+'\n'+replacement+'\n'+text[text.index(end):]
 
 
-def minify_assets(root=ROOT_DIR, *, js_text=None, css_text=None):
-    """同步壓縮 main.js / style.css 至 main.min.js / style.min.css（未安裝壓縮套件時回傳提示而不中斷）。"""
+def minify_js_css(root=ROOT_DIR, *, js_text=None, css_text=None, hash_memo=None, strict=False):
+    """統一壓縮 main.js / style.css 至 main.min.js / style.min.css，回傳 (written, notes, stats)。"""
     root = Path(root)
+    memos = (hash_memo,) if hash_memo is not None else ()
     written = []
     notes = []
+    stats = {}
     if js_text is not None:
         try:
             import rjsmin  # type: ignore
-            atomic_write(root / 'main.min.js', rjsmin.jsmin(js_text))
+            min_js = rjsmin.jsmin(js_text)
+            atomic_write(root / 'main.min.js', min_js, *memos)
             written.append('main.min.js')
+            stats['main.min.js'] = (len(js_text), len(min_js))
         except Exception as exc:
+            if strict:
+                raise
             notes.append(f'未更新 main.min.js（{exc}）')
     if css_text is not None:
         try:
             import rcssmin  # type: ignore
-            atomic_write(root / 'style.min.css', rcssmin.cssmin(css_text))
+            min_css = rcssmin.cssmin(css_text)
+            atomic_write(root / 'style.min.css', min_css, *memos)
             written.append('style.min.css')
+            stats['style.min.css'] = (len(css_text), len(min_css))
         except Exception as exc:
+            if strict:
+                raise
             notes.append(f'未更新 style.min.css（{exc}）')
+    return written, notes, stats
+
+
+def minify_assets(root=ROOT_DIR, *, js_text=None, css_text=None):
+    """同步壓縮 main.js / style.css 至 main.min.js / style.min.css（未安裝壓縮套件時回傳提示而不中斷）。"""
+    written, notes, _ = minify_js_css(root, js_text=js_text, css_text=css_text, strict=False)
     return written, notes
 
 
@@ -407,6 +440,12 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, s
         html=hp.read_text(encoding='utf-8')
         if '// BEGIN GENERATED THEME PREPAINT' in html:
             generated_html=replace_region(html,'THEME PREPAINT',render_prepaint_map(config))
+            generated_html=re.sub(
+                r'(<html\b[^>]*\bdata-theme=")[^"]*(")',
+                lambda m: m.group(1) + config['site']['default_theme'] + m.group(2),
+                generated_html,
+                count=1,
+            )
             targets.append((hp,html,generated_html))
     changes=[(p,new) for p,old,new in targets if new!=old]
     if check:

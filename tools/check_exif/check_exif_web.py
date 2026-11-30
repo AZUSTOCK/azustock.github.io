@@ -1,7 +1,8 @@
 """本機唯讀圖片目錄、版權資訊與 HTML 介面，使用 Python 標準 HTTP server。"""
 from datetime import datetime, timezone
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
+from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
 from io import BytesIO
 import json
 from pathlib import Path
@@ -451,35 +452,27 @@ class CatalogServer(ThreadingHTTPServer):
         super().__init__(('127.0.0.1', port), CatalogHandler)
 
 
-class CatalogHandler(BaseHTTPRequestHandler):
-    def log_message(self, *_):
-        pass
-
+class CatalogHandler(LocalToolHandler):
     def _reply(self, data, content_type, status=200):
-        self.send_response(status)
-        self.send_header('Content-Type', content_type)
-        self.send_header('Content-Length', str(len(data)))
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Referrer-Policy', 'no-referrer')
-        policy = ("sandbox; default-src 'none'; img-src data:; style-src 'unsafe-inline'" if content_type == 'image/svg+xml' else
-                  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-                  "img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-        self.send_header('Content-Security-Policy', policy)
-        self.end_headers()
-        try:
-            self.wfile.write(data)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        policy = build_local_csp(
+            allow_local_frame=True,
+            svg_sandbox=(content_type == 'image/svg+xml'),
+        )
+        self._send_bytes(
+            status,
+            content_type,
+            data,
+            extra_headers={
+                'Referrer-Policy': 'no-referrer',
+                'Content-Security-Policy': policy,
+            },
+        )
 
     def _json(self, value, status=200):
         self._reply(json.dumps(value, ensure_ascii=False).encode('utf-8'), 'application/json; charset=utf-8', status)
 
     def _local_request(self):
-        port = self.server.server_port
-        hosts = (f'127.0.0.1:{port}', f'localhost:{port}')
-        origin = self.headers.get('Origin')
-        if self.headers.get('Host', '') not in hosts or (origin and origin not in tuple('http://' + h for h in hosts)):
+        if not self._is_local_request():
             self._json({'error': '只接受本機介面的請求。'}, 403)
             return False
         return True
@@ -541,21 +534,10 @@ class CatalogHandler(BaseHTTPRequestHandler):
 
 
 def serve(root, port=8765, open_browser=True, folder_aliases=folder_terms):
-    try:
-        server = CatalogServer(root, port, aliases=folder_aliases)
-    except OSError:
-        if not port:
-            raise
-        print(f'連接埠 {port} 無法使用，改用可用連接埠。')
-        server = CatalogServer(root, 0, aliases=folder_aliases)
-    url = f'http://127.0.0.1:{server.server_port}/'
-    print(f'圖片與版權檢視：{url}\n專案根目錄：{server.catalog.root}\n按 Ctrl+C 關閉。', flush=True)
-    if open_browser:
-        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print('\n已關閉圖片檢視介面。')
-    finally:
-        server.server_close()
-    return 0
+    return serve_local_http(
+        lambda p: CatalogServer(root, p, aliases=folder_aliases),
+        port=port,
+        open_browser=open_browser,
+        banner_fn=lambda srv, url: print(f'圖片與版權檢視：{url}\n專案根目錄：{srv.catalog.root}\n按 Ctrl+C 關閉。', flush=True),
+        stop_message='\n已關閉圖片檢視介面。',
+    )

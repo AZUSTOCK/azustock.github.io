@@ -18,6 +18,7 @@ if not __package__:
     sys.path.insert(0, str(HERE.parents[1]))
 
 from tools.common.build_cache import atomic_write, file_lock
+from tools.common.web_server import LocalToolHandler, serve_local_http
 from tools.common.paths import ROOT_DIR
 from tools.config import site_config as sc
 
@@ -655,30 +656,13 @@ class UIStudioEngine:
 
 
 def create_handler(engine: UIStudioEngine, html_path: Path):
-    class UIStudioHandler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):
-            pass
-
-        def _send_bytes(self, code: int, content_type: str, data: bytes):
-            self.send_response(code)
-            self.send_header('Content-Type', content_type)
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def _send_json(self, code: int, payload: dict):
-            self._send_bytes(code, 'application/json; charset=utf-8', json.dumps(payload, ensure_ascii=False).encode('utf-8'))
-
+    class UIStudioHandler(LocalToolHandler):
         def _read_json_body(self):
-            token = self.headers.get('X-Studio-Token', '')
-            if not secrets.compare_digest(token, engine.token):
-                raise PermissionError('無效的安全性驗證權杖，請重新整理頁面。')
-            length = int(self.headers.get('Content-Length') or '0')
-            if length > MAX_BODY_BYTES:
-                raise ValueError('請求內容超過大小上限。')
-            raw = self.rfile.read(length).decode('utf-8') if length else '{}'
-            return json.loads(raw)
+            return super()._read_json_body(
+                max_bytes=MAX_BODY_BYTES,
+                token_header='X-Studio-Token',
+                expected_token=engine.token,
+            )
 
         def _serve_preview(self, rel_path: str):
             clean = unquote(rel_path).lstrip('/')
@@ -759,20 +743,14 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True):
     html_path = HERE / 'ui_studio.html'
     if not html_path.is_file():
         raise FileNotFoundError(f'找不到前端介面：{html_path}')
-    server = ThreadingHTTPServer(('127.0.0.1', port), create_handler(engine, html_path))
-    actual_port = server.server_address[1]
-    url = f'http://127.0.0.1:{actual_port}/'
-    print(f'[UI Live Studio] 本機服務已啟動：{url}')
-    print(f'  專案目錄：{engine.root}')
-    print('  按 Ctrl+C 停止服務。')
-    if open_browser:
-        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print('\n[UI Live Studio] 已停止服務。')
-    finally:
-        server.server_close()
+    serve_local_http(
+        lambda p: ThreadingHTTPServer(('127.0.0.1', p), create_handler(engine, html_path)),
+        port=port,
+        fallback_random_port=False,
+        open_browser=open_browser,
+        banner_fn=lambda srv, url: print(f'[UI Live Studio] 本機服務已啟動：{url}\n  專案目錄：{engine.root}\n  按 Ctrl+C 停止服務。', flush=True),
+        stop_message='\n[UI Live Studio] 已停止服務。',
+    )
 
 
 def main(argv=None):

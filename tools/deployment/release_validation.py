@@ -9,6 +9,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 
 from tools.config.site_config import SITE_URL as SITE_ORIGIN, RESOURCE_PATHS, legacy_resource_locations
+from tools.common.json_utils import read_strict_json
 
 SITE_URL = SITE_ORIGIN + "/"
 HASH_HEX_LENGTH = 16
@@ -32,15 +33,7 @@ CONFIG_VERSION_RE = re.compile(
 
 
 def read_json(path, expected_type):
-    def reject_constant(value):
-        raise ValueError(f"Non-JSON numeric constant: {value}")
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"), parse_constant=reject_constant)
-    except (OSError, ValueError) as exc:
-        raise ValueError(f"Cannot read JSON {path}: {exc}") from exc
-    if not isinstance(value, expected_type):
-        raise ValueError(f"Invalid JSON structure in {path}: expected {expected_type.__name__}")
-    return value
+    return read_strict_json(path, expected_type)
 
 
 def validate_version(value, context):
