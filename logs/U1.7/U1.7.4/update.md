@@ -25,7 +25,7 @@
 2. Prevented accidental mobile browser toolbar toggling during Lightbox and web-fullscreen video gestures via `touchmove` interception and `overscroll-behavior: none`
 3. Replaced non-standard `content` keyframe animation in `.loading-text::after` with cross-browser `clip-path` steps and stopped dot animation via `.is-done` on reboot completion
 4. Fixed `.sys-loader-cancel` hover jitter and X SVG centering by aligning with `.modal-close-btn` geometry (`--error-color` hover) and scoping `#sys-loader > svg`
-5. Suppressed Credits button tooltip, empty `[data-tooltip=""]` bubbles, and duplicate tooltips on expanded `.capsule-btn.main-back` buttons
+5. Removed redundant tooltips on special-page entry buttons (License, Credits, Logs) and suppressed empty `[data-tooltip=""]` bubbles and duplicate tooltips on expanded `.capsule-btn.main-back` buttons
 6. Fixed responsive icon-only share buttons (`.is-icon-only`) not updating tooltip to `已複製！` on copy, and added missing `放大檢視` tooltip to gallery `figcaption` zoom buttons
 7. Removed duplicate `DEBUG_FETCH_DELAY` reset in `generate_version_json` and redundant `proj_data['cover_image']` pre-assignment
 

@@ -1,0 +1,755 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azustock UI Live Studio</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #0b1220;
+      --panel-2: #111b2e;
+      --border: rgba(148, 163, 184, 0.2);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #f5d547;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      font-size: 13px;
+    }
+    .studio-shell { display: flex; flex-direction: column; height: 100vh; }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .topbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .brand { font-weight: 700; font-size: 14px; letter-spacing: 0.02em; color: var(--accent); margin-right: 6px; }
+    .badge {
+      font-size: 11px; padding: 2px 7px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.3);
+    }
+    .badge.dirty { background: rgba(245, 213, 71, 0.15); color: var(--accent-2); border-color: rgba(245, 213, 71, 0.4); }
+    .btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 5px 10px; cursor: pointer; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); color: #fff; }
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: var(--accent); }
+    .btn.primary { background: var(--accent); color: #020617; border-color: var(--accent); }
+    .btn.primary:hover { filter: brightness(1.1); color: #020617; }
+    .btn.danger { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn.danger:hover { background: var(--err); color: #fff; border-color: var(--err); }
+    .btn.small { padding: 3px 8px; font-size: 11px; }
+    .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 7px; overflow: hidden; }
+    .seg button {
+      background: transparent; color: var(--muted); border: none; padding: 5px 9px;
+      cursor: pointer; font-size: 12px; font-weight: 600;
+    }
+    .seg button.active { background: rgba(56, 189, 248, 0.2); color: var(--accent); }
+    .check-label { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: 12px; cursor: pointer; }
+
+    .workspace { display: flex; flex: 1; min-height: 0; }
+    .sidebar {
+      width: 400px; min-width: 320px; max-width: 520px;
+      background: var(--panel); border-right: 1px solid var(--border);
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    .tabs { display: flex; border-bottom: 1px solid var(--border); background: #070d1a; }
+    .tabs button {
+      flex: 1; background: transparent; border: none; border-bottom: 2px solid transparent;
+      color: var(--muted); padding: 9px 6px; cursor: pointer; font-weight: 600; font-size: 12px;
+    }
+    .tabs button.active { color: var(--accent); border-bottom-color: var(--accent); background: var(--panel); }
+    .tab-pane { flex: 1; overflow-y: auto; padding: 12px; display: none; }
+    .tab-pane.active { display: block; }
+
+    .search-row { display: flex; gap: 6px; margin-bottom: 10px; }
+    input[type="text"], textarea, select {
+      width: 100%; background: #060b16; color: var(--text); border: 1px solid var(--border);
+      border-radius: 6px; padding: 6px 8px; font-size: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    input[type="text"]:focus, textarea:focus { outline: none; border-color: var(--accent); }
+    .section-title {
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+      margin: 12px 0 6px; display: flex; justify-content: space-between; align-items: center;
+    }
+    .token-row {
+      display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center;
+      padding: 6px 8px; border-radius: 7px; background: var(--panel-2); border: 1px solid transparent;
+      margin-bottom: 6px;
+    }
+    .token-row.changed { border-color: rgba(245, 213, 71, 0.55); }
+    .token-name { font-family: monospace; font-size: 11.5px; color: var(--text); word-break: break-all; }
+    .token-controls { display: flex; align-items: center; gap: 5px; }
+    .token-controls input[type="color"] {
+      width: 26px; height: 24px; padding: 0; border: 1px solid var(--border); border-radius: 5px;
+      background: transparent; cursor: pointer;
+    }
+    .token-controls input[type="text"] { width: 145px; padding: 4px 6px; font-size: 11.5px; }
+
+    .card {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px; margin-bottom: 10px;
+    }
+    .prop-grid { display: grid; grid-template-columns: 112px 1fr; gap: 6px; align-items: center; margin-top: 8px; }
+    .prop-label { font-family: monospace; font-size: 11.5px; color: var(--muted); }
+    .rule-item {
+      background: #060b16; border: 1px solid var(--border); border-radius: 7px;
+      padding: 8px; margin-bottom: 8px;
+    }
+    .rule-head { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 4px; }
+    .rule-sel { font-family: monospace; color: var(--accent); font-weight: 700; font-size: 12px; word-break: break-all; }
+    .rule-body { font-family: monospace; font-size: 11px; color: var(--muted); white-space: pre-wrap; margin: 0; }
+
+    .diff-box {
+      background: #050a14; border: 1px solid var(--border); border-radius: 7px;
+      padding: 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px;
+      white-space: pre-wrap; word-break: break-all; max-height: 280px; overflow: auto;
+    }
+    .diff-add { color: #4ade80; }
+    .diff-del { color: #f87171; }
+    .diff-hunk { color: #38bdf8; }
+
+    .preview-stage {
+      flex: 1; background: #0f172a; display: flex; flex-direction: column;
+      align-items: center; justify-content: flex-start; overflow: auto; padding: 14px; position: relative;
+    }
+    .preview-frame-wrap {
+      width: 100%; height: 100%; background: #020617;
+      border: 1px solid var(--border); border-radius: 10px; overflow: hidden;
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45); transition: width 0.2s ease;
+    }
+    iframe#preview-iframe { width: 100%; height: 100%; border: none; display: block; background: #020617; }
+    .toast {
+      position: fixed; right: 16px; bottom: 16px; z-index: 9999;
+      background: #0f172a; border: 1px solid var(--accent); color: #fff;
+      padding: 9px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: 0 8px 28px rgba(0,0,0,0.4);
+      opacity: 0; transform: translateY(10px); pointer-events: none; transition: all 0.2s ease;
+    }
+    .toast.show { opacity: 1; transform: translateY(0); }
+    .toast.err { border-color: var(--err); color: #fecaca; }
+    .hint { color: var(--muted); font-size: 11.5px; line-height: 1.5; margin: 4px 0 8px; }
+  </style>
+</head>
+<body>
+<div class="studio-shell">
+  <header class="topbar">
+    <div class="topbar-group">
+      <span class="brand">UI Live Studio</span>
+      <span id="dirty-badge" class="badge">與檔案同步</span>
+      <div class="seg" id="viewport-seg">
+        <button data-w="100%" class="active">桌機</button>
+        <button data-w="768px">平板</button>
+        <button data-w="390px">手機</button>
+      </div>
+      <div class="seg" id="theme-seg">
+        <button data-theme="dark" class="active">Dark</button>
+        <button data-theme="light">Light</button>
+      </div>
+      <button id="inspect-btn" class="btn">🎯 選取元件</button>
+      <button id="reload-iframe-btn" class="btn">↻ 重載預覽</button>
+      <label class="check-label"><input type="checkbox" id="live-reload-chk" checked /> 熱重載</label>
+    </div>
+    <div class="topbar-group">
+      <label class="check-label"><input type="checkbox" id="minify-chk" checked /> 同步壓縮 style.min.css</label>
+      <button id="reset-btn" class="btn danger">還原預覽</button>
+      <button id="diff-btn" class="btn">預覽 Diff</button>
+      <button id="save-btn" class="btn primary">💾 採用並寫入</button>
+    </div>
+  </header>
+
+  <div class="workspace">
+    <aside class="sidebar">
+      <div class="tabs">
+        <button class="active" data-tab="tokens">主題色與變數</button>
+        <button data-tab="inspect">元件微調</button>
+        <button data-tab="diff">Diff 與備份</button>
+      </div>
+
+      <!-- Tab 1: Design Tokens -->
+      <section class="tab-pane active" id="tab-tokens">
+        <div class="search-row">
+          <input type="text" id="token-search" placeholder="搜尋變數名稱（如 accent, bg, radius）..." />
+        </div>
+        <div class="hint">修改主題色會同步寫回 <code>site_config.json</code>（SSOT）並重新注入 <code>style.css</code>，下次建置不會被覆蓋。</div>
+        <div class="section-title">
+          <span id="theme-tokens-heading">Dark 主題色票（site_config.json）</span>
+          <span id="theme-count">0</span>
+        </div>
+        <div id="theme-tokens-list"></div>
+
+        <div class="section-title">
+          <span>全域 :root 變數（style.css）</span>
+          <span id="root-count">0</span>
+        </div>
+        <div id="root-tokens-list"></div>
+      </section>
+
+      <!-- Tab 2: Element Inspect & Overrides -->
+      <section class="tab-pane" id="tab-inspect">
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+            <strong>目標選擇器 (CSS Selector)</strong>
+            <button id="inspect-btn-2" class="btn small">🎯 點選畫面元件</button>
+          </div>
+          <div class="hint">開啟選取後，直接在右側預覽頁面點擊任何按鈕、卡片或彈窗即可抓取。</div>
+          <input type="text" id="sel-input" placeholder="例如：.footer-btn 或 .modal-content" />
+
+          <div class="prop-grid" id="quick-props">
+            <span class="prop-label">padding</span><input type="text" data-prop="padding" placeholder="如 0.4rem 0.8rem" />
+            <span class="prop-label">margin</span><input type="text" data-prop="margin" placeholder="如 0 auto" />
+            <span class="prop-label">gap</span><input type="text" data-prop="gap" placeholder="如 0.5rem" />
+            <span class="prop-label">font-size</span><input type="text" data-prop="font-size" placeholder="如 0.9rem" />
+            <span class="prop-label">border-radius</span><input type="text" data-prop="border-radius" placeholder="如 10px" />
+            <span class="prop-label">color</span><input type="text" data-prop="color" placeholder="如 var(--text)" />
+            <span class="prop-label">background</span><input type="text" data-prop="background" placeholder="如 var(--card)" />
+            <span class="prop-label">border-color</span><input type="text" data-prop="border-color" placeholder="如 var(--accent)" />
+            <span class="prop-label">opacity</span><input type="text" data-prop="opacity" placeholder="如 0.9" />
+          </div>
+          <div style="margin-top:8px;">
+            <span class="prop-label">額外自訂宣告（每行一條 prop: value;）</span>
+            <textarea id="custom-decls" rows="3" placeholder="box-shadow: 0 4px 14px rgba(0,0,0,0.2);"></textarea>
+          </div>
+          <div style="display:flex;gap:6px;margin-top:8px;">
+            <button id="apply-rule-btn" class="btn primary" style="flex:1;">加入 / 更新覆寫規則</button>
+            <button id="clear-editor-btn" class="btn">清空</button>
+          </div>
+        </div>
+
+        <div class="section-title">
+          <span>已套用的元件覆寫（寫入 style.css 尾端標記區）</span>
+          <span id="rules-count">0</span>
+        </div>
+        <div id="rules-list"></div>
+      </section>
+
+      <!-- Tab 3: Diff & Backups -->
+      <section class="tab-pane" id="tab-diff">
+        <div class="section-title">
+          <span>site_config.json Diff</span>
+          <button id="refresh-diff-btn" class="btn small">重新計算</button>
+        </div>
+        <div id="cfg-diff-box" class="diff-box">尚無變更</div>
+
+        <div class="section-title"><span>style.css Diff</span></div>
+        <div id="css-diff-box" class="diff-box">尚無變更</div>
+
+        <div class="section-title"><span>歷史備份快照（一鍵還原）</span></div>
+        <div id="backups-list"></div>
+      </section>
+    </aside>
+
+    <main class="preview-stage">
+      <div class="preview-frame-wrap" id="preview-wrap">
+        <iframe id="preview-iframe" src="/preview/index_local.html"></iframe>
+      </div>
+    </main>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+
+<script>
+const state = {
+  token: '',
+  activeTheme: 'dark',
+  origThemes: { dark: {}, light: {} },
+  themes: { dark: {}, light: {} },
+  origRootVars: {},
+  rootVarsList: [],
+  rootVars: {},
+  origRules: [],
+  rules: [],
+  backups: [],
+  inspecting: false,
+  lastMtimes: null,
+};
+
+const iframe = document.getElementById('preview-iframe');
+const previewWrap = document.getElementById('preview-wrap');
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+
+function showToast(msg, isErr = false) {
+  toastEl.textContent = msg;
+  toastEl.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
+}
+
+async function api(path, method = 'GET', body = null) {
+  const opts = { method, headers: {} };
+  if (body !== null) {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.headers['X-Studio-Token'] = state.token;
+    opts.body = JSON.stringify(body);
+  }
+  const res = await fetch(path, opts);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function isDirty() {
+  return JSON.stringify(state.themes) !== JSON.stringify(state.origThemes)
+    || JSON.stringify(state.rootVars) !== JSON.stringify(state.origRootVars)
+    || JSON.stringify(state.rules) !== JSON.stringify(state.origRules);
+}
+
+function updateDirtyBadge() {
+  const b = document.getElementById('dirty-badge');
+  if (isDirty()) {
+    b.textContent = '有未寫入變更';
+    b.classList.add('dirty');
+  } else {
+    b.textContent = '與檔案同步';
+    b.classList.remove('dirty');
+  }
+}
+
+function toHexColor(val) {
+  const v = String(val || '').trim();
+  if (/^#[0-9a-fA-F]{6}$/.test(v)) return v;
+  if (/^#[0-9a-fA-F]{3}$/.test(v)) {
+    return '#' + v[1] + v[1] + v[2] + v[2] + v[3] + v[3];
+  }
+  const m = v.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (m) {
+    const h = n => Math.max(0, Math.min(255, Number(n))).toString(16).padStart(2, '0');
+    return '#' + h(m[1]) + h(m[2]) + h(m[3]);
+  }
+  return null;
+}
+
+function applyHexToOriginalFormat(origVal, newHex) {
+  const v = String(origVal || '').trim();
+  const m = v.match(/^rgba\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*,\s*([^)]+)\)/i);
+  if (m) {
+    const r = parseInt(newHex.slice(1, 3), 16);
+    const g = parseInt(newHex.slice(3, 5), 16);
+    const b = parseInt(newHex.slice(5, 7), 16);
+    return `rgba(${r}, ${g}, ${b}, ${m[1].trim()})`;
+  }
+  return newHex;
+}
+
+function syncIframePreview() {
+  let doc;
+  try { doc = iframe.contentDocument; } catch { return; }
+  if (!doc || !doc.documentElement) return;
+
+  doc.documentElement.setAttribute('data-theme', state.activeTheme);
+  let styleEl = doc.getElementById('__ui_studio_live__');
+  if (!styleEl) {
+    styleEl = doc.createElement('style');
+    styleEl.id = '__ui_studio_live__';
+    doc.head.appendChild(styleEl);
+  }
+  const lines = [];
+  for (const mode of ['dark', 'light']) {
+    const entries = Object.entries(state.themes[mode] || {});
+    if (entries.length) {
+      lines.push(`[data-theme="${mode}"] {\n` + entries.map(([k, v]) => `  --${k.replace(/^--/, '')}: ${v};`).join('\n') + '\n}');
+    }
+  }
+  const rootEntries = Object.entries(state.rootVars || {});
+  if (rootEntries.length) {
+    lines.push(`:root {\n` + rootEntries.map(([k, v]) => `  ${k}: ${v};`).join('\n') + '\n}');
+  }
+  for (const r of state.rules) {
+    const decls = Object.entries(r.declarations || {}).map(([p, v]) => `  ${p}: ${v};`).join('\n');
+    if (decls) lines.push(`${r.selector} {\n${decls}\n}`);
+  }
+  styleEl.textContent = lines.join('\n\n');
+}
+
+function renderTokens() {
+  const q = document.getElementById('token-search').value.trim().toLowerCase();
+  const mode = state.activeTheme;
+  document.getElementById('theme-tokens-heading').textContent = `${mode === 'dark' ? 'Dark' : 'Light'} 主題色票（site_config.json）`;
+
+  const themeBox = document.getElementById('theme-tokens-list');
+  themeBox.innerHTML = '';
+  const themeMap = state.themes[mode] || {};
+  let shownTheme = 0;
+  for (const [key, val] of Object.entries(themeMap)) {
+    const cssVar = key.startsWith('--') ? key : '--' + key;
+    if (q && !cssVar.toLowerCase().includes(q) && !String(val).toLowerCase().includes(q)) continue;
+    shownTheme++;
+    const row = document.createElement('div');
+    row.className = 'token-row' + (val !== (state.origThemes[mode] || {})[key] ? ' changed' : '');
+    const hex = toHexColor(val);
+    row.innerHTML = `<span class="token-name">${cssVar}</span><div class="token-controls">${hex ? `<input type="color" value="${hex}" />` : ''}<input type="text" value="${String(val).replace(/"/g, '&quot;')}" /></div>`;
+    const textInput = row.querySelector('input[type="text"]');
+    const colorInput = row.querySelector('input[type="color"]');
+    const onChange = (nv) => {
+      state.themes[mode][key] = nv;
+      textInput.value = nv;
+      const nh = toHexColor(nv);
+      if (colorInput && nh) colorInput.value = nh;
+      row.classList.toggle('changed', nv !== (state.origThemes[mode] || {})[key]);
+      updateDirtyBadge();
+      syncIframePreview();
+    };
+    textInput.addEventListener('input', () => onChange(textInput.value));
+    if (colorInput) {
+      colorInput.addEventListener('input', () => onChange(applyHexToOriginalFormat(state.themes[mode][key], colorInput.value)));
+    }
+    themeBox.appendChild(row);
+  }
+  document.getElementById('theme-count').textContent = String(shownTheme);
+
+  const rootBox = document.getElementById('root-tokens-list');
+  rootBox.innerHTML = '';
+  let shownRoot = 0;
+  for (const item of state.rootVarsList) {
+    const key = item.name;
+    const val = state.rootVars[key];
+    if (q && !key.toLowerCase().includes(q) && !String(val).toLowerCase().includes(q)) continue;
+    shownRoot++;
+    const row = document.createElement('div');
+    row.className = 'token-row' + (val !== state.origRootVars[key] ? ' changed' : '');
+    const hex = toHexColor(val);
+    row.innerHTML = `<span class="token-name">${key}</span><div class="token-controls">${hex ? `<input type="color" value="${hex}" />` : ''}<input type="text" value="${String(val).replace(/"/g, '&quot;')}" /></div>`;
+    const textInput = row.querySelector('input[type="text"]');
+    const colorInput = row.querySelector('input[type="color"]');
+    const onChange = (nv) => {
+      state.rootVars[key] = nv;
+      textInput.value = nv;
+      row.classList.toggle('changed', nv !== state.origRootVars[key]);
+      updateDirtyBadge();
+      syncIframePreview();
+    };
+    textInput.addEventListener('input', () => onChange(textInput.value));
+    if (colorInput) colorInput.addEventListener('input', () => onChange(applyHexToOriginalFormat(state.rootVars[key], colorInput.value)));
+    rootBox.appendChild(row);
+  }
+  document.getElementById('root-count').textContent = String(shownRoot);
+}
+
+function renderRules() {
+  const box = document.getElementById('rules-list');
+  box.innerHTML = '';
+  document.getElementById('rules-count').textContent = String(state.rules.length);
+  if (!state.rules.length) {
+    box.innerHTML = '<div class="hint">尚未新增任何元件覆寫規則。</div>';
+    return;
+  }
+  state.rules.forEach((rule, idx) => {
+    const div = document.createElement('div');
+    div.className = 'rule-item';
+    const body = Object.entries(rule.declarations).map(([k, v]) => `${k}: ${v};`).join('\n');
+    div.innerHTML = `<div class="rule-head"><span class="rule-sel"></span><div style="display:flex;gap:4px;"><button class="btn small edit-btn">編輯</button><button class="btn small danger del-btn">刪除</button></div></div><pre class="rule-body"></pre>`;
+    div.querySelector('.rule-sel').textContent = rule.selector;
+    div.querySelector('.rule-body').textContent = body;
+    div.querySelector('.edit-btn').onclick = () => loadRuleIntoEditor(rule);
+    div.querySelector('.del-btn').onclick = () => {
+      state.rules.splice(idx, 1);
+      renderRules();
+      updateDirtyBadge();
+      syncIframePreview();
+    };
+    box.appendChild(div);
+  });
+}
+
+function loadRuleIntoEditor(rule) {
+  document.getElementById('sel-input').value = rule.selector;
+  const quickInputs = document.querySelectorAll('#quick-props input[data-prop]');
+  const quickKeys = new Set();
+  quickInputs.forEach(inp => {
+    const p = inp.dataset.prop;
+    quickKeys.add(p);
+    inp.value = rule.declarations[p] || '';
+  });
+  const extras = Object.entries(rule.declarations)
+    .filter(([k]) => !quickKeys.has(k))
+    .map(([k, v]) => `${k}: ${v};`);
+  document.getElementById('custom-decls').value = extras.join('\n');
+}
+
+function renderBackups() {
+  const box = document.getElementById('backups-list');
+  box.innerHTML = '';
+  if (!state.backups.length) {
+    box.innerHTML = '<div class="hint">尚無備份快照，首次寫入時會自動建立。</div>';
+    return;
+  }
+  for (const b of state.backups) {
+    const div = document.createElement('div');
+    div.className = 'rule-item';
+    div.innerHTML = `<div class="rule-head"><span class="rule-sel">${b.name}</span><button class="btn small">還原</button></div><div class="hint" style="margin:0;">${new Date(b.modified_at).toLocaleString()}</div>`;
+    div.querySelector('button').onclick = async () => {
+      if (!confirm(`確定還原快照 ${b.name}（將同時還原 site_config.json 與 style.css）？`)) return;
+      try {
+        const res = await api('/api/restore', 'POST', { name: b.name, minify: document.getElementById('minify-chk').checked });
+        applyServerState(res.state);
+        iframe.contentWindow.location.reload();
+        showToast(`已還原 ${res.restored}`);
+      } catch (e) { showToast(e.message, true); }
+    };
+    box.appendChild(div);
+  }
+}
+
+function renderDiffText(el, diffText) {
+  if (!diffText) {
+    el.textContent = '無變更';
+    return;
+  }
+  el.innerHTML = diffText.split('\n').map(line => {
+    const safe = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    if (line.startsWith('+') && !line.startsWith('+++')) return `<span class="diff-add">${safe}</span>`;
+    if (line.startsWith('-') && !line.startsWith('---')) return `<span class="diff-del">${safe}</span>`;
+    if (line.startsWith('@@')) return `<span class="diff-hunk">${safe}</span>`;
+    return safe;
+  }).join('\n');
+}
+
+function buildPayload() {
+  const changedRoot = {};
+  for (const [k, v] of Object.entries(state.rootVars)) {
+    if (v !== state.origRootVars[k]) changedRoot[k] = v;
+  }
+  return {
+    themes: state.themes,
+    root_vars: changedRoot,
+    override_rules: state.rules,
+    minify: document.getElementById('minify-chk').checked,
+  };
+}
+
+async function refreshDiff() {
+  try {
+    const res = await api('/api/preview-diff', 'POST', buildPayload());
+    renderDiffText(document.getElementById('cfg-diff-box'), res.cfg_diff);
+    renderDiffText(document.getElementById('css-diff-box'), res.css_diff);
+  } catch (e) { showToast(e.message, true); }
+}
+
+function applyServerState(data) {
+  state.token = data.token;
+  state.origThemes = JSON.parse(JSON.stringify(data.themes || { dark: {}, light: {} }));
+  state.themes = JSON.parse(JSON.stringify(data.themes || { dark: {}, light: {} }));
+  state.rootVarsList = data.root_vars || [];
+  state.origRootVars = {};
+  state.rootVars = {};
+  for (const item of state.rootVarsList) {
+    state.origRootVars[item.name] = item.value;
+    state.rootVars[item.name] = item.value;
+  }
+  state.origRules = JSON.parse(JSON.stringify(data.override_rules || []));
+  state.rules = JSON.parse(JSON.stringify(data.override_rules || []));
+  state.backups = data.backups || [];
+  renderTokens();
+  renderRules();
+  renderBackups();
+  updateDirtyBadge();
+  syncIframePreview();
+}
+
+// === Inspect Picker inside iframe ===
+function bestSelector(el) {
+  if (!el || el.nodeType !== 1) return '';
+  if (el.id) return '#' + el.id;
+  const classes = Array.from(el.classList || []).filter(c => !c.startsWith('is-') && !c.startsWith('__'));
+  if (classes.length) return '.' + classes.slice(0, 2).join('.');
+  return el.tagName.toLowerCase();
+}
+
+function setInspectMode(on) {
+  state.inspecting = on;
+  document.getElementById('inspect-btn').classList.toggle('active', on);
+  document.getElementById('inspect-btn-2').classList.toggle('active', on);
+  attachIframeInspector();
+}
+
+function attachIframeInspector() {
+  let doc;
+  try { doc = iframe.contentDocument; } catch { return; }
+  if (!doc || !doc.body) return;
+
+  let hl = doc.getElementById('__ui_studio_hl__');
+  if (!hl) {
+    hl = doc.createElement('div');
+    hl.id = '__ui_studio_hl__';
+    hl.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;border:2px solid #38bdf8;background:rgba(56,189,248,0.14);border-radius:4px;display:none;transition:all 0.05s;';
+    const tag = doc.createElement('span');
+    tag.style.cssText = 'position:absolute;top:-22px;left:0;background:#38bdf8;color:#020617;font:600 11px monospace;padding:1px 6px;border-radius:4px;white-space:nowrap;';
+    hl.appendChild(tag);
+    doc.body.appendChild(hl);
+  }
+
+  if (!doc.__studioBound) {
+    doc.__studioBound = true;
+    doc.addEventListener('mousemove', (e) => {
+      if (!state.inspecting) { hl.style.display = 'none'; return; }
+      const target = e.target;
+      if (!target || target === hl || target === doc.body || target === doc.documentElement) return;
+      const r = target.getBoundingClientRect();
+      hl.style.display = 'block';
+      hl.style.left = r.left + 'px';
+      hl.style.top = r.top + 'px';
+      hl.style.width = r.width + 'px';
+      hl.style.height = r.height + 'px';
+      hl.firstChild.textContent = bestSelector(target);
+    }, true);
+
+    doc.addEventListener('click', (e) => {
+      if (!state.inspecting) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const sel = bestSelector(e.target);
+      const cs = iframe.contentWindow.getComputedStyle(e.target);
+      setInspectMode(false);
+      hl.style.display = 'none';
+      switchTab('inspect');
+      document.getElementById('sel-input').value = sel;
+      const existing = state.rules.find(r => r.selector === sel);
+      if (existing) {
+        loadRuleIntoEditor(existing);
+      } else {
+        document.querySelectorAll('#quick-props input[data-prop]').forEach(inp => {
+          inp.placeholder = cs.getPropertyValue(inp.dataset.prop) || '';
+          inp.value = '';
+        });
+        document.getElementById('custom-decls').value = '';
+      }
+      showToast(`已選取元件：${sel}`);
+    }, true);
+  }
+  if (!state.inspecting) hl.style.display = 'none';
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-' + name));
+  if (name === 'diff') refreshDiff();
+}
+
+// === Event Wiring ===
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
+document.getElementById('token-search').addEventListener('input', renderTokens);
+
+document.querySelectorAll('#viewport-seg button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('#viewport-seg button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    previewWrap.style.width = b.dataset.w;
+  };
+});
+
+document.querySelectorAll('#theme-seg button').forEach(b => {
+  b.onclick = () => {
+    document.querySelectorAll('#theme-seg button').forEach(x => x.classList.remove('active'));
+    b.classList.add('active');
+    state.activeTheme = b.dataset.theme;
+    renderTokens();
+    syncIframePreview();
+  };
+});
+
+document.getElementById('inspect-btn').onclick = () => setInspectMode(!state.inspecting);
+document.getElementById('inspect-btn-2').onclick = () => setInspectMode(!state.inspecting);
+document.getElementById('reload-iframe-btn').onclick = () => iframe.contentWindow.location.reload();
+document.getElementById('diff-btn').onclick = () => switchTab('diff');
+document.getElementById('refresh-diff-btn').onclick = refreshDiff;
+
+document.getElementById('reset-btn').onclick = () => {
+  state.themes = JSON.parse(JSON.stringify(state.origThemes));
+  state.rootVars = JSON.parse(JSON.stringify(state.origRootVars));
+  state.rules = JSON.parse(JSON.stringify(state.origRules));
+  renderTokens();
+  renderRules();
+  updateDirtyBadge();
+  syncIframePreview();
+  showToast('已還原預覽至目前檔案狀態');
+};
+
+document.getElementById('apply-rule-btn').onclick = () => {
+  const sel = document.getElementById('sel-input').value.trim();
+  if (!sel) return showToast('請先輸入或點選 CSS 選擇器', true);
+  const decls = {};
+  document.querySelectorAll('#quick-props input[data-prop]').forEach(inp => {
+    const v = inp.value.trim();
+    if (v) decls[inp.dataset.prop] = v;
+  });
+  for (const line of document.getElementById('custom-decls').value.split('\n')) {
+    const clean = line.trim().replace(/;$/, '');
+    if (!clean || !clean.includes(':')) continue;
+    const idx = clean.indexOf(':');
+    const p = clean.slice(0, idx).trim();
+    const v = clean.slice(idx + 1).trim();
+    if (p && v) decls[p] = v;
+  }
+  if (!Object.keys(decls).length) return showToast('請至少填寫一個 CSS 屬性', true);
+  const existingIdx = state.rules.findIndex(r => r.selector === sel);
+  if (existingIdx >= 0) state.rules[existingIdx] = { selector: sel, declarations: decls };
+  else state.rules.push({ selector: sel, declarations: decls });
+  renderRules();
+  updateDirtyBadge();
+  syncIframePreview();
+  showToast(`已套用預覽規則：${sel}`);
+};
+
+document.getElementById('clear-editor-btn').onclick = () => {
+  document.getElementById('sel-input').value = '';
+  document.querySelectorAll('#quick-props input[data-prop]').forEach(inp => inp.value = '');
+  document.getElementById('custom-decls').value = '';
+};
+
+document.getElementById('save-btn').onclick = async () => {
+  try {
+    const res = await api('/api/save', 'POST', buildPayload());
+    if (!res.saved) return showToast('目前沒有任何需要寫入的變更');
+    applyServerState(res.state);
+    const note = res.minified ? '（已同步壓縮 style.min.css）' : (res.minify_note ? `（${res.minify_note}）` : '');
+    showToast(`已寫入檔案並備份 ${res.backup}${note}`);
+  } catch (e) { showToast(e.message, true); }
+};
+
+iframe.addEventListener('load', () => {
+  syncIframePreview();
+  attachIframeInspector();
+});
+
+// Live Reload polling (hot-swap CSS without full flicker; reload on JS/HTML edit)
+setInterval(async () => {
+  if (!document.getElementById('live-reload-chk').checked) return;
+  try {
+    const mtimes = await api('/api/mtime');
+    if (!state.lastMtimes) { state.lastMtimes = mtimes; return; }
+    if (mtimes['main.js'] !== state.lastMtimes['main.js'] || mtimes['index_local.html'] !== state.lastMtimes['index_local.html']) {
+      state.lastMtimes = mtimes;
+      iframe.contentWindow.location.reload();
+      return;
+    }
+    if (mtimes['style.css'] !== state.lastMtimes['style.css']) {
+      state.lastMtimes = mtimes;
+      const doc = iframe.contentDocument;
+      const link = doc && doc.querySelector('link[rel="stylesheet"][href*="style.css"]');
+      if (link) {
+        const base = link.getAttribute('href').split('?')[0];
+        link.setAttribute('href', `${base}?t=${Date.now()}`);
+      }
+    }
+  } catch {}
+}, 1500);
+
+(async function init() {
+  try {
+    const data = await api('/api/state');
+    applyServerState(data);
+  } catch (e) { showToast('初始化失敗：' + e.message, true); }
+})();
+</script>
+</body>
+</html>

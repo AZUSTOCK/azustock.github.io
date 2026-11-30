@@ -1383,11 +1383,9 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
     opacity: 1; transform: translateX(-50%) translateY(0); 
 }
 
-/* 隱藏空值 Tooltip 與不需要氣泡的 Credits 按鈕 */
+/* 隱藏空值 Tooltip，避免浮出空氣泡 */
 [data-tooltip=""]::after,
-[data-tooltip=""]::before,
-[onclick*="showCreditsModal"][data-tooltip]::after,
-[onclick*="showCreditsModal"][data-tooltip]::before {
+[data-tooltip=""]::before {
     display: none !important;
 }
 
