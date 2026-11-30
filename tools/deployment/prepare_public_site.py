@@ -23,14 +23,16 @@ BRANCH = "main"
 
 # Single source of truth for copying AND validation. Case-sensitive like rsync.
 ROOT_EXCLUDED = frozenset({
-    "tools", "logs", "README.md", "CNAME", "index_local.html",
+    "tools", "logs", "guide", "README.md", "CNAME", "index_local.html",
     "generate_projects.py", "main.js", "style.css", LEGACY_REPORT_DIR,
 })
+ROOT_EXCLUDED_SUFFIXES = (".bat", ".zip")
 # All dotfiles/dotdirs (.git, .github, .gh-pages-temp, .env, .secrets.json,
 # .github_sync.json, .DS_Store, etc.) are excluded by p.startswith(".").
 ANYWHERE_EXCLUDED = frozenset({"private", "node_modules", "__pycache__"})
 SCOPED_EXCLUDED = {
     "api": frozenset({"meta.json"}),
+    "assets": frozenset({"og_base.png"}),
     "projects": frozenset({"detail.json", "index.md"}),
 }
 REQUIRED_FILES = CORE_FILES
@@ -46,6 +48,8 @@ def should_exclude(relative):
     if any(p.startswith(".") or p in ANYWHERE_EXCLUDED for p in parts):
         return True
     if parts[0] in ROOT_EXCLUDED:
+        return True
+    if len(parts) == 1 and parts[0].lower().endswith(ROOT_EXCLUDED_SUFFIXES):
         return True
     return any(p in SCOPED_EXCLUDED.get(parts[0], ()) for p in parts[1:])
 

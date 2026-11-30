@@ -9,9 +9,14 @@ from tools.common.paths import ROOT_DIR, CONFIG_DIR
 from tools.common.build_cache import atomic_write, file_lock
 
 CONFIG_PATH = CONFIG_DIR / 'site_config.json'
+SVGS_PATH = CONFIG_DIR / 'svgs.json'
+SVG_KEY = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
+SVG_SCRIPT = re.compile(r'<\s*script\b', re.IGNORECASE)
 HEX = re.compile(r'#[0-9a-fA-F]{6}\Z')
 VAR = re.compile(r'var\((--[\w-]+)\)\Z')
 NAME = re.compile(r'[A-Z][A-Z0-9_-]*\Z')
+CORE_THEMES = ('dark', 'light')
+THEME_ID = re.compile(r'[a-z0-9][a-z0-9_-]*\Z')
 RGBA = re.compile(r'rgba?\(\s*\d+\s*,\s*\d+\s*,\s*\d+(?:\s*,\s*(?:\d+(?:\.\d+)?|\.\d+))?\s*\)\Z')
 VERSION = re.compile(r'\bconst\s+CONFIG\s*=\s*\{\s*VERSION\s*:\s*("[^"\n]+")')
 
@@ -87,7 +92,41 @@ def status_colors(config=None, theme='dark'):
     return {tag: int(resolve_status_color(tag, theme, config)[1:], 16) for tag in names}
 
 
-def validate_config(config):
+def _valid_svg_markup(value, label):
+    if not isinstance(value, str):
+        raise ValueError(f'SVG {label} must be a string')
+    s = value.strip()
+    if not re.match(r'^<svg\b', s, re.IGNORECASE) or not re.search(r'</svg>$', s, re.IGNORECASE):
+        raise ValueError(f'SVG {label} must start with <svg> and end with </svg>')
+    if SVG_SCRIPT.search(s):
+        raise ValueError(f'SVG {label} must not contain <script>')
+    return s
+
+
+def validate_svgs(svgs):
+    if not isinstance(svgs, dict) or not svgs:
+        raise ValueError('svgs.json must be a non-empty object')
+    for key, val in svgs.items():
+        if not isinstance(key, str) or not SVG_KEY.fullmatch(key):
+            raise ValueError(f'Invalid SVG key: {key!r}')
+        if isinstance(val, list):
+            if not val:
+                raise ValueError(f'SVG array {key} must not be empty')
+            for idx, item in enumerate(val):
+                _valid_svg_markup(item, f'{key}[{idx}]')
+        else:
+            _valid_svg_markup(val, key)
+    return svgs
+
+
+def load_svgs(path=SVGS_PATH):
+    p = Path(path)
+    if not p.is_file():
+        return None
+    return validate_svgs(json.loads(p.read_text(encoding='utf-8-sig'), object_pairs_hook=unique_object))
+
+
+def validate_config(config, svgs=None):
     site = config['site']; frontend = config['frontend']; status = config['status']
     url = urlsplit(site['url'])
     if url.scheme != 'https' or not url.hostname or url.path or url.query or url.fragment or url.username or url.password:
@@ -108,8 +147,14 @@ def validate_config(config):
             raise ValueError(f'Invalid public resource path: {key}')
     if len({v.lower() for v in resources.values()}) != len(resources):
         raise ValueError('Duplicate public resource path')
-    if site['default_theme'] not in ('dark', 'light'):
-        raise ValueError('Invalid default theme')
+    themes = config.get('themes')
+    if not isinstance(themes, dict) or not set(CORE_THEMES).issubset(themes):
+        raise ValueError(f"themes must include at least 'dark' and 'light' (got: {', '.join(sorted(themes)) if isinstance(themes, dict) else type(themes).__name__})")
+    for mode in themes:
+        if not isinstance(mode, str) or not THEME_ID.fullmatch(mode):
+            raise ValueError(f'Invalid theme id: {mode!r}')
+    if site['default_theme'] not in themes:
+        raise ValueError(f"Invalid default theme: {site['default_theme']!r}")
     for name in ('MARQUEE_SPEED', 'DEBUG_FETCH_DELAY'):
         n = frontend[name]
         if type(n) is not int or n < (1 if name == 'MARQUEE_SPEED' else 0):
@@ -153,21 +198,21 @@ def validate_config(config):
         raise ValueError('Invalid metadata flag tags')
     if not HEX.fullmatch(status['discord_default_color']):
         raise ValueError('Invalid Discord default color')
-    themes = config['themes']
-    if set(themes) != {'dark', 'light'}:
-        raise ValueError(f"Theme variables must match (expected themes 'dark' and 'light', got: {', '.join(sorted(themes))})")
-    dark_only = sorted(set(themes['dark']) - set(themes['light']))
-    light_only = sorted(set(themes['light']) - set(themes['dark']))
-    if dark_only or light_only:
-        parts = []
-        if dark_only:
-            parts.append('light 缺少: ' + ', '.join(dark_only))
-        if light_only:
-            parts.append('dark 缺少: ' + ', '.join(light_only))
-        raise ValueError(f"Theme variables must match ({'; '.join(parts)})")
+    base_keys = set(themes['dark'])
     for mode, theme in themes.items():
-        if theme.get('color-scheme') != mode:
-            raise ValueError(f"Theme color-scheme mismatch (theme={mode}, got={theme.get('color-scheme')!r})")
+        if not isinstance(theme, dict):
+            raise ValueError(f'Theme {mode!r} must be an object')
+        missing_keys = sorted(base_keys - set(theme))
+        extra_keys = sorted(set(theme) - base_keys)
+        if missing_keys or extra_keys:
+            parts = []
+            if missing_keys:
+                parts.append(f'{mode} 缺少: ' + ', '.join(missing_keys))
+            if extra_keys:
+                parts.append(f'{mode} 多出: ' + ', '.join(extra_keys))
+            raise ValueError(f"Theme variables must match ({'; '.join(parts)})")
+        if theme.get('color-scheme') not in CORE_THEMES:
+            raise ValueError(f"Theme color-scheme must be 'dark' or 'light' (theme={mode}, got={theme.get('color-scheme')!r})")
         for key, value in theme.items():
             if not isinstance(value,str) or not (key == 'color-scheme' or re.fullmatch(r'--[\w-]+',key)) or any(c in value for c in '\r\n{}') or '/*' in value:
                 raise ValueError(f'Invalid theme declaration [{mode}] {key}')
@@ -196,10 +241,18 @@ def validate_config(config):
         for mode, theme in themes.items():
             if not HEX.fullmatch(resolve_value(template['color'],theme)):
                 raise ValueError(f"Invalid sensitive template color {name} (theme={mode}, value={template['color']!r})")
+    known_svgs = svgs if svgs is not None else (load_svgs() if SVGS_PATH.is_file() else None)
     for idx, link in enumerate(config['social_links'], 1):
         label = link.get('name') or f'#{idx}'
         if not isinstance(link.get('name'),str) or not isinstance(link.get('icon'),str) or sum(k in link for k in ('url','copyUrl','copy_site_url')) != 1:
             raise ValueError(f'Invalid social link ({label})')
+        icon_val = link['icon'].strip()
+        if not icon_val:
+            raise ValueError(f'Empty social icon ({label})')
+        if re.match(r'^<svg[\s>]', icon_val, re.IGNORECASE):
+            _valid_svg_markup(icon_val, f'social_links[{label}].icon')
+        elif known_svgs is not None and icon_val not in known_svgs:
+            raise ValueError(f'Unknown social icon key ({label}): {icon_val!r} not found in svgs.json')
         for key in ('url','copyUrl'):
             if key in link and (not isinstance(link[key],str) or (link[key] and urlsplit(link[key]).scheme not in ('https','http'))):
                 raise ValueError(f'Invalid social URL ({label}.{key}: {link[key]!r})')
@@ -212,6 +265,7 @@ def load_config(path=CONFIG_PATH):
     return validate_config(json.loads(Path(path).read_text(encoding='utf-8-sig'),object_pairs_hook=unique_object))
 
 
+SVGS = load_svgs()
 CONFIG = load_config()
 SITE_URL = CONFIG['site']['url']
 BANNER_PATH = CONFIG['site']['banner']
@@ -242,7 +296,9 @@ def render_js_config(config, version, ci=False):
         if item.pop('copy_site_url',False):
             item['copyUrl'] = site['url'] + '/'
         links.append(item)
-    fields = {'VERSION':version,'DEFAULT_THEME':site['default_theme'],**config['frontend'],
+    fields = {'VERSION':version,'DEFAULT_THEME':site['default_theme'],
+              'THEMES':list(config['themes'].keys()),'THEME_META':build_theme_meta(config),
+              **config['frontend'],
               'TAG_EXPIRE_DAYS':status['expire_days'],'EXPIRABLE_TAGS':status['expirable_tags'],
               'STATUS_FLAG_KEYS':['is_'+tag.lower() for tag in status['metadata_flag_tags']], 'SOCIAL_LINKS':links,
               'RESOURCES':config['resources'], 'LEGACY_HASH_KEYS':LEGACY_HASH_KEYS}
@@ -258,6 +314,37 @@ def render_theme(config, mode):
     return f'[data-theme="{mode}"] {{\n' + '\n'.join(f'    {key}: {value.replace("@error-color-hex@",stroke)};' for key,value in theme.items()) + '\n}'
 
 
+def render_themes(config):
+    return '\n\n'.join(render_theme(config, mode) for mode in config['themes'])
+
+
+def build_theme_meta(config):
+    return {
+        mode: {
+            'bg': resolve_value(theme['--bg'], theme),
+            'scheme': theme['color-scheme'],
+        }
+        for mode, theme in config['themes'].items()
+    }
+
+
+def render_prepaint_map(config):
+    return f'      var THEME_MAP = {json.dumps(build_theme_meta(config), ensure_ascii=False)};'
+
+
+def extract_js_version(js):
+    m = VERSION.search(js)
+    if not m:
+        m = re.search(r'\bVERSION\s*:\s*("[^"\n]+")', js)
+    if not m:
+        raise ValueError('Missing CONFIG.VERSION')
+    return json.loads(m[1])
+
+
+def render_global_svgs(svgs):
+    return 'const GLOBAL_SVGS = ' + js_json(svgs) + ';'
+
+
 def render_palette(config):
     status = config['status']
     return '\n'.join(f'[data-status="{tag}"] {{ --s-color: {tag_definition(config,tag)["color"]}; --s-shadow: {tag_definition(config,tag)["shadow"]}; }}' for tag in [*status['tags'],*status['color_aliases']])
@@ -271,48 +358,92 @@ def replace_region(text, name, replacement, css=False):
     return text[:start]+'\n'+replacement+'\n'+text[text.index(end):]
 
 
-def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None):
-    root=Path(root); config=CONFIG if config is None else validate_config(config)
+def minify_assets(root=ROOT_DIR, *, js_text=None, css_text=None):
+    """同步壓縮 main.js / style.css 至 main.min.js / style.min.css（未安裝壓縮套件時回傳提示而不中斷）。"""
+    root = Path(root)
+    written = []
+    notes = []
+    if js_text is not None:
+        try:
+            import rjsmin  # type: ignore
+            atomic_write(root / 'main.min.js', rjsmin.jsmin(js_text))
+            written.append('main.min.js')
+        except Exception as exc:
+            notes.append(f'未更新 main.min.js（{exc}）')
+    if css_text is not None:
+        try:
+            import rcssmin  # type: ignore
+            atomic_write(root / 'style.min.css', rcssmin.cssmin(css_text))
+            written.append('style.min.css')
+        except Exception as exc:
+            notes.append(f'未更新 style.min.css（{exc}）')
+    return written, notes
+
+
+def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, svgs=None, minify=True):
+    root=Path(root)
+    if svgs is None:
+        root_svgs_path = root / 'tools' / 'config' / 'svgs.json'
+        svgs = load_svgs(root_svgs_path) if root_svgs_path.is_file() else SVGS
+    else:
+        svgs = validate_svgs(svgs)
+    config=CONFIG if config is None else validate_config(config, svgs=svgs)
     jp,cp=root/'main.js',root/'style.css'
     js,css=jp.read_text(encoding='utf-8'),cp.read_text(encoding='utf-8')
     if version is None:
-        m=VERSION.search(js)
-        if not m:
-            # Legacy source still contains comments before VERSION.
-            m=re.search(r'\bVERSION\s*:\s*("[^"\n]+")',js)
-        if not m: raise ValueError('Missing CONFIG.VERSION')
-        version=json.loads(m[1])
+        version = extract_js_version(js)
     if not isinstance(version,str) or not version or any(c.isspace() or c in '<>"\'&\\' for c in version):
         raise ValueError('Invalid system version')
     generated_js=replace_region(js,'SITE CONFIG',render_js_config(config,version,ci))
     generated_js=replace_region(generated_js,'SENSITIVE TEMPLATES','window.SENSITIVE_TEMPLATES = '+js_json(config['sensitive_templates'])+';')
     generated_js=replace_region(generated_js,'STATUS GROUPS','window.STATUS_LIST = '+js_json(config['status']['groups'])+';')
-    generated_css=replace_region(css,'DARK THEME',render_theme(config,'dark'),True)
-    generated_css=replace_region(generated_css,'LIGHT THEME',render_theme(config,'light'),True)
+    if svgs is not None and '// BEGIN GENERATED GLOBAL SVGS' in generated_js:
+        generated_js=replace_region(generated_js,'GLOBAL SVGS',render_global_svgs(svgs))
+    generated_css=replace_region(css,'THEMES',render_themes(config),True)
     generated_css=replace_region(generated_css,'STATUS PALETTE',render_palette(config),True)
-    changes=[(p,new) for p,old,new in [(jp,js,generated_js),(cp,css,generated_css)] if new!=old]
+    targets=[(jp,js,generated_js),(cp,css,generated_css)]
+    hp=root/'index_local.html'
+    if hp.is_file():
+        html=hp.read_text(encoding='utf-8')
+        if '// BEGIN GENERATED THEME PREPAINT' in html:
+            generated_html=replace_region(html,'THEME PREPAINT',render_prepaint_map(config))
+            targets.append((hp,html,generated_html))
+    changes=[(p,new) for p,old,new in targets if new!=old]
     if check:
         if changes: raise ValueError('Stale generated configuration: '+', '.join(p.name for p,_ in changes))
-    else:
-        for p,new in changes: atomic_write(p,new)
-    return [p.name for p,_ in changes]
+        return []
+    for p,new in changes: atomic_write(p,new)
+    changed_names = [p.name for p,_ in changes]
+    if minify and changes:
+        written_min, notes = minify_assets(
+            root,
+            js_text=generated_js if 'main.js' in changed_names else None,
+            css_text=generated_css if 'style.css' in changed_names else None,
+        )
+        changed_names.extend(written_min)
+        if notes:
+            from tools.common.cout import cout
+            for note in notes:
+                cout.warn(note)
+    return changed_names
 
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--check',action='store_true',help='Check generated configuration without modifying files')
+    parser.add_argument('--no-minify',action='store_true',help='Skip automatic minification of main.min.js / style.min.css')
     args=parser.parse_args(argv)
     from tools.common.cout import cout
     try:
         with file_lock(ROOT_DIR/'tools/.cache/site_build.lock'):
-            changed=inject(check=args.check)
+            changed=inject(check=args.check, minify=not args.no_minify)
     except Exception as exc:
         cout.error(f'設定檢查或注入失敗：{exc}')
         return 1
     if changed:
         cout.success('已同步更新設定區塊：' + ', '.join(changed))
     else:
-        cout.skip('main.js 與 style.css 設定區塊已是最新，無須更新。', indent=0)
+        cout.skip('main.js、style.css 與 index_local.html 設定區塊已是最新，無須更新。', indent=0)
     return 0
 
 

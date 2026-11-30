@@ -1,0 +1,532 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Azustock Tools Hub</title>
+  <style>
+    :root {
+      --bg: #020617;
+      --panel: #0b1220;
+      --panel-2: #111b2e;
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #f5d547;
+      --ok: #22c55e;
+      --err: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans TC", sans-serif;
+      font-size: 13.5px;
+    }
+    .hub-shell { display: flex; flex-direction: column; height: 100vh; }
+
+    /* Top persistent navigation bar (visible in tool view so user can jump back or switch tools anytime) */
+    .nav-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 8px 14px; background: #070d1a; border-bottom: 1px solid var(--border);
+      flex-wrap: wrap;
+    }
+    .nav-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .brand { font-weight: 800; color: var(--accent); letter-spacing: 0.03em; margin-right: 6px; cursor: pointer; }
+    .btn {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 5px 10px; cursor: pointer; font-size: 12px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px; transition: all 0.15s ease;
+    }
+    .btn:hover { border-color: var(--accent); color: #fff; }
+    .btn.active { background: rgba(56, 189, 248, 0.2); border-color: var(--accent); color: var(--accent); }
+    .btn.primary { background: var(--accent); color: #020617; border-color: var(--accent); }
+    .btn.primary:hover { background: var(--accent-2); border-color: var(--accent-2); color: #020617; }
+    .btn.run-btn { background: rgba(245, 213, 71, 0.14); border-color: rgba(245, 213, 71, 0.45); color: var(--accent-2); padding: 4px 10px; }
+    .btn.run-btn:hover { background: var(--accent-2); border-color: var(--accent-2); color: #020617; }
+    .btn.danger { border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn.danger:hover { background: var(--err); color: #fff; border-color: var(--err); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); display: inline-block; }
+    .dot.on { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
+    .dot.err { background: var(--err); box-shadow: 0 0 6px var(--err); }
+    .dot.run { background: var(--accent-2); box-shadow: 0 0 6px var(--accent-2); animation: pulse 1s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    /* Hub Home View */
+    .hub-home {
+      flex: 1; overflow-y: auto; padding: 24px 28px 40px;
+      background: radial-gradient(900px 420px at 15% -10%, rgba(56,189,248,0.12), transparent),
+                  radial-gradient(700px 380px at 90% 10%, rgba(245,213,71,0.08), transparent);
+    }
+    .hub-container { max-width: 1060px; margin: 0 auto; }
+    .hub-title { margin: 0 0 6px; font-size: 22px; color: #fff; }
+    .hub-sub { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
+    .sec-label {
+      font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--accent-2); margin: 22px 0 10px; font-weight: 700;
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; cursor: pointer;
+    }
+    .card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 28px rgba(0,0,0,0.35); }
+    .card.selected {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22), 0 10px 24px rgba(0,0,0,0.35);
+      background: #0f1a2f;
+    }
+    .card.disabled { opacity: 0.45; cursor: not-allowed; }
+    .card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .num-pill {
+      font-family: ui-monospace, Menlo, monospace; font-size: 12px; font-weight: 700;
+      width: 24px; height: 24px; border-radius: 7px; display: inline-flex; align-items: center; justify-content: center;
+      background: rgba(56, 189, 248, 0.16); color: var(--accent); border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+    .tag {
+      font-size: 11px; padding: 2px 7px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.12); color: var(--muted); border: 1px solid var(--border);
+    }
+    .card h3 { margin: 8px 0 4px; font-size: 15px; color: #fff; }
+    .card p { margin: 0; font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+    .card-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-top: 8px; border-top: 1px solid rgba(148,163,184,0.12); }
+
+    /* CLI Console Box */
+    .console-card {
+      margin-top: 16px; background: #050a14; border: 1px solid var(--border); border-radius: 10px;
+      overflow: hidden; display: none;
+    }
+    .console-card.show { display: block; }
+    .console-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 8px 12px; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 12px;
+    }
+    .console-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .console-pre {
+      margin: 0; padding: 12px; max-height: 320px; overflow: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+      line-height: 1.5; white-space: pre-wrap; color: #cbd5e1;
+    }
+
+    /* Tool Embedded Workspace */
+    .tool-stage { flex: 1; display: none; position: relative; background: #020617; }
+    .tool-stage.active { display: flex; flex-direction: column; }
+    .tool-stage iframe { width: 100%; height: 100%; border: none; flex: 1; background: #020617; }
+    .loading-mask {
+      position: absolute; inset: 0; background: rgba(2,6,23,0.85);
+      display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+      color: var(--accent); font-size: 14px; font-weight: 600;
+    }
+    .loading-mask.show { display: flex; }
+  </style>
+</head>
+<body>
+<div class="hub-shell">
+  <header class="nav-bar">
+    <div class="nav-group">
+      <span class="brand" id="home-brand-btn" title="返回工具選單 (Esc)">AZUSTOCK TOOLS HUB</span>
+      <button id="back-menu-btn" class="btn" style="display:none;">← 返回選單</button>
+      <div id="quick-switch-bar" class="nav-group"></div>
+    </div>
+    <div class="nav-group" id="active-tool-actions" style="display:none;">
+      <button id="open-newtab-btn" class="btn">↗ 新分頁開啟</button>
+      <button id="stop-tool-btn" class="btn danger">■ 停止此工具</button>
+    </div>
+  </header>
+
+  <main id="hub-home" class="hub-home">
+    <div class="hub-container">
+      <h1 class="hub-title">Azustock 本機工具中心</h1>
+      <p class="hub-sub">點擊任一網頁工具卡片即可啟動並直接切換（<code>1–4</code> 開啟、<code>Esc</code> 返回）；下方指令卡片點擊可切換檢視上次輸出（<code>5–8</code>），按 <strong>▶ 執行</strong> 才正式執行。</p>
+
+      <div class="sec-label">網頁互動工具（可即時互切）</div>
+      <div id="tools-grid" class="grid"></div>
+
+      <div class="sec-label">建置與驗證指令（點擊卡片切換保留輸出，按 ▶ 執行）</div>
+      <div id="tasks-grid" class="grid"></div>
+
+      <div id="console-card" class="console-card">
+        <div class="console-head">
+          <strong id="console-title">指令輸出</strong>
+          <div class="console-actions">
+            <button id="console-run-btn" class="btn run-btn" style="padding:3px 10px;font-size:11.5px;">▶ 執行</button>
+            <button id="console-stop-btn" class="btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">■ 停止</button>
+            <button id="console-copy-btn" class="btn" style="padding:3px 8px;font-size:11px;">複製</button>
+            <button id="console-clear-btn" class="btn" style="padding:3px 8px;font-size:11px;">清除</button>
+            <button id="console-close-btn" class="btn" style="padding:3px 8px;font-size:11px;">隱藏</button>
+          </div>
+        </div>
+        <pre id="console-pre" class="console-pre"></pre>
+      </div>
+    </div>
+  </main>
+
+  <section id="tool-stage" class="tool-stage">
+    <div id="loading-mask" class="loading-mask">
+      <span id="loading-text">正在啟動工具服務...</span>
+    </div>
+    <iframe id="tool-iframe" src="about:blank"></iframe>
+  </section>
+</div>
+
+<script>
+const hub = {
+  token: '',
+  tools: [],
+  tasks: [],
+  taskCache: {},     // task_id -> latest task status + output
+  selectedTaskId: '',
+  activeToolId: '',
+  activeUrl: '',
+  pollTimer: null,
+};
+
+async function api(path, method = 'GET', body = null) {
+  const opts = { method, headers: {} };
+  if (method !== 'GET') {
+    opts.headers['Content-Type'] = 'application/json';
+    opts.headers['X-Hub-Token'] = hub.token;
+    opts.body = JSON.stringify(body || {});
+  }
+  const res = await fetch(path, opts);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+  return data;
+}
+
+function showHome() {
+  hub.activeToolId = '';
+  hub.activeUrl = '';
+  document.getElementById('hub-home').style.display = 'block';
+  document.getElementById('tool-stage').classList.remove('active');
+  document.getElementById('back-menu-btn').style.display = 'none';
+  document.getElementById('active-tool-actions').style.display = 'none';
+  renderQuickBar();
+  refreshStatus();
+}
+
+function renderQuickBar() {
+  const bar = document.getElementById('quick-switch-bar');
+  bar.innerHTML = '';
+  for (const t of hub.tools) {
+    const btn = document.createElement('button');
+    btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
+    btn.disabled = !t.available;
+    btn.innerHTML = `<span class="dot ${t.running ? 'on' : ''}"></span>[${t.num}] ${t.name}`;
+    btn.onclick = () => openTool(t.id);
+    bar.appendChild(btn);
+  }
+}
+
+function taskBadgeHtml(task) {
+  const st = hub.taskCache[task.id] || task;
+  if (st.status === 'running') {
+    return `<span class="dot run"></span>執行中 (${st.elapsed ?? 0}s)`;
+  }
+  if (st.status === 'ok') {
+    return `<span class="dot on"></span>成功 · ${st.elapsed}s`;
+  }
+  if (st.status === 'failed') {
+    return `<span class="dot err"></span>失敗 (${st.returncode}) · ${st.elapsed}s`;
+  }
+  if (st.status === 'stopped') {
+    return `<span class="dot"></span>已停止 · ${st.elapsed}s`;
+  }
+  return `<span class="dot"></span>尚未執行`;
+}
+
+function renderHomeGrids() {
+  const tGrid = document.getElementById('tools-grid');
+  tGrid.innerHTML = '';
+  for (const t of hub.tools) {
+    const card = document.createElement('div');
+    card.className = 'card' + (t.available ? '' : ' disabled');
+    card.innerHTML = `
+      <div>
+        <div class="card-top">
+          <span class="num-pill">${t.num}</span>
+          <span class="tag">${t.tag}</span>
+        </div>
+        <h3>${t.name}</h3>
+        <p>${t.desc}</p>
+      </div>
+      <div class="card-foot">
+        <span style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
+          <span class="dot ${t.running ? 'on' : ''}"></span>${t.running ? '執行中' : (t.available ? '未啟動' : '未安裝')}
+        </span>
+        <span style="font-size:12px;color:var(--accent);font-weight:600;">${t.running ? '前往 →' : '啟動 →'}</span>
+      </div>`;
+    if (t.available) card.onclick = () => openTool(t.id);
+    tGrid.appendChild(card);
+  }
+
+  const cGrid = document.getElementById('tasks-grid');
+  cGrid.innerHTML = '';
+  for (const task of hub.tasks) {
+    const st = hub.taskCache[task.id] || task;
+    const isSel = hub.selectedTaskId === task.id;
+    const card = document.createElement('div');
+    card.className = 'card' + (isSel ? ' selected' : '');
+    card.innerHTML = `
+      <div>
+        <div class="card-top">
+          <span class="num-pill">${task.num}</span>
+          <span class="tag">指令</span>
+        </div>
+        <h3>${task.name}</h3>
+        <p>${task.desc}</p>
+      </div>
+      <div class="card-foot">
+        <span style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
+          ${taskBadgeHtml(task)}
+        </span>
+        <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">
+          ${st.status === 'running' ? '■ 停止' : '▶ 執行'}
+        </button>
+      </div>`;
+    card.onclick = () => selectTask(task.id);
+    const actionBtn = card.querySelector('button[data-action]');
+    actionBtn.onclick = (e) => {
+      e.stopPropagation();
+      if (st.status === 'running') stopTask(task.id);
+      else runTask(task.id);
+    };
+    cGrid.appendChild(card);
+  }
+}
+
+function renderConsole() {
+  const card = document.getElementById('console-card');
+  if (!hub.selectedTaskId) {
+    card.classList.remove('show');
+    return;
+  }
+  const st = hub.taskCache[hub.selectedTaskId] || hub.tasks.find(t => t.id === hub.selectedTaskId);
+  if (!st) return;
+
+  card.classList.add('show');
+  const title = document.getElementById('console-title');
+  const pre = document.getElementById('console-pre');
+  const runBtn = document.getElementById('console-run-btn');
+  const stopBtn = document.getElementById('console-stop-btn');
+  const clearBtn = document.getElementById('console-clear-btn');
+
+  const timeTag = st.started_at ? ` · ${st.started_at}` : '';
+  if (st.status === 'running') {
+    title.textContent = `⏳ 執行中：[${st.num}] ${st.name}（已耗時 ${st.elapsed ?? 0}s${timeTag}）`;
+  } else if (st.status === 'ok') {
+    title.textContent = `✅ 完成：[${st.num}] ${st.name}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
+  } else if (st.status === 'failed') {
+    title.textContent = `❌ 失敗：[${st.num}] ${st.name}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
+  } else if (st.status === 'stopped') {
+    title.textContent = `■ 已停止：[${st.num}] ${st.name}（耗時 ${st.elapsed}s${timeTag}）`;
+  } else {
+    title.textContent = `📋 [${st.num}] ${st.name}（尚未執行）`;
+  }
+
+  runBtn.style.display = st.status === 'running' ? 'none' : 'inline-flex';
+  stopBtn.style.display = st.status === 'running' ? 'inline-flex' : 'none';
+  clearBtn.disabled = st.status === 'running' || !st.output;
+
+  const nearBottom = pre.scrollHeight - pre.scrollTop - pre.clientHeight < 40;
+  if (st.output) {
+    pre.textContent = st.output;
+  } else if (st.status === 'running') {
+    pre.textContent = '已啟動，等待輸出...';
+  } else {
+    pre.textContent = '尚未有輸出紀錄。點擊右上角或卡片上的「▶ 執行」開始執行此指令。';
+  }
+  if (st.status === 'running' && nearBottom) {
+    pre.scrollTop = pre.scrollHeight;
+  }
+}
+
+function ensurePolling() {
+  const anyRunning = Object.values(hub.taskCache).some(t => t && t.status === 'running')
+    || hub.tasks.some(t => t.status === 'running');
+  if (!anyRunning) {
+    if (hub.pollTimer) {
+      clearInterval(hub.pollTimer);
+      hub.pollTimer = null;
+    }
+    return;
+  }
+  if (hub.pollTimer) return;
+  hub.pollTimer = setInterval(async () => {
+    try {
+      const runningIds = new Set(
+        Object.values(hub.taskCache).filter(t => t && t.status === 'running').map(t => t.id)
+      );
+      if (hub.selectedTaskId && (hub.taskCache[hub.selectedTaskId]?.status === 'running')) {
+        runningIds.add(hub.selectedTaskId);
+      }
+      if (!runningIds.size) {
+        ensurePolling();
+        return;
+      }
+      await Promise.all([...runningIds].map(async (tid) => {
+        const st = await api(`/api/task-status?id=${encodeURIComponent(tid)}`);
+        hub.taskCache[tid] = st;
+      }));
+      renderHomeGrids();
+      renderConsole();
+      ensurePolling();
+    } catch {
+      // Ignore transient poll errors
+    }
+  }, 350);
+}
+
+async function selectTask(taskId, { scroll = true } = {}) {
+  hub.selectedTaskId = taskId;
+  renderHomeGrids();
+  try {
+    const st = await api(`/api/task-status?id=${encodeURIComponent(taskId)}`);
+    hub.taskCache[taskId] = st;
+  } catch (err) {
+    const base = hub.tasks.find(t => t.id === taskId) || { id: taskId, num: '', name: taskId };
+    hub.taskCache[taskId] = { ...base, status: 'failed', output: err.message, elapsed: 0, returncode: -1 };
+  }
+  renderHomeGrids();
+  renderConsole();
+  ensurePolling();
+  if (scroll) {
+    document.getElementById('console-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+}
+
+async function runTask(taskId) {
+  hub.selectedTaskId = taskId;
+  renderHomeGrids();
+  try {
+    const st = await api('/api/run-task', 'POST', { id: taskId });
+    hub.taskCache[taskId] = st;
+  } catch (err) {
+    const base = hub.tasks.find(t => t.id === taskId) || { id: taskId, num: '', name: taskId };
+    hub.taskCache[taskId] = { ...base, status: 'failed', output: err.message, elapsed: 0, returncode: -1 };
+  }
+  renderHomeGrids();
+  renderConsole();
+  ensurePolling();
+  document.getElementById('console-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function stopTask(taskId) {
+  try {
+    const st = await api('/api/stop-task', 'POST', { id: taskId });
+    hub.taskCache[taskId] = st;
+    renderHomeGrids();
+    renderConsole();
+    ensurePolling();
+  } catch (err) {
+    alert(`停止失敗：${err.message}`);
+  }
+}
+
+async function openTool(toolId) {
+  const tool = hub.tools.find(t => t.id === toolId);
+  if (!tool || !tool.available) return;
+  hub.activeToolId = toolId;
+  document.getElementById('hub-home').style.display = 'none';
+  document.getElementById('tool-stage').classList.add('active');
+  document.getElementById('back-menu-btn').style.display = 'inline-flex';
+  document.getElementById('active-tool-actions').style.display = 'flex';
+  renderQuickBar();
+
+  const mask = document.getElementById('loading-mask');
+  const ltext = document.getElementById('loading-text');
+  ltext.textContent = `正在啟動 ${tool.name}...`;
+  mask.classList.add('show');
+
+  try {
+    const res = await api('/api/start', 'POST', { id: toolId });
+    hub.activeUrl = res.url;
+    const frame = document.getElementById('tool-iframe');
+    if (frame.src !== res.url) frame.src = res.url;
+    await refreshStatus();
+  } catch (err) {
+    alert(`啟動 ${tool.name} 失敗：\n${err.message}`);
+    showHome();
+  } finally {
+    mask.classList.remove('show');
+  }
+}
+
+async function refreshStatus() {
+  const data = await api('/api/status');
+  hub.token = data.token;
+  hub.tools = data.tools || [];
+  hub.tasks = data.tasks || [];
+  for (const t of hub.tasks) {
+    hub.taskCache[t.id] = { ...(hub.taskCache[t.id] || {}), ...t };
+  }
+  renderQuickBar();
+  renderHomeGrids();
+  if (hub.selectedTaskId) renderConsole();
+  ensurePolling();
+}
+
+document.getElementById('home-brand-btn').onclick = showHome;
+document.getElementById('back-menu-btn').onclick = showHome;
+document.getElementById('open-newtab-btn').onclick = () => { if (hub.activeUrl) window.open(hub.activeUrl, '_blank'); };
+document.getElementById('stop-tool-btn').onclick = async () => {
+  if (!hub.activeToolId) return;
+  await api('/api/stop', 'POST', { id: hub.activeToolId });
+  document.getElementById('tool-iframe').src = 'about:blank';
+  showHome();
+};
+document.getElementById('console-run-btn').onclick = () => { if (hub.selectedTaskId) runTask(hub.selectedTaskId); };
+document.getElementById('console-stop-btn').onclick = () => { if (hub.selectedTaskId) stopTask(hub.selectedTaskId); };
+document.getElementById('console-copy-btn').onclick = async () => {
+  const text = document.getElementById('console-pre').textContent || '';
+  const btn = document.getElementById('console-copy-btn');
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = '已複製';
+    setTimeout(() => { btn.textContent = '複製'; }, 1200);
+  } catch {
+    btn.textContent = '複製失敗';
+    setTimeout(() => { btn.textContent = '複製'; }, 1200);
+  }
+};
+document.getElementById('console-clear-btn').onclick = async () => {
+  if (!hub.selectedTaskId) return;
+  try {
+    const st = await api('/api/clear-task', 'POST', { id: hub.selectedTaskId });
+    hub.taskCache[hub.selectedTaskId] = st;
+    renderHomeGrids();
+    renderConsole();
+  } catch (err) {
+    alert(`清除失敗：${err.message}`);
+  }
+};
+document.getElementById('console-close-btn').onclick = () => {
+  hub.selectedTaskId = '';
+  renderHomeGrids();
+  renderConsole();
+};
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && hub.activeToolId) {
+    showHome();
+    return;
+  }
+  if (!hub.activeToolId && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const matchTool = hub.tools.find(t => t.num === e.key && t.available);
+    if (matchTool) { openTool(matchTool.id); return; }
+    const matchTask = hub.tasks.find(t => t.num === e.key);
+    if (matchTask) { selectTask(matchTask.id); }
+  }
+});
+
+(async function init() {
+  await refreshStatus();
+  const initialTool = new URLSearchParams(window.location.search).get('tool');
+  if (initialTool) openTool(initialTool);
+})();
+</script>
+</body>
+</html>
