@@ -42,6 +42,7 @@ from tools.build.media_pipeline import (
     clear_media_caches,
     convert_project_images,
     get_image_dimensions,
+    has_webp_changes,
     print_conversion,
     create_og_image,
     generate_pdf_thumbnail,
@@ -49,6 +50,7 @@ from tools.build.media_pipeline import (
 )
 from tools.build.debug_overrides import (
     apply_local_debug_overrides,
+    build_debug_opts,
     parse_cli_args,
     prompt_local_debug_menu,
 )
@@ -238,6 +240,53 @@ class BuildState:
         valid_api_files.add(os.path.abspath(dest_path))
         return needs_update
 
+    def register_cover_pair(
+        self, *, src_path, og_dest, thumb_dest, bg_path, context,
+        og_tag, thumb_tag, thumb_profile_key,
+        cache_dict, current_hashes, overwrite_og, overwrite_thumb,
+        og_stat_prefix="og", thumb_stat_prefix="thumb",
+    ):
+        """統一註冊單一封面來源對應的 OG 圖與縮圖任務，回傳是否有任何產物需更新。"""
+        changed = False
+        if self.register_image_asset(
+            stat_prefix=og_stat_prefix, fn=create_og_image,
+            args=(src_path, og_dest, bg_path),
+            tag=og_tag, src_path=src_path, dest_path=og_dest,
+            context=context, cache_dict=cache_dict, current_hashes=current_hashes,
+            force_overwrite=overwrite_og, dependencies=[bg_path], settings=self.og_settings,
+        ):
+            changed = True
+        if self.register_image_asset(
+            stat_prefix=thumb_stat_prefix, fn=generate_cover_thumbnail,
+            args=(src_path, thumb_dest, *IMAGE_PROFILES[thumb_profile_key]),
+            tag=thumb_tag, src_path=src_path, dest_path=thumb_dest,
+            context=context, cache_dict=cache_dict, current_hashes=current_hashes,
+            force_overwrite=overwrite_thumb, settings={'profile': IMAGE_PROFILES[thumb_profile_key]},
+        ):
+            changed = True
+        return changed
+
+    def schedule_share_html(
+        self, *, stat_prefix, detail_path, html_path, cache_dict, current_hashes,
+        hash_key, force_overwrite, dependencies, github_synced, extra_needs_update,
+        task_kwargs,
+    ):
+        """統一檢查分享頁 HTML 快取、排程寫入並更新 new/updated/skipped 計數。"""
+        html_settings = {'template': SHARE_HTML_TEMPLATE, 'base_url': BASE_URL}
+        if github_synced:
+            html_settings['github_sync'] = github_synced
+        html_status, detail_hash = check_hash_status(
+            detail_path, html_path, cache_dict, hash_key, force_overwrite,
+            logic_version=HTML_LOGIC_VERSION, dependencies=dependencies, settings=html_settings,
+        )
+        current_hashes[hash_key] = detail_hash
+        if html_status in ('NEW', 'UPDATED') or extra_needs_update:
+            self.deferred_html_writes.append(ShareHtmlTask(html_path=html_path, **task_kwargs))
+            stats[f"{stat_prefix}_{'new' if html_status == 'NEW' else 'updated'}"] += 1
+            return True
+        stats[f"{stat_prefix}_skipped"] += 1
+        return False
+
 
 def run_image_tasks(img_tasks):
     return _run_image_tasks_impl(img_tasks, stats_counter=stats, hash_memo=_FILE_HASH_MEMO, cout_obj=cout)
@@ -258,6 +307,10 @@ def safe_int(val, default=999):
 def parse_folder_meta(folder_name):
     match = RE_FOLDER_META.match(folder_name)
     return (int(match.group(1)), match.group(2)) if match else (999, folder_name)
+
+
+def is_targeted(target_folders, *names):
+    return bool(target_folders and any(n in target_folders for n in names if n))
 
 
 def register_api_id(identifier, source_dir, seen_ids):
@@ -581,7 +634,7 @@ def generate_changelogs_json(overwrite_json=False, target_folders=None):
             chunk_filename = f"{record['id']}.json"
             chunk_path = os.path.join(changelog_api_dir, chunk_filename)
             md_src = next((os.path.join(folder_path, n) for n in sorted(os.listdir(folder_path)) if n.endswith('.md')), folder_path)
-            is_log_targeted = bool(target_folders and (version_folder in target_folders or version in target_folders))
+            is_log_targeted = is_targeted(target_folders, version_folder, version)
             log_key = f"log:{record['id']}"
             log_status, log_hash = check_hash_status(
                 md_src, chunk_path, log_cache, log_key, overwrite_json or is_log_targeted,
@@ -632,13 +685,9 @@ def generate_version_json(latest_version=_UNSET, is_github_actions=False, *, pre
         with open(JS_SOURCE_PATH, 'r', encoding='utf-8') as f:
             js_content = f.read()
         new_js_content = replace_config_version(js_content, latest_version)
-        if is_github_actions:
-            new_js_content = re.sub(r'(DEBUG_FETCH_DELAY:\s*)\d+', r'\g<1>0', new_js_content, count=1)
-
         if js_content != new_js_content:
             atomic_write(JS_SOURCE_PATH, new_js_content, _FILE_HASH_MEMO)
-            mode_note = "並自動關閉 DEBUG_FETCH_DELAY" if is_github_actions else "(本地開發模式，保留 DEBUG 設定)"
-            cout.success(f"成功將 {JS_SOURCE_PATH} 同步更新為 {latest_version} {mode_note}")
+            cout.success(f"成功將 {JS_SOURCE_PATH} 版號同步更新為 {latest_version}")
         else:
             cout.skip(f"{JS_SOURCE_PATH} 設定已是最新，無須修改。", indent=0)
         atomic_write('version.json', json.dumps({"version": latest_version}, indent=2), _FILE_HASH_MEMO)
@@ -670,7 +719,7 @@ def process_article(
         sub_data, art_github_synced = sync_github_metadata(sub_data, f"文章 {proj_folder}/{item}", cout_obj=cout)
         default_art_order, clean_art_title = parse_folder_meta(item)
 
-        is_art_targeted = bool(target_folders and (item in target_folders or clean_art_title in target_folders))
+        is_art_targeted = is_targeted(target_folders, item, clean_art_title)
         a_overwrite_json = p_overwrite_json or is_art_targeted
         a_overwrite_og = p_overwrite_og or is_art_targeted
         a_overwrite_thumb = p_overwrite_thumb or is_art_targeted
@@ -887,22 +936,12 @@ def process_article(
         if meta_cover:
             if local_cover_path and not os.path.isfile(local_cover_path):
                 cout.warn(f"文章 {proj_folder}/{item} 指定的封面圖不存在：{meta_cover}")
-            art_bg_image_path = BANNER_PATH
-            if state.register_image_asset(
-                stat_prefix="og", fn=create_og_image,
-                args=(local_cover_path, og_local_path, art_bg_image_path),
-                tag="🖼️ [文章OG圖]", src_path=local_cover_path, dest_path=og_local_path,
-                context=f"{proj_id} / {art_id}", cache_dict=art_cache, current_hashes=current_hashes,
-                force_overwrite=a_overwrite_og, dependencies=[art_bg_image_path], settings=state.og_settings,
-            ):
-                art_needs_update = True
-
-            if state.register_image_asset(
-                stat_prefix="thumb", fn=generate_cover_thumbnail,
-                args=(local_cover_path, art_thumb_local_path, *IMAGE_PROFILES['article_thumb']),
-                tag="🖼️ [文章縮圖]", src_path=local_cover_path, dest_path=art_thumb_local_path,
-                context=f"{proj_id} / {art_id}", cache_dict=art_cache, current_hashes=current_hashes,
-                force_overwrite=a_overwrite_thumb, settings={'profile': IMAGE_PROFILES['article_thumb']},
+            if state.register_cover_pair(
+                src_path=local_cover_path, og_dest=og_local_path, thumb_dest=art_thumb_local_path,
+                bg_path=BANNER_PATH, context=f"{proj_id} / {art_id}",
+                og_tag="🖼️ [文章OG圖]", thumb_tag="🖼️ [文章縮圖]", thumb_profile_key='article_thumb',
+                cache_dict=art_cache, current_hashes=current_hashes,
+                overwrite_og=a_overwrite_og, overwrite_thumb=a_overwrite_thumb,
             ):
                 art_needs_update = True
 
@@ -913,21 +952,14 @@ def process_article(
                 grp_cover_dep = os.path.normpath(os.path.join(proj_path, g_cov_rel))
 
         art_html_path = os.path.join(art_dir, "index.html")
-        art_html_settings = {'template': SHARE_HTML_TEMPLATE, 'base_url': BASE_URL}
-        if art_github_synced:
-            art_html_settings['github_sync'] = art_github_synced
-        art_html_status, art_detail_hash = check_hash_status(
-            art_detail_path, art_html_path, art_cache, 'art_detail', a_overwrite_json,
-            logic_version=HTML_LOGIC_VERSION,
+        if state.schedule_share_html(
+            stat_prefix="art", detail_path=art_detail_path, html_path=art_html_path,
+            cache_dict=art_cache, current_hashes=current_hashes, hash_key='art_detail',
+            force_overwrite=a_overwrite_json,
             dependencies=[md_file_path, proj_detail_path, local_cover_path, grp_cover_dep, local_proj_cover, bg_image_path, BANNER_PATH],
-            settings=art_html_settings,
-        )
-        current_hashes['art_detail'] = art_detail_hash
-
-        if art_html_status in ('NEW', 'UPDATED') or art_needs_update or proj_needs_update:
-            art_needs_update = True
-            state.deferred_html_writes.append(ShareHtmlTask(
-                html_path=art_html_path, title=art_title, project_title=proj_title, description=art_desc,
+            github_synced=art_github_synced, extra_needs_update=(art_needs_update or proj_needs_update),
+            task_kwargs=dict(
+                title=art_title, project_title=proj_title, description=art_desc,
                 target_url="/?" + urlencode({'p': proj_id, 'a': art_id}),
                 share_url=f"{BASE_URL}/{art_api_url}/index.html",
                 og_local=og_local_path if meta_cover else None,
@@ -936,10 +968,9 @@ def process_article(
                 fallback_url=f"{BASE_URL}/{quote(f'{rel_base}/{meta_cover}', safe='/')}" if meta_cover else None,
                 group_owner=proj_data, group_id=art_group, proj_og_local=proj_og_local_path,
                 proj_cover_local=local_proj_cover, proj_img_base=proj_img_base,
-            ))
-            stats[f"art_{'new' if art_html_status == 'NEW' else 'updated'}"] += 1
-        else:
-            stats["art_skipped"] += 1
+            ),
+        ):
+            art_needs_update = True
 
         valid_api_files.add(os.path.abspath(art_html_path))
         valid_api_files.add(os.path.abspath(article_meta_path))
@@ -1064,7 +1095,7 @@ def generate_projects_json(
             raw_proj_data, proj_github_synced = sync_github_metadata(raw_proj_data, f"專案 {proj_folder}", cout_obj=cout)
             default_proj_order, clean_proj_title = parse_folder_meta(proj_folder)
 
-            is_proj_targeted = bool(target_folders and (proj_folder in target_folders or clean_proj_title in target_folders))
+            is_proj_targeted = is_targeted(target_folders, proj_folder, clean_proj_title)
             p_overwrite_json = overwrite_json or is_proj_targeted
             p_overwrite_og = overwrite_og or is_proj_targeted
             p_overwrite_thumb = overwrite_thumb or is_proj_targeted
@@ -1127,35 +1158,21 @@ def generate_projects_json(
 
                             thumb_filename = thumbnail_name(g_cover_local_path, proj_path, 'group_thumb')
                             thumb_local_path = os.path.join(thumb_dir, thumb_filename)
-                            if state.register_image_asset(
-                                stat_prefix="group_thumb", fn=generate_cover_thumbnail,
-                                args=(g_cover_local_path, thumb_local_path, *IMAGE_PROFILES['group_thumb']),
-                                tag="🖼️ [群組縮圖]", src_path=g_cover_local_path, dest_path=thumb_local_path,
-                                context=f"{proj_id} / {g_id}", cache_dict=proj_cache, current_hashes=current_proj_hashes,
-                                force_overwrite=p_overwrite_thumb, settings={'profile': IMAGE_PROFILES['group_thumb']},
-                            ):
-                                proj_needs_update = True
-                            state.deferred_asset_bindings.append((
-                                group_obj, 'cover_image',
-                                lambda p=thumb_local_path, u=f"./{proj_api_url}/thumbnails/{quote(thumb_filename, safe='/')}":
-                                    get_hash_url(p, u),
-                            ))
-
                             og_filename = thumbnail_name(g_cover_local_path, proj_path, 'group_og')
                             og_local_path = os.path.join(proj_api_dir, og_filename)
-                            if state.register_image_asset(
-                                stat_prefix="group_og", fn=create_og_image,
-                                args=(g_cover_local_path, og_local_path, bg_image_path),
-                                tag="🖼️ [群組OG圖]", src_path=g_cover_local_path, dest_path=og_local_path,
-                                context=f"{proj_id} / {g_id}", cache_dict=proj_cache, current_hashes=current_proj_hashes,
-                                force_overwrite=p_overwrite_og, dependencies=[bg_image_path], settings=state.og_settings,
+                            if state.register_cover_pair(
+                                src_path=g_cover_local_path, og_dest=og_local_path, thumb_dest=thumb_local_path,
+                                bg_path=bg_image_path, context=f"{proj_id} / {g_id}",
+                                og_tag="🖼️ [群組OG圖]", thumb_tag="🖼️ [群組縮圖]", thumb_profile_key='group_thumb',
+                                cache_dict=proj_cache, current_hashes=current_proj_hashes,
+                                overwrite_og=p_overwrite_og, overwrite_thumb=p_overwrite_thumb,
+                                og_stat_prefix="group_og", thumb_stat_prefix="group_thumb",
                             ):
                                 proj_needs_update = True
-                            state.deferred_asset_bindings.append((
-                                group_obj, 'og_image',
-                                lambda p=og_local_path, u=f"{BASE_URL}/{proj_api_url}/{quote(og_filename, safe='/')}":
-                                    get_hash_url(p, u),
-                            ))
+                            state.deferred_asset_bindings.extend([
+                                (group_obj, 'cover_image', lambda p=thumb_local_path, u=f"./{proj_api_url}/thumbnails/{quote(thumb_filename, safe='/')}": get_hash_url(p, u)),
+                                (group_obj, 'og_image', lambda p=og_local_path, u=f"{BASE_URL}/{proj_api_url}/{quote(og_filename, safe='/')}": get_hash_url(p, u)),
+                            ])
 
                     processed_groups[g_id] = group_obj
                 proj_data['groups'] = processed_groups
@@ -1167,25 +1184,15 @@ def generate_projects_json(
             if local_proj_cover:
                 if not os.path.isfile(local_proj_cover):
                     cout.warn(f"專案 {proj_folder} 指定的封面圖不存在：{proj_cover}")
-                proj_data['cover_image'] = local_proj_cover
-                if state.register_image_asset(
-                    stat_prefix="og", fn=create_og_image,
-                    args=(local_proj_cover, proj_og_local_path, bg_image_path),
-                    tag="🖼️ [專案OG圖]", src_path=local_proj_cover, dest_path=proj_og_local_path,
-                    context=proj_title, cache_dict=proj_cache, current_hashes=current_proj_hashes,
-                    force_overwrite=p_overwrite_og, dependencies=[bg_image_path], settings=state.og_settings,
-                ):
-                    proj_needs_update = True
                 proj_img_base = f"{BASE_URL}/{proj_api_url}/og.webp"
-
                 proj_thumb_filename = "cover_thumb.webp"
                 proj_thumb_local_path = os.path.join(proj_api_dir, proj_thumb_filename)
-                if state.register_image_asset(
-                    stat_prefix="thumb", fn=generate_cover_thumbnail,
-                    args=(local_proj_cover, proj_thumb_local_path, *IMAGE_PROFILES['project_thumb']),
-                    tag="🖼️ [專案縮圖]", src_path=local_proj_cover, dest_path=proj_thumb_local_path,
-                    context=proj_title, cache_dict=proj_cache, current_hashes=current_proj_hashes,
-                    force_overwrite=p_overwrite_thumb, settings={'profile': IMAGE_PROFILES['project_thumb']},
+                if state.register_cover_pair(
+                    src_path=local_proj_cover, og_dest=proj_og_local_path, thumb_dest=proj_thumb_local_path,
+                    bg_path=bg_image_path, context=proj_title,
+                    og_tag="🖼️ [專案OG圖]", thumb_tag="🖼️ [專案縮圖]", thumb_profile_key='project_thumb',
+                    cache_dict=proj_cache, current_hashes=current_proj_hashes,
+                    overwrite_og=p_overwrite_og, overwrite_thumb=p_overwrite_thumb,
                 ):
                     proj_needs_update = True
                 state.deferred_asset_bindings.append((
@@ -1197,21 +1204,14 @@ def generate_projects_json(
                 proj_img_base = f"{BASE_URL}/{BANNER_PATH}"
 
             proj_html_path = os.path.join(proj_api_dir, "index.html")
-            proj_html_settings = {'template': SHARE_HTML_TEMPLATE, 'base_url': BASE_URL}
-            if proj_github_synced:
-                proj_html_settings['github_sync'] = proj_github_synced
-            proj_html_status, detail_hash = check_hash_status(
-                proj_detail_path, proj_html_path, proj_cache, 'detail', p_overwrite_json,
-                logic_version=HTML_LOGIC_VERSION,
+            if state.schedule_share_html(
+                stat_prefix="proj", detail_path=proj_detail_path, html_path=proj_html_path,
+                cache_dict=proj_cache, current_hashes=current_proj_hashes, hash_key='detail',
+                force_overwrite=p_overwrite_json,
                 dependencies=[local_proj_cover, bg_image_path, BANNER_PATH],
-                settings=proj_html_settings,
-            )
-            current_proj_hashes['detail'] = detail_hash
-
-            if proj_html_status in ('NEW', 'UPDATED') or proj_needs_update:
-                proj_needs_update = True
-                state.deferred_html_writes.append(ShareHtmlTask(
-                    html_path=proj_html_path, title=proj_title, description=proj_desc,
+                github_synced=proj_github_synced, extra_needs_update=proj_needs_update,
+                task_kwargs=dict(
+                    title=proj_title, description=proj_desc,
                     target_url="/?" + urlencode({'p': proj_id}),
                     share_url=f"{BASE_URL}/{proj_api_url}/index.html",
                     og_local=proj_og_local_path if local_proj_cover else None,
@@ -1219,10 +1219,9 @@ def generate_projects_json(
                     fallback_local=local_proj_cover,
                     fallback_url=f"{BASE_URL}/{quote(local_proj_cover, safe='/')}" if local_proj_cover else None,
                     proj_img_base=proj_img_base,
-                ))
-                stats[f"proj_{'new' if proj_html_status == 'NEW' else 'updated'}"] += 1
-            else:
-                stats["proj_skipped"] += 1
+                ),
+            ):
+                proj_needs_update = True
 
             valid_api_files.add(os.path.abspath(proj_html_path))
             valid_api_files.add(os.path.abspath(proj_meta_path))
@@ -1271,21 +1270,15 @@ def generate_projects_json(
     for target_dict, field_name, resolver in state.deferred_asset_bindings:
         target_dict[field_name] = resolver()
 
-    resolved_contents = []
+    resolved_html = [(task.html_path, task.render()) for task in state.deferred_html_writes]
     for task in state.deferred_content_writes:
         content = resolve_content_tokens(task.raw_content, task.replacements)
         if not task.force_overwrite and task.previous_content == content:
             stats['json_skipped'] += 1
-            continue
-        payload = json.dumps({'content': content}, ensure_ascii=False)
-        status = 'new' if not os.path.isfile(task.path) else 'updated'
-        resolved_contents.append((task.path, payload, status))
-
-    resolved_html = [(task.html_path, task.render()) for task in state.deferred_html_writes]
-    for path, payload, status in resolved_contents:
-        changed = atomic_write(path, payload, _FILE_HASH_MEMO)
-        stats[f"json_{status if changed else 'skipped'}"] += 1
-    for task in state.deferred_content_writes:
+        else:
+            status = 'new' if not os.path.isfile(task.path) else 'updated'
+            changed = atomic_write(task.path, json.dumps({'content': content}, ensure_ascii=False), _FILE_HASH_MEMO)
+            stats[f"json_{status if changed else 'skipped'}"] += 1
         task.article['content_path'] = get_hash_url(task.path, task.article['content_path'])
     for path, html in resolved_html:
         atomic_write(path, html, _FILE_HASH_MEMO)
@@ -1365,20 +1358,7 @@ if __name__ == "__main__":
         overwrite_webp = overwrite_json = overwrite_og = overwrite_thumb = overwrite_pdf_thumb = False
         target_folders = set()
 
-        debug_opts = {
-            'delay_ms': None if is_github_actions else cli_args.debug_delay,
-            'force_fail': False if is_github_actions else bool(cli_args.debug_fail),
-            'force_pwa': False if is_github_actions else bool(cli_args.debug_pwa),
-            'fetch_timeout_ms': None if is_github_actions else cli_args.debug_timeout,
-            'bg_cooldown_ms': None if is_github_actions else cli_args.debug_cooldown,
-            'force_override': False if is_github_actions else bool(cli_args.debug_override),
-            'force_touch': False if is_github_actions else bool(cli_args.debug_touch),
-            'force_revert': False if is_github_actions else bool(cli_args.debug_revert),
-            'debug_version': None if is_github_actions else cli_args.debug_version,
-            'expire_days': None if is_github_actions else cli_args.expire_days,
-            'skip_github': False if is_github_actions else bool(cli_args.skip_github),
-            'skip_minify': False if is_github_actions else bool(cli_args.skip_minify),
-        }
+        debug_opts = build_debug_opts(cli_args, ci=is_github_actions)
         has_cli_test_flags = any(v not in (None, False) for v in debug_opts.values())
 
         if is_github_actions:
@@ -1421,9 +1401,12 @@ if __name__ == "__main__":
 
         build_start_time = time.perf_counter()
 
-        convert_project_images(is_github_actions, overwrite_webp, target_folders)
-        cout.stage("路徑同步階段", "更新文章與設定檔內之圖片副檔名為 WebP...", icon_key='stage')
-        update_extensions_to_webp()
+        webp_report = convert_project_images(is_github_actions, overwrite_webp, target_folders)
+        if overwrite_webp or target_folders or has_webp_changes(webp_report):
+            cout.stage("路徑同步階段", "更新文章與設定檔內之圖片副檔名為 WebP...", icon_key='stage')
+            update_extensions_to_webp()
+        else:
+            cout.skip("本次無新轉檔 WebP 圖片，略過副檔名路徑掃描。", indent=0)
 
         cout.stage("第二階段", "開始解析 Markdown 並打包 JSON 資料庫...", icon_key='stage')
         generate_projects_json(

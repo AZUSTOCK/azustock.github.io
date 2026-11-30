@@ -78,6 +78,13 @@ def convert_project_images(is_github_actions, overwrite_webp=False, target_folde
     return report
 
 
+def has_webp_changes(report) -> bool:
+    """判斷本次 WebP 轉檔是否有新增或更新任何圖片。"""
+    if isinstance(report, dict):
+        return bool(report.get('converted') or report.get('updated'))
+    return bool(report)
+
+
 def get_image_dimensions(img_path):
     if not img_path or not os.path.isfile(img_path):
         return None

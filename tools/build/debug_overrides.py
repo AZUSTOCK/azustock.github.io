@@ -260,3 +260,21 @@ def prompt_local_debug_menu(cout_obj=cout, default_expire_days=14):
         'skip_github': _ask_bool(" [11] 略過 GitHub API 遠端同步以加速建置 [y/N]: "),
         'skip_minify': _ask_bool(" [12] 略過 JS/CSS 壓縮與正式 index.html 輸出 [y/N]: "),
     }
+
+
+def build_debug_opts(cli_args, *, ci: bool = False):
+    """將 CLI 參數整理為本地測試設定字典；CI 環境一律強制關閉會修改 main.js 的測試旗標。"""
+    return {
+        'delay_ms': None if ci else cli_args.debug_delay,
+        'force_fail': False if ci else bool(cli_args.debug_fail),
+        'force_pwa': False if ci else bool(cli_args.debug_pwa),
+        'fetch_timeout_ms': None if ci else cli_args.debug_timeout,
+        'bg_cooldown_ms': None if ci else cli_args.debug_cooldown,
+        'force_override': False if ci else bool(cli_args.debug_override),
+        'force_touch': False if ci else bool(cli_args.debug_touch),
+        'force_revert': False if ci else bool(cli_args.debug_revert),
+        'debug_version': None if ci else cli_args.debug_version,
+        'expire_days': None if ci else cli_args.expire_days,
+        'skip_github': bool(cli_args.skip_github),
+        'skip_minify': False if ci else bool(cli_args.skip_minify),
+    }

@@ -1,0 +1,5 @@
+# Azustock 靜態網站建置與 CI 依賴（供 pip install -r tools/requirements.txt 使用）
+pillow>=10.0,<12.0
+rjsmin>=1.2.0,<2.0
+rcssmin>=1.1.0,<2.0
+pymupdf>=1.24.0,<2.0
