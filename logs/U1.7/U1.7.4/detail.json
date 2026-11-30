@@ -2,6 +2,6 @@
   "version": "U1.7.3.3",
   "date": "2026-11-30",
   "status": "FEATURE,REFACTOR,PATCH",
-  "description": "模組化建置與CI，新增主控台並優化體驗。",
+  "description": "模組化建置與CI，新增主控台並優化體驗",
   "hidden": true
 }

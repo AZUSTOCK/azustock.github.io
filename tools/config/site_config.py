@@ -9,6 +9,9 @@ from tools.common.paths import ROOT_DIR, CONFIG_DIR
 from tools.common.build_cache import atomic_write, file_lock
 
 CONFIG_PATH = CONFIG_DIR / 'site_config.json'
+SVGS_PATH = CONFIG_DIR / 'svgs.json'
+SVG_KEY = re.compile(r'[A-Za-z_][A-Za-z0-9_]*\Z')
+SVG_SCRIPT = re.compile(r'<\s*script\b', re.IGNORECASE)
 HEX = re.compile(r'#[0-9a-fA-F]{6}\Z')
 VAR = re.compile(r'var\((--[\w-]+)\)\Z')
 NAME = re.compile(r'[A-Z][A-Z0-9_-]*\Z')
@@ -89,7 +92,41 @@ def status_colors(config=None, theme='dark'):
     return {tag: int(resolve_status_color(tag, theme, config)[1:], 16) for tag in names}
 
 
-def validate_config(config):
+def _valid_svg_markup(value, label):
+    if not isinstance(value, str):
+        raise ValueError(f'SVG {label} must be a string')
+    s = value.strip()
+    if not re.match(r'^<svg\b', s, re.IGNORECASE) or not re.search(r'</svg>$', s, re.IGNORECASE):
+        raise ValueError(f'SVG {label} must start with <svg> and end with </svg>')
+    if SVG_SCRIPT.search(s):
+        raise ValueError(f'SVG {label} must not contain <script>')
+    return s
+
+
+def validate_svgs(svgs):
+    if not isinstance(svgs, dict) or not svgs:
+        raise ValueError('svgs.json must be a non-empty object')
+    for key, val in svgs.items():
+        if not isinstance(key, str) or not SVG_KEY.fullmatch(key):
+            raise ValueError(f'Invalid SVG key: {key!r}')
+        if isinstance(val, list):
+            if not val:
+                raise ValueError(f'SVG array {key} must not be empty')
+            for idx, item in enumerate(val):
+                _valid_svg_markup(item, f'{key}[{idx}]')
+        else:
+            _valid_svg_markup(val, key)
+    return svgs
+
+
+def load_svgs(path=SVGS_PATH):
+    p = Path(path)
+    if not p.is_file():
+        return None
+    return validate_svgs(json.loads(p.read_text(encoding='utf-8-sig'), object_pairs_hook=unique_object))
+
+
+def validate_config(config, svgs=None):
     site = config['site']; frontend = config['frontend']; status = config['status']
     url = urlsplit(site['url'])
     if url.scheme != 'https' or not url.hostname or url.path or url.query or url.fragment or url.username or url.password:
@@ -204,10 +241,18 @@ def validate_config(config):
         for mode, theme in themes.items():
             if not HEX.fullmatch(resolve_value(template['color'],theme)):
                 raise ValueError(f"Invalid sensitive template color {name} (theme={mode}, value={template['color']!r})")
+    known_svgs = svgs if svgs is not None else (load_svgs() if SVGS_PATH.is_file() else None)
     for idx, link in enumerate(config['social_links'], 1):
         label = link.get('name') or f'#{idx}'
         if not isinstance(link.get('name'),str) or not isinstance(link.get('icon'),str) or sum(k in link for k in ('url','copyUrl','copy_site_url')) != 1:
             raise ValueError(f'Invalid social link ({label})')
+        icon_val = link['icon'].strip()
+        if not icon_val:
+            raise ValueError(f'Empty social icon ({label})')
+        if re.match(r'^<svg[\s>]', icon_val, re.IGNORECASE):
+            _valid_svg_markup(icon_val, f'social_links[{label}].icon')
+        elif known_svgs is not None and icon_val not in known_svgs:
+            raise ValueError(f'Unknown social icon key ({label}): {icon_val!r} not found in svgs.json')
         for key in ('url','copyUrl'):
             if key in link and (not isinstance(link[key],str) or (link[key] and urlsplit(link[key]).scheme not in ('https','http'))):
                 raise ValueError(f'Invalid social URL ({label}.{key}: {link[key]!r})')
@@ -220,6 +265,7 @@ def load_config(path=CONFIG_PATH):
     return validate_config(json.loads(Path(path).read_text(encoding='utf-8-sig'),object_pairs_hook=unique_object))
 
 
+SVGS = load_svgs()
 CONFIG = load_config()
 SITE_URL = CONFIG['site']['url']
 BANNER_PATH = CONFIG['site']['banner']
@@ -295,6 +341,10 @@ def extract_js_version(js):
     return json.loads(m[1])
 
 
+def render_global_svgs(svgs):
+    return 'const GLOBAL_SVGS = ' + js_json(svgs) + ';'
+
+
 def render_palette(config):
     status = config['status']
     return '\n'.join(f'[data-status="{tag}"] {{ --s-color: {tag_definition(config,tag)["color"]}; --s-shadow: {tag_definition(config,tag)["shadow"]}; }}' for tag in [*status['tags'],*status['color_aliases']])
@@ -308,8 +358,14 @@ def replace_region(text, name, replacement, css=False):
     return text[:start]+'\n'+replacement+'\n'+text[text.index(end):]
 
 
-def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None):
-    root=Path(root); config=CONFIG if config is None else validate_config(config)
+def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, svgs=None):
+    root=Path(root)
+    if svgs is None:
+        root_svgs_path = root / 'tools' / 'config' / 'svgs.json'
+        svgs = load_svgs(root_svgs_path) if root_svgs_path.is_file() else SVGS
+    else:
+        svgs = validate_svgs(svgs)
+    config=CONFIG if config is None else validate_config(config, svgs=svgs)
     jp,cp=root/'main.js',root/'style.css'
     js,css=jp.read_text(encoding='utf-8'),cp.read_text(encoding='utf-8')
     if version is None:
@@ -319,6 +375,8 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None):
     generated_js=replace_region(js,'SITE CONFIG',render_js_config(config,version,ci))
     generated_js=replace_region(generated_js,'SENSITIVE TEMPLATES','window.SENSITIVE_TEMPLATES = '+js_json(config['sensitive_templates'])+';')
     generated_js=replace_region(generated_js,'STATUS GROUPS','window.STATUS_LIST = '+js_json(config['status']['groups'])+';')
+    if svgs is not None and '// BEGIN GENERATED GLOBAL SVGS' in generated_js:
+        generated_js=replace_region(generated_js,'GLOBAL SVGS',render_global_svgs(svgs))
     generated_css=replace_region(css,'THEMES',render_themes(config),True)
     generated_css=replace_region(generated_css,'STATUS PALETTE',render_palette(config),True)
     targets=[(jp,js,generated_js),(cp,css,generated_css)]

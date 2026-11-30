@@ -37,6 +37,11 @@ RE_ROOT_BLOCK = re.compile(r'(?m)^:root\s*\{([^}]*)\}')
 RE_CSS_VAR = re.compile(r'(--[\w-]+)\s*:\s*([^;]+);')
 RE_SVG_TAG = re.compile(r'<svg\b[^>]*>.*?</svg>', re.DOTALL | re.IGNORECASE)
 RE_GLOBAL_SVGS_BLOCK = re.compile(r'const\s+GLOBAL_SVGS\s*=\s*\{(.*?)\n\};', re.DOTALL)
+RE_SLOT_BLOCK = re.compile(
+    r'<!-- BEGIN UI STUDIO SLOT: ([a-z0-9_-]+) -->(.*?)<!-- END UI STUDIO SLOT: \1 -->',
+    re.DOTALL,
+)
+RE_DANGEROUS_HTML = re.compile(r'<\s*script\b|\bon[a-z]+\s*=|javascript\s*:', re.IGNORECASE)
 
 
 def _format_json(data: dict) -> str:
@@ -184,6 +189,48 @@ def locate_svg_in_sources(root: Path, svg_html: str, *, parent_id: str = '') -> 
     return {'found': False}
 
 
+def parse_html_slots(html_text: str) -> dict:
+    """解析 index_local.html 中所有的 UI STUDIO SLOT 靜態插槽內容。"""
+    slots = {}
+    for m in RE_SLOT_BLOCK.finditer(html_text or ''):
+        slots[m.group(1)] = m.group(2).strip()
+    return slots
+
+
+def _validate_slot_html(slot_name: str, content: str) -> str:
+    s = str(content or '').strip()
+    if RE_DANGEROUS_HTML.search(s):
+        raise ValueError(f'插槽 {slot_name} 不可包含 <script>、內聯事件處理器（on*=）或 javascript: 連結。')
+    return s
+
+
+def apply_html_slot_updates(html_text: str, slot_updates: dict) -> str:
+    """將編輯後的靜態插槽積木寫回 index_local.html 對應標記區段。"""
+    if not slot_updates or not isinstance(slot_updates, dict):
+        return html_text
+    out = html_text
+    for name, raw_content in slot_updates.items():
+        slot_name = str(name).strip()
+        if not re.fullmatch(r'[a-z0-9_-]+', slot_name):
+            raise ValueError(f'不合法的插槽名稱：{slot_name!r}')
+        clean = _validate_slot_html(slot_name, raw_content)
+        begin = f'<!-- BEGIN UI STUDIO SLOT: {slot_name} -->'
+        end = f'<!-- END UI STUDIO SLOT: {slot_name} -->'
+        if out.count(begin) != 1 or out.count(end) != 1 or out.index(begin) >= out.index(end):
+            raise ValueError(f'在 index_local.html 中找不到唯一插槽標記：{slot_name}')
+        start_idx = out.index(begin) + len(begin)
+        end_idx = out.index(end)
+        line_start = out.rfind('\n', 0, out.index(begin)) + 1
+        indent = out[line_start:out.index(begin)]
+        if clean:
+            indented = '\n'.join((indent + ln) if ln.strip() else '' for ln in clean.splitlines())
+            replacement = f'\n{indented}\n{indent}'
+        else:
+            replacement = f'\n{indent}'
+        out = out[:start_idx] + replacement + out[end_idx:]
+    return out
+
+
 def apply_svg_replacements_to_text(text: str, replacements: list, *, is_js_template: bool = False) -> str:
     out = text
     for item in replacements:
@@ -271,6 +318,7 @@ class UIStudioEngine:
     def __init__(self, root: Path = ROOT_DIR):
         self.root = Path(root).expanduser().resolve()
         self.config_path = self.root / 'tools' / 'config' / 'site_config.json'
+        self.svgs_path = self.root / 'tools' / 'config' / 'svgs.json'
         self.style_path = self.root / 'style.css'
         self.html_path = self.root / 'index_local.html'
         self.js_path = self.root / 'main.js'
@@ -283,6 +331,9 @@ class UIStudioEngine:
 
     def _read_config(self) -> dict:
         return sc.load_config(self.config_path)
+
+    def _read_svgs(self) -> dict:
+        return sc.load_svgs(self.svgs_path) or {}
 
     def list_backups(self) -> list:
         if not self.backup_dir.is_dir():
@@ -301,6 +352,7 @@ class UIStudioEngine:
         with ENGINE_LOCK:
             cfg = self._read_config()
             css = self._read_style()
+            html = self.html_path.read_text(encoding='utf-8') if self.html_path.is_file() else ''
             return {
                 'token': self.token,
                 'root': str(self.root),
@@ -308,6 +360,8 @@ class UIStudioEngine:
                 'default_theme': cfg.get('site', {}).get('default_theme', 'dark'),
                 'root_vars': parse_root_vars(css),
                 'override_rules': parse_override_rules(css),
+                'html_slots': parse_html_slots(html),
+                'svgs': self._read_svgs(),
                 'css_line_map': index_css_selector_lines(css),
                 'backups': self.list_backups(),
             }
@@ -320,6 +374,58 @@ class UIStudioEngine:
                 parent_id=str(payload.get('parent_id') or ''),
             )
 
+    def get_guide(self, name: str = '') -> dict:
+        guide_dir = self.root / 'guide'
+        guides = []
+        if guide_dir.is_dir():
+            preferred = [
+                'ui_studio_guide.md',
+                'theme_and_color_guide.md',
+                'debug_testing_guide.md',
+                'build_verification_checklist.md',
+                'README.md',
+            ]
+            found = sorted(p.name for p in guide_dir.glob('*.md'))
+            ordered = [f for f in preferred if f in found] + [f for f in found if f not in preferred]
+            for fname in ordered:
+                first_line = ''
+                try:
+                    for ln in (guide_dir / fname).read_text(encoding='utf-8').splitlines():
+                        if ln.strip().startswith('# '):
+                            first_line = ln.strip()[2:].strip()
+                            break
+                except OSError:
+                    pass
+                guides.append({'name': fname, 'title': first_line or fname})
+
+        target_name = Path(name).name if name else ''
+        if target_name and (target_name != name or not target_name.endswith('.md')):
+            raise ValueError(f'不合法的說明書檔名：{name!r}')
+
+        if guides:
+            active = target_name if target_name and any(g['name'] == target_name for g in guides) else guides[0]['name']
+            if target_name and active != target_name:
+                raise FileNotFoundError(f'找不到說明書：guide/{target_name}')
+            target_path = (guide_dir / active).resolve()
+            if target_path.parent != guide_dir.resolve() or not target_path.is_file():
+                raise FileNotFoundError(f'找不到說明書：guide/{active}')
+            return {
+                'filename': f'guide/{active}',
+                'active': active,
+                'guides': guides,
+                'markdown': target_path.read_text(encoding='utf-8'),
+            }
+
+        fallback = HERE / 'USER_GUIDE.md'
+        if not fallback.is_file():
+            raise FileNotFoundError('找不到使用說明書（guide/ 或 tools/ui_studio/USER_GUIDE.md）')
+        return {
+            'filename': 'tools/ui_studio/USER_GUIDE.md',
+            'active': 'USER_GUIDE.md',
+            'guides': [{'name': 'USER_GUIDE.md', 'title': 'UI Live Studio 使用說明書'}],
+            'markdown': fallback.read_text(encoding='utf-8'),
+        }
+
     def get_mtimes(self) -> dict:
         result = {}
         for name in ('style.css', 'main.js', 'index_local.html'):
@@ -330,6 +436,8 @@ class UIStudioEngine:
     def _compute_proposed(self, payload: dict):
         old_cfg = self._read_config()
         old_cfg_raw = self.config_path.read_text(encoding='utf-8-sig')
+        old_svgs = self._read_svgs()
+        old_svgs_raw = self.svgs_path.read_text(encoding='utf-8-sig') if self.svgs_path.is_file() else ''
         old_css = self._read_style()
         old_html = self.html_path.read_text(encoding='utf-8') if self.html_path.is_file() else ''
         old_js = self.js_path.read_text(encoding='utf-8') if self.js_path.is_file() else ''
@@ -356,7 +464,16 @@ class UIStudioEngine:
             if new_cfg['site'].get('default_theme') not in updated_themes:
                 new_cfg['site']['default_theme'] = 'dark'
 
-        sc.validate_config(new_cfg)
+        new_svgs = json.loads(json.dumps(old_svgs, ensure_ascii=False))
+        svgs_payload = payload.get('svgs')
+        if isinstance(svgs_payload, dict) and svgs_payload:
+            new_svgs = sc.validate_svgs(svgs_payload)
+        elif new_svgs:
+            sc.validate_svgs(new_svgs)
+        new_svgs_raw = _format_json(new_svgs) if new_svgs else old_svgs_raw
+        svgs_changed = bool(new_svgs) and (new_svgs_raw != old_svgs_raw)
+
+        sc.validate_config(new_cfg, svgs=new_svgs or None)
         new_cfg_raw = _format_json(new_cfg)
         cfg_changed = (new_cfg_raw != old_cfg_raw)
 
@@ -370,6 +487,8 @@ class UIStudioEngine:
                 working_js = sc.replace_region(working_js, 'SITE CONFIG', sc.render_js_config(new_cfg, js_version), False)
             if working_html and '// BEGIN GENERATED THEME PREPAINT' in working_html:
                 working_html = sc.replace_region(working_html, 'THEME PREPAINT', sc.render_prepaint_map(new_cfg), False)
+        if svgs_changed and working_js and '// BEGIN GENERATED GLOBAL SVGS' in working_js:
+            working_js = sc.replace_region(working_js, 'GLOBAL SVGS', sc.render_global_svgs(new_svgs), False)
 
         new_css = apply_style_updates(
             working_css,
@@ -377,6 +496,10 @@ class UIStudioEngine:
             override_rules=payload.get('override_rules'),
         )
         css_changed = (new_css != old_css)
+
+        slot_updates = payload.get('html_slots')
+        if isinstance(slot_updates, dict) and slot_updates:
+            working_html = apply_html_slot_updates(working_html, slot_updates)
 
         svg_reps = payload.get('svg_replacements') or []
         html_reps = [r for r in svg_reps if r.get('file') == 'index_local.html']
@@ -386,6 +509,7 @@ class UIStudioEngine:
 
         return {
             'old_cfg_raw': old_cfg_raw, 'new_cfg_raw': new_cfg_raw, 'cfg_changed': cfg_changed,
+            'old_svgs_raw': old_svgs_raw, 'new_svgs_raw': new_svgs_raw, 'svgs_changed': svgs_changed,
             'old_css': old_css, 'new_css': new_css, 'css_changed': css_changed,
             'old_html': old_html, 'new_html': new_html, 'html_changed': (new_html != old_html),
             'old_js': old_js, 'new_js': new_js, 'js_changed': (new_js != old_js),
@@ -396,21 +520,24 @@ class UIStudioEngine:
             res = self._compute_proposed(payload)
             return {
                 'cfg_changed': res['cfg_changed'],
+                'svgs_changed': res['svgs_changed'],
                 'css_changed': res['css_changed'],
                 'html_changed': res['html_changed'],
                 'js_changed': res['js_changed'],
                 'cfg_diff': _build_diff(res['old_cfg_raw'], res['new_cfg_raw'], 'tools/config/site_config.json') if res['cfg_changed'] else '',
+                'svgs_diff': _build_diff(res['old_svgs_raw'], res['new_svgs_raw'], 'tools/config/svgs.json') if res['svgs_changed'] else '',
                 'css_diff': _build_diff(res['old_css'], res['new_css'], 'style.css') if res['css_changed'] else '',
                 'html_diff': _build_diff(res['old_html'], res['new_html'], 'index_local.html') if res['html_changed'] else '',
                 'js_diff': _build_diff(res['old_js'], res['new_js'], 'main.js') if res['js_changed'] else '',
             }
 
-    def _write_backup(self, cfg_raw: str, css_raw: str, html_raw: str, js_raw: str) -> str:
+    def _write_backup(self, cfg_raw: str, css_raw: str, html_raw: str, js_raw: str, svgs_raw: str = '') -> str:
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]
         path = self.backup_dir / f'snapshot_{stamp}.json'
         payload = json.dumps({
             'site_config': cfg_raw,
+            'svgs_json': svgs_raw,
             'style_css': css_raw,
             'index_local_html': html_raw,
             'main_js': js_raw,
@@ -426,15 +553,17 @@ class UIStudioEngine:
     def save(self, payload: dict) -> dict:
         with ENGINE_LOCK:
             res = self._compute_proposed(payload)
-            if not any((res['cfg_changed'], res['css_changed'], res['html_changed'], res['js_changed'])):
+            if not any((res['cfg_changed'], res['svgs_changed'], res['css_changed'], res['html_changed'], res['js_changed'])):
                 return {'saved': False, 'backup': None, 'minified': False, 'minify_note': '', 'state': self.get_state()}
 
             minified = False
             minify_notes = []
             with file_lock(self.lock_path):
-                backup_name = self._write_backup(res['old_cfg_raw'], res['old_css'], res['old_html'], res['old_js'])
+                backup_name = self._write_backup(res['old_cfg_raw'], res['old_css'], res['old_html'], res['old_js'], res['old_svgs_raw'])
                 if res['cfg_changed']:
                     atomic_write(self.config_path, res['new_cfg_raw'])
+                if res['svgs_changed']:
+                    atomic_write(self.svgs_path, res['new_svgs_raw'])
                 if res['css_changed']:
                     atomic_write(self.style_path, res['new_css'])
                 if res['html_changed']:
@@ -472,33 +601,47 @@ class UIStudioEngine:
                 raise ValueError('找不到指定的備份快照。')
             snap = json.loads(target.read_text(encoding='utf-8'))
             cfg_raw = snap['site_config']
+            svgs_raw = snap.get('svgs_json')
             css_raw = snap['style_css']
             html_raw = snap.get('index_local_html')
             js_raw = snap.get('main_js')
             _check_balanced_braces(css_raw)
-            sc.validate_config(json.loads(cfg_raw))
+            svgs_obj = sc.validate_svgs(json.loads(svgs_raw)) if svgs_raw else None
+            sc.validate_config(json.loads(cfg_raw), svgs=svgs_obj)
 
             old_cfg_raw = self.config_path.read_text(encoding='utf-8-sig')
+            old_svgs_raw = self.svgs_path.read_text(encoding='utf-8-sig') if self.svgs_path.is_file() else ''
             old_css = self._read_style()
             old_html = self.html_path.read_text(encoding='utf-8') if self.html_path.is_file() else ''
             old_js = self.js_path.read_text(encoding='utf-8') if self.js_path.is_file() else ''
             minified = False
             minify_note = ''
             with file_lock(self.lock_path):
-                backup_name = self._write_backup(old_cfg_raw, old_css, old_html, old_js)
+                backup_name = self._write_backup(old_cfg_raw, old_css, old_html, old_js, old_svgs_raw)
                 atomic_write(self.config_path, cfg_raw)
+                if svgs_raw:
+                    atomic_write(self.svgs_path, svgs_raw)
                 atomic_write(self.style_path, css_raw)
                 if html_raw:
                     atomic_write(self.html_path, html_raw)
                 if js_raw:
                     atomic_write(self.js_path, js_raw)
                 if minify:
+                    notes = []
                     try:
                         import rcssmin  # type: ignore
                         atomic_write(self.root / 'style.min.css', rcssmin.cssmin(css_raw))
                         minified = True
                     except Exception as exc:
-                        minify_note = f'未更新 style.min.css（{exc}）'
+                        notes.append(f'未更新 style.min.css（{exc}）')
+                    if js_raw:
+                        try:
+                            import rjsmin  # type: ignore
+                            atomic_write(self.root / 'main.min.js', rjsmin.jsmin(js_raw))
+                            minified = True
+                        except Exception as exc:
+                            notes.append(f'未更新 main.min.js（{exc}）')
+                    minify_note = '；'.join(notes)
             return {
                 'restored': target.name,
                 'backup': backup_name,
@@ -565,10 +708,22 @@ def create_handler(engine: UIStudioEngine, html_path: Path):
                     self._send_json(200, engine.get_state())
                 elif path == '/api/mtime':
                     self._send_json(200, engine.get_mtimes())
+                elif path == '/api/guide':
+                    from urllib.parse import parse_qs
+                    q = parse_qs(urlsplit(self.path).query)
+                    file_param = (q.get('file') or [''])[0]
+                    self._send_json(200, engine.get_guide(file_param))
+                elif path == '/favicon.ico':
+                    self.send_response(204)
+                    self.end_headers()
                 elif path == '/preview' or path.startswith('/preview/'):
                     self._serve_preview(path[len('/preview'):])
                 else:
                     self._send_json(404, {'error': 'Not Found'})
+            except FileNotFoundError as exc:
+                self._send_json(404, {'error': str(exc)})
+            except ValueError as exc:
+                self._send_json(400, {'error': str(exc)})
             except Exception as exc:
                 self._send_json(500, {'error': str(exc)})
 

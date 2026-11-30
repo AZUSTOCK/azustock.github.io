@@ -127,6 +127,94 @@ class UIStudioMultiThemeTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 engine.preview_diff({'themes': bad_themes})
 
+    def test_static_html_slots_parse_save_sanitize_and_restore(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_temp_repo(tmp)
+            engine = UIStudioEngine(root=root)
+            engine.backup_dir = root / 'backups'
+
+            state = engine.get_state()
+            self.assertIn('header-extra', state['html_slots'])
+            self.assertIn('profile-extra', state['html_slots'])
+            self.assertIn('footer-extra', state['html_slots'])
+
+            snippet = '<div class="sys-quote-box"><div class="quote-text">測試公告</div></div>'
+            slots = dict(state['html_slots'])
+            slots['profile-extra'] = snippet
+            res = engine.save({'html_slots': slots, 'minify': False})
+            self.assertTrue(res['saved'])
+            self.assertIn('測試公告', (root / 'index_local.html').read_text(encoding='utf-8'))
+            self.assertEqual(res['state']['html_slots']['profile-extra'], snippet)
+
+            # Dangerous script / inline handler must be rejected
+            bad_slots = dict(slots)
+            bad_slots['header-extra'] = '<button onclick="alert(1)">bad</button>'
+            with self.assertRaises(ValueError):
+                engine.preview_diff({'html_slots': bad_slots})
+
+            # Restore brings slot back to empty
+            restored = engine.restore(res['backup'], minify=False)
+            self.assertEqual(restored['state']['html_slots']['profile-extra'], '')
+
+    def test_user_guide_api_returns_markdown(self):
+        engine = UIStudioEngine(root=sc.ROOT_DIR)
+        guide = engine.get_guide()
+        self.assertEqual(guide['filename'], 'guide/ui_studio_guide.md')
+        self.assertIn('Ctrl + Z', guide['markdown'])
+        names = [g['name'] for g in guide['guides']]
+        self.assertIn('theme_and_color_guide.md', names)
+        self.assertIn('debug_testing_guide.md', names)
+        self.assertIn('build_verification_checklist.md', names)
+
+        g2 = engine.get_guide('debug_testing_guide.md')
+        self.assertEqual(g2['filename'], 'guide/debug_testing_guide.md')
+        with self.assertRaises(ValueError):
+            engine.get_guide('../README.md')
+
+
+class GlobalSvgsTests(unittest.TestCase):
+    def test_svgs_json_loads_and_contains_niconico(self):
+        svgs = sc.load_svgs()
+        self.assertIsInstance(svgs, dict)
+        self.assertIn('socialNiconico', svgs)
+        self.assertIn('<svg', svgs['socialNiconico'])
+
+    def test_social_link_icon_validation_catches_typos_and_accepts_niconico(self):
+        cfg = deepcopy(sc.CONFIG)
+        cfg['social_links'].append({'name': 'Niconico', 'url': 'https://www.nicovideo.jp/', 'icon': 'socialNiconico'})
+        sc.validate_config(cfg)
+
+        bad_cfg = deepcopy(sc.CONFIG)
+        bad_cfg['social_links'].append({'name': 'Typo', 'url': 'https://example.com', 'icon': 'socialNicoTypo'})
+        with self.assertRaisesRegex(ValueError, 'Unknown social icon key'):
+            sc.validate_config(bad_cfg)
+
+    def test_ui_studio_saves_and_restores_svgs_json_and_main_js(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'tools' / 'config').mkdir(parents=True)
+            (root / 'tools' / '.cache').mkdir(parents=True)
+            shutil.copyfile(sc.CONFIG_PATH, root / 'tools' / 'config' / 'site_config.json')
+            shutil.copyfile(sc.SVGS_PATH, root / 'tools' / 'config' / 'svgs.json')
+            for name in ('main.js', 'style.css', 'index_local.html'):
+                shutil.copyfile(sc.ROOT_DIR / name, root / name)
+
+            engine = UIStudioEngine(root=root)
+            engine.backup_dir = root / 'backups'
+            state = engine.get_state()
+            self.assertIn('socialNiconico', state['svgs'])
+
+            new_svgs = deepcopy(state['svgs'])
+            new_svgs['customTestIcon'] = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/></svg>'
+            res = engine.save({'svgs': new_svgs, 'minify': False})
+            self.assertTrue(res['saved'])
+            self.assertIn('customTestIcon', (root / 'tools' / 'config' / 'svgs.json').read_text(encoding='utf-8'))
+            self.assertIn('customTestIcon', (root / 'main.js').read_text(encoding='utf-8'))
+
+            restored = engine.restore(res['backup'], minify=False)
+            self.assertNotIn('customTestIcon', restored['state']['svgs'])
+            self.assertNotIn('customTestIcon', (root / 'main.js').read_text(encoding='utf-8'))
+
 
 if __name__ == '__main__':
     unittest.main()
