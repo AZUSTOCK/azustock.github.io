@@ -219,7 +219,8 @@ async function loadConfig() {
     state.digest = data.digest;
     state.config = data.config;
     state.originalJson = JSON.stringify(data.config, null, 2);
-    state.backups = data.backups || [];
+    state.svgs = data.svgs || {};
+  state.backups = data.backups || [];
     $('side-meta').textContent = data.config_path;
     if (!data.valid) showBanner('目前設定檔驗證警告：' + data.validation_error, 'warn');
     try { state.debug = await api('/api/debug'); } catch {}
@@ -354,8 +355,56 @@ function renderSocial(root) {
       renderTab();
     });
 
-    const iconInput = h('input', { type: 'text', value: item.icon || '', list: 'social-icon-list', class: 'mono' });
-    iconInput.addEventListener('input', () => { item.icon = iconInput.value; updateDirty(); });
+    const svgsMap = (state.svgs && typeof state.svgs === 'object') ? state.svgs : {};
+    const allSvgKeys = Object.keys(svgsMap);
+    const socialFirst = [
+      ...KNOWN_SOCIAL_ICONS.filter(k => !allSvgKeys.length || allSvgKeys.includes(k)),
+      ...allSvgKeys.filter(k => k.startsWith('social') && !KNOWN_SOCIAL_ICONS.includes(k)),
+      ...allSvgKeys.filter(k => !k.startsWith('social') && !KNOWN_SOCIAL_ICONS.includes(k)),
+    ];
+    const uniqueKeys = [...new Set(socialFirst)];
+    const curIcon = (item.icon || '').trim();
+    const isPreset = uniqueKeys.includes(curIcon);
+
+    const previewBox = h('span', {
+      style: 'display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:1px solid var(--line);border-radius:6px;flex-shrink:0;background:var(--bg);color:var(--ink);'
+    });
+    const updatePreview = (val) => {
+      const s = String(val || '').trim();
+      const raw = /^<svg[\s>]/i.test(s) ? s : (typeof svgsMap[s] === 'string' ? svgsMap[s] : '');
+      previewBox.innerHTML = raw ? raw.replace(/<svg\b/i, '<svg style="width:16px;height:16px;"') : '<span style="font-size:11px;opacity:.5">?</span>';
+    };
+    updatePreview(curIcon);
+
+    const iconSel = h('select', { class: 'mono', style: 'flex:1;min-width:0;' },
+      ...uniqueKeys.map(k => h('option', { value: k, selected: curIcon === k }, k)),
+      h('option', { value: '__custom__', selected: !isPreset }, '自訂鍵名 / inline <svg>...')
+    );
+    const iconInput = h('input', {
+      type: 'text',
+      value: item.icon || '',
+      class: 'mono',
+      placeholder: '輸入 GLOBAL_SVGS 鍵名或貼上 <svg ...>...</svg>',
+      style: isPreset ? 'display:none;margin-top:6px;' : 'display:block;margin-top:6px;'
+    });
+    iconSel.addEventListener('change', () => {
+      if (iconSel.value === '__custom__') {
+        iconInput.style.display = 'block';
+        iconInput.focus();
+      } else {
+        iconInput.style.display = 'none';
+        item.icon = iconSel.value;
+        iconInput.value = iconSel.value;
+        updatePreview(item.icon);
+        updateDirty();
+      }
+    });
+    iconInput.addEventListener('input', () => {
+      item.icon = iconInput.value;
+      updatePreview(item.icon);
+      updateDirty();
+    });
+    const iconControl = h('div', {}, h('div', { style: 'display:flex;gap:6px;align-items:center;' }, previewBox, iconSel), iconInput);
 
     const valueEl = mode === 'copy_site_url'
       ? h('div', { class: 'field' }, h('label', {}, '複製內容'), h('input', { value: state.config.site.url + '/（自動跟隨 site.url）', disabled: true, class: 'mono' }))
@@ -373,7 +422,7 @@ function renderSocial(root) {
         ),
         h('div', { class: 'grid-2' },
           fieldInput('顯示名稱 (name)', item.name, v => item.name = v),
-          h('div', { class: 'field' }, h('label', {}, '圖示名稱 (GLOBAL_SVGS key 或 inline SVG)'), iconInput),
+          h('div', { class: 'field' }, h('label', {}, '圖示名稱 (GLOBAL_SVGS key 或 inline SVG)'), iconControl),
           h('div', { class: 'field' }, h('label', {}, '按鈕類型'), modeSel),
           valueEl
         )

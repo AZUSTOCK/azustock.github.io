@@ -42,7 +42,7 @@ jobs:
             api/
             data_version.json
             tools/.cache/
-          key: build-cache-${{ hashFiles('projects/**', 'logs/**', 'tools/config/site_config.json', 'generate_projects.py', 'tools/build/**') }}
+          key: build-cache-${{ hashFiles('projects/**', 'logs/**', 'tools/config/site_config.json', 'tools/config/svgs.json', 'generate_projects.py', 'tools/build/**') }}
           restore-keys: |
             build-cache-
 

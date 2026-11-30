@@ -65,6 +65,11 @@ const CONFIG = {
             "icon": "socialX"
         },
         {
+            "name": "niconico",
+            "icon": "socialNiconico",
+            "url": "https://www.nicovideo.jp/user/145759334"
+        },
+        {
             "name": "Discord",
             "url": "",
             "icon": "socialDiscord"

@@ -23,7 +23,7 @@ BRANCH = "main"
 
 # Single source of truth for copying AND validation. Case-sensitive like rsync.
 ROOT_EXCLUDED = frozenset({
-    "tools", "logs", "README.md", "CNAME", "index_local.html",
+    "tools", "logs", "guide", "README.md", "CNAME", "index_local.html",
     "generate_projects.py", "main.js", "style.css", LEGACY_REPORT_DIR,
 })
 ROOT_EXCLUDED_SUFFIXES = (".bat", ".zip")

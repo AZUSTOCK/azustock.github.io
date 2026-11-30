@@ -98,6 +98,7 @@ class ConfigEditorEngine:
                 'valid': valid,
                 'validation_error': validation_error,
                 'config': data,
+                'svgs': sc.load_svgs() or {},
                 'backups': self.list_backups(),
             }
 
