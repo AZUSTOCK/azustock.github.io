@@ -3,19 +3,17 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import difflib
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import importlib
 import json
 import os
 from pathlib import Path
 import re
 import secrets
-import tempfile
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 import uuid
-import webbrowser
 
 HERE = Path(__file__).resolve().parent
 # Preserve direct script execution as well as python -m.
@@ -24,6 +22,10 @@ if not __package__:
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 from tools.tracker import tracker_common as common
+from tools.common.build_cache import atomic_write as _shared_atomic_write
+from tools.common.cout import cout
+from tools.common.json_utils import strict_json
+from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
 
 ENGINE_LOCK = threading.RLock()
 EDITABLE = {'.json', '.md', '.markdown', '.txt'}

@@ -99,5 +99,22 @@ class Phase12RefactorTests(unittest.TestCase):
             pass
 
 
+
+    def test_all_web_tool_modules_import_cleanly(self):
+        import importlib
+        for mod in (
+            'tools.common.cout',
+            'tools.common.json_utils',
+            'tools.common.web_server',
+            'tools.launcher',
+            'tools.config.site_config_editor',
+            'tools.ui_studio.ui_studio',
+            'tools.tracker.tracker_web',
+            'tools.check_exif.check_exif_web',
+        ):
+            with self.subTest(mod=mod):
+                self.assertIsNotNone(importlib.import_module(mod))
+
+
 if __name__ == '__main__':
     unittest.main()
