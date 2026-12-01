@@ -6,8 +6,9 @@
 
 ## add
 1. JS Architecture Guide & Hub TOC: Added `guide/js_architecture_guide.md` and an in-app table-of-contents guide modal in Azustock Tools Hub.
-2. Build Timer API: Added built-in timer helpers to `tools/common/cout.py` for step-by-step build timing.
-3. Staging Dry-Run Flag: Added `--no-stage` option to `tools/deployment/prepare_public_site.py`.
+2. GitHub Sync Token Guide: Added `guide/github_sync_token_guide.md` (indexed in `guide/README.md` and Tools Hub) and clickable guide links in `tools/build/github_sync.py` 401/403/404 warnings.
+3. Build Timer API: Added built-in timer helpers to `tools/common/cout.py` for step-by-step build timing.
+4. Staging Dry-Run Flag: Added `--no-stage` option to `tools/deployment/prepare_public_site.py`.
 
 ## change / update
 1. License & Docs: Migrated root `LICENSE.md` and updated `guide/` verification checklists and color guides to reference `AZUSTOCK/azu-workflows`.
