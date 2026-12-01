@@ -1,4 +1,4 @@
-name: Deploy to GitHub Pages
+name: Build and deploy Pages
 
 on:
   push:
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: "Deploy to GitHub Pages (only when running on deploy_branch)"
+        description: "Deploy the site from the deployment branch"
         type: boolean
         default: false
       skip_github:
@@ -30,15 +30,15 @@ jobs:
   pages:
     uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-pages-deploy.yml@main
     with:
-      deploy_branch: main
+      deploy_branch: "main"
       python_version: "3.12"
       node_version: "22"
-      requirements_file: tools/requirements.txt
+      requirements_file: "tools/requirements.txt"
       cache_paths: |
         api/
         data_version.json
         tools/.cache/
-      cache_key_prefix: azustock-build
+      cache_key_prefix: "azustock-build"
       test_command: |
         python -m unittest discover -s tools/tests -v
         node tools/tests/test_resource_cache.cjs
@@ -49,8 +49,8 @@ jobs:
           python -u generate_projects.py
         fi
         python -u -m tools.deployment.prepare_public_site --compare-previous
-      publish_dir: .gh-pages-temp
-      inventory_dir: tools/public-site-inventory/
+      publish_dir: ".gh-pages-temp"
+      inventory_dir: "tools/public-site-inventory/"
       force_deploy: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy }}
     secrets:
       GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
