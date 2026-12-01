@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag（留白使用最新正式 Release）'
+        description: "Release tag (leave blank for latest stable release)"
         type: string
         required: false
       send:
-        description: '發送到 Discord（未勾選只預覽）'
+        description: "Send to Discord (leave unchecked to preview)"
         type: boolean
         default: false
 
@@ -19,19 +19,11 @@ permissions:
 
 jobs:
   notify:
-    runs-on: ubuntu-latest
-    steps:
-      # 使用預設分支的通知工具；舊 Release 也能套用最新版格式。
-      - name: Checkout notification tool
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-
-      - name: Send rich Discord embed
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_TAG: ${{ inputs.tag }}
-          INPUT_SEND: ${{ inputs.send }}
-        run: python3 -m tools.notifications.discord_release
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@main
+    with:
+      site_url: "https://azustock.com"
+      banner_url: "https://azustock.com/assets/og.png"
+      tag: ${{ inputs.tag || '' }}
+      send: ${{ inputs.send || false }}
+    secrets:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

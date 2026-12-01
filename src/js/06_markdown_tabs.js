@@ -1,0 +1,1163 @@
+/* ========================================================================== */
+/* 6. Markdown 渲染器、語系與分頁引擎 (Markdown, i18n, Tabs & Anchors)                 */
+/* ========================================================================== */
+
+// ==========================================
+// ✨ 攔截 Markdown 渲染，讓圖片一出生就自帶載入中特效，0毫秒延遲！
+// ==========================================
+const renderer = new marked.Renderer();
+
+// ==========================================
+// ✨ 輔助函數：渲染影音標籤 (Video / Audio)
+// ==========================================
+function renderMediaTag(cleanMediaUrl, ext, isVideo, posterUrl, altText, imgTitle, ar = '') {
+    const displayTitle = altText || imgTitle || (isVideo ? '影片播放' : '音樂播放');
+    const iconSvg = isVideo ? GLOBAL_SVGS.videoIcon : GLOBAL_SVGS.audioIcon;
+    const posterAttr = (isVideo && posterUrl) ? ` poster="${posterUrl}"` : '';
+    // 🔥 如果有算好的比例就用，沒有的話影片預設回退到 16/9
+    const aspectStyle = ar ? ` style="aspect-ratio: ${ar}; width: 100%;"` : (isVideo ? ` style="aspect-ratio: 16/9; width: 100%;"` : '');
+    
+    // 🔥 注入 aspectStyle 到 video 標籤裡
+    const mediaTag = isVideo 
+        ? `<video preload="metadata" controls playsinline${posterAttr} class="md-video"${aspectStyle}><source src="${cleanMediaUrl}" type="video/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援影片標籤。</video>`
+        : `<audio preload="metadata" controls class="md-audio"><source src="${cleanMediaUrl}" type="audio/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援音樂標籤。</audio>`;
+
+    // ✨ 影音專屬：重載腳本 (加上時間戳防快取)
+    const reloadScript = `event.stopPropagation(); const media = this.closest('.media-container-wrapper').querySelector('.md-video, .md-audio'); const source = media.querySelector('source'); source.src = window.withRetryParam(source.src); media.load();`;
+
+    // ✨ 注入重新整理按鈕，並在有全螢幕按鈕時加入分隔線
+    const actionBtns = `
+        <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <button class="mermaid-btn" data-tooltip="重新整理" onclick="${reloadScript}">${GLOBAL_SVGS.mermaidReload}</button>
+            ${isVideo ? `
+            <div style="width: 1px; height: 16px; background: var(--card-border); margin: 0 2px; align-self: center;"></div>
+            <button class="mermaid-btn" data-tooltip="全螢幕檢視" onclick="window.toggleWebFullscreen(this.closest('.media-container-wrapper').querySelector('video'))">${GLOBAL_SVGS.mermaidFull}</button>
+            ` : ''}
+        </div>
+    `;
+
+    return `
+    <div class="media-container-wrapper">
+        <div class="media-container-header" onclick="event.stopPropagation();">
+            <div class="media-container-title">
+                ${iconSvg}<span style="transform: translateY(1px);">${displayTitle}</span>
+            </div>
+            ${actionBtns}
+        </div>
+        ${mediaTag}
+    </div>`;
+}
+
+// ==========================================
+// 1. ✨ 核心主圖片渲染器 (經過重構，極度乾淨！)
+// ==========================================
+renderer.image = function(token_or_href, title, text) {
+    const href = typeof token_or_href === 'object' ? token_or_href.href : token_or_href;
+    const altText = typeof token_or_href === 'object' ? token_or_href.text : text;
+    const imgTitle = typeof token_or_href === 'object' ? token_or_href.title : title; 
+    
+    // ✨ 加上這行：將 alt 轉為小寫並去除空白，防止大小寫判定失敗
+    const cleanAlt = (altText || '').trim().toLowerCase();
+
+    if (!href) return '';
+    
+    let decodedHref = href.replace(/%23/g, '#');
+    
+    // 🔥 擷取並分離真實寬高參數
+    let w = '', h = '';
+    const wMatch = decodedHref.match(/&w=(\d+)/);
+    const hMatch = decodedHref.match(/&h=(\d+)/);
+    if (wMatch && hMatch) {
+        w = wMatch[1];
+        h = hMatch[1];
+        // 從原本的網址中剔除這兩個參數
+        decodedHref = decodedHref.replace(/&w=\d+/, '').replace(/&h=\d+/, '');
+    }
+    
+    // 給 PDF 或影音使用的比例字串 (利用原生 CSS 支援的 W/H 寫法)
+    let ar = (w && h) ? `${w}/${h}` : '';
+
+    // ✨ 為了相容之前的舊版 &ar= 參數，我們還是要保留這個檢查
+    const arMatch = decodedHref.match(/&ar=([0-9.]+)/);
+    if (arMatch) { 
+        ar = arMatch[1];
+        // 從原本的網址中剔除這個參數
+        decodedHref = decodedHref.replace(/&ar=[0-9.]+/, '');
+    }
+
+    let cleanMediaUrl = decodedHref;
+    let posterUrl = '';
+    if (decodedHref.includes('#poster=')) {
+        const parts = decodedHref.split('#poster=');
+        cleanMediaUrl = parts[0]; posterUrl = parts[1];
+    }
+    
+    const pureUrlForExt = cleanMediaUrl.split('?')[0];
+
+    // 1. 攔截 PDF (🔥 補上 ar 參數)
+    if (pureUrlForExt.match(/\.pdf$/i)) return renderPDFIframe(cleanMediaUrl, altText, posterUrl, ar);
+
+    // 2. 攔截影音 (🔥 補上 ar 參數)
+    const isVideo = pureUrlForExt.match(/\.(mp4|webm|ogg)$/i);
+    const isAudio = pureUrlForExt.match(/\.(mp3|wav)$/i);
+    if (isVideo || isAudio) {
+        const ext = pureUrlForExt.split('.').pop().toLowerCase();
+        return renderMediaTag(cleanMediaUrl, ext, isVideo, posterUrl, altText, imgTitle, ar);
+    }
+
+    // 3. 一般圖片
+    let srcUrl = decodedHref, fullUrl = decodedHref;
+    if (decodedHref.includes('#full=')) {
+        const parts = decodedHref.split('#full=');
+        srcUrl = parts[0]; fullUrl = parts[1];
+    }
+
+    // 🔥 改用原生 HTML width / height 屬性，並強制鎖死 aspect-ratio，徹底防止透明 SVG 替換造成的高度塌陷！
+    const sizeAttr = (w && h) ? `width="${w}" height="${h}" style="aspect-ratio: ${w}/${h};" ` : '';
+
+    // 🔥 替換 imgTag，注入真實尺寸
+    const imgTag = `<img src="${srcUrl}" data-full="${fullUrl}" alt="${altText || ''}" class="is-loading" ${sizeAttr}loading="lazy" onload="this.classList.remove('is-loading')" onerror="window.handleImageError(this)">`;
+    const zoomBtnHtml = `<button class="zoom-btn" data-tooltip="放大檢視" onclick="window.openLightbox(this, event)">${GLOBAL_SVGS.zoomIcon}</button>`;
+    const floatingZoomBtnHtml = `<button class="zoom-btn floating" data-tooltip="放大檢視" onclick="window.openLightbox(this, event)">${GLOBAL_SVGS.zoomIcon}</button>`;
+
+    if (imgTitle) {
+        let figureClass = (cleanAlt === 'float-right' || cleanAlt === 'float-left') ? ` class="${cleanAlt}"` : '';
+        return `<figure${figureClass}>${imgTag}<figcaption>${imgTitle}${zoomBtnHtml}</figcaption></figure>`;
+    } else {
+        if (cleanAlt === 'icon' || cleanAlt === 'badge') return imgTag;
+        let figureClass = 'no-caption' + ((cleanAlt === 'float-right' || cleanAlt === 'float-left') ? ` ${cleanAlt}` : '');
+        return `<figure class="${figureClass}">${imgTag}${floatingZoomBtnHtml}</figure>`;
+    }
+};
+
+// 2. ✨ 攔截 Mermaid 程式碼區塊與一般程式碼區塊
+renderer.code = function(token_or_code, language, isEscaped) {
+    const lang = typeof token_or_code === 'object' ? token_or_code.lang : language;
+    
+    let rawText = typeof token_or_code === 'object' ? token_or_code.text : token_or_code;
+
+    if (lang && lang.startsWith('mermaid')) {
+        const globalMermaidClasses = window.cachedMermaidStyles || '';
+        if (globalMermaidClasses) {
+            rawText = rawText.replace(/^(graph\s+[A-Za-z]+|flowchart\s+[A-Za-z]+)/im, `$1\n${globalMermaidClasses}\n`);
+        }
+
+        const encodedText = encodeURIComponent(rawText);
+        const processedText = window.processMermaidCssVars(rawText);
+
+        let chartTitle = "流程圖 (Flowchart)";
+        const fullLang = typeof token_or_code === 'object' ? (token_or_code.lang || language) : (language || '');
+        const titleMatch = fullLang.match(/\[(.*?)\]/);
+        
+        if (titleMatch && titleMatch[1]) {
+            chartTitle = titleMatch[1];
+        } else if (window._lastMarkdownHeadings && window._lastMarkdownHeadings.length > 0) {
+            chartTitle = window._lastMarkdownHeadings[window._lastMarkdownHeadings.length - 1];
+        }
+
+        // 🔥 解析自訂高度 (例如：?h=800) 並塞入 data 屬性，交給渲染後端計算
+        let customHeightAttr = "";
+        const hMatch = fullLang.match(/[?&]h=(\d+)/i);
+        if (hMatch) {
+            customHeightAttr = ` data-custom-height="${hMatch[1]}"`;
+        }
+
+        // ✨ 完整歸還你的工具列與按鈕 HTML！請完整覆蓋原本 return 的這整段：
+        return `
+        <div class="mermaid-container" data-zoom="1" data-x="0" data-y="0">
+            <div class="mermaid-toolbar" onclick="event.stopPropagation();">
+                <span class="mermaid-title">${chartTitle}</span>
+                <div class="mermaid-btns">
+                    <button class="mermaid-btn" onclick="window.zoomMermaid(this, 'zoom-in')" data-tooltip="放大">${GLOBAL_SVGS.mermaidZoomIn}</button>
+                    <button class="mermaid-btn" onclick="window.zoomMermaid(this, 'zoom-out')" data-tooltip="縮小">${GLOBAL_SVGS.mermaidZoomOut}</button>
+                    <button class="mermaid-btn" onclick="window.zoomMermaid(this, 'center')" data-tooltip="置中">
+                        ${GLOBAL_SVGS.crosshair}
+                    </button>
+                    <button class="mermaid-btn" onclick="window.zoomMermaid(this, 'reset')" data-tooltip="初始狀態">${GLOBAL_SVGS.mermaidReset}</button>
+                    
+                    <div class="action-btn-divider desktop-only"></div>
+                    
+                    <button class="mermaid-btn" onclick="window.reloadMermaid(this)" data-tooltip="重新整理">${GLOBAL_SVGS.mermaidReload}</button>
+                    <button class="mermaid-btn desktop-only" data-tooltip="下載" onclick="window.downloadMermaidPNG(this)">${GLOBAL_SVGS.download}</button>
+                    
+                    <div style="width: 1px; height: 16px; background: var(--card-border); margin: 0 2px; align-self: center;"></div>
+                    
+                    <button class="mermaid-btn" onclick="window.fullscreenMermaid(this)" data-tooltip="放大檢視">${GLOBAL_SVGS.mermaidFull}</button>
+                </div>
+            </div>
+            <!-- 🔥 帶有等比縮放引擎的 Wrapper，並加入內距與 normal 行高防止文字撐破畫布 -->
+            <div class="mermaid-wrapper" style="padding: 1.5rem; line-height: normal;"${customHeightAttr}>
+                <div class="mermaid" data-original-text="${encodedText}">${processedText}</div>
+            </div>
+        </div>`;
+    }
+
+    // ✨ 非 Mermaid 的普通程式碼區塊：加上複製按鈕、語言標籤與「檔案名稱」
+    const fullLang = typeof token_or_code === 'object' ? (token_or_code.lang || language) : (language || '');
+    
+    // 解析自訂檔案名稱，例如 `javascript [main.js]`
+    let fileName = '';
+    const titleMatch = fullLang.match(/\[(.*?)\]/);
+    if (titleMatch && titleMatch[1]) {
+        fileName = titleMatch[1].trim();
+    }
+    
+    const cleanLang = fullLang ? fullLang.split('[')[0].trim() : 'text'; // 容錯處理，預設為 text
+    const escapedText = rawText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+    const copyIcon = GLOBAL_SVGS.copy;
+
+    // ✨ 核心修復：將語言與檔案名稱合併，中間加個分隔線，徹底解決重疊！
+    const labelContent = fileName 
+        ? `${cleanLang} <span style="opacity: 0.3; margin: 0 6px;">|</span> <span style="text-transform: none; color: var(--accent-2);">${fileName}</span>` 
+        : cleanLang;
+
+    return `
+    <div class="code-block-wrapper" style="position: relative;">
+        <!-- ✨ 拔除 title 屬性，就不會有系統預設的 tooltip 跑出來了 -->
+        <div class="code-lang-label">${labelContent}</div>
+        <button class="code-copy-btn" onclick="window.copyCodeBlock(this)">
+            ${copyIcon} <span class="copy-text">Copy</span>
+        </button>
+        <pre><code class="language-${cleanLang}">${escapedText}</code></pre>
+    </div>`;
+};
+
+// ==========================================
+// ✨ 新增：程式碼區塊一鍵複製引擎
+// ==========================================
+window.copyCodeBlock = function(btn) {
+    // 防止重複點擊
+    if (btn.classList.contains('copied')) return;
+    
+    // 往上找到外層容器，再往下精準抓取 code 裡面的文字
+    const wrapper = btn.closest('.code-block-wrapper');
+    const codeEl = wrapper.querySelector('code');
+    if (!codeEl) return;
+
+    // innerText 會自動處理好換行與跳脫字元，拿來複製最精準
+    const textToCopy = codeEl.innerText;
+
+    // 儲存原本的按鈕內容
+    const originalHtml = btn.innerHTML;
+    const checkIcon = GLOBAL_SVGS.check;
+
+    navigator.clipboard.writeText(textToCopy).then(() => {
+        // 成功時切換狀態與文字
+        btn.classList.add('copied');
+        btn.innerHTML = `${checkIcon} <span class="copy-text">Copied!</span>`;
+
+        // 2 秒後恢復原狀
+        setTimeout(() => {
+            btn.classList.remove('copied');
+            btn.innerHTML = originalHtml;
+        }, 2000);
+    }).catch(err => {
+        console.error('程式碼複製失敗:', err);
+        btn.innerHTML = `<span class="copy-text" style="color: var(--error-color);">Error</span>`;
+        setTimeout(() => btn.innerHTML = originalHtml, 2000);
+    });
+};
+
+// 3. ✨ 攔截 Markdown 連結
+renderer.link = function(token_or_href, title, text) {
+    const href = typeof token_or_href === 'object' ? token_or_href.href : token_or_href;
+    const linkTitle = typeof token_or_href === 'object' ? token_or_href.title : title;
+    
+    // ✨ 核心修復：加入 try-catch 保護，防止 marked.js 核心找不到解析器導致全頁崩潰
+    let linkText = text;
+    if (typeof token_or_href === 'object') {
+        try {
+            linkText = (token_or_href.tokens && this.parser) ? this.parser.parseInline(token_or_href.tokens) : (token_or_href.text || text);
+        } catch (e) {
+            linkText = token_or_href.text || text;
+        }
+    }
+
+    // ✨ 魔法 1：支援多重樣式按鈕！只要 title 是以 btn 開頭，就直接把它當作 class 塞入
+    if (linkTitle && linkTitle.toLowerCase().startsWith('btn')) {
+        const btnClasses = linkTitle.toLowerCase(); // 例如 "btn btn-fill" 或 "btn btn-danger"
+        return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="${btnClasses}" style="margin: 0.5rem 0.5rem 0.5rem 0; text-decoration: none; display: inline-flex;">${linkText}</a>`;
+    }
+
+    const titleAttr = linkTitle ? ` title="${linkTitle}"` : '';
+    if (!href) return `<a${titleAttr} style="font-weight: 600;">${linkText}</a>`;
+
+    // ✨ 魔法 2：智慧判斷如果連結裡面包的是圖片 (例如 GitHub 小徽章 Badge)，拔除外部箭頭與文字粗體
+    const isImageLink = linkText.includes('<img');
+    const baseStyle = isImageLink ? 'display: inline-block; vertical-align: middle; transition: transform 0.2s ease;' : 'font-weight: 600;';
+    const hoverFx = isImageLink ? ' onmouseover="this.style.transform=\'scale(1.05)\'" onmouseout="this.style.transform=\'none\'"' : '';
+
+    // 攔截內部 SPA 跳轉
+    if (href.includes('?p=') && !href.startsWith('http')) {
+        const safeHref = href.replace(/'/g, "\\'");
+        return `<a href="${href}" onclick="window.handleSpaLink(event, '${safeHref}')"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+    }
+
+    // 攔截內部錨點跳轉
+    if (href.startsWith('#')) {
+        const safeHref = href.replace(/'/g, "\\'");
+        return `<a href="${href}" onclick="window.scrollToAnchor(event, '${safeHref}')"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+    }
+    
+    // 外部連結 (替換小圖示)
+    if (href.startsWith('http')) {
+        const extIcon = isImageLink ? '' : GLOBAL_SVGS.extLinkSm;
+        return `<a href="${href}" target="_blank" rel="noopener noreferrer"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}${extIcon}</a>`;
+    }
+
+    return `<a href="${href}"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+};
+
+// 4. ✨ 攔截 Markdown 標題，同時用全域陣列記住最新出現的標題文字
+window._lastMarkdownHeadings = [];
+renderer.heading = function(token_or_text, level, raw) {
+    // 1. 抓取原始文字與層級
+    let rawText = typeof token_or_text === 'object' ? token_or_text.text : token_or_text;
+    const depth = typeof token_or_text === 'object' ? token_or_text.depth : level;
+    
+    // 2. ✨ 核心修復：優先解析標題內的 Inline 元素 (加上 Error 防崩潰保護，解決內文變空白的問題！)
+    let parsedText = rawText;
+    try {
+        if (typeof token_or_text === 'object' && token_or_text.tokens && this.parser) {
+            parsedText = this.parser.parseInline(token_or_text.tokens);
+        } else if (typeof marked !== 'undefined' && marked.parseInline) {
+            parsedText = marked.parseInline(rawText);
+        }
+    } catch(e) {
+        parsedText = rawText; // 解析失敗時，安全退回原始文字，保證網頁絕不崩潰
+    }
+    
+    // 3. 偵測並拔除 {#自訂ID}
+    let customId = null;
+    const idMatch = rawText.match(/\s+\{#([^}]+)\}$/);
+    
+    if (idMatch) {
+        customId = idMatch[1].trim();
+        // 分別從 rawText 與解析後的 HTML 字串尾端剔除 ID
+        rawText = rawText.replace(/\s+\{#[^}]+\}$/, '').trim(); 
+        parsedText = parsedText.replace(/\s+\{#[^}]+\}$/, '').trim();
+    }
+
+    // 將最乾淨的標題文字存入全域，給 Mermaid 抓取當作圖表預設標題
+    window._lastMarkdownHeadings.push(window.stripHtml(rawText)); 
+    
+    const id = customId || window.stripHtml(rawText).toLowerCase().replace(/\s+/g, '-');
+    
+    // ✨ 輸出時，畫面上的內容使用已渲染的 parsedText！
+    return `<h${depth} id="md-sys-${id}" data-raw-title="${encodeURIComponent(rawText)}">${parsedText}</h${depth}>`;
+};
+
+// ==========================================
+// ✨ 修正：Discord 風格防雷/機密文字擴充 (完美同步與逆向撕紙版)
+// ==========================================
+const spoilerExtension = {
+    name: 'spoiler',
+    level: 'inline', 
+    start(src) { return src.match(/\|\|/)?.index; }, 
+    tokenizer(src, tokens) {
+        const rule = /^\|\|(.*?)\|\|/; 
+        const match = rule.exec(src);
+        if (match) {
+            return {
+                type: 'spoiler',
+                raw: match[0],
+                text: match[1],
+                tokens: this.lexer.inlineTokens(match[1]) 
+            };
+        }
+    },
+    renderer(token) {
+        // ✨ 加入 event.stopPropagation() 以及追蹤容器 (spoiler-fold-wrapper)
+        return `<span class="spoiler-text" onclick="event.stopPropagation(); this.classList.toggle('revealed')"><span class="spoiler-content">${this.parser.parseInline(token.tokens)}</span><span class="spoiler-cover"></span><span class="spoiler-fold-wrapper"><span class="spoiler-fold"></span></span></span>`;
+    }
+};
+
+// ✨ 自動偵測跨行或長句防雷文字：短詞保留撕紙貼紙，跨行／跨欄自動降級為純 inline 淡化遮擋
+window.syncSpoilerLayout = function(rootEl = document) {
+    if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return;
+    const spoilers = Array.from(rootEl.querySelectorAll('.spoiler-text'));
+    if (spoilers.length === 0) return;
+
+    spoilers.forEach(el => {
+        if (!el.isConnected) return;
+        const wasInline = el.classList.contains('is-inline-fade');
+        // 暫時以純 inline 狀態量測自然斷行片段，能同時偵測長句跨行與行尾被整塊踢到下一行的情況
+        el.classList.add('is-inline-fade');
+        const rects = Array.from(el.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
+        if (rects.length === 0) {
+            el.classList.toggle('is-inline-fade', wasInline);
+            return;
+        }
+
+        const isVertical = window.getComputedStyle(el).writingMode.startsWith('vertical');
+        let wrapsAcrossLines = false;
+        if (rects.length > 1) {
+            if (isVertical) {
+                const lefts = rects.map(r => r.left);
+                const refWidth = Math.max(...rects.map(r => r.width), 12);
+                wrapsAcrossLines = (Math.max(...lefts) - Math.min(...lefts)) > Math.max(6, refWidth * 0.5);
+            } else {
+                const tops = rects.map(r => r.top);
+                const refHeight = Math.max(...rects.map(r => r.height), 12);
+                wrapsAcrossLines = (Math.max(...tops) - Math.min(...tops)) > Math.max(6, refHeight * 0.5);
+            }
+        }
+        el.classList.toggle('is-inline-fade', wrapsAcrossLines);
+    });
+};
+
+// ==========================================
+// ✨ 機密隱藏區塊 (Secret Block)
+// ==========================================
+window.getSecretRenderState = function(secretId) {
+    const isUnlocked = window.isSecretUnlocked(secretId);
+    const placeId = window._currentRenderPlace + '_' + secretId;
+    const hasAnimatedHere = window.SysStorage.has('sys_animated_secrets', placeId);
+    let statusClass = 'is-locked';
+    if (isUnlocked) {
+        statusClass = hasAnimatedHere ? 'is-unlocked already-unlocked' : 'is-locked pending-auto-unlock';
+    }
+    return { placeId, statusClass };
+};
+
+const secretBlockExtension = {
+    name: 'secretBlock',
+    level: 'block',
+    start(src) { return src.match(/^:::\s*secret/i)?.index; },
+    tokenizer(src, tokens) {
+        const rule = /^:::\s*secret(?:\[(.*?)\])?(?:[ \t]*"([^"]+)")?\n([\s\S]*?)\n:::/i;
+        const match = rule.exec(src);
+        if (match) {
+            return {
+                type: 'secretBlock',
+                raw: match[0],
+                secretId: match[1] || 'DEFAULT_KEY',
+                coverText: match[2] || 'ENCRYPTED DATA',
+                tokens: this.lexer.blockTokens(match[3])
+            };
+        }
+    },
+    renderer(token) {
+        const { placeId, statusClass } = window.getSecretRenderState(token.secretId);
+
+        const lockIcon = GLOBAL_SVGS.lockLg;
+        
+        return `
+        <div class="md-secret-block ${statusClass}" data-secret-id="${token.secretId}" data-place-id="${placeId}">
+            <div class="secret-overlay">
+                ${lockIcon}
+                <span class="secret-cover-text">${token.coverText}</span>
+                <span style="font-size: 0.7rem; font-weight: normal; opacity: 0.7; margin-top: 4px;">${window.escapeHtml(window.getLockPromptText({ required_key: token.secretId }))}</span>
+            </div>
+            <div class="secret-content markdown-body">
+                ${this.parser.parse(token.tokens)}
+            </div>
+        </div>`;
+    }
+};
+
+// ==========================================
+// ✨ 行內機密文字 (Inline Secret) 
+// ==========================================
+const inlineSecretExtension = {
+    name: 'inlineSecret',
+    level: 'inline',
+    start(src) { return src.match(/!!\[/)?.index; },
+    tokenizer(src, tokens) {
+        const rule = /^!!\[(.*?)\](?:[ \t]*"([^"]+)")?\s*([\s\S]*?)!!/;
+        const match = rule.exec(src);
+        if (match) {
+            return {
+                type: 'inlineSecret',
+                raw: match[0],
+                secretId: match[1] || 'DEFAULT_KEY',
+                coverText: match[2] || 'LOCKED',
+                tokens: this.lexer.inlineTokens(match[3])
+            };
+        }
+    },
+    renderer(token) {
+        const { placeId, statusClass } = window.getSecretRenderState(token.secretId);
+        
+        const lockIcon = GLOBAL_SVGS.lockSm;
+
+        return `<span class="md-inline-secret ${statusClass}" data-secret-id="${token.secretId}" data-place-id="${placeId}"><span class="secret-overlay">${lockIcon}<span class="secret-cover-text">${token.coverText}</span></span><span class="secret-content">${this.parser.parseInline(token.tokens)}</span></span>`;
+    }
+};
+
+// ==========================================
+// ✨ 無痕偽裝機密 (Stealth Secret)
+// ==========================================
+const stealthSecretExtension = {
+    name: 'stealthSecret',
+    level: 'inline',
+    start(src) { return src.match(/\?\?\[/)?.index; },
+    tokenizer(src, tokens) {
+        const rule = /^\?\?\[(.*?)\](?:[ \t]*"([^"]+)")?\s*([\s\S]*?)\s*\?\?/;
+        const match = rule.exec(src);
+        if (match) {
+            const coverStr = match[2] || '***'; 
+            return {
+                type: 'stealthSecret',
+                raw: match[0],
+                secretId: match[1] || 'DEFAULT_KEY',
+                coverTokens: this.lexer.inlineTokens(coverStr.trim()), 
+                tokens: this.lexer.inlineTokens(match[3].trim())
+            };
+        }
+    },
+    renderer(token) {
+        const { placeId, statusClass } = window.getSecretRenderState(token.secretId);
+
+        const parsedCover = this.parser.parseInline(token.coverTokens);
+        const parsedReal = this.parser.parseInline(token.tokens);
+
+        return `<span class="md-stealth-secret ${statusClass}" data-secret-id="${token.secretId}" data-place-id="${placeId}"><span class="stealth-cover">${parsedCover}</span><span class="stealth-real">${parsedReal}</span></span>`;
+    }
+};
+
+// ==========================================
+// ✨ 區塊級無痕偽裝 (Stealth Block)
+// ==========================================
+const stealthBlockExtension = {
+    name: 'stealthBlock',
+    level: 'block',
+    start(src) { return src.match(/^:::\s*stealth/i)?.index; },
+    tokenizer(src, tokens) {
+        const rule = /^:::\s*stealth(?:\[(.*?)\])?\n([\s\S]*?)\n:::/i;
+        const match = rule.exec(src);
+        if (match) {
+            const innerContent = match[2];
+            let coverStr = '***';
+            let realStr = innerContent;
+            
+            const parts = innerContent.split(/\n---\n/);
+            if (parts.length > 1) {
+                coverStr = parts[0];
+                realStr = parts.slice(1).join('\n---\n');
+            }
+
+            return {
+                type: 'stealthBlock',
+                raw: match[0],
+                secretId: match[1] || 'DEFAULT_KEY',
+                coverTokens: this.lexer.blockTokens(coverStr.trim()), 
+                tokens: this.lexer.blockTokens(realStr.trim())
+            };
+        }
+    },
+    renderer(token) {
+        const { placeId, statusClass } = window.getSecretRenderState(token.secretId);
+
+        const parsedCover = this.parser.parse(token.coverTokens);
+        const parsedReal = this.parser.parse(token.tokens);
+
+        return `<div class="md-stealth-block ${statusClass}" data-secret-id="${token.secretId}" data-place-id="${placeId}"><div class="stealth-cover">${parsedCover}</div><div class="stealth-real">${parsedReal}</div></div>`;
+    }
+};
+
+// ==========================================
+// ✨ 共用：高光標籤日期與過期判斷解析器
+// 支援格式：[NEW:2026-11-26]、[2026-11-26]、[公告:2026/11/26]
+// 過期行為：預設降級為純內文；加上 |EXPIRE (亦相容 |EXPIRED) 時整塊隱藏
+// ==========================================
+function parseHighlightMeta(rawBadge) {
+    const trimmed = String(rawBadge || '').trim();
+    if (!trimmed) {
+        return { badge: '', dateStr: null, isExpired: false, hideOnExpire: false };
+    }
+
+    let hideOnExpire = false;
+    const keptSegments = [];
+    trimmed.split('|').forEach(seg => {
+        const cleanSeg = seg.trim();
+        if (!cleanSeg) return;
+        if (/^EXPIRED?$/i.test(cleanSeg)) {
+            hideOnExpire = true;
+        } else {
+            keptSegments.push(cleanSeg);
+        }
+    });
+
+    const core = keptSegments.join('|').trim();
+    let badge = core;
+    let dateParts = null;
+
+    const pureDateMatch = core.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+    if (pureDateMatch) {
+        badge = '';
+        dateParts = [Number(pureDateMatch[1]), Number(pureDateMatch[2]), Number(pureDateMatch[3])];
+    } else {
+        const suffixDateMatch = core.match(/^(.*?):\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+        if (suffixDateMatch) {
+            badge = suffixDateMatch[1].trim();
+            dateParts = [Number(suffixDateMatch[2]), Number(suffixDateMatch[3]), Number(suffixDateMatch[4])];
+        }
+    }
+
+    let dateStr = null;
+    let isExpired = false;
+    if (dateParts) {
+        const [y, m, d] = dateParts;
+        const dt = new Date(y, m - 1, d);
+        if (dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d) {
+            dateStr = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+            const expireDays = CONFIG.TAG_EXPIRE_DAYS;
+            const expireMs = expireDays * 24 * 60 * 60 * 1000;
+            if ((Date.now() - dt.getTime()) > expireMs) {
+                isExpired = true;
+            }
+        }
+    }
+
+    return { badge, dateStr, isExpired, hideOnExpire };
+}
+
+// ==========================================
+// ✨ 修改：讓高光螢光筆支援 KEY 觸發與日期過期判斷
+// ==========================================
+const highlightExtension = {
+    name: 'updateHighlight',
+    level: 'inline',
+    start(src) { return src.match(/\+\+/)?.index; },
+    tokenizer(src, tokens) {
+        const rule = /^\+\+(?:\[(.*?)\])?([\s\S]*?)\+\+/; 
+        const match = rule.exec(src);
+        if (match) {
+            return {
+                type: 'updateHighlight',
+                raw: match[0],
+                badgeText: match[1] || '',  
+                content: match[2],          
+                tokens: this.lexer.inlineTokens(match[2])
+            };
+        }
+    },
+    renderer(token) {
+        const rawBadge = token.badgeText.trim();
+        
+        // ✨ 強化版靜音標記偵測 (支援大小寫、自動過濾)
+        const isKey = rawBadge.startsWith('KEY:');
+        const isSilent = /\|SILENT/i.test(rawBadge); 
+        const secretId = isKey ? rawBadge.replace('KEY:', '').replace(/\|SILENT/i, '').trim() : '';
+        const keyAttr = isKey ? ` data-secret-key="${secretId}" data-silent="${isSilent}"` : '';
+        
+        if (isKey && isSilent && (!token.content || token.content.trim() === '')) {
+            // 輸出一個沒有體積的隱形節點，完全不佔用任何版面，但依然能觸發滾動解鎖！
+            return `<span class="md-silent-key-trigger"${keyAttr} style="display: inline-block; width: 0px; height: 0px; opacity: 0; pointer-events: none; overflow: hidden; margin: 0; padding: 0;"></span>`;
+        }
+
+        let badge = rawBadge;
+        if (!isKey) {
+            const meta = parseHighlightMeta(rawBadge);
+            if (meta.isExpired) {
+                return meta.hideOnExpire ? '' : this.parser.parseInline(token.tokens);
+            }
+            badge = meta.badge;
+        }
+
+        const displayText = isKey ? 'KEY FOUND' : (badge ? badge : 'HIGHLIGHT'); 
+        const statusAttr = (badge && !isKey) ? ` data-status="${badge.toUpperCase()}"` : '';
+        const defaultStyle = (badge && !isKey) ? '' : ' style="--dynamic-glow: var(--accent-2);"';
+        
+        const repeatedText = `${displayText} • `.repeat(20);
+        const duration = Math.max(20, repeatedText.length * 0.4); 
+        
+        const bgHtml = `<span class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></span>`;
+        
+        return `<span class="md-highlight-text"${statusAttr}${defaultStyle}${keyAttr}>${bgHtml}<span class="text-content">${this.parser.parseInline(token.tokens)}</span></span>`;
+    }
+};
+
+// ==========================================
+// ✨ 區塊型高光透視框 (Block Highlight)
+// ==========================================
+const highlightBlockExtension = {
+    name: 'highlightBlock',
+    level: 'block',
+    start(src) { return src.match(/^:::\s*highlight/i)?.index; },
+    tokenizer(src, tokens) {
+        const rule = /^:::\s*highlight(?:\[(.*?)\])?\r?\n([\s\S]*?)\r?\n:::/i;
+        const match = rule.exec(src);
+        if (match) {
+            return {
+                type: 'highlightBlock',
+                raw: match[0],
+                badgeText: match[1] || '',
+                text: match[2],
+                tokens: this.lexer.blockTokens(match[2])
+            };
+        }
+    },
+    renderer(token) {
+        const meta = parseHighlightMeta(token.badgeText);
+        if (meta.isExpired) {
+            return meta.hideOnExpire ? '' : this.parser.parse(token.tokens);
+        }
+
+        const badge = meta.badge;
+        const statusAttr = badge ? ` data-status="${badge.toUpperCase()}"` : '';
+        const defaultStyle = badge ? '' : ' style="--dynamic-glow: var(--accent);"';
+        const displayText = badge ? badge : 'HIGHLIGHT'; 
+        
+        const repeatedText = `${displayText} • `.repeat(50);
+        const duration = Math.max(20, repeatedText.length * 0.4); 
+        
+        const bgHtml = `<div class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></div>`;
+        
+        return `<div class="md-highlight-text is-block"${statusAttr}${defaultStyle}>${bgHtml}<div class="text-content">${this.parser.parse(token.tokens)}</div></div>`;
+    }
+};
+
+// ==========================================
+// ✨ 日文漢字注音擴充 (Ruby Furigana)
+// 語法：^^漢字(かんじ)^^ (預設日文) 或 ^^Word(Pronunciation)[en]^^ (自訂語言)
+// ==========================================
+const rubyExtension = {
+    name: 'ruby',
+    level: 'inline',
+    start(src) { return src.match(/\^\^/)?.index; },
+    tokenizer(src, tokens) {
+        const rule = /^\^\^([^()]+)\(([^()]+)\)(?:\[([a-zA-Z\-]+)\])?\^\^/;
+        const match = rule.exec(src);
+        if (match) {
+            return {
+                type: 'ruby',
+                raw: match[0],
+                kanji: match[1],
+                furigana: match[2],
+                lang: match[3] || 'ja' // 預設自動套用日文
+            };
+        }
+    },
+    renderer(token) {
+        return `<ruby lang="${token.lang}">${token.kanji}<rt>${token.furigana}</rt></ruby>`;
+    }
+};
+
+// 文章語言：單篇優先，未設定時沿用專案；只接受安全的語言標記。
+window.resolveArticleLanguage = function(article, project) {
+    const candidates = [article && article.lang, project && project.lang];
+    for (const candidate of candidates) {
+        if (typeof candidate !== 'string') continue;
+        const tag = candidate.trim();
+        if (/^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(tag)) {
+            return { tag, className: `lang-${tag.split('-')[0].toLowerCase()}` };
+        }
+    }
+    return null;
+};
+
+// 用於目錄及上一篇／下一篇的文章標題，不改動旁邊的介面文字或狀態標籤。
+window.formatArticleTitleLanguage = function(titleHtml, article, project) {
+    const language = window.resolveArticleLanguage(article, project);
+    return language ? `<span lang="${language.tag}" class="${language.className}">${titleHtml}</span>` : titleHtml;
+};
+
+// 直接標記既有文字節點的元素，不新增整篇文章容器，避免影響標題位置、頁籤與捲動。
+window.applyArticleDefaultLanguage = function(root, article, project) {
+    const language = window.resolveArticleLanguage(article, project);
+    if (!root || !language) return;
+
+    const skipSubtreeTags = new Set(['PRE', 'CODE', 'BUTTON', 'TEXTAREA', 'SELECT', 'SCRIPT', 'STYLE', 'SVG']);
+    const targetTags = new Set(['H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'LI', 'BLOCKQUOTE', 'DT', 'DD', 'TH', 'TD', 'FIGCAPTION', 'DIV', 'SPAN', 'A']);
+    const inlineContainers = new Set(['DIV', 'SPAN', 'A']);
+
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
+        acceptNode(el) {
+            if (skipSubtreeTags.has(el.tagName) || el.classList.contains('tab-buttons')) {
+                return NodeFilter.FILTER_REJECT; // 直接跳過整顆子樹
+            }
+            if (el.hasAttribute('lang') || el.classList.contains('lang-wrapper') ||
+                el.classList.contains('lang-zh') || el.classList.contains('lang-en') || el.classList.contains('lang-ja')) {
+                return NodeFilter.FILTER_REJECT; // 尊重已手動指定語言的區塊及其子樹
+            }
+            return targetTags.has(el.tagName) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+        }
+    });
+
+    let currentNode = walker.nextNode();
+    while (currentNode) {
+        if (!inlineContainers.has(currentNode.tagName) ||
+            Array.from(currentNode.childNodes).some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim())) {
+            currentNode.setAttribute('lang', language.tag);
+            currentNode.classList.add(language.className);
+        }
+        currentNode = walker.nextNode();
+    }
+};
+
+// ==========================================
+// ✨ 多語系段落區塊 (Language Block)
+// 語法：:::lang[ja] 或 :::lang[ja|no-format]
+// ==========================================
+const langBlockExtension = {
+    name: 'langBlock',
+    level: 'block',
+    // ✨ 加上 m (multiline) 旗標並容許空白字元，確保在 div 內部也能精準觸發
+    start(src) { return src.match(/^:::[ \t\u00A0]*lang/im)?.index; },
+    tokenizer(src, tokens) {
+        // ✨ 容許行尾有一般空白、全形/不換行空白 (\u00A0) 或 \r\n
+        const rule = /^:::[ \t\u00A0]*lang(?:\[([^\]]+)\])?[ \t\u00A0]*\r?\n([\s\S]*?)\r?\n[ \t\u00A0]*:::[ \t\u00A0]*(?:\r?\n|$)/i;
+        const match = rule.exec(src);
+        if (match) {
+            const rawParams = (match[1] || 'ja').split('|').map(s => s.trim());
+            const lang = rawParams[0] || 'ja';
+            const noFormat = rawParams.slice(1).some(p => p.toLowerCase() === 'no-format');
+            return {
+                type: 'langBlock',
+                raw: match[0],
+                lang: lang,
+                noFormat: noFormat,
+                tokens: this.lexer.blockTokens(match[2].trim())
+            };
+        }
+    },
+    renderer(token) {
+        const formatClass = token.noFormat ? ' no-format' : '';
+        const formatAttr = token.noFormat ? ' data-no-format="true"' : '';
+        return `<div id="lang-${token.lang}" lang="${token.lang}" class="lang-wrapper lang-${token.lang}${formatClass}"${formatAttr}>${this.parser.parse(token.tokens)}</div>`;
+    }
+};
+
+// ==========================================
+// ✨ 摺疊區塊 (Collapsible Details)
+// ==========================================
+const detailsBlockExtension = {
+    name: 'detailsBlock',
+    level: 'block',
+    start(src) { return src.match(/^:::\s*details/i)?.index; },
+    tokenizer(src, tokens) {
+        const rule = /^:::\s*details(?:\[(.*?)\])?\n([\s\S]*?)\n:::/i;
+        const match = rule.exec(src);
+        if (match) {
+            return {
+                type: 'detailsBlock',
+                raw: match[0],
+                summaryText: match[1] || '點擊展開查看',
+                tokens: this.lexer.blockTokens(match[2])
+            };
+        }
+    },
+    renderer(token) {
+        return `
+        <details class="md-details">
+            <summary>
+                ${GLOBAL_SVGS.detailsArrow}
+                <span style="flex-grow: 1;">${token.summaryText}</span>
+            </summary>
+            <div class="md-details-content">
+                ${this.parser.parse(token.tokens)}
+            </div>
+        </details>
+        `;
+    }
+};
+
+// ⚠️ 註冊擴充元件
+marked.use({ 
+    // ✨ 確保 langBlockExtension 有加進去
+    extensions: [spoilerExtension, highlightExtension, secretBlockExtension, inlineSecretExtension, stealthSecretExtension, stealthBlockExtension, highlightBlockExtension, rubyExtension, langBlockExtension, detailsBlockExtension], 
+    renderer: renderer,
+    breaks: false, 
+    gfm: true      
+});
+
+// ==========================================
+
+// ==========================================
+// ✨ 專為 JSON/Markdown 轉 HTML 後的中文排版處理器 (支援 <br> 狀態機遞迴版)
+// ==========================================
+window.applyIndentToVerticalWrapper = function(container) {
+    if (!container || container.getAttribute('data-indent') === 'false') return;
+
+    const indent = '\u3000\u3000'; // 兩個全形空白
+
+    function processNode(node, state) {
+        for (let i = 0; i < node.childNodes.length; i++) {
+            let child = node.childNodes[i];
+            
+            if (child.nodeName === 'BR') {
+                // ✨ 遇到 <br> 換行標籤，舉起旗子：接下來的文字是新的一行！
+                state.isNewLine = true;
+            } else if (child.nodeType === Node.TEXT_NODE) {
+                // 忽略純換行符號或無意義的空白節點
+                if (child.textContent.trim().length > 0) {
+                    // 如果旗子舉著 (代表這是新行的開頭)
+                    if (state.isNewLine) {
+                        if (!child.textContent.startsWith(indent)) {
+                            child.textContent = indent + child.textContent.replace(/^\s+/, '');
+                        }
+                        // 縮排完畢，放下旗子
+                        state.isNewLine = false;
+                    }
+                }
+            } else if (child.nodeType === Node.ELEMENT_NODE) {
+                // 遇到大型區塊元素，它們本身就自成一區，所以後面的文字又算新的一行
+                if (['IMG', 'VIDEO', 'AUDIO', 'TABLE', 'UL', 'OL', 'FIGURE', 'DIV'].includes(child.tagName)) {
+                    state.isNewLine = true; 
+                } else if (['SCRIPT', 'STYLE'].includes(child.tagName)) {
+                    // 系統標籤，直接略過
+                } else {
+                    // ✨ 遇到 span, a, strong, ruby 等行內元素，帶著「目前的旗子狀態」鑽進去繼續找！
+                    processNode(child, state);
+                }
+            }
+        }
+    }
+
+    // 針對所有 <p> 段落執行狀態機掃描
+    container.querySelectorAll('p').forEach(p => {
+        let state = { isNewLine: true }; // 進入新段落，預設舉起新行旗子
+        processNode(p, state);
+    });
+};
+
+// ==========================================
+// ✨ 多語系切換引擎 (支援無限擴充語言)
+// ==========================================
+window.switchBilingualTab = function(lang, btn) {
+    const normalizedLang = ['zh', 'en', 'ja'].includes(String(lang || '').toLowerCase())
+        ? String(lang).toLowerCase()
+        : 'zh';
+    // 1. 隱藏所有語言區塊，只顯示選中的語言
+    ['zh', 'en', 'ja'].forEach(l => {
+        const el = document.getElementById('lang-' + l);
+        if (el) el.style.display = (l === normalizedLang) ? 'block' : 'none';
+    });
+    // 2. 更新按鈕的 active 狀態
+    const targetBtn = btn || document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${normalizedLang}"]`);
+    if (targetBtn) {
+        const tabs = targetBtn.closest('.lang-tabs');
+        if (tabs) {
+            tabs.querySelectorAll('.lang-btn').forEach(b => b.classList.remove('active'));
+        }
+        targetBtn.classList.add('active');
+    }
+    // 3. 若目前在 License 系統彈窗內，將語系分頁同步至網址參數
+    const currentSys = (new URLSearchParams(window.location.search).get('sys') || '').toLowerCase();
+    if (currentSys === 'license' || currentSys === 'licence') {
+        window.updateSystemModalUrl?.('license', normalizedLang !== 'zh' ? { lang: normalizedLang } : {});
+    }
+};
+
+// ==========================================
+// ✨ 通用分頁/視角切換引擎 (Tabbed Content Switcher)
+// ==========================================
+window.switchTabPanel = function(panelId, btn, groupName) {
+    const container = btn.closest('.markdown-body') || document;
+    container.querySelectorAll(`.tab-panel[data-group="${groupName}"]`).forEach(el => {
+        el.style.display = 'none';
+    });
+
+    const targetPanel = document.getElementById(panelId);
+    if (targetPanel) {
+        targetPanel.style.display = 'block';
+        window.requestAnimationFrame(() => window.syncSpoilerLayout?.(targetPanel));
+    }
+
+    const tabs = btn.closest('.tab-buttons') || btn.parentElement;
+    if (tabs) {
+        tabs.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        
+        // ✨ 若頁籤列可橫向滑動，點擊時自動將該顆頁籤平滑移至中間視野
+        if (tabs.scrollWidth > tabs.clientWidth) {
+            const targetScrollLeft = btn.offsetLeft - (tabs.clientWidth / 2) + (btn.offsetWidth / 2);
+            tabs.scrollTo({ left: targetScrollLeft, behavior: 'smooth' });
+        }
+    }
+    btn.classList.add('active');
+};
+
+// ==========================================
+// ✨ 分頁區塊自動封裝與高度同步引擎
+// ==========================================
+window.initTabSections = function(rootEl = document) {
+    if (!rootEl) return;
+
+    // 1. 將每組 .tab-buttons 一路包覆到 .md-tab-end (若未設置，預設包覆至 .article-nav-cards 或下一組 .tab-buttons 強制結束)
+    const tabBars = Array.from(rootEl.querySelectorAll('.tab-buttons'));
+    tabBars.forEach(bar => {
+        if (bar.parentElement && bar.parentElement.classList.contains('tab-section-wrapper')) return;
+
+        let scan = bar.nextElementSibling;
+        let lastNode = null;
+
+        while (scan) {
+            // ✨ 只有在遇到明確設置的 .md-tab-end、下一組 .tab-buttons、或文章底部的 .article-nav-cards 時才停止！
+            if (
+                scan.classList.contains('md-tab-end') ||
+                scan.classList.contains('tab-buttons') ||
+                scan.classList.contains('article-nav-cards')
+            ) {
+                break;
+            }
+            lastNode = scan;
+            scan = scan.nextElementSibling;
+        }
+
+        if (lastNode) {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'tab-section-wrapper';
+            bar.parentNode.insertBefore(wrapper, bar);
+
+            let curr = bar;
+            while (curr) {
+                const next = curr.nextElementSibling;
+                wrapper.appendChild(curr);
+                if (curr === lastNode) break;
+                curr = next;
+            }
+        }
+    });
+
+    // 2. 初始載入時自動校正 .tab-btn.active 的顯示狀態
+    rootEl.querySelectorAll('.tab-buttons .tab-btn.active').forEach(btn => {
+        if (typeof btn.onclick === 'function') btn.onclick();
+    });
+};
+
+// ==========================================
+// ✨ 分頁高度強制同步引擎 (鎖定同群組最高高度，防止切換時視窗與下方分割線跳動)
+// ==========================================
+window.syncTabPanelsHeight = function(rootEl = document) {
+    if (!rootEl) return;
+    const panels = Array.from(rootEl.querySelectorAll('.tab-panel[data-group]'));
+    if (panels.length === 0) return;
+
+    const scroller = window.getActiveScrollContainer();
+    const savedScrollTop = scroller ? scroller.scrollTop : 0;
+
+    const groups = {};
+    panels.forEach(p => {
+        if (p.getAttribute('data-sync') === 'false') return;
+        const g = p.getAttribute('data-group');
+        if (!groups[g]) groups[g] = [];
+        groups[g].push(p);
+    });
+
+    Object.values(groups).forEach(groupPanels => {
+        if (groupPanels.length <= 1) return;
+
+        // 記錄原本哪個面板是顯示的
+        const origDisplays = groupPanels.map(p => p.style.display);
+        const activeIdx = groupPanels.findIndex(p => window.getComputedStyle(p).display !== 'none');
+        if (activeIdx !== -1 && groupPanels[activeIdx].offsetWidth === 0) return;
+
+        // 1. 先歸零 min-height，才能量出字體縮放或換行後的最新自然高度
+        groupPanels.forEach(p => { p.style.minHeight = ''; });
+
+        let maxHeight = 0;
+        groupPanels.forEach(p => { p.style.display = 'none'; });
+        try {
+            groupPanels.forEach(p => {
+                p.style.display = 'block';
+                const rect = p.getBoundingClientRect();
+                const width = p.offsetWidth;
+                const scale = width > 0 ? rect.width / width : 1;
+                const height = scale > 0 ? Math.ceil(rect.height / scale) : p.offsetHeight;
+                maxHeight = Math.max(maxHeight, height);
+                p.style.display = 'none';
+            });
+        } finally {
+            groupPanels.forEach((p, idx) => {
+                p.style.display = origDisplays[idx];
+                if (maxHeight > 0) {
+                    p.style.minHeight = `${maxHeight}px`;
+                    p.style.boxSizing = 'border-box';
+                }
+            });
+        }
+    });
+
+    // 確保量測過程不會影響外層捲軸位置
+    if (scroller && scroller.scrollTop !== savedScrollTop) {
+        scroller.scrollTop = savedScrollTop;
+    }
+};
+
+// ==========================================
+// ✨ 文章內部錨點平滑跳轉引擎 (強化模糊比對與防呆)
+// ==========================================
+window.findAnchorElement = function(hash) {
+    if (!hash) return null;
+    const targetId = hash.substring(1);
+    let decodedId = targetId;
+    try { decodedId = decodeURIComponent(targetId); } catch(e) {}
+    
+    const lowerId = targetId.toLowerCase();
+    const lowerDecoded = decodedId.toLowerCase();
+    // 將空格與特殊符號轉為減號，模擬 GitHub 轉換規則
+    const dashedId = lowerDecoded.replace(/[\s&]+/g, '-').replace(/-+/g, '-'); 
+
+    // 1. 標準精確比對
+    // ✨ 核心修復：優先搜尋「精確符合」的 HTML 元素 (使用者手寫的 div)，找不到才去搜尋系統產生的 md-sys- 標題！
+    let el = document.getElementById(targetId) || 
+             document.getElementById(decodedId) || 
+             document.getElementById(`md-sys-${targetId}`) || 
+             document.getElementById(`md-sys-${decodedId}`) || 
+             document.getElementById(`md-sys-${lowerId}`) || 
+             document.getElementById(`md-sys-${lowerDecoded}`) ||
+             document.getElementById(`md-sys-${dashedId}`);
+    
+    // 2. 🚀 終極殺手鐧：模糊比對與文字掃描！
+    if (!el) {
+        const allHeadings = document.querySelectorAll('.modal-content h1, .modal-content h2, .modal-content h3');
+        el = Array.from(allHeadings).find(h => 
+            h.id.includes(lowerDecoded) || 
+            h.id.includes(dashedId) || 
+            lowerDecoded.includes(h.id) ||
+            h.innerText.toLowerCase().includes(lowerDecoded)
+        );
+    }
+    return el;
+};
+
+// ==========================================
+// ✨ 文章內部錨點平滑跳轉 (Anchor Scroll)
+// ==========================================
+window.scrollToAnchor = function(event, hash) {
+    if (event) event.preventDefault();
+    
+    // 呼叫共用引擎 (同頁面點擊，預設使用平滑捲動)
+    const success = window.executeAnchorScroll(hash, false);
+    if (!success) {
+        console.warn("找不到目標錨點:", hash);
+    }
+};
+
+// ==========================================
+// ✨ 獨立打包：終極精準捲動引擎 (物理座標版)
+// ==========================================
+window.executeAnchorScroll = function(hash, forceInstantFirst = false) {
+    const activeContainer = window.getActiveScrollContainer(); 
+    if (!activeContainer) return false;
+
+    const targetEl = window.findAnchorElement(hash);
+    if (!targetEl) return null;
+
+    // ✨ 簡化版捲動引擎，移除會造成跳動的冗餘追蹤器
+    const topBar = document.querySelector('.modal-top-bar');
+    const topBarHeight = topBar ? topBar.offsetHeight : 80;
+    let itemTop = window.getRelativeOffsetTop(targetEl, activeContainer);
+    const targetScrollTop = itemTop - topBarHeight - 7; 
+    
+    if (Math.abs(activeContainer.scrollTop - targetScrollTop) > 2) {
+        activeContainer.scrollTo({ 
+            top: targetScrollTop, 
+            behavior: forceInstantFirst ? 'auto' : 'smooth' 
+        });
+    }
+
+    let highlightEl = targetEl;
+    if (highlightEl.textContent.trim() === '') {
+        highlightEl = highlightEl.nextElementSibling || targetEl;
+    }
+
+    highlightEl.classList.add('highlight-flash');
+    setTimeout(() => highlightEl.classList.remove('highlight-flash'), 1500);
+    
+    return true;
+};
+

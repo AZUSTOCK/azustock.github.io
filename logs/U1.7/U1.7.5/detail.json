@@ -1,0 +1,6 @@
+{
+  "version": "U1.7.5",
+  "date": "2026-12-01",
+  "status": "REFACTOR",
+  "description": "前端模組化拆分、後端共用工具重構與共用 CI/CD 遷移"
+}

@@ -14,7 +14,7 @@ def main(argv=None):
     parser.add_argument('--web', action='store_true', help='啟動 HTML 介面（預設）')
     parser.add_argument('--root', type=Path, default=ROOT_DIR, help='網站根目錄')
     parser.add_argument('--port', type=int, default=8766)
-    parser.add_argument('--no-browser', action='store_true')
+    parser.add_argument('--no-browser', '--no-open', dest='no_browser', action='store_true')
     args = parser.parse_args(argv)
     if not 0 <= args.port <= 65535:
         parser.error('--port 必須介於 0～65535')

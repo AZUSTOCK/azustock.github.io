@@ -60,8 +60,8 @@ def _transform_markdown_outside_code(text, transform_fn):
     return _scan_markdown_code(text, on_text=transform_fn)
 
 
-def _mask_markdown_code_preserve_lines(text):
-    """將 Markdown 程式碼區塊與行內程式碼替換為等長空白並保留換行，避免範例語法誤報過期。"""
+def mask_markdown_code(text):
+    """將 Markdown 程式碼區塊與行內程式碼替換為等長空白並保留換行，避免範例語法誤報。"""
     return _scan_markdown_code(
         text,
         on_code_line=lambda body, eol: (' ' * len(body)) + eol,
@@ -69,11 +69,36 @@ def _mask_markdown_code_preserve_lines(text):
     )
 
 
-def _parse_highlight_badge_date(raw_badge):
-    """解析 highlight 標籤中的日期與過期隱藏旗標 (|EXPIRE / |EXPIRED)，略過 KEY: 觸發語法。"""
+_mask_markdown_code_preserve_lines = mask_markdown_code
+
+
+def is_date_expired(date_value, expire_days=None, *, now=None):
+    """判斷日期字串或 datetime 是否已超過指定過期天數（與 main.js 邏輯一致）。"""
+    if expire_days is None:
+        expire_days = TAG_EXPIRE_DAYS
+    if now is None:
+        now = datetime.now()
+    if isinstance(date_value, datetime):
+        target_dt = date_value
+    else:
+        try:
+            clean = str(date_value).strip().replace('-', '/')
+            parts = [int(p) for p in clean.split('/')]
+            if len(parts) != 3:
+                return False
+            target_dt = datetime(parts[0], parts[1], parts[2])
+        except (ValueError, TypeError):
+            return False
+    return (now - target_dt) > timedelta(days=expire_days)
+
+
+def parse_highlight_badge_details(raw_badge):
+    """解析 highlight 標籤中的文字、日期與 |EXPIRE / |EXPIRED 旗標。
+    回傳 (badge_label, dt, date_str, hide_on_expire)；KEY: 觸發語法回傳 (None, None, None, False)。
+    """
     trimmed = str(raw_badge or '').strip()
     if not trimmed or trimmed.startswith('KEY:'):
-        return None, False
+        return None, None, None, False
 
     hide_on_expire = False
     kept_segments = []
@@ -87,19 +112,37 @@ def _parse_highlight_badge_date(raw_badge):
             kept_segments.append(clean_seg)
 
     core = '|'.join(kept_segments).strip()
+    badge_label = core
+    date_str = None
+    dt = None
+
     match = RE_HIGHLIGHT_PURE_DATE.match(core)
     if match:
+        badge_label = ''
+        date_str = match.group(0)
         y, m, d = int(match.group(1)), int(match.group(2)), int(match.group(3))
+        try:
+            dt = datetime(y, m, d)
+        except ValueError:
+            dt = None
     else:
         suffix_match = RE_HIGHLIGHT_SUFFIX_DATE.match(core)
-        if not suffix_match:
-            return None, hide_on_expire
-        y, m, d = int(suffix_match.group(2)), int(suffix_match.group(3)), int(suffix_match.group(4))
+        if suffix_match:
+            badge_label = suffix_match.group(1).strip()
+            y, m, d = int(suffix_match.group(2)), int(suffix_match.group(3)), int(suffix_match.group(4))
+            date_str = f'{suffix_match.group(2)}-{suffix_match.group(3)}-{suffix_match.group(4)}'
+            try:
+                dt = datetime(y, m, d)
+            except ValueError:
+                dt = None
 
-    try:
-        return datetime(y, m, d), hide_on_expire
-    except ValueError:
-        return None, hide_on_expire
+    return badge_label, dt, date_str, hide_on_expire
+
+
+def _parse_highlight_badge_date(raw_badge):
+    """解析 highlight 標籤中的日期與過期隱藏旗標 (|EXPIRE / |EXPIRED)，略過 KEY: 觸發語法。"""
+    _, dt, _, hide_on_expire = parse_highlight_badge_details(raw_badge)
+    return dt, hide_on_expire
 
 
 def check_expiration_reminders(item_title, item_type, data_dict, detail_path, days=None, *, cout_obj=cout):

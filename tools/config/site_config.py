@@ -29,7 +29,7 @@ LEGACY_RESOURCE_PATHS = {
 LEGACY_HASH_KEYS = {**LEGACY_RESOURCE_PATHS, 'changelogs': 'changelogs.json'}
 
 # Historical disk paths are independent of the stable/legacy cache IDs.
-PREVIOUS_RESOURCE_PATHS = {'mermaid_styles': ('assets/styles/mermaid_styles.txt',)}
+PREVIOUS_RESOURCE_PATHS = {'copyright': ('content/COPYRIGHT.md',), 'mermaid_styles': ('assets/styles/mermaid_styles.txt',)}
 
 def legacy_resource_locations(key):
     return (LEGACY_RESOURCE_PATHS[key], *PREVIOUS_RESOURCE_PATHS.get(key, ()))
@@ -135,12 +135,25 @@ def validate_config(config, svgs=None):
     if not isinstance(banner, str) or not banner.startswith('assets/') or any(p in ('', '.', '..') for p in banner.split('/')) or any(c in banner for c in '\\?#'):
         raise ValueError('site.banner must be a relative assets path')
     resources = config.get('resources')
-    if not isinstance(resources, dict) or set(resources) != set(LEGACY_RESOURCE_PATHS):
-        raise ValueError('Unknown or missing resource identifiers')
+    if not isinstance(resources, dict) or not set(LEGACY_RESOURCE_PATHS).issubset(resources):
+        raise ValueError('Missing required resource identifiers')
     for key, value in resources.items():
-        prefix = 'config/' if key == 'mermaid_styles' else 'content/'
-        suffix = '.txt' if key == 'mermaid_styles' else '.md'
-        if (not isinstance(value, str) or not value.startswith(prefix) or not value.endswith(suffix)
+        if not isinstance(key, str) or not re.fullmatch(r'[a-z][a-z0-9_]*', key):
+            raise ValueError(f'Invalid resource identifier: {key!r}')
+        if key == 'mermaid_styles':
+            valid_location = isinstance(value, str) and value.startswith('config/') and value.endswith('.txt')
+        elif key == 'copyright':
+            valid_location = isinstance(value, str) and value.endswith('.md') and (
+                value.startswith('content/') or '/' not in value
+            )
+        elif key in LEGACY_RESOURCE_PATHS:
+            valid_location = isinstance(value, str) and value.startswith('content/') and value.endswith('.md')
+        else:
+            valid_location = isinstance(value, str) and (
+                (value.startswith('content/') and value.endswith('.md'))
+                or (value.startswith('config/') and value.endswith('.txt'))
+            )
+        if (not valid_location
                 or any(not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', part)
                        or part.lower() in {'private', 'node_modules', '__pycache__'}
                        for part in value.split('/'))):
@@ -232,12 +245,20 @@ def validate_config(config, svgs=None):
             if not valid_css_color(shadow):
                 raise ValueError(f"Invalid tag shadow: {tag} (theme={mode}, value={spec['shadow']!r})")
     templates = config['sensitive_templates']
-    missing_tpl = sorted({'DEFAULT', 'MAIN', 'INSIDE'} - set(templates))
-    if missing_tpl:
-        raise ValueError(f"Required sensitive template missing: {', '.join(missing_tpl)}")
+    if not isinstance(templates, dict) or 'DEFAULT' not in templates:
+        raise ValueError("Required sensitive template missing: DEFAULT")
+    _tpl_required = {'title', 'desc', 'btn_text', 'color'}
+    _tpl_optional_bool = {'project_scope', 'show_jump_card'}
     for name, template in templates.items():
-        if not NAME.fullmatch(name) or set(template) != {'title','desc','btn_text','color'} or any(not isinstance(v,str) for v in template.values()):
+        if not NAME.fullmatch(name) or not isinstance(template, dict):
             raise ValueError(f'Invalid sensitive template {name}')
+        keys = set(template)
+        if not _tpl_required.issubset(keys) or not keys.issubset(_tpl_required | _tpl_optional_bool):
+            raise ValueError(f'Invalid sensitive template {name}')
+        if any(not isinstance(template[k], str) for k in _tpl_required):
+            raise ValueError(f'Invalid sensitive template {name}')
+        if any(not isinstance(template[k], bool) for k in keys & _tpl_optional_bool):
+            raise ValueError(f'Invalid sensitive template flag in {name}')
         for mode, theme in themes.items():
             if not HEX.fullmatch(resolve_value(template['color'],theme)):
                 raise ValueError(f"Invalid sensitive template color {name} (theme={mode}, value={template['color']!r})")
@@ -358,25 +379,41 @@ def replace_region(text, name, replacement, css=False):
     return text[:start]+'\n'+replacement+'\n'+text[text.index(end):]
 
 
-def minify_assets(root=ROOT_DIR, *, js_text=None, css_text=None):
-    """同步壓縮 main.js / style.css 至 main.min.js / style.min.css（未安裝壓縮套件時回傳提示而不中斷）。"""
+def minify_js_css(root=ROOT_DIR, *, js_text=None, css_text=None, hash_memo=None, strict=False):
+    """統一壓縮 main.js / style.css 至 main.min.js / style.min.css，回傳 (written, notes, stats)。"""
     root = Path(root)
+    memos = (hash_memo,) if hash_memo is not None else ()
     written = []
     notes = []
+    stats = {}
     if js_text is not None:
         try:
             import rjsmin  # type: ignore
-            atomic_write(root / 'main.min.js', rjsmin.jsmin(js_text))
+            min_js = rjsmin.jsmin(js_text)
+            atomic_write(root / 'main.min.js', min_js, *memos)
             written.append('main.min.js')
+            stats['main.min.js'] = (len(js_text), len(min_js))
         except Exception as exc:
+            if strict:
+                raise
             notes.append(f'未更新 main.min.js（{exc}）')
     if css_text is not None:
         try:
             import rcssmin  # type: ignore
-            atomic_write(root / 'style.min.css', rcssmin.cssmin(css_text))
+            min_css = rcssmin.cssmin(css_text)
+            atomic_write(root / 'style.min.css', min_css, *memos)
             written.append('style.min.css')
+            stats['style.min.css'] = (len(css_text), len(min_css))
         except Exception as exc:
+            if strict:
+                raise
             notes.append(f'未更新 style.min.css（{exc}）')
+    return written, notes, stats
+
+
+def minify_assets(root=ROOT_DIR, *, js_text=None, css_text=None):
+    """同步壓縮 main.js / style.css 至 main.min.js / style.min.css（未安裝壓縮套件時回傳提示而不中斷）。"""
+    written, notes, _ = minify_js_css(root, js_text=js_text, css_text=css_text, strict=False)
     return written, notes
 
 
@@ -388,25 +425,37 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, s
     else:
         svgs = validate_svgs(svgs)
     config=CONFIG if config is None else validate_config(config, svgs=svgs)
+    from tools.build.bundle_frontend import JS_CONFIG_MODULE, JS_SRC_REL, assemble_js, has_js_modules
     jp,cp=root/'main.js',root/'style.css'
-    js,css=jp.read_text(encoding='utf-8'),cp.read_text(encoding='utf-8')
+    modular_js = has_js_modules(root)
+    cfg_jp = (root / JS_SRC_REL / JS_CONFIG_MODULE) if modular_js else jp
+    cfg_js = cfg_jp.read_text(encoding='utf-8')
+    main_js_old = jp.read_text(encoding='utf-8') if jp.is_file() else ''
+    css=cp.read_text(encoding='utf-8')
     if version is None:
-        version = extract_js_version(js)
+        version = extract_js_version(cfg_js)
     if not isinstance(version,str) or not version or any(c.isspace() or c in '<>"\'&\\' for c in version):
         raise ValueError('Invalid system version')
-    generated_js=replace_region(js,'SITE CONFIG',render_js_config(config,version,ci))
-    generated_js=replace_region(generated_js,'SENSITIVE TEMPLATES','window.SENSITIVE_TEMPLATES = '+js_json(config['sensitive_templates'])+';')
-    generated_js=replace_region(generated_js,'STATUS GROUPS','window.STATUS_LIST = '+js_json(config['status']['groups'])+';')
-    if svgs is not None and '// BEGIN GENERATED GLOBAL SVGS' in generated_js:
-        generated_js=replace_region(generated_js,'GLOBAL SVGS',render_global_svgs(svgs))
+    generated_cfg_js=replace_region(cfg_js,'SITE CONFIG',render_js_config(config,version,ci))
+    generated_cfg_js=replace_region(generated_cfg_js,'SENSITIVE TEMPLATES','window.SENSITIVE_TEMPLATES = '+js_json(config['sensitive_templates'])+';')
+    generated_cfg_js=replace_region(generated_cfg_js,'STATUS GROUPS','window.STATUS_LIST = '+js_json(config['status']['groups'])+';')
+    if svgs is not None and '// BEGIN GENERATED GLOBAL SVGS' in generated_cfg_js:
+        generated_cfg_js=replace_region(generated_cfg_js,'GLOBAL SVGS',render_global_svgs(svgs))
+    generated_js = assemble_js(root, overrides={JS_CONFIG_MODULE: generated_cfg_js}) if modular_js else generated_cfg_js
     generated_css=replace_region(css,'THEMES',render_themes(config),True)
     generated_css=replace_region(generated_css,'STATUS PALETTE',render_palette(config),True)
-    targets=[(jp,js,generated_js),(cp,css,generated_css)]
+    targets=[(cfg_jp,cfg_js,generated_cfg_js),(jp,main_js_old,generated_js),(cp,css,generated_css)] if modular_js else [(jp,cfg_js,generated_js),(cp,css,generated_css)]
     hp=root/'index_local.html'
     if hp.is_file():
         html=hp.read_text(encoding='utf-8')
         if '// BEGIN GENERATED THEME PREPAINT' in html:
             generated_html=replace_region(html,'THEME PREPAINT',render_prepaint_map(config))
+            generated_html=re.sub(
+                r'(<html\b[^>]*\bdata-theme=")[^"]*(")',
+                lambda m: m.group(1) + config['site']['default_theme'] + m.group(2),
+                generated_html,
+                count=1,
+            )
             targets.append((hp,html,generated_html))
     changes=[(p,new) for p,old,new in targets if new!=old]
     if check:

@@ -30,6 +30,7 @@ if not __package__:
 from tools.tracker.tracker_common import (TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, print_unset_targets_list)
 
 from tools.common.paths import ROOT_DIR
+from tools.build.expiration_check import is_date_expired, mask_markdown_code, parse_highlight_badge_details
 PROJECTS_DIR = str(ROOT_DIR / "projects")
 OUTPUT_FILE = str(ROOT_DIR / "tools/tracker/reports/tag_dashboard.html")
 
@@ -49,7 +50,6 @@ def apply_status_config(config):
 apply_status_config(CONFIG)
 
 # Markdown 高光語法正規表達式 (對應 main.js highlightExtension & highlightBlockExtension)
-RE_FENCED_CODE = re.compile(r'```[\s\S]*?```|~~~[\s\S]*?~~~')
 RE_MD_INLINE_HL = re.compile(r'\+\+\[([^\]]+?)\]([\s\S]*?)\+\+')
 RE_MD_BLOCK_HL = re.compile(r'^:::[ \t]*highlight(?:\[([^\]]*?)\])?[ \t]*\r?\n([\s\S]*?)\r?\n[ \t]*:::', re.IGNORECASE | re.MULTILINE)
 
@@ -102,17 +102,8 @@ def json_array_item_spans(text, val_start, val_end):
 
 
 def check_date_expired(date_str, expire_days):
-    """比照 main.js 計算日期標籤是否已超過 TAG_EXPIRE_DAYS。"""
-    try:
-        clean = str(date_str).strip().replace('-', '/')
-        parts = [int(p) for p in clean.split('/')]
-        if len(parts) == 3:
-            target_dt = datetime(parts[0], parts[1], parts[2])
-            diff_days = (datetime.now() - target_dt).total_seconds() / 86400.0
-            return diff_days > expire_days
-    except (ValueError, TypeError):
-        pass
-    return False
+    """比照 main.js 計算日期標籤是否已超過 TAG_EXPIRE_DAYS（複用 expiration_check）。"""
+    return is_date_expired(date_str, expire_days)
 
 
 def normalize_tag(raw_tag, expire_days=None):
@@ -131,51 +122,17 @@ def normalize_tag(raw_tag, expire_days=None):
     return s, s, None, False
 
 
-RE_INLINE_CODE = re.compile(r'(`+)[^\n]*?\1')
-RE_HL_PURE_DATE = re.compile(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$')
-RE_HL_SUFFIX_DATE = re.compile(r'^(.*?):\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})$')
-RE_HL_HIDE_FLAG = re.compile(r'^EXPIRED?$', re.IGNORECASE)
-
-
 def mask_fenced_code(md_text):
-    """將程式碼區塊與行內程式碼替換為空白（保留換行符號），確保行號與欄位精準且不誤判範例語法。"""
-    masked = RE_FENCED_CODE.sub(
-        lambda m: ''.join('\n' if ch == '\n' else ' ' for ch in m.group(0)),
-        md_text
-    )
-    return RE_INLINE_CODE.sub(lambda m: ' ' * len(m.group(0)), masked)
+    """將程式碼區塊與行內程式碼替換為空白（保留換行符號），複用 expiration_check 狀態機。"""
+    return mask_markdown_code(md_text)
 
 
 def parse_highlight_badge(raw_badge, expire_days=None):
-    """解析高光標籤中的文字、日期與 |EXPIRE / |EXPIRED 隱藏旗標，回傳 (tag_key, expire_date, is_expired, hide_on_expire)。"""
+    """解析高光標籤中的文字、日期與 |EXPIRE / |EXPIRED 隱藏旗標（複用 expiration_check）。"""
     if expire_days is None:
         expire_days = detect_tag_expire_days()
-    trimmed = str(raw_badge or '').strip()
-    hide_on_expire = False
-    kept = []
-    for seg in trimmed.split('|'):
-        clean = seg.strip()
-        if not clean:
-            continue
-        if RE_HL_HIDE_FLAG.fullmatch(clean):
-            hide_on_expire = True
-        else:
-            kept.append(clean)
-    core = '|'.join(kept).strip()
-    expire_date = None
-    badge = core
-
-    pure_m = RE_HL_PURE_DATE.match(core)
-    if pure_m:
-        badge = ''
-        expire_date = pure_m.group(0)
-    else:
-        suf_m = RE_HL_SUFFIX_DATE.match(core)
-        if suf_m:
-            badge = suf_m.group(1).strip()
-            expire_date = f'{suf_m.group(2)}-{suf_m.group(3)}-{suf_m.group(4)}'
-
-    is_expired = check_date_expired(expire_date, expire_days) if expire_date else False
+    badge, dt, expire_date, hide_on_expire = parse_highlight_badge_details(raw_badge)
+    is_expired = is_date_expired(dt or expire_date, expire_days) if (dt or expire_date) else False
     if not badge:
         tag_key = 'HIGHLIGHT'
     else:

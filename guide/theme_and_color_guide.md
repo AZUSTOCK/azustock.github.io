@@ -40,7 +40,7 @@
 
 * **錯誤色與游標連動**：`--error-color` 必須解析為 6 碼 Hex，`--cursor-link` 內的 `@error-color-hex@` 會自動替換為該主題的 `--error-color`（去掉 `#`）。
 
-* **狀態標籤與 Discord 同步**：`status.tags` 的 `color`（以及透過 `status.color_aliases` 參照的標籤）必須能解析為 6 碼 Hex，除了生成 CSS，也會自動提供給 `discord_release.py` 作為發佈通知的 Embed 顏色。
+* **狀態標籤色碼格式**：`status.tags` 的 `color`（以及透過 `status.color_aliases` 參照的標籤）必須能解析為 6 碼 Hex，以供網站生成對應的狀態標籤 CSS。（Discord 發佈通知的 Embed 色碼已改由共用儲存庫 `AZUSTOCK/azu-workflows` 的 `scripts/discord_embed_config.json` 統一管理。）
 
 * **無重複鍵值**：JSON 內不可有重複的 key，且變數值不可包含換行、`{`、`}` 或 `/*`。
 

@@ -7,6 +7,7 @@ import urllib.request
 from urllib.parse import quote, urlencode
 
 from tools.common.cout import cout
+from tools.common.paths import ROOT_DIR
 
 GITHUB_API_BASE = "https://api.github.com"
 GITHUB_API_TIMEOUT = 10
@@ -14,6 +15,7 @@ GITHUB_TOKEN_ENV_KEYS = ("GH_SYNC_TOKEN", "GH_TOKEN", "GITHUB_SYNC_TOKEN", "GITH
 GITHUB_LOCAL_SECRET_FILES = (".github_sync.json", "tools/.secrets.json")
 GITHUB_DEFAULT_SYNC_FIELDS = ("version", "date")
 GITHUB_REMOTE_JSON_RESERVED_KEYS = frozenset({"github", "order", "category", "cover", "groups", "hide_link"})
+GITHUB_SYNC_GUIDE_REL = "guide/github_sync_token_guide.md"
 
 RE_DATE_STR = re.compile(r'^\d{4}[-/]\d{2}[-/]\d{2}$')
 RE_GITHUB_REPO_URL = re.compile(r'^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$', re.IGNORECASE)
@@ -73,6 +75,15 @@ def _parse_github_repo(*candidates):
     return None
 
 
+def _get_sync_guide_link():
+    """回傳 GitHub 同步設定指南的可點擊連結（CI 環境回傳 GitHub 連結，本機回傳 file:/// URI）。"""
+    repo = os.getenv("GITHUB_REPOSITORY", "").strip()
+    if os.getenv("GITHUB_ACTIONS") == "true" and repo:
+        ref = os.getenv("GITHUB_REF_NAME", "").strip() or "main"
+        return f"https://github.com/{repo}/blob/{quote(ref, safe='/')}/{GITHUB_SYNC_GUIDE_REL}"
+    return (ROOT_DIR / GITHUB_SYNC_GUIDE_REL).resolve().as_uri()
+
+
 def _github_api_get(endpoint, *, raw=False, allow_404=False, cout_obj=cout):
     """對 GitHub REST API 發送 GET 請求（含單次建置記憶體快取）"""
     cache_key = (endpoint, raw)
@@ -105,7 +116,10 @@ def _github_api_get(endpoint, *, raw=False, allow_404=False, cout_obj=cout):
         if e.code == 404 and allow_404:
             _GITHUB_API_MEMO[cache_key] = None
             return None
-        hint = "（若為 Private Repo，請確認環境變數 GH_SYNC_TOKEN 具備該儲存庫讀取權限）" if e.code in (401, 403, 404) else ""
+        hint = (
+            f"（若為 Private Repo 或已搬移組織，請確認 detail.json 路徑與 GH_SYNC_TOKEN 讀取權限；"
+            f"設定教學：{GITHUB_SYNC_GUIDE_REL} -> {_get_sync_guide_link()}）"
+        ) if e.code in (401, 403, 404) else ""
         raise RuntimeError(f"HTTP {e.code} {e.reason}: {endpoint}{hint}") from e
     except (urllib.error.URLError, TimeoutError) as e:
         raise RuntimeError(f"連線失敗 ({endpoint}): {e}") from e

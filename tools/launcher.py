@@ -19,7 +19,9 @@ HERE = Path(__file__).resolve().parent
 if not __package__:
     sys.path.insert(0, str(HERE.parent))
 
+from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
+from tools.common.web_server import LocalToolHandler, attach_auto_close
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -51,7 +53,7 @@ WEB_TOOLS = [
         'desc': '管理金鑰、版號、敏感標記、狀態標籤、隱藏與置頂狀態',
         'module': 'tools.tracker.tracker',
         'base_args': ['--web'],
-        'supports_port_and_no_open': False,
+        'supports_port_and_no_open': True,
         'fallback_port': 8766,
         'tag': '內容追蹤',
     },
@@ -62,7 +64,7 @@ WEB_TOOLS = [
         'desc': '檢查與驗證專案圖片的 EXIF 與版權保護資訊',
         'module': 'tools.check_exif.check_exif',
         'base_args': ['--web'],
-        'supports_port_and_no_open': False,
+        'supports_port_and_no_open': True,
         'tag': '媒體檢查',
     },
 ]
@@ -88,9 +90,9 @@ CLI_TASKS = {
     },
     'prepare': {
         'num': '8',
-        'name': '打包公開站點驗證',
-        'desc': '執行 tools.deployment.prepare_public_site 檢查 .gh-pages-temp 與排除規則',
-        'cmd': [sys.executable, '-u', '-m', 'tools.deployment.prepare_public_site'],
+        'name': '公開站點驗證（不產出暫存目錄）',
+        'desc': '執行 tools.deployment.prepare_public_site --no-stage 驗證發布完整性與排除規則（不建立 .gh-pages-temp）',
+        'cmd': [sys.executable, '-u', '-m', 'tools.deployment.prepare_public_site', '--no-stage'],
     },
 }
 
@@ -109,6 +111,7 @@ def _child_env() -> dict:
     """Force UTF-8 and unbuffered stdio for all child Python processes (fixes Windows cp950 pipe errors)."""
     env = os.environ.copy()
     env['PYTHONUTF8'] = '1'
+    env['AZUSTOCK_NO_BROWSER'] = '1'
     env['PYTHONIOENCODING'] = 'utf-8:replace'
     env['PYTHONUNBUFFERED'] = '1'
     return env
@@ -223,7 +226,62 @@ class LauncherManager:
                 'root': str(self.root),
                 'tools': tools_out,
                 'tasks': tasks_out,
+                'guides': self.list_guides(),
             }
+
+    def list_guides(self) -> list:
+        guide_dir = self.root / 'guide'
+        if not guide_dir.is_dir():
+            return []
+        items = []
+        files = sorted(
+            (p for p in guide_dir.iterdir() if p.is_file() and p.suffix.lower() == '.md'),
+            key=lambda p: (0 if p.name.upper() == 'README.MD' else 1, p.name.lower()),
+        )
+        for p in files:
+            try:
+                raw = p.read_text(encoding='utf-8')
+            except OSError:
+                continue
+            title = p.stem
+            summary = ''
+            for line in raw.splitlines():
+                s = line.strip()
+                if not s:
+                    continue
+                if s.startswith('# ') and title == p.stem:
+                    title = s[2:].strip()
+                    continue
+                if not s.startswith('#') and not s.startswith('|') and not s.startswith('>') and not s.startswith('```'):
+                    summary = re.sub(r'[*`]', '', s)[:90]
+                    break
+            items.append({
+                'file': p.name,
+                'title': title,
+                'summary': summary or f'檢視 guide/{p.name}',
+            })
+        return items
+
+    def get_guide(self, filename: str) -> dict:
+        clean = str(filename or '').strip()
+        if not clean or '/' in clean or '\\' in clean or '..' in clean or not clean.lower().endswith('.md'):
+            raise ValueError('無效的指南檔案名稱。')
+        guide_dir = (self.root / 'guide').resolve()
+        target = (guide_dir / clean).resolve()
+        try:
+            target.relative_to(guide_dir)
+        except ValueError as exc:
+            raise ValueError('只能讀取 guide/ 目錄內的文件。') from exc
+        if not target.is_file():
+            raise FileNotFoundError(f'找不到指南檔案：guide/{clean}')
+        raw = target.read_text(encoding='utf-8')
+        title = target.stem
+        for line in raw.splitlines():
+            s = line.strip()
+            if s.startswith('# '):
+                title = s[2:].strip()
+                break
+        return {'file': target.name, 'title': title, 'markdown': raw}
 
     def get_task_status(self, task_id: str) -> dict:
         if task_id not in self.task_states:
@@ -271,23 +329,8 @@ class LauncherManager:
                 if '--no-open' in flags:
                     mod_args.append('--no-open')
 
-            # Suppress webbrowser.open() and strip iframe-blocking headers inside Hub-managed child tools.
-            bootstrap = (
-                "import http.server as _hs, re as _re, runpy, sys, webbrowser\n"
-                "webbrowser.open = webbrowser.open_new = webbrowser.open_new_tab = (lambda *a, **kw: False)\n"
-                "_orig_sh = _hs.BaseHTTPRequestHandler.send_header\n"
-                "def _hub_sh(self, k, v):\n"
-                "    kl = str(k).lower()\n"
-                "    if kl == 'x-frame-options': return\n"
-                "    if kl == 'content-security-policy':\n"
-                "        v = _re.sub(r'frame-ancestors[^;]*;?', '', str(v), flags=_re.I).strip()\n"
-                "        if not v: return\n"
-                "    return _orig_sh(self, k, v)\n"
-                "_hs.BaseHTTPRequestHandler.send_header = _hub_sh\n"
-                "mod = sys.argv[1]; sys.argv = [mod, *sys.argv[2:]]\n"
-                "runpy.run_module(mod, run_name='__main__')"
-            )
-            cmd = [sys.executable, '-u', '-c', bootstrap, tool['module'], *mod_args]
+            # Child tools share tools.common.web_server (native --port/--no-open and localhost iframe CSP).
+            cmd = [sys.executable, '-u', '-m', tool['module'], *mod_args]
 
             proc = subprocess.Popen(
                 cmd,
@@ -401,13 +444,12 @@ class LauncherManager:
             finally:
                 rc = proc.wait()
                 with self.lock:
-                    if st['proc'] is not proc:
-                        return
-                    st['elapsed'] = round(time.perf_counter() - st['started_mono'], 2)
-                    st['returncode'] = rc
-                    if st['status'] != 'stopped':
-                        st['status'] = 'ok' if rc == 0 else 'failed'
-                    st['proc'] = None
+                    if st['proc'] is proc:
+                        st['elapsed'] = round(time.perf_counter() - st['started_mono'], 2)
+                        st['returncode'] = rc
+                        if st['status'] != 'stopped':
+                            st['status'] = 'ok' if rc == 0 else 'failed'
+                        st['proc'] = None
 
         threading.Thread(target=_stream, daemon=True).start()
         with self.lock:
@@ -451,28 +493,12 @@ class LauncherManager:
 
 
 def create_handler(manager: LauncherManager, html_path: Path):
-    class LauncherHandler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):
-            pass
-
-        def _send_bytes(self, code: int, content_type: str, data: bytes):
-            self.send_response(code)
-            self.send_header('Content-Type', content_type)
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def _send_json(self, code: int, payload: dict):
-            self._send_bytes(code, 'application/json; charset=utf-8', json.dumps(payload, ensure_ascii=False).encode('utf-8'))
-
+    class LauncherHandler(LocalToolHandler):
         def _read_json(self) -> dict:
-            tok = self.headers.get('X-Hub-Token', '')
-            if not secrets.compare_digest(tok, manager.token):
-                raise PermissionError('無效的安全性權杖，請重新整理頁面。')
-            length = int(self.headers.get('Content-Length') or '0')
-            raw = self.rfile.read(length).decode('utf-8') if length else '{}'
-            return json.loads(raw)
+            return self._read_json_body(
+                token_header='X-Hub-Token',
+                expected_token=manager.token,
+            )
 
         def do_GET(self):
             parsed = urlsplit(self.path)
@@ -486,11 +512,17 @@ def create_handler(manager: LauncherManager, html_path: Path):
                     qs = parse_qs(parsed.query)
                     tid = (qs.get('id') or [''])[0]
                     self._send_json(200, manager.get_task_status(tid))
+                elif path == '/api/guide':
+                    qs = parse_qs(parsed.query)
+                    fname = (qs.get('file') or [''])[0]
+                    self._send_json(200, manager.get_guide(fname))
                 elif path == '/favicon.ico':
                     self.send_response(204)
                     self.end_headers()
                 else:
                     self._send_json(404, {'error': 'Not Found'})
+            except FileNotFoundError as exc:
+                self._send_json(404, {'error': str(exc)})
             except ValueError as exc:
                 self._send_json(400, {'error': str(exc)})
             except Exception as exc:
@@ -533,15 +565,16 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
     actual_port = server.server_address[1]
     query = f'?tool={initial_tool}' if initial_tool else ''
     url = f'http://127.0.0.1:{actual_port}/{query}'
-    print(f'[Azustock Tools Hub] 本機工具中心已啟動：{url}')
-    print(f'  專案目錄：{manager.root}')
-    print('  關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
-    if open_browser:
+    cout.stage('Azustock Tools Hub', f'本機工具中心已啟動：{url}', icon_key='rocket')
+    cout.info(f'專案目錄：{manager.root}', icon_key='folder')
+    cout.info('關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
+    if open_browser and os.environ.get('AZUSTOCK_NO_BROWSER') != '1':
+        attach_auto_close(server)
         threading.Timer(0.3, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        print('\n[Azustock Tools Hub] 正在停止所有子工具並結束服務...')
+        cout.info('正在停止所有子工具並結束服務...', icon_key='clean')
     finally:
         manager.stop_all()
         server.server_close()

@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 
 from tools.deployment.release_validation import SITE_URL, CORE_FILES, validate_release
 from tools.common.build_cache import file_hash
+from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
 STAGING = ".gh-pages-temp"
 REPORT_DIR = "tools/public-site-inventory"
@@ -23,7 +24,7 @@ BRANCH = "main"
 
 # Single source of truth for copying AND validation. Case-sensitive like rsync.
 ROOT_EXCLUDED = frozenset({
-    "tools", "logs", "guide", "README.md", "CNAME", "index_local.html",
+    "tools", "logs", "guide", "src", "README.md", "CNAME", "index_local.html",
     "generate_projects.py", "main.js", "style.css", LEGACY_REPORT_DIR,
 })
 ROOT_EXCLUDED_SUFFIXES = (".bat", ".zip")
@@ -97,8 +98,8 @@ def walk_entries(root, *, filter_excluded=False):
             yield rel, path
 
 
-def prepare_public_site(root):
-    stage = reset_output(root, STAGING)
+def prepare_public_site(root, *, stage_dir=None):
+    stage = Path(stage_dir) if stage_dir is not None else reset_output(root, STAGING)
     for rel, path in walk_entries(root, filter_excluded=True):
         dest = stage / rel
         if path.is_dir():
@@ -267,6 +268,7 @@ def main(argv=None):
     comparison = parser.add_mutually_exclusive_group()
     comparison.add_argument("--baseline", type=Path, help="Previous public_inventory.json (local comparison)")
     comparison.add_argument("--compare-previous", action="store_true", help="Compare with last successful GitHub deployment workflow")
+    parser.add_argument("--no-stage", action="store_true", help="僅在系統暫存目錄驗證公開站點與排除規則，不在專案根目錄建立 .gh-pages-temp")
     args = parser.parse_args(argv)
     try:
         root = args.root.resolve(strict=True)
@@ -279,15 +281,28 @@ def main(argv=None):
         elif args.compare_previous:
             previous, source = previous_inventory()
         report = reset_output(root, REPORT_DIR)
-        stage = prepare_public_site(root)
-        shared_hashes = {}
-        validation = verify_public_site(stage, root, file_hashes=shared_hashes)
-        inventory = generate_inventory(stage, file_hashes=shared_hashes)
-        inventory["validation"] = validation
-        inventory["comparison"] = compare_inventories(inventory, previous, source=source)
-        write_reports(report, inventory)
-        print(f"Staged {inventory['total_files']} files in {stage}")
-        print(f"Inventory reports: {report}")
+        with cout.timer("公開站點驗證"):
+            if args.no_stage:
+                with tempfile.TemporaryDirectory(prefix="azustock-verify-") as tmp_stage:
+                    stage = prepare_public_site(root, stage_dir=Path(tmp_stage))
+                    shared_hashes = {}
+                    validation = verify_public_site(stage, root, file_hashes=shared_hashes)
+                    inventory = generate_inventory(stage, file_hashes=shared_hashes)
+                inventory["validation"] = validation
+                inventory["comparison"] = compare_inventories(inventory, previous, source=source)
+                write_reports(report, inventory)
+                cout.success(f"Verified {inventory['total_files']} public files (no .gh-pages-temp created)", icon_key='stage')
+                cout.info(f"Inventory reports: {report}", icon_key='folder')
+            else:
+                stage = prepare_public_site(root)
+                shared_hashes = {}
+                validation = verify_public_site(stage, root, file_hashes=shared_hashes)
+                inventory = generate_inventory(stage, file_hashes=shared_hashes)
+                inventory["validation"] = validation
+                inventory["comparison"] = compare_inventories(inventory, previous, source=source)
+                write_reports(report, inventory)
+                cout.success(f"Staged {inventory['total_files']} files in {stage}", icon_key='stage')
+                cout.info(f"Inventory reports: {report}", icon_key='folder')
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         parser.exit(1, f"Public site preparation failed: {error}\n")
     return 0

@@ -3,19 +3,17 @@ from copy import deepcopy
 from datetime import datetime, timezone
 import difflib
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import importlib
 import json
 import os
 from pathlib import Path
 import re
 import secrets
-import tempfile
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 import uuid
-import webbrowser
 
 HERE = Path(__file__).resolve().parent
 # Preserve direct script execution as well as python -m.
@@ -24,6 +22,10 @@ if not __package__:
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 from tools.tracker import tracker_common as common
+from tools.common.build_cache import atomic_write as _shared_atomic_write
+from tools.common.cout import cout
+from tools.common.json_utils import strict_json
+from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
 
 ENGINE_LOCK = threading.RLock()
 EDITABLE = {'.json', '.md', '.markdown', '.txt'}
@@ -58,10 +60,6 @@ def aliases(name):
     return values - {''}
 
 
-def strict_json(text):
-    def reject(value):
-        raise ValueError('JSON 不接受 ' + value)
-    return json.loads(text, parse_constant=reject)
 
 
 class ConflictError(ValueError):
@@ -407,18 +405,7 @@ class TrackerEngine:
         if content is None:
             path.unlink()
             return
-        path.parent.mkdir(parents=True, exist_ok=True)
-        temporary = None
-        try:
-            with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as output:
-                temporary = Path(output.name)
-                output.write(content)
-            if path.exists():
-                temporary.chmod(path.stat().st_mode)
-            os.replace(temporary, path)
-        finally:
-            if temporary is not None:
-                temporary.unlink(missing_ok=True)
+        _shared_atomic_write(path, content)
 
     def apply(self, token):
         with self.lock:
@@ -528,29 +515,18 @@ class TrackerServer(ThreadingHTTPServer):
         super().__init__(('127.0.0.1', port), TrackerHandler)
 
 
-class TrackerHandler(BaseHTTPRequestHandler):
-    def log_message(self, *_):
-        pass
-
+class TrackerHandler(LocalToolHandler):
     def reply(self, value, status=200, html=False):
         body = value if html else json.dumps(value, ensure_ascii=False).encode('utf-8')
-        self.send_response(status)
-        self.send_header('Content-Type', 'text/html; charset=utf-8' if html else 'application/json; charset=utf-8')
-        self.send_header('Content-Length', str(len(body)))
-        self.send_header('Cache-Control', 'no-store')
-        self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'")
-        self.end_headers()
-        try:
-            self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
-            pass
+        self._send_bytes(
+            status,
+            'text/html; charset=utf-8' if html else 'application/json; charset=utf-8',
+            body,
+            extra_headers={'Content-Security-Policy': build_local_csp(allow_local_frame=True)},
+        )
 
     def allowed(self, write=False):
-        host = self.headers.get('Host')
-        allowed = (f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}')
-        origin = self.headers.get('Origin')
-        if host not in allowed or (origin and origin not in ('http://' + item for item in allowed)):
+        if not self._is_local_request():
             self.reply({'error':'只接受本機介面的請求。'}, 403)
             return False
         if write and not secrets.compare_digest(self.headers.get('X-Tracker-Token', ''), self.server.csrf):
@@ -622,23 +598,10 @@ class TrackerHandler(BaseHTTPRequestHandler):
 
 
 def serve(root, port=8766, open_browser=True):
-    try:
-        server = TrackerServer(root, port)
-    except OSError:
-        if not port:
-            raise
-        print(f'連接埠 {port} 無法使用，改用可用連接埠。')
-        server = TrackerServer(root, 0)
-    url = f'http://127.0.0.1:{server.server_port}/'
-    print(f'Tracker 管理介面：{url}\n網站根目錄：{server.engine.root}\n按 Ctrl+C 關閉。', flush=True)
-    if open_browser:
-        timer = threading.Timer(.3,lambda:webbrowser.open(url))
-        timer.daemon = True
-        timer.start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print('\n已關閉 Tracker 管理介面。')
-    finally:
-        server.server_close()
-    return 0
+    return serve_local_http(
+        lambda p: TrackerServer(root, p),
+        port=port,
+        open_browser=open_browser,
+        banner_fn=lambda srv, url: (cout.stage('Tracker 管理介面', f'本機服務已啟動：{url}', icon_key='search'), cout.info(f'網站根目錄：{srv.engine.root}', icon_key='folder'), cout.info('按 Ctrl+C 關閉。')),
+        stop_message='\n已關閉 Tracker 管理介面。',
+    )

@@ -346,7 +346,7 @@ def main(argv=None):
     parser.add_argument('--no-interactive', action='store_true', help='重名時直接跳過，不詢問')
     parser.add_argument('--web', action='store_true', help='啟動本機 HTML 圖片搜尋與版權檢視介面')
     parser.add_argument('--port', type=int, default=8765, help='HTML 介面的連接埠；0 表示自動選擇')
-    parser.add_argument('--no-browser', action='store_true', help='啟動 HTML 介面時不自動開啟瀏覽器')
+    parser.add_argument('--no-browser', '--no-open', dest='no_browser', action='store_true', help='啟動 HTML 介面時不自動開啟瀏覽器')
     args = parser.parse_args(argv)
     if args.web:
         if args.paths or any(value is not None for value in

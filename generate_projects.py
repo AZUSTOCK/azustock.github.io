@@ -57,7 +57,7 @@ from tools.build.debug_overrides import (
 from tools.common.cout import cout
 try:
     from tools.config.site_config import (
-        SITE_URL, BANNER_PATH, SYS_TAGS, TAG_EXPIRE_DAYS, METADATA_FLAG_TAGS, inject,
+        SITE_URL, BANNER_PATH, SYS_TAGS, TAG_EXPIRE_DAYS, METADATA_FLAG_TAGS, inject, minify_js_css,
     )
 except Exception as _cfg_err:
     cout.error(f"讀取或驗證 tools/config/site_config.json 失敗：{_cfg_err}")
@@ -545,14 +545,18 @@ def minify_assets(latest_version=None):
         with open('style.css', 'r', encoding='utf-8') as f:
             css_content = f.read()
 
-        min_js = rjsmin.jsmin(js_content)
-        min_css = rcssmin.cssmin(css_content)
+        _, _, stats = minify_js_css(
+            ROOT_DIR,
+            js_text=js_content,
+            css_text=css_content,
+            hash_memo=_FILE_HASH_MEMO,
+            strict=True,
+        )
 
-        atomic_write('main.min.js', min_js, _FILE_HASH_MEMO)
-        atomic_write('style.min.css', min_css, _FILE_HASH_MEMO)
-
-        cout.size_action("JS 壓縮成功", "main.min.js", len(js_content) / 1024, len(min_js) / 1024, icon_key='stage')
-        cout.size_action("CSS 壓縮成功", "style.min.css", len(css_content) / 1024, len(min_css) / 1024, icon_key='stage')
+        js_orig, js_min = stats['main.min.js']
+        css_orig, css_min = stats['style.min.css']
+        cout.size_action("JS 壓縮成功", "main.min.js", js_orig / 1024, js_min / 1024, icon_key='stage')
+        cout.size_action("CSS 壓縮成功", "style.min.css", css_orig / 1024, css_min / 1024, icon_key='stage')
 
         if latest_version and os.path.isfile('index_local.html'):
             source_html = 'index_local.html'
@@ -686,6 +690,12 @@ def generate_version_json(latest_version=_UNSET, is_github_actions=False, *, pre
         new_js_content = replace_config_version(js_content, latest_version)
         if js_content != new_js_content:
             atomic_write(JS_SOURCE_PATH, new_js_content, _FILE_HASH_MEMO)
+            cfg_mod_path = ROOT_DIR / 'src' / 'js' / '01_config.js'
+            if cfg_mod_path.is_file():
+                cfg_mod_txt = cfg_mod_path.read_text(encoding='utf-8')
+                new_cfg_mod = replace_config_version(cfg_mod_txt, latest_version)
+                if new_cfg_mod != cfg_mod_txt:
+                    atomic_write(cfg_mod_path, new_cfg_mod, _FILE_HASH_MEMO)
             cout.success(f"成功將 {JS_SOURCE_PATH} 版號同步更新為 {latest_version}")
         else:
             cout.skip(f"{JS_SOURCE_PATH} 設定已是最新，無須修改。", indent=0)
@@ -1348,6 +1358,15 @@ if __name__ == "__main__":
     try:
       with file_lock("tools/.cache/site_build.lock"):
         is_github_actions = os.getenv("GITHUB_ACTIONS") == "true"
+        cout.start_timer("full_build")
+        from tools.build.bundle_frontend import bundle_js, has_js_modules, list_js_modules
+        if has_js_modules(ROOT_DIR):
+            cout.stage("前端模組合併", "從 src/js/*.js 合併輸出 main.js...", icon_key='stage')
+            with cout.timer("前端模組合併"):
+                if bundle_js(ROOT_DIR, hash_memo=_FILE_HASH_MEMO):
+                    cout.success(f"已從 {len(list_js_modules(ROOT_DIR))} 個模組重新合併 main.js", icon_key='stage')
+                else:
+                    cout.skip("main.js 與 src/js/*.js 已完全同步，無須重新合併。", indent=0)
         cout.stage("設定檢查與注入", "驗證 site_config.json / svgs.json 並同步至 main.js、style.css 與 index_local.html...", icon_key='config')
         changed_cfg = inject(ROOT_DIR, ci=is_github_actions, minify=False)
         if changed_cfg:
@@ -1456,6 +1475,7 @@ if __name__ == "__main__":
             cout.skip("已啟用 --skip-minify，略過 JS/CSS 壓縮與正式 index.html 輸出。", indent=0)
         else:
             minify_assets(latest_version=latest_ver)
+        cout.end_timer("full_build", "全站建置總耗時")
         update_data_version()
 
         cout.flush_reminders("過期 tag / highlight 提示")

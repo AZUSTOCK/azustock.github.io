@@ -6,6 +6,7 @@
   <title>Azustock Tools Hub</title>
   <style>
     :root {
+      color-scheme: dark;
       --bg: #020617;
       --panel: #0b1220;
       --panel-2: #111b2e;
@@ -16,8 +17,30 @@
       --accent-2: #f5d547;
       --ok: #22c55e;
       --err: #ef4444;
+      --scroll-track: #070d1a;
+      --scroll-thumb: rgba(148, 163, 184, 0.32);
+      --scroll-thumb-hover: rgba(56, 189, 248, 0.58);
     }
-    * { box-sizing: border-box; }
+    [data-theme="light"] {
+      color-scheme: light;
+      --scroll-track: #e2e8f0;
+      --scroll-thumb: rgba(100, 116, 139, 0.42);
+      --scroll-thumb-hover: rgba(2, 132, 199, 0.65);
+    }
+    * {
+      box-sizing: border-box;
+      scrollbar-width: thin;
+      scrollbar-color: var(--scroll-thumb) var(--scroll-track);
+    }
+    *::-webkit-scrollbar { width: 9px; height: 9px; }
+    *::-webkit-scrollbar-track { background: var(--scroll-track); }
+    *::-webkit-scrollbar-thumb {
+      background: var(--scroll-thumb);
+      border-radius: 999px;
+      border: 2px solid var(--scroll-track);
+    }
+    *::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+    *::-webkit-scrollbar-corner { background: var(--scroll-track); }
     html, body {
       margin: 0; height: 100%; overflow: hidden;
       background: var(--bg); color: var(--text);
@@ -121,6 +144,86 @@
       color: var(--accent); font-size: 14px; font-weight: 600;
     }
     .loading-mask.show { display: flex; }
+
+    /* Guide Modal & TOC */
+    .guide-modal-overlay {
+      position: fixed; inset: 0; z-index: 900;
+      background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(6px);
+      display: none; align-items: center; justify-content: center; padding: 20px;
+    }
+    .guide-modal-overlay.show { display: flex; }
+    .guide-modal {
+      width: min(1080px, 95vw); height: min(86vh, 840px);
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+      display: flex; flex-direction: column; overflow: hidden;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6);
+    }
+    .guide-modal-head {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 16px; background: #070d1a; border-bottom: 1px solid var(--border);
+    }
+    .guide-modal-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .guide-select {
+      background: var(--panel-2); color: var(--text); border: 1px solid var(--border);
+      border-radius: 7px; padding: 5px 10px; font-size: 12.5px; font-weight: 600;
+      max-width: 340px; cursor: pointer;
+    }
+    .guide-file-pill {
+      font-family: ui-monospace, Menlo, monospace; font-size: 11px; color: var(--accent);
+      background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 999px; padding: 2px 8px;
+    }
+    .guide-modal-body { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    .guide-toc {
+      width: 240px; flex-shrink: 0; overflow-y: auto; padding: 14px 12px;
+      background: #070d1a; border-right: 1px solid var(--border);
+    }
+    .guide-toc-label {
+      font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--accent-2); margin: 0 0 8px 6px;
+    }
+    .guide-toc-item {
+      display: block; width: 100%; text-align: left; background: none; border: none;
+      color: var(--muted); font-size: 12px; line-height: 1.45; padding: 5px 8px;
+      border-radius: 6px; cursor: pointer; transition: all 0.12s ease;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .guide-toc-item:hover { background: rgba(148, 163, 184, 0.12); color: #fff; }
+    .guide-toc-item.active { background: rgba(56, 189, 248, 0.16); color: var(--accent); font-weight: 600; }
+    .guide-toc-item.lvl-3 { padding-left: 18px; font-size: 11.5px; }
+    .guide-content {
+      flex: 1; overflow-y: auto; padding: 22px 28px 40px; line-height: 1.7; color: var(--text);
+    }
+    .guide-content h1 { margin: 0 0 14px; font-size: 21px; color: #fff; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+    .guide-content h2 { margin: 24px 0 10px; font-size: 16.5px; color: var(--accent); scroll-margin-top: 12px; }
+    .guide-content h3 { margin: 18px 0 8px; font-size: 14.5px; color: var(--accent-2); scroll-margin-top: 12px; }
+    .guide-content p { margin: 8px 0; }
+    .guide-content ul, .guide-content ol { margin: 8px 0; padding-left: 22px; }
+    .guide-content li { margin: 4px 0; }
+    .guide-content code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+      background: rgba(148, 163, 184, 0.14); color: #7dd3fc; padding: 1px 5px; border-radius: 4px;
+    }
+    .guide-content pre {
+      background: #050a14; border: 1px solid var(--border); border-radius: 8px;
+      padding: 12px 14px; overflow-x: auto; margin: 10px 0;
+    }
+    .guide-content pre code { background: none; padding: 0; color: #cbd5e1; }
+    .guide-content blockquote {
+      margin: 10px 0; padding: 8px 14px; border-left: 3px solid var(--accent);
+      background: rgba(56, 189, 248, 0.08); color: var(--muted); border-radius: 0 6px 6px 0;
+    }
+    .guide-content table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12.5px; }
+    .guide-content th, .guide-content td {
+      border: 1px solid var(--border); padding: 7px 10px; text-align: left; vertical-align: top;
+    }
+    .guide-content th { background: var(--panel-2); color: #fff; font-weight: 600; }
+    .guide-content a { color: var(--accent); text-decoration: none; border-bottom: 1px dashed rgba(56,189,248,0.45); }
+    .guide-content a:hover { color: var(--accent-2); border-bottom-color: var(--accent-2); }
+    @media (max-width: 720px) {
+      .guide-modal-body { flex-direction: column; }
+      .guide-toc { width: 100%; max-height: 150px; border-right: none; border-bottom: 1px solid var(--border); }
+    }
   </style>
 </head>
 <body>
@@ -161,6 +264,9 @@
         </div>
         <pre id="console-pre" class="console-pre"></pre>
       </div>
+
+      <div class="sec-label">開發與維護指南（點擊開啟彈窗閱讀，支援目錄跳轉）</div>
+      <div id="guides-grid" class="grid"></div>
     </div>
   </main>
 
@@ -172,11 +278,33 @@
   </section>
 </div>
 
+<div id="guide-modal-overlay" class="guide-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="guide-select">
+  <div class="guide-modal">
+    <div class="guide-modal-head">
+      <div class="guide-modal-title-wrap">
+        <span style="font-size:15px;">📖</span>
+        <select id="guide-select" class="guide-select" aria-label="切換指南文件"></select>
+        <span id="guide-file-pill" class="guide-file-pill"></span>
+      </div>
+      <button id="guide-modal-close" class="btn">✕ 關閉 (Esc)</button>
+    </div>
+    <div class="guide-modal-body">
+      <aside class="guide-toc" aria-label="文件目錄">
+        <div class="guide-toc-label">目錄 (TOC)</div>
+        <div id="guide-toc-list"></div>
+      </aside>
+      <article id="guide-content" class="guide-content"></article>
+    </div>
+  </div>
+</div>
+
 <script>
 const hub = {
   token: '',
   tools: [],
   tasks: [],
+  guides: [],
+  activeGuideFile: '',
   taskCache: {},     // task_id -> latest task status + output
   selectedTaskId: '',
   activeToolId: '',
@@ -460,11 +588,13 @@ async function refreshStatus() {
   hub.token = data.token;
   hub.tools = data.tools || [];
   hub.tasks = data.tasks || [];
+  hub.guides = data.guides || [];
   for (const t of hub.tasks) {
     hub.taskCache[t.id] = { ...(hub.taskCache[t.id] || {}), ...t };
   }
   renderQuickBar();
   renderHomeGrids();
+  renderGuidesGrid();
   if (hub.selectedTaskId) renderConsole();
   ensurePolling();
 }
@@ -510,10 +640,15 @@ document.getElementById('console-close-btn').onclick = () => {
 };
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && hub.activeGuideFile) {
+    closeGuideModal();
+    return;
+  }
   if (e.key === 'Escape' && hub.activeToolId) {
     showHome();
     return;
   }
+  if (hub.activeGuideFile) return;
   if (!hub.activeToolId && !e.ctrlKey && !e.metaKey && !e.altKey) {
     const matchTool = hub.tools.find(t => t.num === e.key && t.available);
     if (matchTool) { openTool(matchTool.id); return; }
@@ -521,6 +656,217 @@ window.addEventListener('keydown', (e) => {
     if (matchTask) { selectTask(matchTask.id); }
   }
 });
+
+function escapeHtml(str) {
+  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function renderInlineMarkdown(text) {
+  let s = escapeHtml(text);
+  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
+    const cleanHref = href.trim();
+    if (/^\.?\/?[\w.-]+\.md$/i.test(cleanHref)) {
+      const target = cleanHref.replace(/^\.\//, '');
+      return `<a href="#" data-guide-link="${escapeHtml(target)}">${label}</a>`;
+    }
+    if (/^https?:\/\//i.test(cleanHref)) {
+      return `<a href="${escapeHtml(cleanHref)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+    }
+    return `<span>${label}</span>`;
+  });
+  return s;
+}
+
+function renderGuideMarkdown(md) {
+  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
+  const html = [];
+  const headings = [];
+  let inCode = false;
+  let codeBuf = [];
+  let listType = null;
+  let tableRows = [];
+
+  const flushList = () => {
+    if (!listType) return;
+    html.push(listType === 'ol' ? '</ol>' : '</ul>');
+    listType = null;
+  };
+  const flushTable = () => {
+    if (!tableRows.length) return;
+    const parseRow = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+    const header = parseRow(tableRows[0]);
+    const bodyStart = (tableRows[1] && /^\|?[\s:|-]+\|?$/.test(tableRows[1].trim())) ? 2 : 1;
+    let tbl = '<table><thead><tr>' + header.map(c => `<th>${renderInlineMarkdown(c)}</th>`).join('') + '</tr></thead><tbody>';
+    for (let i = bodyStart; i < tableRows.length; i++) {
+      const cols = parseRow(tableRows[i]);
+      tbl += '<tr>' + cols.map(c => `<td>${renderInlineMarkdown(c)}</td>`).join('') + '</tr>';
+    }
+    tbl += '</tbody></table>';
+    html.push(tbl);
+    tableRows = [];
+  };
+
+  for (const raw of lines) {
+    if (/^```/.test(raw.trim())) {
+      flushList(); flushTable();
+      if (!inCode) { inCode = true; codeBuf = []; }
+      else { html.push(`<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`); inCode = false; }
+      continue;
+    }
+    if (inCode) { codeBuf.push(raw); continue; }
+
+    if (raw.trim().startsWith('|') && raw.trim().includes('|')) {
+      flushList();
+      tableRows.push(raw);
+      continue;
+    }
+    flushTable();
+
+    const hMatch = raw.match(/^(#{1,3})\s+(.+)$/);
+    if (hMatch) {
+      flushList();
+      const level = hMatch[1].length;
+      const text = hMatch[2].trim();
+      const id = `guide-h-${headings.length + 1}`;
+      headings.push({ id, level, text });
+      html.push(`<h${level} id="${id}">${renderInlineMarkdown(text)}</h${level}>`);
+      continue;
+    }
+
+    if (/^>\s?/.test(raw.trim())) {
+      flushList();
+      html.push(`<blockquote>${renderInlineMarkdown(raw.trim().replace(/^>\s?/, ''))}</blockquote>`);
+      continue;
+    }
+
+    const ulMatch = raw.match(/^\s*[-*]\s+(.+)$/);
+    if (ulMatch) {
+      if (listType !== 'ul') { flushList(); html.push('<ul>'); listType = 'ul'; }
+      html.push(`<li>${renderInlineMarkdown(ulMatch[1])}</li>`);
+      continue;
+    }
+    const olMatch = raw.match(/^\s*\d+\.\s+(.+)$/);
+    if (olMatch) {
+      if (listType !== 'ol') { flushList(); html.push('<ol>'); listType = 'ol'; }
+      html.push(`<li>${renderInlineMarkdown(olMatch[1])}</li>`);
+      continue;
+    }
+
+    flushList();
+    if (!raw.trim()) continue;
+    html.push(`<p>${renderInlineMarkdown(raw.trim())}</p>`);
+  }
+  flushList();
+  flushTable();
+  if (inCode) html.push(`<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`);
+  return { html: html.join('\n'), headings };
+}
+
+function renderGuidesGrid() {
+  const grid = document.getElementById('guides-grid');
+  if (!grid) return;
+  grid.innerHTML = '';
+  for (const g of hub.guides) {
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div>
+        <div class="card-top">
+          <span class="num-pill">📖</span>
+          <span class="tag">${escapeHtml(g.file)}</span>
+        </div>
+        <h3>${escapeHtml(g.title)}</h3>
+        <p>${escapeHtml(g.summary)}</p>
+      </div>
+      <div class="card-foot">
+        <span style="font-size:11.5px;color:var(--muted);">Markdown 指南</span>
+        <button class="btn primary" style="padding:4px 10px;font-size:11.5px;">閱讀</button>
+      </div>
+    `;
+    card.onclick = () => openGuideModal(g.file);
+    grid.appendChild(card);
+  }
+}
+
+async function openGuideModal(filename) {
+  const overlay = document.getElementById('guide-modal-overlay');
+  const select = document.getElementById('guide-select');
+  const pill = document.getElementById('guide-file-pill');
+  const tocList = document.getElementById('guide-toc-list');
+  const content = document.getElementById('guide-content');
+
+  select.innerHTML = hub.guides.map(g =>
+    `<option value="${escapeHtml(g.file)}"${g.file === filename ? ' selected' : ''}>${escapeHtml(g.title)}</option>`
+  ).join('');
+
+  hub.activeGuideFile = filename;
+  pill.textContent = `guide/${filename}`;
+  content.innerHTML = '<p style="color:var(--muted);">載入指南中...</p>';
+  tocList.innerHTML = '';
+  overlay.classList.add('show');
+
+  try {
+    const data = await api(`/api/guide?file=${encodeURIComponent(filename)}`);
+    const rendered = renderGuideMarkdown(data.markdown);
+    content.innerHTML = rendered.html;
+    content.scrollTop = 0;
+
+    // Bind internal relative .md guide links
+    content.querySelectorAll('a[data-guide-link]').forEach(a => {
+      a.onclick = (e) => { e.preventDefault(); openGuideModal(a.getAttribute('data-guide-link')); };
+    });
+
+    // Build TOC with smooth jump
+    tocList.innerHTML = '';
+    const tocItems = rendered.headings.filter(h => h.level >= 2);
+    const listToShow = tocItems.length ? tocItems : rendered.headings;
+    listToShow.forEach((h, idx) => {
+      const btn = document.createElement('button');
+      btn.className = `guide-toc-item lvl-${h.level}` + (idx === 0 ? ' active' : '');
+      btn.textContent = h.text;
+      btn.title = h.text;
+      btn.dataset.targetId = h.id;
+      btn.onclick = () => {
+        const el = document.getElementById(h.id);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        tocList.querySelectorAll('.guide-toc-item').forEach(b => b.classList.toggle('active', b === btn));
+      };
+      tocList.appendChild(btn);
+    });
+
+    // Scroll spy for TOC highlight
+    content.onscroll = () => {
+      const containerTop = content.getBoundingClientRect().top;
+      let activeId = listToShow[0]?.id || '';
+      for (const h of listToShow) {
+        const el = document.getElementById(h.id);
+        if (el && el.getBoundingClientRect().top - containerTop <= 48) {
+          activeId = h.id;
+        }
+      }
+      tocList.querySelectorAll('.guide-toc-item').forEach(b => {
+        b.classList.toggle('active', b.dataset.targetId === activeId);
+      });
+    };
+  } catch (err) {
+    content.innerHTML = `<p style="color:var(--err);">讀取失敗：${escapeHtml(err.message)}</p>`;
+  }
+}
+
+function closeGuideModal() {
+  hub.activeGuideFile = '';
+  document.getElementById('guide-modal-overlay').classList.remove('show');
+}
+
+document.getElementById('guide-modal-close').onclick = closeGuideModal;
+document.getElementById('guide-modal-overlay').onclick = (e) => {
+  if (e.target.id === 'guide-modal-overlay') closeGuideModal();
+};
+document.getElementById('guide-select').onchange = (e) => {
+  if (e.target.value) openGuideModal(e.target.value);
+};
 
 (async function init() {
   await refreshStatus();

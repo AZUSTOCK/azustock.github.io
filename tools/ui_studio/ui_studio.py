@@ -17,13 +17,15 @@ HERE = Path(__file__).resolve().parent
 if not __package__:
     sys.path.insert(0, str(HERE.parents[1]))
 
+from tools.common.backup_store import BackupStore, MAX_BACKUPS, build_unified_diff
 from tools.common.build_cache import atomic_write, file_lock
+from tools.common.web_server import LocalToolHandler, serve_local_http
+from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
 from tools.config import site_config as sc
 
 ENGINE_LOCK = threading.RLock()
 MAX_BODY_BYTES = 4 * 1024 * 1024
-MAX_BACKUPS = 30
 
 OVERRIDE_BEGIN = '/* BEGIN UI STUDIO OVERRIDES */'
 OVERRIDE_END = '/* END UI STUDIO OVERRIDES */'
@@ -48,15 +50,7 @@ def _format_json(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
 
 
-def _build_diff(old_text: str, new_text: str, label: str) -> str:
-    return ''.join(difflib.unified_diff(
-        old_text.splitlines(keepends=True),
-        new_text.splitlines(keepends=True),
-        fromfile=f'a/{label}',
-        tofile=f'b/{label}',
-        n=3,
-    ))
-
+_build_diff = build_unified_diff
 
 def _check_balanced_braces(css_text: str):
     if css_text.count('{') != css_text.count('}'):
@@ -322,7 +316,7 @@ class UIStudioEngine:
         self.style_path = self.root / 'style.css'
         self.html_path = self.root / 'index_local.html'
         self.js_path = self.root / 'main.js'
-        self.backup_dir = HERE / 'backups'
+        self.backup_dir = self.root / 'tools' / 'config' / 'backups'
         self.lock_path = self.root / 'tools' / '.cache' / 'site_build.lock'
         self.token = secrets.token_hex(24)
 
@@ -335,18 +329,12 @@ class UIStudioEngine:
     def _read_svgs(self) -> dict:
         return sc.load_svgs(self.svgs_path) or {}
 
+    @property
+    def _backups(self) -> BackupStore:
+        return BackupStore(self.backup_dir, max_backups=MAX_BACKUPS)
+
     def list_backups(self) -> list:
-        if not self.backup_dir.is_dir():
-            return []
-        items = []
-        for path in sorted(self.backup_dir.glob('snapshot_*.json'), reverse=True)[:MAX_BACKUPS]:
-            stat = path.stat()
-            items.append({
-                'name': path.name,
-                'size': stat.st_size,
-                'modified_at': datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
-            })
-        return items
+        return self._backups.list_backups()
 
     def get_state(self) -> dict:
         with ENGINE_LOCK:
@@ -550,23 +538,17 @@ class UIStudioEngine:
             }
 
     def _write_backup(self, cfg_raw: str, css_raw: str, html_raw: str, js_raw: str, svgs_raw: str = '') -> str:
-        self.backup_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]
-        path = self.backup_dir / f'snapshot_{stamp}.json'
-        payload = json.dumps({
-            'site_config': cfg_raw,
-            'svgs_json': svgs_raw,
-            'style_css': css_raw,
-            'index_local_html': html_raw,
-            'main_js': js_raw,
-        }, ensure_ascii=False)
-        atomic_write(path, payload)
-        for old in sorted(self.backup_dir.glob('snapshot_*.json'), reverse=True)[MAX_BACKUPS:]:
-            try:
-                old.unlink()
-            except OSError:
-                pass
-        return path.name
+        src_cfg_p = self.root / 'src' / 'js' / '01_config.js'
+        src_cfg_raw = src_cfg_p.read_text(encoding='utf-8') if src_cfg_p.is_file() else ''
+        return self._backups.write_snapshot(
+            site_config=cfg_raw,
+            source='ui_studio',
+            svgs_json=svgs_raw,
+            style_css=css_raw,
+            index_local_html=html_raw,
+            main_js=js_raw,
+            src_js_config=src_cfg_raw,
+        )
 
     def save(self, payload: dict) -> dict:
         with ENGINE_LOCK:
@@ -607,18 +589,17 @@ class UIStudioEngine:
 
     def restore(self, name: str, *, minify: bool = True) -> dict:
         with ENGINE_LOCK:
-            target = (self.backup_dir / Path(name).name).resolve()
-            if target.parent != self.backup_dir.resolve() or not target.is_file():
-                raise ValueError('找不到指定的備份快照。')
-            snap = json.loads(target.read_text(encoding='utf-8'))
+            target, snap = self._backups.load_snapshot(name)
             cfg_raw = snap['site_config']
             svgs_raw = snap.get('svgs_json')
-            css_raw = snap['style_css']
+            css_raw = snap.get('style_css')
             html_raw = snap.get('index_local_html')
             js_raw = snap.get('main_js')
-            _check_balanced_braces(css_raw)
+            src_cfg_raw = snap.get('src_js_config')
+            if css_raw:
+                _check_balanced_braces(css_raw)
             svgs_obj = sc.validate_svgs(json.loads(svgs_raw)) if svgs_raw else None
-            sc.validate_config(json.loads(cfg_raw), svgs=svgs_obj)
+            cfg_obj = sc.validate_config(json.loads(cfg_raw), svgs=svgs_obj)
 
             old_cfg_raw = self.config_path.read_text(encoding='utf-8-sig')
             old_svgs_raw = self.svgs_path.read_text(encoding='utf-8-sig') if self.svgs_path.is_file() else ''
@@ -632,12 +613,17 @@ class UIStudioEngine:
                 atomic_write(self.config_path, cfg_raw)
                 if svgs_raw:
                     atomic_write(self.svgs_path, svgs_raw)
-                atomic_write(self.style_path, css_raw)
+                if css_raw:
+                    atomic_write(self.style_path, css_raw)
                 if html_raw:
                     atomic_write(self.html_path, html_raw)
+                if src_cfg_raw and (self.root / 'src' / 'js' / '01_config.js').is_file():
+                    atomic_write(self.root / 'src' / 'js' / '01_config.js', src_cfg_raw)
                 if js_raw:
                     atomic_write(self.js_path, js_raw)
-                if minify:
+                if not css_raw:
+                    sc.inject(self.root, config=cfg_obj, svgs=svgs_obj, minify=minify)
+                elif minify:
                     written_min, notes = sc.minify_assets(
                         self.root,
                         js_text=js_raw if js_raw else None,
@@ -655,30 +641,13 @@ class UIStudioEngine:
 
 
 def create_handler(engine: UIStudioEngine, html_path: Path):
-    class UIStudioHandler(BaseHTTPRequestHandler):
-        def log_message(self, format, *args):
-            pass
-
-        def _send_bytes(self, code: int, content_type: str, data: bytes):
-            self.send_response(code)
-            self.send_header('Content-Type', content_type)
-            self.send_header('Cache-Control', 'no-store')
-            self.send_header('Content-Length', str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-
-        def _send_json(self, code: int, payload: dict):
-            self._send_bytes(code, 'application/json; charset=utf-8', json.dumps(payload, ensure_ascii=False).encode('utf-8'))
-
+    class UIStudioHandler(LocalToolHandler):
         def _read_json_body(self):
-            token = self.headers.get('X-Studio-Token', '')
-            if not secrets.compare_digest(token, engine.token):
-                raise PermissionError('無效的安全性驗證權杖，請重新整理頁面。')
-            length = int(self.headers.get('Content-Length') or '0')
-            if length > MAX_BODY_BYTES:
-                raise ValueError('請求內容超過大小上限。')
-            raw = self.rfile.read(length).decode('utf-8') if length else '{}'
-            return json.loads(raw)
+            return super()._read_json_body(
+                max_bytes=MAX_BODY_BYTES,
+                token_header='X-Studio-Token',
+                expected_token=engine.token,
+            )
 
         def _serve_preview(self, rel_path: str):
             clean = unquote(rel_path).lstrip('/')
@@ -759,20 +728,14 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True):
     html_path = HERE / 'ui_studio.html'
     if not html_path.is_file():
         raise FileNotFoundError(f'找不到前端介面：{html_path}')
-    server = ThreadingHTTPServer(('127.0.0.1', port), create_handler(engine, html_path))
-    actual_port = server.server_address[1]
-    url = f'http://127.0.0.1:{actual_port}/'
-    print(f'[UI Live Studio] 本機服務已啟動：{url}')
-    print(f'  專案目錄：{engine.root}')
-    print('  按 Ctrl+C 停止服務。')
-    if open_browser:
-        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        print('\n[UI Live Studio] 已停止服務。')
-    finally:
-        server.server_close()
+    serve_local_http(
+        lambda p: ThreadingHTTPServer(('127.0.0.1', p), create_handler(engine, html_path)),
+        port=port,
+        fallback_random_port=False,
+        open_browser=open_browser,
+        banner_fn=lambda srv, url: (cout.stage('UI Live Studio', f'本機服務已啟動：{url}', icon_key='rocket'), cout.info(f'專案目錄：{engine.root}', icon_key='folder'), cout.info('按 Ctrl+C 停止服務。')),
+        stop_message='\n[UI Live Studio] 已停止服務。',
+    )
 
 
 def main(argv=None):
