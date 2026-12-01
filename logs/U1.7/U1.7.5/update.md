@@ -3,11 +3,12 @@
 2. Shared Backend Utilities: Unified `strict_json`, `atomic_write`, `minify_assets`, `web_server.py`, `backup_store.py`, and `expiration_check.py` across local tools and build pipelines.
 3. Tools Hub Launcher: Removed runtime monkey-patching in `tools/launcher.py` by routing local web tools through the shared `web_server.py` helper.
 4. Shared CI/CD Migration: Migrated GitHub Pages deployment and Discord release notifications to reusable workflows in `AZUSTOCK/azu-workflows`.
+5. Externalized Console Output (`azucout`): Replaced the local `tools/common/cout.py` implementation with the PyPI `azucout` package (`tools/requirements.txt`), keeping `tools/common/cout.py` as a lightweight compatibility re-export.
 
 ## add
 1. JS Architecture Guide & Hub TOC: Added `guide/js_architecture_guide.md` and an in-app table-of-contents guide modal in Azustock Tools Hub.
 2. GitHub Sync Token Guide: Added `guide/github_sync_token_guide.md` (indexed in `guide/README.md` and Tools Hub) and clickable guide links in `tools/build/github_sync.py` 401/403/404 warnings.
-3. Build Timer API: Added built-in timer helpers to `tools/common/cout.py` for step-by-step build timing.
+3. Build Timing Integration: Integrated `azucout` timer helpers (`start_timer`, `end_timer`, `timer`) into `generate_projects.py` for step-by-step build timing.
 4. Staging Dry-Run Flag: Added `--no-stage` option to `tools/deployment/prepare_public_site.py`.
 
 ## change / update
