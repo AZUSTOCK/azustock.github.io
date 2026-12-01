@@ -2,9 +2,9 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main, organize]
+    branches: [main]
   pull_request:
-    branches: [main, organize]
+    branches: [main]
   workflow_dispatch:
     inputs:
       deploy:

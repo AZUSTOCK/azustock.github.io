@@ -71,17 +71,8 @@ python -m http.server -d .gh-pages-temp 8000
 
 ## 6. 通知與 CI 流程驗證（選用）
 
-```bash
-# 本地預覽 Discord Release 通知 payload
-python -m tools.notifications.discord_release
-```
-```bash
-python -m tools.notifications.discord_release --file logs\U1.7\U1.7.3\update.md --tag U1.7.3 --title "[REFACTOR] Unified site configuration, modularized tools and resource structure, and application fixes" --preview
-```
-```bash
-python -m tools.notifications.discord_release --file logs\U1.7\U1.7.3\update.md --tag U1.7.3 --title "[REFACTOR] Unified site configuration, modularized tools and resource structure, and application fixes" --json
-```
+Discord Release 推播與樣式設定已統一遷移至共用儲存庫 `AZUSTOCK/azu-workflows`（可在該 Repo 啟動 `embed_studio.bat` 本機即時預覽與調整色碼）。
 
-- [ ] Discord 通知本地預覽的 JSON payload 正常產出，標題階層（H3）與 `[STATUS]` 對應 Embed 顏色正確
+- [ ] 在 GitHub Actions 手動觸發 `Discord Release Notification`（不勾選 **Send to Discord**），確認 Job Summary 預覽內容與 `[STATUS]` 對應 Embed 顏色正確
 - [ ] 在非 `main` 分支透過 GitHub Actions 手動觸發 `deploy.yml`（`workflow_dispatch`），確認雲端建置、快取機制與 `public-site-inventory` artifact 皆正常產出（不會覆蓋正式站）
 - [ ] 若準備正式切換至新部署流程，確認 GitHub 儲存庫的 Pages Source 已設為 **GitHub Actions**

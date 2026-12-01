@@ -3,7 +3,6 @@ from copy import deepcopy
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -112,14 +111,6 @@ class SiteConfigTests(unittest.TestCase):
                 self.assertEqual(track_tags.normalize_tag('PATCH:2026-01-01')[0],'PATCH:2026-01-01')
                 self.assertEqual(track_tags.normalize_tag('NEW:2026-01-01')[0],'NEW')
 
-    def test_discord_loads_changed_color_in_fresh_process(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root=Path(tmp)
-            shutil.copytree(cfg.ROOT_DIR/'tools',root/'tools',ignore=shutil.ignore_patterns('__pycache__','.cache','public-site-inventory'))
-            self.config['themes']['dark']['--accent']='#123456'
-            (root/'tools/config/site_config.json').write_text(json.dumps(self.config),encoding='utf-8')
-            result=subprocess.check_output([sys.executable,'-c', 'from tools.notifications.discord_release import *; print(build_embed(Release(tag="U9", body="# [PATCH] Test"), Config())["embeds"][0]["color"])'],cwd=root,text=True)
-            self.assertEqual(int(result),0x123456)
 
 
 if __name__=='__main__':
