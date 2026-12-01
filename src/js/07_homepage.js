@@ -232,7 +232,7 @@ window.createTickerTag = function(tag, index) {
     change.textContent = `${up ? '▲ +' : '▼ -'}${(Math.random() * 3 + 0.1).toFixed(2)}%`;
     ticker.append(name, ' ', change);
     const separator = document.createElement('span');
-    separator.style.cssText = 'color: var(--muted); opacity: 0.5; margin: 0 10rem;';
+    separator.style.cssText = 'color: var(--muted); opacity: 0.5; margin: 0 10rem; cursor: default;';
     separator.textContent = '|';
     wrapper.append(ticker, separator);
     return wrapper;
@@ -681,7 +681,7 @@ async function loadProjects() {
                 whisper.className = 'kotoba-whisper';
                 whisper.innerHTML = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
                 const separator = document.createElement('span');
-                separator.style.cssText = 'color: var(--muted); opacity: 0.5; margin: 0 10rem;';
+                separator.style.cssText = 'color: var(--muted); opacity: 0.5; margin: 0 10rem; cursor: default;';
                 separator.textContent = '|';
                 wrapper.append(whisper, separator);
                 nodes.splice(Math.floor(Math.random() * (nodes.length + 1)), 0, wrapper);

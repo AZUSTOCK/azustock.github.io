@@ -21,7 +21,7 @@ if not __package__:
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
-from tools.common.web_server import LocalToolHandler
+from tools.common.web_server import LocalToolHandler, attach_auto_close
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -444,13 +444,12 @@ class LauncherManager:
             finally:
                 rc = proc.wait()
                 with self.lock:
-                    if st['proc'] is not proc:
-                        return
-                    st['elapsed'] = round(time.perf_counter() - st['started_mono'], 2)
-                    st['returncode'] = rc
-                    if st['status'] != 'stopped':
-                        st['status'] = 'ok' if rc == 0 else 'failed'
-                    st['proc'] = None
+                    if st['proc'] is proc:
+                        st['elapsed'] = round(time.perf_counter() - st['started_mono'], 2)
+                        st['returncode'] = rc
+                        if st['status'] != 'stopped':
+                            st['status'] = 'ok' if rc == 0 else 'failed'
+                        st['proc'] = None
 
         threading.Thread(target=_stream, daemon=True).start()
         with self.lock:
@@ -569,7 +568,8 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
     cout.stage('Azustock Tools Hub', f'本機工具中心已啟動：{url}', icon_key='rocket')
     cout.info(f'專案目錄：{manager.root}', icon_key='folder')
     cout.info('關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
-    if open_browser:
+    if open_browser and os.environ.get('AZUSTOCK_NO_BROWSER') != '1':
+        attach_auto_close(server)
         threading.Timer(0.3, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()

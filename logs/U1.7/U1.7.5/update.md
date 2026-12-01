@@ -10,6 +10,7 @@
 2. GitHub Sync Token Guide: Added `guide/github_sync_token_guide.md` (indexed in `guide/README.md` and Tools Hub) and clickable guide links in `tools/build/github_sync.py` 401/403/404 warnings.
 3. Build Timing Integration: Integrated `azucout` timer helpers (`start_timer`, `end_timer`, `timer`) into `generate_projects.py` for step-by-step build timing.
 4. Staging Dry-Run Flag: Added `--no-stage` option to `tools/deployment/prepare_public_site.py`.
+5. Auto-Close Local Servers: Added browser heartbeat detection in `tools/common/web_server.py` and `tools/launcher.py` so closing the browser tab automatically stops local `.bat` servers and running child tools.
 
 ## change / update
 1. License & Docs: Migrated root `LICENSE.md` and updated `guide/` verification checklists and color guides to reference `AZUSTOCK/azu-workflows`.
@@ -18,6 +19,7 @@
 
 ## fix
 1. PWA PDF Return Reload: Prevented unexpected page reloads when returning from external PDF views in PWA mode.
+2. Launcher `finally` Control Flow: Removed `return` inside the `finally` block of `LauncherManager.start_cli_task` in `tools/launcher.py` to resolve Pylance / PEP 765 warnings.
 
 ## remove
 1. Legacy Files & Unused i18n: Removed unused `i18n.js`, `locales/`, legacy media HTML tools, and `clean_contents.py`.
