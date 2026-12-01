@@ -43,7 +43,7 @@ python -m tools.deployment.prepare_public_site
 - [ ] 部署前檔案與資源驗證通過，無遺失檔案或無效路徑
 - [ ] `.gh-pages-temp/` 成功產出公開站點內容
 - [ ] `tools/public-site-inventory/` 正常產生 SHA-256 檔案清單報告
-- [ ] 確認公開共享資源皆已帶入：`content/`（`COPYRIGHT.md`、`credits.md`、`kotoba.md`、`quotes.md`）與 `config/`（`mermaid_styles.txt`）
+- [ ] 確認公開共享資源皆已帶入：根目錄 `LICENSE.md`、`content/`（`credits.md`、`kotoba.md`、`quotes.md`）與 `config/`（`mermaid_styles.txt`）
 - [ ] 確認內部與開發用檔案皆已排除：
   - `tools/`
   - `logs/`

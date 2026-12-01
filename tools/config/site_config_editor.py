@@ -21,6 +21,7 @@ from tools.build.debug_overrides import (
     read_local_debug_state,
     reset_local_debug_overrides,
 )
+from tools.common.backup_store import BackupStore, MAX_BACKUPS, build_unified_diff
 from tools.common.build_cache import atomic_write, file_lock
 from tools.common.json_utils import strict_json
 from tools.common.web_server import LocalToolHandler, serve_local_http
@@ -30,7 +31,6 @@ from tools.config import site_config as sc
 
 ENGINE_LOCK = threading.RLock()
 MAX_BODY_BYTES = 2 * 1024 * 1024
-MAX_BACKUPS = 30
 
 
 def _digest(text: str) -> str:
@@ -45,15 +45,7 @@ def _format_config(data: dict) -> str:
     return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
 
 
-def _build_diff(old_text: str, new_text: str, label: str = 'tools/config/site_config.json') -> str:
-    lines = list(difflib.unified_diff(
-        old_text.splitlines(keepends=True),
-        new_text.splitlines(keepends=True),
-        fromfile=f'a/{label}',
-        tofile=f'b/{label}',
-        n=3,
-    ))
-    return ''.join(lines)
+_build_diff = build_unified_diff
 
 
 class ConfigEditorEngine:
@@ -67,18 +59,12 @@ class ConfigEditorEngine:
     def _read_raw(self) -> str:
         return self.config_path.read_text(encoding='utf-8-sig')
 
+    @property
+    def _backups(self) -> BackupStore:
+        return BackupStore(self.backup_dir, max_backups=MAX_BACKUPS)
+
     def list_backups(self):
-        if not self.backup_dir.is_dir():
-            return []
-        items = []
-        for path in sorted(self.backup_dir.glob('site_config_*.json'), reverse=True)[:MAX_BACKUPS]:
-            stat = path.stat()
-            items.append({
-                'name': path.name,
-                'size': stat.st_size,
-                'modified_at': datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).isoformat(),
-            })
-        return items
+        return self._backups.list_backups()
 
     def get_state(self):
         with ENGINE_LOCK:
@@ -124,17 +110,11 @@ class ConfigEditorEngine:
             }
 
     def _write_backup(self, raw_text: str) -> str:
-        self.backup_dir.mkdir(parents=True, exist_ok=True)
-        stamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]
-        backup_path = self.backup_dir / f'site_config_{stamp}.json'
-        atomic_write(backup_path, raw_text)
-        old_files = sorted(self.backup_dir.glob('site_config_*.json'), reverse=True)[MAX_BACKUPS:]
-        for old in old_files:
-            try:
-                old.unlink()
-            except OSError:
-                pass
-        return backup_path.name
+        return self._backups.capture_workspace(
+            self.root,
+            source='site_config_editor',
+            config_path=self.config_path,
+        )
 
     def save(self, payload_config, *, expected_digest: str = '', run_inject: bool = False):
         with ENGINE_LOCK:
@@ -181,10 +161,8 @@ class ConfigEditorEngine:
 
     def preview_restore(self, backup_name: str):
         with ENGINE_LOCK:
-            target = (self.backup_dir / Path(backup_name).name).resolve()
-            if target.parent != self.backup_dir.resolve() or not target.is_file():
-                raise ValueError('找不到指定的備份檔案。')
-            backup_raw = target.read_text(encoding='utf-8-sig')
+            target, snap = self._backups.load_snapshot(backup_name)
+            backup_raw = snap['site_config']
             data = _strict_json(backup_raw)
             sc.validate_config(data)
             old_raw = self._read_raw()

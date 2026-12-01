@@ -1,3 +1,4 @@
+# Calls the shared reusable Discord release notification template in Kazekawa-azusa/azucout.
 name: Discord Release Notification
 
 on:
@@ -6,11 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag（留白使用最新正式 Release）'
-        type: string
+        description: "Release tag（留白使用最新正式 Release）"
         required: false
+        type: string
+        default: ""
       send:
-        description: '發送到 Discord（未勾選只預覽）'
+        description: "發送到 Discord（未勾選僅在 Summary 預覽）"
+        required: false
         type: boolean
         default: false
 
@@ -18,20 +21,10 @@ permissions:
   contents: read
 
 jobs:
-  notify:
-    runs-on: ubuntu-latest
-    steps:
-      # 使用預設分支的通知工具；舊 Release 也能套用最新版格式。
-      - name: Checkout notification tool
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.event.repository.default_branch }}
-          persist-credentials: false
-
-      - name: Send rich Discord embed
-        env:
-          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          INPUT_TAG: ${{ inputs.tag }}
-          INPUT_SEND: ${{ inputs.send }}
-        run: python3 -m tools.notifications.discord_release
+  discord-notify:
+    uses: Kazekawa-azusa/azucout/.github/workflows/reusable-discord-release.yml@main
+    with:
+      pypi_package: azubar
+      tag: ${{ inputs.tag || '' }}
+      send: ${{ inputs.send || false }}
+    secrets: inherit

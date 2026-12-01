@@ -29,7 +29,7 @@ LEGACY_RESOURCE_PATHS = {
 LEGACY_HASH_KEYS = {**LEGACY_RESOURCE_PATHS, 'changelogs': 'changelogs.json'}
 
 # Historical disk paths are independent of the stable/legacy cache IDs.
-PREVIOUS_RESOURCE_PATHS = {'mermaid_styles': ('assets/styles/mermaid_styles.txt',)}
+PREVIOUS_RESOURCE_PATHS = {'copyright': ('content/COPYRIGHT.md',), 'mermaid_styles': ('assets/styles/mermaid_styles.txt',)}
 
 def legacy_resource_locations(key):
     return (LEGACY_RESOURCE_PATHS[key], *PREVIOUS_RESOURCE_PATHS.get(key, ()))
@@ -142,6 +142,10 @@ def validate_config(config, svgs=None):
             raise ValueError(f'Invalid resource identifier: {key!r}')
         if key == 'mermaid_styles':
             valid_location = isinstance(value, str) and value.startswith('config/') and value.endswith('.txt')
+        elif key == 'copyright':
+            valid_location = isinstance(value, str) and value.endswith('.md') and (
+                value.startswith('content/') or '/' not in value
+            )
         elif key in LEGACY_RESOURCE_PATHS:
             valid_location = isinstance(value, str) and value.startswith('content/') and value.endswith('.md')
         else:

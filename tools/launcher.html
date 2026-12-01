@@ -500,7 +500,6 @@ function ensurePolling() {
         hub.taskCache[tid] = st;
       }));
       renderHomeGrids();
-  renderGuidesGrid();
       renderConsole();
       ensurePolling();
     } catch {
@@ -595,6 +594,7 @@ async function refreshStatus() {
   }
   renderQuickBar();
   renderHomeGrids();
+  renderGuidesGrid();
   if (hub.selectedTaskId) renderConsole();
   ensurePolling();
 }

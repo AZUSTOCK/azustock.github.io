@@ -84,7 +84,7 @@ const CONFIG = {
         "kotoba": "content/kotoba.md",
         "quotes": "content/quotes.md",
         "credits": "content/credits.md",
-        "copyright": "content/COPYRIGHT.md",
+        "copyright": "LICENSE.md",
         "mermaid_styles": "config/mermaid_styles.txt"
     },
     LEGACY_HASH_KEYS: {

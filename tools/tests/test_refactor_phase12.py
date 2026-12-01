@@ -175,5 +175,38 @@ class Phase12RefactorTests(unittest.TestCase):
             mgr.get_guide('../README.md')
 
 
+
+    def test_unified_backup_store_shared_between_config_editor_and_ui_studio(self):
+        from tools.config.site_config_editor import ConfigEditorEngine
+        from tools.ui_studio.ui_studio import UIStudioEngine
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'tools' / 'config').mkdir(parents=True)
+            for rel in ('tools/config/site_config.json', 'tools/config/svgs.json', 'main.js', 'style.css', 'index_local.html'):
+                (root / rel).write_text((cfg.ROOT_DIR / rel).read_text(encoding='utf-8'), encoding='utf-8')
+            ce = ConfigEditorEngine(root=root)
+            ui = UIStudioEngine(root=root)
+            self.assertEqual(ce.backup_dir, ui.backup_dir)
+
+            modified = deepcopy(cfg.CONFIG)
+            modified['frontend']['MARQUEE_SPEED'] = 99
+            res = ce.save(modified, run_inject=False)
+            self.assertTrue(res['saved'])
+            bname = res['backup']
+            ui_list = [b['name'] for b in ui.list_backups()]
+            self.assertIn(bname, ui_list)
+            ui.restore(bname, minify=False)
+            self.assertEqual(cfg.load_config(root / 'tools/config/site_config.json')['frontend']['MARQUEE_SPEED'],
+                             cfg.CONFIG['frontend']['MARQUEE_SPEED'])
+
+
+
+    def test_root_license_md_resource_and_legacy_locations(self):
+        self.assertEqual(cfg.RESOURCE_PATHS['copyright'], 'LICENSE.md')
+        self.assertTrue((cfg.ROOT_DIR / 'LICENSE.md').is_file())
+        self.assertIn('content/COPYRIGHT.md', cfg.legacy_resource_locations('copyright'))
+        self.assertIn('COPYRIGHT.md', cfg.legacy_resource_locations('copyright'))
+
+
 if __name__ == '__main__':
     unittest.main()
