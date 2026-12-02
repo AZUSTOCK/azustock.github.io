@@ -599,10 +599,13 @@
                 <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
                 <div class="field"><label>語系覆寫 (lang，選填)</label><input class="inp" id="f_lang" placeholder="如 ja / en / zh" /></div>
                 <div class="field"><label>最低系統版號 (min_sys_version)</label><input class="inp" id="f_min_sys" placeholder="如 U1.7.0" /></div>
-                <div class="field" id="f_default_sort_wrap" style="display:none;grid-column:span 2;"><label>專案文章預設排序 (default_sort)</label><select class="sel" id="f_default_sort"><option value="">預設 (asc 升冪)</option><option value="asc">asc（升冪）</option><option value="desc">desc（降冪）</option></select></div>
+                <div class="field"><label>副標／註記文字 (meta，選填)</label><input class="inp" id="f_meta" placeholder="顯示於卡片或分類標頭的輔助文字" /></div>
+                <div class="field" id="f_default_sort_wrap" style="display:none;"><label>預設排序方向 (default_sort)</label><select class="sel" id="f_default_sort"><option value="">依系統預設</option><option value="asc">asc（升冪）</option><option value="desc">desc（降冪）</option></select></div>
                 <div class="field" id="f_group_wrap" style="display:none;grid-column:span 2;"><label>所屬群組 (group — 對應上層專案 groups 設定)</label><select class="sel" id="f_group"><option value="">-- 未指定群組 --</option></select></div>
-                <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
+                <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><div style="display:flex;gap:8px;align-items:center;"><input class="inp" id="f_link" placeholder="https://..." style="flex:1;" /><label class="toggle" id="f_hide_link_wrap" style="display:none;flex-shrink:0;" title="不輸出外部連結至 all_projects.json"><input type="checkbox" id="f_hide_link" /> 隱藏連結 (hide_link)</label></div></div>
                 <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_cover" placeholder="cover.webp" style="flex:1;" /><button type="button" class="btn small" id="pickCoverBtn">選圖／製圖</button></div></div>
+                <div class="field" id="f_watermark_wrap" style="display:none;grid-column:span 2;"><label>分類浮水印圖片 (watermark_url — 選填)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_watermark_url" placeholder="如 watermark.webp 或 https://..." style="flex:1;" /><button type="button" class="btn small" id="pickWatermarkBtn">選圖／製圖</button></div></div>
+                <div class="field" id="f_github_wrap" style="display:none;grid-column:span 2;"><label>GitHub 同步設定 (github — 可填 repo 字串如 owner/repo 或 JSON 物件)</label><textarea class="ta compact" id="f_github" style="min-height:58px;" placeholder='例如 "AZUSTOCK/my-repo" 或 {"repo":"...","sync":["version","date"]}'></textarea></div>
               </div>
             </div>
           </section>
@@ -1340,6 +1343,7 @@ function addProjectGroupFromPreset(preset, insertIdx = -1) {
   selectedProjGroupId = gid;
   $("projectGroupsSection").classList.remove("collapsed");
   renderProjectGroupsEditor();
+  renderPalette();
   renderPalette();
   markChanged(-1, `已新增專案群組：${obj.title}`);
   scrollPreviewToGroup(gid, `已新增專案群組：${obj.title}`);
@@ -2737,12 +2741,20 @@ function populateEditor() {
   } else {
     grpWrap.style.display = "none";
   }
+  $("f_meta").value = draftDetail.meta ?? "";
   $("f_link").value = draftDetail.link ?? "";
+  $("f_hide_link_wrap").style.display = currentItem.kind === "project" ? "inline-flex" : "none";
+  $("f_hide_link").checked = Boolean(draftDetail.hide_link);
   $("f_cover").value = draftDetail.cover ?? "";
   $("f_cover").placeholder = currentItem.auto_cover_name ? `自動偵測：${currentItem.auto_cover_name}（留空沿用）` : "cover.webp";
+  $("f_watermark_wrap").style.display = currentItem.kind === "category" ? "flex" : "none";
+  $("f_watermark_url").value = draftDetail.watermark_url ?? "";
+  $("f_github_wrap").style.display = currentItem.kind === "project" ? "flex" : "none";
+  const ghVal = draftDetail.github;
+  $("f_github").value = ghVal ? (typeof ghVal === "string" ? ghVal : JSON.stringify(ghVal, null, 2)) : "";
   $("f_lang").value = draftDetail.lang ?? "";
   $("f_min_sys").value = draftDetail.min_sys_version ?? "";
-  $("f_default_sort_wrap").style.display = currentItem.kind === "project" ? "flex" : "none";
+  $("f_default_sort_wrap").style.display = (currentItem.kind === "project" || currentItem.kind === "category") ? "flex" : "none";
   $("f_default_sort").value = draftDetail.default_sort ?? "";
   $("f_key").value = draftDetail.required_key ?? "";
   $("f_lock_mode").value = draftDetail.lock_mode ?? "";
@@ -2899,8 +2911,10 @@ function performRedo() {
   ["f_desc", "description", false, false, renderPreviewKeyCheckboxes],
   ["f_date", "date", false, true, null],
   ["f_version", "version", false, true, null],
+  ["f_meta", "meta", false, false, null],
   ["f_link", "link", false, true, null],
   ["f_cover", "cover", false, true, renderMediaGrid],
+  ["f_watermark_url", "watermark_url", false, true, null],
   ["f_lang", "lang", false, true, null],
   ["f_min_sys", "min_sys_version", false, true, null],
   ["f_key", "required_key", false, true, renderPreviewKeyCheckboxes],
@@ -2912,6 +2926,20 @@ function performRedo() {
 });
 $("f_lock_mode").addEventListener("change", (e) => setFieldVal("lock_mode", e.target.value));
 $("f_default_sort").addEventListener("change", (e) => setFieldVal("default_sort", e.target.value));
+$("f_hide_link").addEventListener("change", (e) => {
+  if (e.target.checked) draftDetail.hide_link = true; else delete draftDetail.hide_link;
+  markChanged(-1, "已切換 hide_link");
+});
+$("f_github").addEventListener("change", (e) => {
+  const raw = e.target.value.trim();
+  if (!raw) { delete draftDetail.github; markChanged(-1, "已清除 github 設定"); return; }
+  if (raw.startsWith("{")) {
+    try { draftDetail.github = JSON.parse(raw); } catch { toast("github JSON 格式錯誤，請檢查括號或引號", true); return; }
+  } else {
+    draftDetail.github = raw;
+  }
+  markChanged(-1, "已更新 github 同步設定");
+});
 $("f_grant_key").addEventListener("input", (e) => {
   const parts = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
   if (!parts.length) delete draftDetail.key;
@@ -3456,116 +3484,6 @@ $("projectGroupsMount").addEventListener("click", (e) => {
     }
   }
 });
-function renderProjectGroupsEditor() {
-  const sec = $("projectGroupsSection");
-  if (!currentItem || currentItem.kind !== "project") { sec.style.display = "none"; return; }
-  sec.style.display = "block";
-  const groupsObj = (draftDetail && typeof draftDetail.groups === "object" && !Array.isArray(draftDetail.groups)) ? draftDetail.groups : {};
-  const entries = Object.entries(groupsObj);
-  const gColors = (treeData && treeData.group_colors) || {};
-  const colorVars = Object.keys(gColors);
-  const mount = $("projectGroupsMount");
-  if (!entries.length) {
-    mount.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;text-align:center;">目前尚未設定專案群組，點擊右上角「+ 新增群組」即可建立。</div>';
-    return;
-  }
-  mount.innerHTML = entries.map(([gid, g], idx) => {
-    const info = (g && typeof g === "object") ? g : {};
-    const curCol = String(info.color || "");
-    const resolvedHex = curCol.startsWith("var(") ? (gColors[curCol.slice(4, -1).trim()] || "#38bdf8") : (curCol || "#38bdf8");
-    const colOpts = ['<option value="">預設主題色</option>']
-      .concat(colorVars.map((cv) => `<option value="var(${cv})" ${curCol === `var(${cv})` ? "selected" : ""}>${cv} (${gColors[cv]})</option>`))
-      .join("");
-    return `
-      <div class="vblock" style="border-left:3px solid ${esc(resolvedHex)};">
-        <div class="vblock-head" style="cursor:default;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span class="color-dot" style="background:${esc(resolvedHex)};"></span>
-            <span class="vblock-badge">${esc(info.title || gid)} (${esc(gid)})</span>
-            ${info.default ? '<span class="mini staged">預設</span>' : ""}
-            ${info.highlight ? '<span class="mini">高光</span>' : ""}
-          </div>
-          <div class="vblock-actions">
-            <button type="button" class="btn small" data-pg-move="${idx}:-1" ${idx === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
-            <button type="button" class="btn small" data-pg-move="${idx}:1" ${idx === entries.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
-            <button type="button" class="btn small danger" data-pg-del="${esc(gid)}" title="刪除群組">${svgIcon("trashLg", "🗑")}</button>
-          </div>
-        </div>
-        <div class="grid-2">
-          <div class="field"><label>群組 ID (key)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="__id" value="${esc(gid)}" /></div>
-          <div class="field"><label>顯示標題 (title)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="title" value="${esc(info.title || "")}" /></div>
-          <div class="field" style="grid-column:span 2;"><label>群組摘要 (description)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="description" value="${esc(info.description || "")}" /></div>
-          <div class="field"><label>群組顏色變數 (color)</label><select class="sel" data-pg-id="${esc(gid)}" data-pg-k="color">${colOpts}</select></div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:16px;">
-            <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="default" ${info.default ? "checked" : ""} /> 預設群組</label>
-            <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="highlight" ${info.highlight ? "checked" : ""} /> 高光</label>
-          </div>
-        </div>
-      </div>`;
-  }).join("");
-}
-
-$("addProjectGroupBtn").addEventListener("click", () => {
-  if (!draftDetail) return;
-  draftDetail.groups = (draftDetail.groups && typeof draftDetail.groups === "object" && !Array.isArray(draftDetail.groups)) ? draftDetail.groups : {};
-  let n = Object.keys(draftDetail.groups).length + 1;
-  while (draftDetail.groups["group_" + n]) n++;
-  const gid = "group_" + n;
-  draftDetail.groups[gid] = { title: "新群組 " + n, description: "", color: `var(--group-c${((n - 1) % 5) + 1})` };
-  renderProjectGroupsEditor();
-  markChanged(-1, "已新增專案群組");
-});
-
-$("projectGroupsMount").addEventListener("input", (e) => {
-  const el = e.target;
-  const gid = el.dataset.pgId, k = el.dataset.pgK;
-  if (!gid || !k || k === "__id" || el.tagName === "SELECT" || el.type === "checkbox") return;
-  if (!draftDetail.groups || !draftDetail.groups[gid]) return;
-  draftDetail.groups[gid][k] = el.value;
-  markChanged(-1, `已更新群組 ${gid}`);
-});
-
-$("projectGroupsMount").addEventListener("change", (e) => {
-  const el = e.target;
-  const gid = el.dataset.pgId, k = el.dataset.pgK;
-  if (!gid || !k || !draftDetail.groups || !draftDetail.groups[gid]) return;
-  if (k === "__id") {
-    const nextId = el.value.trim();
-    if (!nextId || nextId === gid || draftDetail.groups[nextId]) { el.value = gid; return; }
-    const rebuilt = {};
-    for (const [ok, ov] of Object.entries(draftDetail.groups)) rebuilt[ok === gid ? nextId : ok] = ov;
-    draftDetail.groups = rebuilt;
-    renderProjectGroupsEditor(); markChanged(-1, `已重新命名群組 ${nextId}`);
-  } else if (el.type === "checkbox") {
-    if (k === "default" && el.checked) {
-      Object.values(draftDetail.groups).forEach((g) => { if (g && typeof g === "object") delete g.default; });
-    }
-    if (el.checked) draftDetail.groups[gid][k] = true; else delete draftDetail.groups[gid][k];
-    renderProjectGroupsEditor(); markChanged(-1, `已更新群組 ${gid}`);
-  } else if (el.tagName === "SELECT") {
-    if (el.value) draftDetail.groups[gid][k] = el.value; else delete draftDetail.groups[gid][k];
-    renderProjectGroupsEditor(); markChanged(-1, `已更新群組顏色 ${gid}`);
-  }
-});
-
-$("projectGroupsMount").addEventListener("click", (e) => {
-  const btn = e.target.closest("button");
-  if (!btn || !draftDetail.groups) return;
-  if (btn.dataset.pgDel) {
-    delete draftDetail.groups[btn.dataset.pgDel];
-    if (!Object.keys(draftDetail.groups).length) delete draftDetail.groups;
-    renderProjectGroupsEditor(); markChanged(-1, "已刪除專案群組");
-  } else if (btn.dataset.pgMove) {
-    const [idx, d] = btn.dataset.pgMove.split(":").map(Number);
-    const entries = Object.entries(draftDetail.groups);
-    const ni = idx + d;
-    if (ni >= 0 && ni < entries.length) {
-      [entries[idx], entries[ni]] = [entries[ni], entries[idx]];
-      draftDetail.groups = Object.fromEntries(entries);
-      renderProjectGroupsEditor(); markChanged(-1, "已調整專案群組順序");
-    }
-  }
-});
 
 /* ---- Guide & Version Help Modal ---- */
 function renderGuideMarkdown(md) {
@@ -3718,6 +3636,10 @@ function applyPickedMediaPath(relWebpPath) {
     $("f_cover").value = cleanRel;
     renderMediaGrid();
     markChanged(-1, "已更換封面圖片");
+  } else if (pickerTarget === "watermark") {
+    draftDetail.watermark_url = cleanRel;
+    $("f_watermark_url").value = cleanRel;
+    markChanged(-1, "已更換分類浮水印圖片");
   } else if (pickerTarget.startsWith("block:")) {
     const i = Number(pickerTarget.split(":")[1]);
     if (parsedBlocks[i]) {
@@ -3781,6 +3703,7 @@ function openMediaPicker(target) {
 }
 
 $("pickCoverBtn").addEventListener("click", () => openMediaPicker("cover"));
+$("pickWatermarkBtn").addEventListener("click", () => openMediaPicker("watermark"));
 $("closePickerBtn").addEventListener("click", () => $("mediaPickerModal").classList.remove("open"));
 $("pickerTabBrowse").addEventListener("click", () => { setPickerTab("browse"); renderPickerFolders(); });
 $("pickerTabCrop").addEventListener("click", () => setPickerTab("crop"));
