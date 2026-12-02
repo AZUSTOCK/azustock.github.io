@@ -181,8 +181,21 @@ class LauncherManager:
         }
         self._tool_map = {t['id']: t for t in WEB_TOOLS}
         self._help_cache = {}
-        threading.Thread(target=resolve_all_tool_versions, args=(self.root,), daemon=True).start()
+        threading.Thread(target=self._warmup_versions, daemon=True).start()
         atexit.register(self.stop_all)
+
+    def _warmup_versions(self):
+        try:
+            resolve_all_tool_versions(self.root)
+            for tid, paths in self._TASK_WATCH_PATHS.items():
+                resolve_tool_version(tid, self.root, watch_paths=paths)
+            guide_dir = self.root / 'guide'
+            if guide_dir.is_dir():
+                for p in guide_dir.iterdir():
+                    if p.is_file() and p.suffix.lower() == '.md':
+                        resolve_tool_version(f'guide:{p.name}', self.root, watch_paths=(f'guide/{p.name}',))
+        except Exception:
+            pass
 
     def _module_exists(self, module: str) -> bool:
         rel = Path(*module.split('.'))
@@ -282,6 +295,7 @@ class LauncherManager:
                 'file': p.name,
                 'title': title,
                 'summary': summary or f'檢視 guide/{p.name}',
+                'version_info': resolve_tool_version(f'guide:{p.name}', self.root, watch_paths=(f'guide/{p.name}',)),
             })
         return items
 
@@ -304,7 +318,12 @@ class LauncherManager:
             if s.startswith('# '):
                 title = s[2:].strip()
                 break
-        return {'file': target.name, 'title': title, 'markdown': raw}
+        return {
+            'file': target.name,
+            'title': title,
+            'markdown': raw,
+            'version_info': resolve_tool_version(f'guide:{target.name}', self.root, watch_paths=(f'guide/{target.name}',)),
+        }
 
     def get_task_status(self, task_id: str) -> dict:
         if task_id not in self.task_states:

@@ -260,6 +260,14 @@
     .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
     .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
     @keyframes dotWave { 0%, 20% { opacity: 0.2; } 50% { opacity: 1; } 100% { opacity: 0.2; } }
+      .ver-pill {
+      font-family: ui-monospace, Consolas, monospace; font-size: 11px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(56,189,248,.35);
+      background: rgba(56,189,248,.12); color: #7dd3fc; white-space: nowrap;
+    }
+    .ver-pill.dev { border-color: rgba(251,191,36,.42); background: rgba(251,191,36,.12); color: #fbbf24; }
+    [data-theme="light"] .ver-pill { background: rgba(2,132,199,.1); border-color: rgba(2,132,199,.32); color: #0369a1; }
+    [data-theme="light"] .ver-pill.dev { background: rgba(217,119,6,.1); border-color: rgba(217,119,6,.35); color: #b45309; }
   </style>
 </head>
 <body>
@@ -482,7 +490,7 @@ function renderHomeGrids() {
         <div class="card-top">
           <span class="num-pill">${task.num}</span>
           <span style="display:inline-flex;gap:5px;align-items:center;">
-            ${tvi && tvi.version ? `<span class="tag" style="font-family:ui-monospace,Consolas,monospace;color:${tvi.status === 'released' ? '#7dd3fc' : '#fbbf24'};" title="主站：${tvi.site_version || '-'}｜狀態：${tvi.status}">${tvi.version}</span>` : ''}
+            ${tvi && tvi.version ? `<span class="ver-pill ${tvi.status === 'released' ? 'released' : 'dev'}" title="主站：${tvi.site_version || '-'}｜狀態：${tvi.status}">${escapeHtml(tvi.version)}</span>` : ''}
             <span class="tag">指令</span>
           </span>
         </div>
@@ -524,17 +532,18 @@ function renderConsole() {
   const stopBtn = document.getElementById('console-stop-btn');
   const clearBtn = document.getElementById('console-clear-btn');
 
+  const verTag = (st.version_info && st.version_info.version) ? ` [${st.version_info.version}]` : '';
   const timeTag = st.started_at ? ` · ${st.started_at}` : '';
   if (st.status === 'running') {
-    title.textContent = `⏳ 執行中：[${st.num}] ${st.name}（已耗時 ${st.elapsed ?? 0}s${timeTag}）`;
+    title.textContent = `⏳ 執行中：[${st.num}] ${st.name}${verTag}（已耗時 ${st.elapsed ?? 0}s${timeTag}）`;
   } else if (st.status === 'ok') {
-    title.textContent = `✅ 完成：[${st.num}] ${st.name}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
+    title.textContent = `✅ 完成：[${st.num}] ${st.name}${verTag}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
   } else if (st.status === 'failed') {
-    title.textContent = `❌ 失敗：[${st.num}] ${st.name}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
+    title.textContent = `❌ 失敗：[${st.num}] ${st.name}${verTag}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
   } else if (st.status === 'stopped') {
-    title.textContent = `■ 已停止：[${st.num}] ${st.name}（耗時 ${st.elapsed}s${timeTag}）`;
+    title.textContent = `■ 已停止：[${st.num}] ${st.name}${verTag}（耗時 ${st.elapsed}s${timeTag}）`;
   } else {
-    title.textContent = `📋 [${st.num}] ${st.name}（尚未執行）`;
+    title.textContent = `📋 [${st.num}] ${st.name}${verTag}（尚未執行）`;
   }
 
   runBtn.style.display = st.status === 'running' ? 'none' : 'inline-flex';
@@ -759,107 +768,8 @@ function escapeHtml(str) {
   return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-function renderInlineMarkdown(text) {
-  let s = escapeHtml(text);
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
-    const cleanHref = href.trim();
-    if (/^\.?\/?[\w.-]+\.md$/i.test(cleanHref)) {
-      const target = cleanHref.replace(/^\.\//, '');
-      return `<a href="#" data-guide-link="${escapeHtml(target)}">${label}</a>`;
-    }
-    if (/^https?:\/\//i.test(cleanHref)) {
-      return `<a href="${escapeHtml(cleanHref)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-    }
-    return `<span>${label}</span>`;
-  });
-  return s;
-}
-
 function renderGuideMarkdown(md) {
-  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
-  const html = [];
-  const headings = [];
-  let inCode = false;
-  let codeBuf = [];
-  let listType = null;
-  let tableRows = [];
-
-  const flushList = () => {
-    if (!listType) return;
-    html.push(listType === 'ol' ? '</ol>' : '</ul>');
-    listType = null;
-  };
-  const flushTable = () => {
-    if (!tableRows.length) return;
-    const parseRow = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-    const header = parseRow(tableRows[0]);
-    const bodyStart = (tableRows[1] && /^\|?[\s:|-]+\|?$/.test(tableRows[1].trim())) ? 2 : 1;
-    let tbl = '<table><thead><tr>' + header.map(c => `<th>${renderInlineMarkdown(c)}</th>`).join('') + '</tr></thead><tbody>';
-    for (let i = bodyStart; i < tableRows.length; i++) {
-      const cols = parseRow(tableRows[i]);
-      tbl += '<tr>' + cols.map(c => `<td>${renderInlineMarkdown(c)}</td>`).join('') + '</tr>';
-    }
-    tbl += '</tbody></table>';
-    html.push(tbl);
-    tableRows = [];
-  };
-
-  for (const raw of lines) {
-    if (/^```/.test(raw.trim())) {
-      flushList(); flushTable();
-      if (!inCode) { inCode = true; codeBuf = []; }
-      else { html.push(`<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`); inCode = false; }
-      continue;
-    }
-    if (inCode) { codeBuf.push(raw); continue; }
-
-    if (raw.trim().startsWith('|') && raw.trim().includes('|')) {
-      flushList();
-      tableRows.push(raw);
-      continue;
-    }
-    flushTable();
-
-    const hMatch = raw.match(/^(#{1,3})\s+(.+)$/);
-    if (hMatch) {
-      flushList();
-      const level = hMatch[1].length;
-      const text = hMatch[2].trim();
-      const id = `guide-h-${headings.length + 1}`;
-      headings.push({ id, level, text });
-      html.push(`<h${level} id="${id}">${renderInlineMarkdown(text)}</h${level}>`);
-      continue;
-    }
-
-    if (/^>\s?/.test(raw.trim())) {
-      flushList();
-      html.push(`<blockquote>${renderInlineMarkdown(raw.trim().replace(/^>\s?/, ''))}</blockquote>`);
-      continue;
-    }
-
-    const ulMatch = raw.match(/^\s*[-*]\s+(.+)$/);
-    if (ulMatch) {
-      if (listType !== 'ul') { flushList(); html.push('<ul>'); listType = 'ul'; }
-      html.push(`<li>${renderInlineMarkdown(ulMatch[1])}</li>`);
-      continue;
-    }
-    const olMatch = raw.match(/^\s*\d+\.\s+(.+)$/);
-    if (olMatch) {
-      if (listType !== 'ol') { flushList(); html.push('<ol>'); listType = 'ol'; }
-      html.push(`<li>${renderInlineMarkdown(olMatch[1])}</li>`);
-      continue;
-    }
-
-    flushList();
-    if (!raw.trim()) continue;
-    html.push(`<p>${renderInlineMarkdown(raw.trim())}</p>`);
-  }
-  flushList();
-  flushTable();
-  if (inCode) html.push(`<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`);
-  return { html: html.join('\n'), headings };
+  return window.azuRenderMarkdown(md, { headingPrefix: 'guide-h-', enableGuideLinks: true });
 }
 
 function renderGuidesGrid() {
@@ -872,8 +782,11 @@ function renderGuidesGrid() {
     card.innerHTML = `
       <div>
         <div class="card-top">
-          <span class="num-pill">📖</span>
-          <span class="tag">${escapeHtml(g.file)}</span>
+          <span class="num-pill" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+          <span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+            ${g.version_info && g.version_info.version ? `<span class="ver-pill ${g.version_info.status === 'released' ? 'released' : 'dev'}" title="主站：${escapeHtml(g.version_info.site_version || '-')}｜狀態：${escapeHtml(g.version_info.status || '-')}">${escapeHtml(g.version_info.version)}</span>` : ''}
+            <span class="tag">${escapeHtml(g.file)}</span>
+          </span>
         </div>
         <h3>${escapeHtml(g.title)}</h3>
         <p>${escapeHtml(g.summary)}</p>
@@ -900,7 +813,9 @@ async function openGuideModal(filename) {
   ).join('');
 
   hub.activeGuideFile = filename;
-  pill.textContent = `guide/${filename}`;
+  const gMeta = hub.guides.find(x => x.file === filename);
+  const gVer = gMeta && gMeta.version_info && gMeta.version_info.version ? ` · ${gMeta.version_info.version}` : '';
+  pill.textContent = `guide/${filename}${gVer}`;
   content.innerHTML = '<p style="color:var(--muted);">載入指南中...</p>';
   tocList.innerHTML = '';
   overlay.classList.add('show');

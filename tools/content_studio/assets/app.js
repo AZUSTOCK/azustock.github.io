@@ -1235,42 +1235,7 @@ $("confirmCreateBtn").addEventListener("click", async () => {
 
 /* ---- Guide & Version Help Modal ---- */
 function renderGuideMarkdown(md) {
-  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
-  const out = [];
-  const toc = [];
-  let hIdx = 0, listTag = "";
-  const fmtInline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
-  const closeList = () => { if (listTag) { out.push(`</${listTag}>`); listTag = ""; } };
-  for (const raw of lines) {
-    const t = raw.trim();
-    if (!t) { closeList(); continue; }
-    if (t.startsWith("### ")) {
-      closeList();
-      const title = t.slice(4).trim();
-      const id = "help-h-" + (++hIdx);
-      out.push(`<h3 id="${id}">${fmtInline(title)}</h3>`);
-    } else if (t.startsWith("## ")) {
-      closeList();
-      const title = t.slice(3).trim();
-      const id = "help-h-" + (++hIdx);
-      toc.push({ id, title });
-      out.push(`<h2 id="${id}">${fmtInline(title)}</h2>`);
-    } else if (t.startsWith("# ")) {
-      closeList();
-      out.push(`<h1 id="help-top">${fmtInline(t.slice(2).trim())}</h1>`);
-    } else if (/^[-*] /.test(t)) {
-      if (listTag !== "ul") { closeList(); out.push("<ul>"); listTag = "ul"; }
-      out.push(`<li>${fmtInline(t.slice(2).trim())}</li>`);
-    } else if (/^\d+\.\s+/.test(t)) {
-      if (listTag !== "ol") { closeList(); out.push("<ol>"); listTag = "ol"; }
-      out.push(`<li>${fmtInline(t.replace(/^\d+\.\s+/, ""))}</li>`);
-    } else {
-      closeList();
-      out.push(`<p>${fmtInline(t)}</p>`);
-    }
-  }
-  closeList();
-  return { html: out.join("\n"), toc };
+  return window.azuRenderMarkdown(md, { headingPrefix: "help-h-" });
 }
 
 $("helpBtn").addEventListener("click", async () => {

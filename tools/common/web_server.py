@@ -243,6 +243,24 @@ def resolve_all_tool_versions(root_dir: Path | str | None = None) -> dict[str, d
     return {tid: resolve_tool_version(tid, root_dir) for tid in TOOL_VERSION_WATCH_PATHS}
 
 
+_SHARED_MD_CACHE = {'mtime': None, 'bytes': b''}
+
+
+def _build_shared_md_script_bytes() -> bytes:
+    md_path = Path(__file__).resolve().parent / 'assets' / 'markdown.js'
+    try:
+        mtime = md_path.stat().st_mtime
+        if _SHARED_MD_CACHE['mtime'] == mtime and _SHARED_MD_CACHE['bytes']:
+            return _SHARED_MD_CACHE['bytes']
+        js_src = md_path.read_text(encoding='utf-8').replace('</script>', '<\/script>')
+        script = f'<script>{js_src}</script>'.encode('utf-8')
+        _SHARED_MD_CACHE['mtime'] = mtime
+        _SHARED_MD_CACHE['bytes'] = script
+        return script
+    except Exception:
+        return b''
+
+
 def _build_svgs_script_bytes() -> bytes:
     svgs = load_site_svgs()
     payload = json.dumps(svgs, ensure_ascii=False).replace('</', '<\\/')
@@ -336,9 +354,11 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             'if(target){if(target.tagName==="H1")target.appendChild(pill);else target.insertAdjacentElement("afterend",pill);}'
             '});})();</script>'
         ).encode('utf-8')
+        md_script = b'' if b'azuRenderMarkdown' in html_bytes else _build_shared_md_script_bytes()
+        bundle = snippet + md_script
         if b'</head>' in html_bytes:
-            return html_bytes.replace(b'</head>', snippet + b'</head>', 1)
-        return snippet + html_bytes
+            return html_bytes.replace(b'</head>', bundle + b'</head>', 1)
+        return bundle + html_bytes
 
     def _send_html(self, html_bytes: bytes, *, code: int = 200, extra_headers: dict | None = None):
         if b'window.AZU_SVGS=' not in html_bytes:
