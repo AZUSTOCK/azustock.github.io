@@ -218,6 +218,28 @@ def _list_folder_media(folder: Path) -> list[dict]:
     return items
 
 
+def _load_group_colors() -> dict[str, str]:
+    """從主站 style.css 動態讀取 --group-c* 暗色主題變數對應色碼（單一真實來源）。"""
+    css_file = ROOT_DIR / 'style.css'
+    if not css_file.is_file():
+        return {}
+    colors: dict[str, str] = {}
+    for k, v in re.findall(r'(--group-c[0-9a-zA-Z_-]+)\s*:\s*([^;]+);', css_file.read_text(encoding='utf-8', errors='ignore')):
+        if k not in colors:
+            colors[k] = v.strip()
+    return colors
+
+
+def _resolve_group_color(raw_color: str, group_colors: dict[str, str]) -> str:
+    s = str(raw_color or '').strip()
+    if not s:
+        return ''
+    m = re.match(r'^var\(\s*(--[a-zA-Z0-9_-]+)\s*\)$', s)
+    if m:
+        return group_colors.get(m.group(1), '')
+    return s
+
+
 def scan_content_tree() -> dict:
     """掃描 projects/ 目錄樹並整合 site_config 狀態標籤與全站金鑰清單。"""
     cfg = site_cfg.load_config()
@@ -225,6 +247,7 @@ def scan_content_tree() -> dict:
     expirable_tags = list(cfg.get('status', {}).get('expirable_tags', []))
     themes = cfg.get('themes', {})
     sensitive_templates = list((cfg.get('sensitive_templates') or {}).keys())
+    group_colors = _load_group_colors()
 
     known_keys: set[str] = set()
     categories = []
@@ -280,7 +303,7 @@ def scan_content_tree() -> dict:
                             group=eff_grp,
                             group_is_default=bool(not raw_grp and default_grp),
                             group_title=str(g_meta.get('title') or eff_grp),
-                            group_color=str(g_meta.get('color') or ''),
+                            group_color=_resolve_group_color(str(g_meta.get('color') or ''), group_colors),
                             _group_rank=grp_rank,
                         ))
                     is_desc = str(p_detail.get('default_sort') or '').strip().lower() == 'desc'
@@ -304,6 +327,7 @@ def scan_content_tree() -> dict:
         'tag_expire_days': site_cfg.TAG_EXPIRE_DAYS,
         'themes': list(themes.keys()),
         'site_version': _read_site_version(),
+        'group_colors': group_colors,
     }
 
 
@@ -706,12 +730,36 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
 <title>Preview</title>
 <link rel="stylesheet" href="/site-assets/style.css" />
 <style>
-  html, body { margin: 0; padding: 14px 16px 120px; min-height: 100%; overflow-x: hidden; scroll-behavior: smooth; }
-  body::before, body::after { pointer-events: none; }
+  html { overflow-x: hidden; scrollbar-width: thin; scrollbar-gutter: stable; }
+  body {
+    margin: 0 !important; padding: 54px 18px 120px !important; min-height: 100vh;
+    overflow-x: hidden !important; scroll-behavior: smooth;
+    background: var(--bg-color, #0f141c) !important; background-image: none !important;
+  }
+  body::before, body::after { display: none !important; content: none !important; }
+  *::-webkit-scrollbar { width: 7px; height: 7px; }
+  *::-webkit-scrollbar-track { background: transparent; }
+  *::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.35); border-radius: 999px; }
   #lightbox-modal:not(.active):not(.show) { display: none !important; }
-  #pv-toc-bar {
-    position: fixed; top: 10px; right: 12px; z-index: 900;
-    display: flex; align-items: center; gap: 8px;
+  #pv-top-strip {
+    position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 900;
+    display: flex; align-items: center; padding: 0 12px;
+    background: rgba(15, 20, 28, 0.86); backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+  #toc-mount-point { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; }
+  #toc-mount-point .toc-dropdown { right: 0; left: auto; }
+  #pv-pwa-pill {
+    display: none; font: 700 11px/1 system-ui, sans-serif; padding: 4px 9px; border-radius: 999px;
+    background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45);
+  }
+  html.is-debug-pwa #pv-pwa-pill { display: inline-flex; align-items: center; gap: 5px; }
+  html.is-debug-pwa body { padding-top: 64px !important; }
+  html.is-debug-pwa #pv-top-strip { padding-top: 10px; height: 52px; }
+  .pv-groups-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 14px 0; }
+  .pv-grp-card {
+    padding: 11px 13px; border-radius: 10px; background: var(--card, #161d28);
+    border: 1px solid var(--border, #2a3649); border-left: 4px solid var(--accent, #38bdf8);
   }
   .pv-card {
     border: 1px solid var(--border, #2a3649); border-radius: 12px; overflow: hidden;
@@ -815,7 +863,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
 </head>
 <body>
   <div id="pv-hud"></div>
-  <div id="pv-toc-bar"><div id="toc-mount-point"></div></div>
+  <div id="pv-top-strip"><span id="pv-pwa-pill">PWA Standalone · 375px 安全區模擬中</span><div id="toc-mount-point"></div></div>
   <div id="pv-card-mount"></div>
   <div id="pv-article-mount" class="markdown-body"></div>
   __SITE_LIGHTBOX_HTML__
@@ -895,6 +943,20 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       setTimeout(() => target.classList.remove('pv-active-flash'), 1600);
     }
   }
+  function scrollToGroupCard(groupId, label) {
+    const artMount = document.getElementById('pv-article-mount');
+    if (!artMount || !groupId) return;
+    if (label) showHud(label);
+    const card = Array.from(artMount.querySelectorAll('.pv-grp-card')).find((el) => el.dataset.groupId === groupId);
+    if (card) {
+      try {
+        const y = Math.max(0, card.getBoundingClientRect().top + window.scrollY - 60);
+        window.scrollTo({ top: y, behavior: 'smooth' });
+      } catch {}
+      card.classList.add('pv-active-flash');
+      setTimeout(() => card.classList.remove('pv-active-flash'), 1600);
+    }
+  }
   function findAnchorIdxForNode(node) {
     const artMount = document.getElementById('pv-article-mount');
     if (!artMount || !node || !artMount.contains(node)) return -1;
@@ -915,7 +977,9 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     const theme = msg.theme || 'dark';
     document.documentElement.dataset.theme = theme;
     window.DEBUG_FORCE_PWA = Boolean(msg.pwaMode);
+    window.DEBUG_FORCE_TOUCH = Boolean(msg.pwaMode);
     document.documentElement.classList.toggle('is-debug-pwa', window.DEBUG_FORCE_PWA);
+    document.documentElement.classList.toggle('is-touch-device', window.DEBUG_FORCE_PWA);
     window._previewKeyMode = msg.keyMode || 'locked';
     window._previewUnlockedKeys = new Set(msg.unlockedKeys || []);
 
@@ -996,6 +1060,20 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
         if (rb) rb.onclick = () => { if (_lastMsg) renderPreviewMsg(_lastMsg); };
         return;
       }
+    } else if (detail.groups && typeof detail.groups === 'object' && Object.keys(detail.groups).length) {
+      const grpCards = Object.entries(detail.groups).map(([gid, g]) => {
+        const col = (g && g.color) ? g.color : 'var(--accent, #38bdf8)';
+        const flags = [g && g.default ? '預設群組' : '', g && g.highlight ? '高光' : ''].filter(Boolean).join(' · ');
+        return `<div class="pv-grp-card" data-group-id="${esc(gid)}" style="border-left-color:${esc(col)};">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
+            <strong style="color:${esc(col)};font-size:14px;">${renderCardInline((g && g.title) || gid)}</strong>
+            <code style="font-size:10.5px;opacity:.7;">${esc(gid)}</code>
+          </div>
+          <div style="font-size:12px;opacity:.82;">${renderCardInline((g && g.description) || '')}</div>
+          ${flags ? `<div style="font-size:10.5px;margin-top:6px;opacity:.75;">${esc(flags)}</div>` : ''}
+        </div>`;
+      }).join('');
+      artMount.innerHTML = `<h3 style="margin:6px 0 8px;font-size:13.5px;opacity:.85;">專案群組預覽 (groups)</h3><div class="pv-groups-preview">${grpCards}</div>`;
     } else {
       artMount.innerHTML = '';
     }
@@ -1023,14 +1101,23 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     if (!_inspectOn) return;
     const artMount = document.getElementById('pv-article-mount');
     if (!artMount || !artMount.contains(e.target) || e.target === artMount) return;
-    let topEl = e.target;
-    while (topEl.parentElement && topEl.parentElement !== artMount) topEl = topEl.parentElement;
+    const grpCard = e.target.closest('.pv-grp-card[data-group-id]');
+    let topEl = grpCard || e.target;
+    if (!grpCard) {
+      while (topEl.parentElement && topEl.parentElement !== artMount) topEl = topEl.parentElement;
+    }
     if (_hoverEl && _hoverEl !== topEl) _hoverEl.classList.remove('pv-inspect-hover');
     _hoverEl = topEl;
     _hoverEl.classList.add('pv-inspect-hover');
   });
   document.addEventListener('click', (e) => {
     if (!_inspectOn) return;
+    const grpCard = e.target.closest('.pv-grp-card[data-group-id]');
+    if (grpCard) {
+      e.preventDefault(); e.stopPropagation();
+      window.parent.postMessage({ type: 'select-group', groupId: grpCard.dataset.groupId }, window.location.origin);
+      return;
+    }
     const idx = findAnchorIdxForNode(e.target);
     if (idx >= 0) {
       e.preventDefault(); e.stopPropagation();
@@ -1042,6 +1129,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     const msg = ev.data || {};
     if (msg.type === 'render-preview') renderPreviewMsg(msg);
     else if (msg.type === 'scroll-to-block') scrollToBlockAnchor(Number(msg.blockIdx), msg.label || '');
+    else if (msg.type === 'scroll-to-group') scrollToGroupCard(String(msg.groupId || ''), msg.label || '');
     else if (msg.type === 'set-inspect-mode') {
       _inspectOn = Boolean(msg.enabled);
       document.body.classList.toggle('pv-inspect-on', _inspectOn);

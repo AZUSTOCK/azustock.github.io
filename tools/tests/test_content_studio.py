@@ -136,5 +136,34 @@ class ContentStudioTests(unittest.TestCase):
             srv.server_close()
 
 
+
+    def test_launcher_injects_auto_close_and_shuts_down_on_bye(self):
+        import threading, urllib.request
+        from http.server import ThreadingHTTPServer
+        from tools.launcher import LauncherManager, create_handler, HERE as LAUNCHER_HERE
+        from tools.common.web_server import attach_auto_close
+
+        mgr = LauncherManager(root=LAUNCHER_HERE.parent)
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), create_handler(mgr, LAUNCHER_HERE / 'launcher.html'))
+        port = srv.server_address[1]
+        attach_auto_close(srv, startup_grace=10.0, bye_grace=0.5, idle_timeout=600.0)
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            html = urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=3).read().decode('utf-8')
+            self.assertIn('/__azu_heartbeat', html)
+            self.assertIn('/__azu_bye', html)
+            req = urllib.request.Request(f'http://127.0.0.1:{port}/__azu_bye', data=b'{}', method='POST')
+            urllib.request.urlopen(req, timeout=3).read()
+            th.join(timeout=3.0)
+            self.assertFalse(th.is_alive(), 'Launcher server should shut down after /__azu_bye')
+        finally:
+            try:
+                srv.shutdown()
+                srv.server_close()
+            except Exception:
+                pass
+
+
 if __name__ == '__main__':
     unittest.main()

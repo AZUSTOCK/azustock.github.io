@@ -214,6 +214,20 @@ def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float =
             if cancel_bye:
                 state['bye_at'] = 0.0
 
+        def _send_bytes(self, code: int, content_type: str, body: bytes, *, extra_headers: dict | None = None):
+            path_only = self.path.split('?', 1)[0]
+            if (
+                code == 200
+                and content_type.startswith('text/html')
+                and path_only in ('/', '/index.html')
+                and b'/__azu_heartbeat' not in body
+            ):
+                if b'</body>' in body:
+                    body = body.replace(b'</body>', _HEARTBEAT_SNIPPET + b'</body>', 1)
+                else:
+                    body = body + _HEARTBEAT_SNIPPET
+            return super()._send_bytes(code, content_type, body, extra_headers=extra_headers)
+
         def do_GET(self):
             path_only = self.path.split('?', 1)[0]
             # 僅在真正重新載入主頁面（F5）時取消 bye_at，避免背景輪詢 /api/status 誤取消關閉！

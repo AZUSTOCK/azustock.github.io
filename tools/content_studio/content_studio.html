@@ -293,6 +293,21 @@
   .diff-preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .diff-preview-pane { display: flex; flex-direction: column; gap: 6px; }
   .diff-preview-pane iframe { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 8px; background: #0f141c; }
+  .grid-2 { align-items: end; }
+  .field-head { min-height: 22px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .tracker-subbox {
+    padding: 10px 11px; border-radius: 8px; margin-bottom: 10px;
+    background: rgba(15, 20, 30, 0.65); border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+  }
+  .tracker-subbox:last-child { margin-bottom: 0; }
+  .tracker-subbox.sub-key { border-left-color: #f59e0b; }
+  .tracker-subbox.sub-sens { border-left-color: #ef4444; }
+  .tracker-subbox.sub-flag { border-left-color: #a855f7; }
+  .tracker-sub-title { font-size: 11.5px; font-weight: 800; color: var(--text); margin: 0 0 8px; display: flex; align-items: center; gap: 6px; }
+  .color-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.35); flex-shrink: 0; }
+  .help-body h3 { color: #a5b4fc; margin: 10px 0 4px; font-size: 13.5px; }
+  .help-body p { margin: 6px 0; }
   .help-body { font-size: 13px; line-height: 1.65; color: var(--text); }
   .help-body h1, .help-body h2 { color: var(--accent); margin: 14px 0 6px; font-size: 15px; }
   .help-body code { background: var(--field); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
@@ -376,7 +391,7 @@
   .pv-frame-stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: stretch; overflow: hidden; }
   .pv-frame-stage.pwa-sim { padding: 10px; background: #0a0d14; border-radius: 10px; border: 1px solid var(--border); }
   .pv-frame-stage.pwa-sim iframe#previewFrame {
-    width: 412px; max-width: 100%; border-radius: 26px; border: 6px solid #2b3345;
+    width: 375px; min-width: 375px; max-width: 100%; border-radius: 28px; border: 8px solid #2b3345; flex: 0 0 auto;
     box-shadow: 0 14px 36px rgba(0,0,0,0.65);
   }
 
@@ -535,7 +550,7 @@
             <div class="sec-body">
               <div class="grid-2">
                 <div class="field">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                  <div class="field-head">
                     <label>標題 (title — 支援行內語法)</label>
                     <div class="inline-bar" data-field-inline="f_title">
                       <button type="button" data-fi-pre='??[KEY] "偽裝" ' data-fi-suf=" ??" data-fi-ph="真實">??偽裝</button>
@@ -545,9 +560,9 @@
                   </div>
                   <input class="inp" id="f_title" />
                 </div>
-                <div class="field"><label>排序 (order)</label><input class="inp" id="f_order" type="number" step="any" /></div>
+                <div class="field"><div class="field-head"><label>排序 (order)</label></div><input class="inp" id="f_order" type="number" step="any" /></div>
                 <div class="field" style="grid-column:span 2;">
-                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                  <div class="field-head">
                     <label>描述 (description — 支援行內語法)</label>
                     <div class="inline-bar" data-field-inline="f_desc">
                       <button type="button" data-fi-pre='??[KEY] "偽裝" ' data-fi-suf=" ??" data-fi-ph="真實">??偽裝</button>
@@ -575,52 +590,62 @@
               <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>Key、Tag 與多重敏感警告（整合 Tracker）</span>
             </h3>
             <div class="sec-body">
-              <div class="pills-wrap" id="tagPills"></div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
-                <select class="sel" id="tagSelect"></select>
-                <input class="inp" id="tagCustomInput" style="width:130px;display:none;" placeholder="輸入自訂標籤文字" />
-                <input class="inp" id="tagDateInput" style="width:138px;" placeholder="日期 YYYY-MM-DD" />
-                <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
-              </div>
-              <div class="grid-2" style="margin-bottom:10px;">
-                <div class="field">
-                  <label>鎖定條件金鑰 (required_key)</label>
-                  <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開（支援 && / ||）" />
-                  <datalist id="knownKeysList"></datalist>
-                </div>
-                <div class="field">
-                  <label>鎖定模式 (lock_mode)</label>
-                  <select class="sel" id="f_lock_mode">
-                    <option value="">預設 (visible)</option>
-                    <option value="visible">visible（顯示鎖定項目）</option>
-                    <option value="hidden">hidden（解鎖前隱藏）</option>
-                  </select>
-                </div>
-                <div class="field" style="grid-column:span 2;">
-                  <label>進入授予金鑰 (key — 多個以逗號分隔，進入內容時自動獲得)</label>
-                  <input class="inp" id="f_grant_key" list="knownKeysList" placeholder="如 KEY_A, KEY_B#1~3/3|SILENT" />
+              <div class="tracker-subbox">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="pinSmall"></span>狀態與自訂標籤 (tags)</div>
+                <div class="pills-wrap" id="tagPills"></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  <select class="sel" id="tagSelect"></select>
+                  <input class="inp" id="tagCustomInput" style="width:130px;display:none;" placeholder="輸入自訂標籤文字" />
+                  <input class="inp" id="tagDateInput" style="width:145px;" placeholder="日期 YYYY-MM-DD" />
+                  <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
                 </div>
               </div>
-              <div style="margin-bottom:8px;">
-                <label style="font-size:11.5px;color:var(--muted);font-weight:600;display:block;margin-bottom:6px;">多重敏感頁面警告（sensitive，對齊 site_config.json）</label>
+              <div class="tracker-subbox sub-key">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="lockSm"></span>金鑰鎖定與授予 (required_key / lock_mode / key)</div>
+                <div class="grid-2">
+                  <div class="field">
+                    <label>鎖定條件金鑰 (required_key)</label>
+                    <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開（支援 && / ||）" />
+                    <datalist id="knownKeysList"></datalist>
+                  </div>
+                  <div class="field">
+                    <label>鎖定模式 (lock_mode)</label>
+                    <select class="sel" id="f_lock_mode">
+                      <option value="">預設 (visible)</option>
+                      <option value="visible">visible（顯示鎖定項目）</option>
+                      <option value="hidden">hidden（解鎖前隱藏）</option>
+                    </select>
+                  </div>
+                  <div class="field" style="grid-column:span 2;">
+                    <label>進入授予金鑰 (key — 多個以逗號分隔，進入內容時自動獲得)</label>
+                    <input class="inp" id="f_grant_key" list="knownKeysList" placeholder="如 KEY_A, KEY_B#1~3/3|SILENT" />
+                  </div>
+                </div>
+              </div>
+              <div class="tracker-subbox sub-sens">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="warning"></span>多重敏感頁面警告 (sensitive，對齊 site_config.json)</div>
                 <div class="sens-list" id="sensList"></div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                   <select class="sel" id="sensSelect"></select>
-                  <input class="inp" id="sensBypassInput" style="flex:1;min-width:140px;" placeholder="選填略過條件 bypass（留空=一律警告）" />
+                  <select class="sel" id="sensBypassSelect" style="flex:1;min-width:150px;"></select>
+                  <input class="inp" id="sensBypassInput" list="knownKeysList" style="flex:1;min-width:160px;display:none;" placeholder="自訂金鑰（逗號=OR 陣列，或 KEY_A && KEY_B）" />
                   <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
                 </div>
               </div>
-              <div class="toggles" style="flex-direction:column;align-items:stretch;gap:6px;">
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                  <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
-                  <input class="inp" id="f_pinned_date" style="width:165px;" placeholder="選填限期 YYYY-MM-DD" disabled />
-                </div>
-                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                  <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
-                  <input class="inp" id="f_hidden_date" style="width:165px;" placeholder="選填定時解封 YYYY-MM-DD" disabled />
-                </div>
-                <div>
-                  <label class="toggle"><input type="checkbox" id="f_skip_exp" /> 跳過建置過期提醒 (skip_expiration_reminders)</label>
+              <div class="tracker-subbox sub-flag">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="sysControl"></span>顯示排程與建置旗標 (pinned / hidden / skip)</div>
+                <div class="toggles" style="flex-direction:column;align-items:stretch;gap:6px;margin-top:0;">
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
+                    <input class="inp" id="f_pinned_date" style="width:175px;" placeholder="選填限期 YYYY-MM-DD" disabled />
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+                    <input class="inp" id="f_hidden_date" style="width:175px;" placeholder="選填定時解封 YYYY-MM-DD" disabled />
+                  </div>
+                  <div>
+                    <label class="toggle"><input type="checkbox" id="f_skip_exp" /> 跳過建置過期提醒 (skip_expiration_reminders)</label>
+                  </div>
                 </div>
               </div>
             </div>
@@ -643,6 +668,21 @@
               <div class="media-grid" id="mediaGrid"></div>
             </div>
           </section>
+        </div>
+      </div>
+
+      <!-- BOTTOM ZONE A: Project Groups Visual Blocks (shown when kind === 'project') -->
+      <div class="zone-card zone-blocks" id="projectGroupsSection" style="display:none;">
+        <div class="zone-head">
+          <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="folderOpen"></span>專案群組積木編輯區（groups — 排序即目錄顯示順序）</span>
+          <div style="display:flex;gap:6px;align-items:center;" onclick="event.stopPropagation()">
+            <button type="button" class="btn small" id="expandAllProjGroupsBtn" title="展開全部群組積木">全部展開</button>
+            <button type="button" class="btn small" id="collapseAllProjGroupsBtn" title="收合全部群組積木">全部收合</button>
+            <button type="button" class="btn small primary" id="addProjectGroupBtn">+ 新增群組</button>
+          </div>
+        </div>
+        <div class="zone-body">
+          <div id="projectGroupsMount" class="visual-blocks-list" style="padding-bottom:8px;"></div>
         </div>
       </div>
 
@@ -1241,7 +1281,85 @@ function createDefaultBlocksForType(type) {
   return [{ type: "text", text: "" }];
 }
 
+const PROJECT_PALETTE_GROUPS = [
+  {
+    cat: "專案群組積木 (groups)",
+    items: [
+      { type: "proj_group:normal", icon: "folderOpen", title: "一般文章群組", desc: "新增標準文章分類群組" },
+      { type: "proj_group:default", icon: "pinSmall", title: "預設文章群組 (default)", desc: "未指定 group 的文章自動歸入此組" },
+      { type: "proj_group:highlight", icon: "sysControl", title: "高光重點群組 (highlight)", desc: "帶有高光樣式的專案群組" },
+    ],
+  },
+];
+
+function addProjectGroupFromPreset(preset, insertIdx = -1) {
+  if (!currentItem || currentItem.kind !== "project" || !draftDetail) return;
+  draftDetail.groups = (draftDetail.groups && typeof draftDetail.groups === "object" && !Array.isArray(draftDetail.groups)) ? draftDetail.groups : {};
+  let n = Object.keys(draftDetail.groups).length + 1;
+  while (draftDetail.groups["group_" + n]) n++;
+  const gid = "group_" + n;
+  const gColors = Object.keys((treeData && treeData.group_colors) || {});
+  const colorVar = gColors.length ? `var(${gColors[(n - 1) % gColors.length]})` : `var(--group-c${((n - 1) % 5) + 1})`;
+  const obj = { title: "新群組 " + n, description: "", color: colorVar };
+  if (preset === "default") {
+    Object.values(draftDetail.groups).forEach((g) => { if (g && typeof g === "object") delete g.default; });
+    obj.default = true;
+    obj.title = "預設群組";
+  } else if (preset === "highlight") {
+    obj.highlight = true;
+    obj.title = "重點群組 " + n;
+  } else if (preset.startsWith("color:")) {
+    obj.color = `var(${preset.slice(6)})`;
+  }
+  const entries = Object.entries(draftDetail.groups);
+  if (insertIdx >= 0 && insertIdx <= entries.length) entries.splice(insertIdx, 0, [gid, obj]);
+  else entries.push([gid, obj]);
+  draftDetail.groups = Object.fromEntries(entries);
+  selectedProjGroupId = gid;
+  $("projectGroupsSection").classList.remove("collapsed");
+  renderProjectGroupsEditor();
+  renderPalette();
+  markChanged(-1, `已新增專案群組：${obj.title}`);
+  scrollPreviewToGroup(gid, `已新增專案群組：${obj.title}`);
+  toast(`已加入專案群組：${obj.title}`);
+}
+
 function renderPalette() {
+  const kind = currentItem ? currentItem.kind : "";
+  if (kind === "project") {
+    const gColors = (treeData && treeData.group_colors) || {};
+    const colorItems = Object.entries(gColors).map(([cv, hex]) => ({
+      type: "proj_group:color:" + cv,
+      icon: "folderOpen",
+      title: `群組 (${cv})`,
+      desc: `套用主題色 ${hex}`,
+      dot: hex,
+    }));
+    const groups = colorItems.length
+      ? [...PROJECT_PALETTE_GROUPS, { cat: "依主題色快速新增群組", items: colorItems }]
+      : PROJECT_PALETTE_GROUPS;
+    $("paletteList").innerHTML = groups.map((g) => {
+      const col = collapsedPaletteCats.has("P:" + g.cat);
+      return `
+        <div>
+          <button type="button" class="palette-cat-btn" data-pal-cat="P:${esc(g.cat)}">
+            <span>${esc(g.cat)} (${g.items.length})</span><span>${col ? "▸" : "▾"}</span>
+          </button>
+          <div class="palette-cat-items${col ? " collapsed" : ""}">
+            ${g.items.map((it) => `
+              <div class="palette-item" draggable="true" data-palette-type="${esc(it.type)}">
+                ${it.dot ? `<span class="color-dot" style="background:${esc(it.dot)};width:12px;height:12px;"></span>` : svgIcon(it.icon, "+")}
+                <div style="min-width:0;"><div class="p-title">${esc(it.title)}</div><div class="p-desc">${esc(it.desc)}</div></div>
+              </div>`).join("")}
+          </div>
+        </div>`;
+    }).join("");
+    return;
+  }
+  if (kind === "category") {
+    $("paletteList").innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;line-height:1.5;">目前檢視的是 <strong>分類 (category)</strong>，無須積木內容；請切換回「文章目錄」選擇專案或文章進行積木編輯。</div>';
+    return;
+  }
   const groups = customBlockList.length
     ? [...PALETTE_GROUPS, {
         cat: "自訂擴充積木",
@@ -1304,7 +1422,11 @@ $("paletteList").addEventListener("click", (e) => {
     return;
   }
   const item = e.target.closest("[data-palette-type]");
-  if (item) insertPaletteTypeAt(item.dataset.paletteType, -1);
+  if (item) {
+    const t = item.dataset.paletteType;
+    if (t.startsWith("proj_group:")) addProjectGroupFromPreset(t.slice(11));
+    else insertPaletteTypeAt(t, -1);
+  }
 });
 
 /* ---- Tree (with User Folder & Doc SVGs) ---- */
@@ -1339,7 +1461,7 @@ function renderRowHtml(node, indentCls, hasChildren) {
   const badges = [];
   if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
   if (node.order !== undefined && node.order !== null && node.order !== "") badges.push(`<span class="mini">#${esc(node.order)}</span>`);
-  if (node.group) badges.push(`<span class="mini" style="color:#c4b5fd;border-color:rgba(168,85,247,0.45);">${esc(node.group_title || node.group)}</span>`);
+  if (node.group) { const gc = node.group_color || "#c4b5fd"; badges.push(`<span class="mini" style="color:${esc(gc)};border-color:${esc(gc)}88;background:${esc(gc)}1f;">${esc(node.group_title || node.group)}</span>`); }
   if (node.pinned) badges.push(`<span class="mini">${svgIcon("pinSmall", "📌")}</span>`);
   if (node.hidden) badges.push('<span class="mini">隱藏</span>');
   if (node.required_key) badges.push(`<span class="mini">${svgIcon("lockSm", "🔑")} ${esc(node.required_key)}</span>`);
@@ -1444,14 +1566,75 @@ function writeSensitiveMap(mapObj) {
   else draftDetail.sensitive = mapObj;
   renderSensitiveList(); markChanged(-1, "已更新敏感規則");
 }
+function parseSensitiveBypass(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return true;
+  if (s.includes(",") && !s.includes("&&") && !s.includes("||")) {
+    const arr = s.split(",").map((x) => x.trim()).filter(Boolean);
+    return arr.length > 1 ? arr : (arr[0] || true);
+  }
+  return s;
+}
+function formatSensitiveBypass(v) {
+  if (v === true || v === null || v === undefined) return "";
+  if (Array.isArray(v)) return v.join(", ");
+  return String(v);
+}
+function buildSensitiveBypassOptions(currentSel) {
+  const keys = collectKnownKeys();
+  const opts = [`<option value="" ${currentSel === "" ? "selected" : ""}>一律警告（無略過條件）</option>`];
+  for (const k of keys) {
+    opts.push(`<option value="${esc(k)}" ${currentSel === k ? "selected" : ""}>金鑰：${esc(k)}</option>`);
+  }
+  opts.push(`<option value="__CUSTOM__" ${currentSel === "__CUSTOM__" ? "selected" : ""}>自訂條件...</option>`);
+  return opts.join("");
+}
+function syncSensBypassAddUI() {
+  const sel = $("sensBypassSelect");
+  const inp = $("sensBypassInput");
+  if (!sel || !inp) return;
+  const cur = sel.value || "";
+  sel.innerHTML = buildSensitiveBypassOptions(cur);
+  const isCustom = sel.value === "__CUSTOM__";
+  inp.style.display = isCustom ? "block" : "none";
+  if (!isCustom) inp.value = "";
+}
 function renderSensitiveList() {
+  const keys = collectKnownKeys();
   const entries = Object.entries(normalizeSensitiveMap(draftDetail.sensitive));
-  $("sensList").innerHTML = entries.map(([k, v]) => `
-    <div class="sens-row">
-      <strong style="color:#fbbf24;">${svgIcon("warning", "⚠")} ${esc(k)}</strong>
-      <span style="flex:1;color:var(--muted);">${v === true ? "一律顯示警告" : "bypass: " + esc(JSON.stringify(v))}</span>
+  $("sensList").innerHTML = entries.map(([k, v]) => {
+    const formatted = formatSensitiveBypass(v);
+    const selVal = !formatted ? "" : (keys.includes(formatted) ? formatted : "__CUSTOM__");
+    const isCustom = selVal === "__CUSTOM__";
+    return `
+    <div class="sens-row" style="flex-wrap:wrap;">
+      <strong style="color:#fbbf24;min-width:74px;">${svgIcon("warning", "⚠")} ${esc(k)}</strong>
+      <select class="sel" data-edit-sens-sel="${esc(k)}" style="min-width:145px;padding:4px 8px;font-size:11.5px;">${buildSensitiveBypassOptions(selVal)}</select>
+      <input class="inp" list="knownKeysList" data-edit-sens-custom="${esc(k)}" value="${esc(isCustom ? formatted : "")}" placeholder="自訂金鑰（逗號=OR 或 && / ||）" style="flex:1;min-width:140px;padding:4px 8px;font-size:11.5px;display:${isCustom ? "block" : "none"};" />
       <button type="button" class="btn small danger" data-del-sens="${esc(k)}">刪除</button>
-    </div>`).join("") || '<div style="font-size:11.5px;color:var(--muted);">未設定敏感頁面警告</div>';
+    </div>`;
+  }).join("") || '<div style="font-size:11.5px;color:var(--muted);">未設定敏感頁面警告</div>';
+  $("sensList").querySelectorAll("[data-edit-sens-sel]").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      const k = sel.dataset.editSensSel;
+      const customInp = $("sensList").querySelector(`[data-edit-sens-custom="${CSS.escape(k)}"]`);
+      if (sel.value === "__CUSTOM__") {
+        if (customInp) { customInp.style.display = "block"; customInp.focus(); }
+        return;
+      }
+      if (customInp) { customInp.style.display = "none"; customInp.value = ""; }
+      const m = normalizeSensitiveMap(draftDetail.sensitive);
+      m[k] = parseSensitiveBypass(sel.value);
+      writeSensitiveMap(m);
+    });
+  });
+  $("sensList").querySelectorAll("[data-edit-sens-custom]").forEach((inp) => {
+    inp.addEventListener("change", () => {
+      const m = normalizeSensitiveMap(draftDetail.sensitive);
+      m[inp.dataset.editSensCustom] = parseSensitiveBypass(inp.value);
+      writeSensitiveMap(m);
+    });
+  });
   $("sensList").querySelectorAll("[data-del-sens]").forEach((b) => {
     b.addEventListener("click", () => {
       const m = normalizeSensitiveMap(draftDetail.sensitive);
@@ -1459,6 +1642,7 @@ function renderSensitiveList() {
       writeSensitiveMap(m);
     });
   });
+  syncSensBypassAddUI();
 }
 
 function populateMetadataDropdowns() {
@@ -2439,7 +2623,7 @@ function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   populateEditor();
   renderTree();
   pushPreview();
-  if (autoOpenPalette && item.md_text !== null) {
+  if (autoOpenPalette && (item.md_text !== null || item.kind === "project")) {
     if (sidebarCollapsed) setSidebarCollapsed(false);
     setSidebarMode("palette");
   }
@@ -2504,6 +2688,7 @@ function populateEditor() {
   renderSensitiveList();
   renderMediaGrid();
   renderPreviewKeyCheckboxes();
+  renderProjectGroupsEditor();
 
   const hasMd = currentItem.md_text !== null;
   $("mdSection").style.display = hasMd ? "block" : "none";
@@ -2561,6 +2746,14 @@ window.addEventListener("message", async (ev) => {
       $("mdSection").classList.remove("collapsed");
       selectVisualBlock(idx, true, false);
       toast(`已跳轉並選取積木 #${idx + 1}`);
+    }
+  } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "select-group") {
+    const gid = String(ev.data.groupId || "");
+    if (gid && currentItem && currentItem.kind === "project") {
+      $("projectGroupsSection").classList.remove("collapsed");
+      collapsedProjGroups.delete(gid);
+      selectProjectGroupBlock(gid, true, false);
+      toast(`已跳轉並選取專案群組：${gid}`);
     }
   } else if (ev.data && ev.data.type === "azu-reconnected") {
     await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
@@ -2709,13 +2902,22 @@ $("addTagBtn").addEventListener("click", () => {
   renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
 });
 
+$("sensBypassSelect").addEventListener("change", () => {
+  const isCustom = $("sensBypassSelect").value === "__CUSTOM__";
+  $("sensBypassInput").style.display = isCustom ? "block" : "none";
+  if (isCustom) $("sensBypassInput").focus();
+  else $("sensBypassInput").value = "";
+});
 $("addSensBtn").addEventListener("click", () => {
   const st = $("sensSelect").value;
   if (!st) return;
-  const bp = $("sensBypassInput").value.trim();
+  const selVal = $("sensBypassSelect").value;
+  const rawBypass = selVal === "__CUSTOM__" ? $("sensBypassInput").value : selVal;
   const m = normalizeSensitiveMap(draftDetail.sensitive);
-  m[st] = bp ? bp : true;
+  m[st] = parseSensitiveBypass(rawBypass);
+  $("sensBypassSelect").value = "";
   $("sensBypassInput").value = "";
+  $("sensBypassInput").style.display = "none";
   writeSensitiveMap(m);
 });
 
@@ -2938,27 +3140,404 @@ $("confirmCreateBtn").addEventListener("click", async () => {
   } catch (err) { toast(err.message, true); }
 });
 
+
+/* ---- Project Groups Visual Block Editor (kind === 'project') ---- */
+let selectedProjGroupId = "";
+let pgDragIdx = -1;
+const collapsedProjGroups = new Set();
+
+function scrollPreviewToGroup(gid, label = "") {
+  if (!previewReady || !gid) return;
+  try {
+    $("previewFrame").contentWindow.postMessage({ type: "scroll-to-group", groupId: gid, label }, window.location.origin);
+  } catch {}
+}
+
+function selectProjectGroupBlock(gid, scrollEditor = false, scrollPreview = true) {
+  selectedProjGroupId = gid || "";
+  renderProjectGroupsEditor();
+  const card = $("projectGroupsMount").querySelector(`.vblock[data-pg-key="${CSS.escape(selectedProjGroupId)}"]`);
+  if (card && scrollEditor) {
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  if (scrollPreview && selectedProjGroupId) {
+    scrollPreviewToGroup(selectedProjGroupId, `群組：${selectedProjGroupId}`);
+  }
+}
+
+function renderProjectGroupsEditor() {
+  const sec = $("projectGroupsSection");
+  if (!currentItem || currentItem.kind !== "project") { sec.style.display = "none"; return; }
+  sec.style.display = "block";
+  const groupsObj = (draftDetail && typeof draftDetail.groups === "object" && !Array.isArray(draftDetail.groups)) ? draftDetail.groups : {};
+  const entries = Object.entries(groupsObj);
+  const gColors = (treeData && treeData.group_colors) || {};
+  const colorVars = Object.keys(gColors);
+  const mount = $("projectGroupsMount");
+  if (!entries.length) {
+    mount.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;text-align:center;">目前尚未設定專案群組，可從左側「積木面板」點擊／拖曳，或點右上角「+ 新增群組」建立。</div>';
+    return;
+  }
+  mount.innerHTML = entries.map(([gid, g], idx) => {
+    const info = (g && typeof g === "object") ? g : {};
+    const curCol = String(info.color || "");
+    const resolvedHex = curCol.startsWith("var(") ? (gColors[curCol.slice(4, -1).trim()] || "#38bdf8") : (curCol || "#38bdf8");
+    const colOpts = ['<option value="">預設主題色</option>']
+      .concat(colorVars.map((cv) => `<option value="var(${cv})" ${curCol === `var(${cv})` ? "selected" : ""}>${cv} (${gColors[cv]})</option>`))
+      .join("");
+    const isFolded = collapsedProjGroups.has(gid);
+    const isFocus = selectedProjGroupId === gid;
+    return `
+      <div class="vblock${isFocus ? " active-focus" : ""}${isFolded ? " is-folded" : ""}" data-pg-idx="${idx}" data-pg-key="${esc(gid)}" style="border-left:3px solid ${esc(resolvedHex)};">
+        <div class="vblock-head" title="拖曳標題列可調整群組順序，點擊可跳轉至右側預覽">
+          <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+            <span style="opacity:.65;">⋮⋮</span>
+            <button type="button" class="btn small" data-pg-fold="${esc(gid)}" style="padding:1px 6px;" title="${isFolded ? "展開積木" : "收合積木"}">${isFolded ? "▸" : "▾"}</button>
+            <span class="color-dot" style="background:${esc(resolvedHex)};"></span>
+            <span class="vblock-badge">${esc(info.title || gid)} (${esc(gid)})</span>
+            ${info.default ? '<span class="mini staged">預設</span>' : ""}
+            ${info.highlight ? '<span class="mini">高光</span>' : ""}
+          </div>
+          <div class="vblock-actions">
+            <button type="button" class="btn small" data-pg-jump="${esc(gid)}" title="跳轉至預覽">${svgIcon("externalLink", "↗")}</button>
+            <button type="button" class="btn small" data-pg-move="${idx}:-1" ${idx === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
+            <button type="button" class="btn small" data-pg-move="${idx}:1" ${idx === entries.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
+            <button type="button" class="btn small danger" data-pg-del="${esc(gid)}" title="刪除群組">${svgIcon("trashLg", "🗑")}</button>
+          </div>
+        </div>
+        <div class="vblock-body grid-2">
+          <div class="field"><label>群組 ID (key)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="__id" value="${esc(gid)}" /></div>
+          <div class="field"><label>顯示標題 (title)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="title" value="${esc(info.title || "")}" /></div>
+          <div class="field" style="grid-column:span 2;"><label>群組摘要 (description)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="description" value="${esc(info.description || "")}" /></div>
+          <div class="field"><label>群組顏色變數 (color)</label><select class="sel" data-pg-id="${esc(gid)}" data-pg-k="color">${colOpts}</select></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:16px;">
+            <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="default" ${info.default ? "checked" : ""} /> 預設群組</label>
+            <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="highlight" ${info.highlight ? "checked" : ""} /> 高光</label>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+
+  mount.querySelectorAll(".vblock[data-pg-idx]").forEach((card) => {
+    const idx = Number(card.dataset.pgIdx);
+    const gid = card.dataset.pgKey;
+    const head = card.querySelector(".vblock-head");
+    if (head) {
+      head.addEventListener("mousedown", (e) => {
+        if (e.target.closest("button, input, select, a")) { card.draggable = false; return; }
+        card.draggable = true;
+      });
+      head.addEventListener("click", (e) => {
+        if (e.target.closest("button, input, select, a")) return;
+        selectedProjGroupId = gid;
+        mount.querySelectorAll(".vblock").forEach((el) => el.classList.toggle("active-focus", el.dataset.pgKey === gid));
+        scrollPreviewToGroup(gid, `群組：${gid}`);
+      });
+    }
+    card.addEventListener("mouseup", () => { card.draggable = false; });
+    card.addEventListener("dragstart", (e) => {
+      if (!card.draggable) { e.preventDefault(); return; }
+      pgDragIdx = idx;
+      card.classList.add("dragging");
+      e.dataTransfer.effectAllowed = "move";
+      e.dataTransfer.setData("text/plain", String(idx));
+    });
+    card.addEventListener("dragend", () => {
+      pgDragIdx = -1;
+      card.draggable = false;
+      card.classList.remove("dragging");
+      mount.querySelectorAll(".vblock").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
+    });
+    card.addEventListener("dragover", (e) => {
+      e.preventDefault();
+      const rect = card.getBoundingClientRect();
+      const top = e.clientY < rect.top + rect.height / 2;
+      card.classList.toggle("drag-over-top", top);
+      card.classList.toggle("drag-over-bottom", !top);
+    });
+    card.addEventListener("dragleave", () => card.classList.remove("drag-over-top", "drag-over-bottom"));
+    card.addEventListener("drop", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const rect = card.getBoundingClientRect();
+      const insertAfter = e.clientY >= rect.top + rect.height / 2;
+      card.classList.remove("drag-over-top", "drag-over-bottom");
+      const palType = e.dataTransfer.getData("application/x-azu-palette");
+      if (palType && palType.startsWith("proj_group:")) {
+        addProjectGroupFromPreset(palType.slice("proj_group:".length), insertAfter ? idx + 1 : idx);
+        return;
+      }
+      if (pgDragIdx < 0 || pgDragIdx === idx || !draftDetail || !draftDetail.groups) return;
+      const list = Object.entries(draftDetail.groups);
+      const [moved] = list.splice(pgDragIdx, 1);
+      let dest = idx;
+      if (pgDragIdx < idx) dest--;
+      if (insertAfter) dest++;
+      list.splice(dest, 0, moved);
+      draftDetail.groups = Object.fromEntries(list);
+      selectedProjGroupId = moved[0];
+      renderProjectGroupsEditor();
+      markChanged(-1, "已拖曳調整專案群組順序");
+      scrollPreviewToGroup(moved[0], `已移動群組：${moved[0]}`);
+    });
+  });
+}
+
+$("projectGroupsMount").addEventListener("dragover", (e) => {
+  if (e.dataTransfer.types.includes("application/x-azu-palette")) e.preventDefault();
+});
+$("projectGroupsMount").addEventListener("drop", (e) => {
+  const palType = e.dataTransfer.getData("application/x-azu-palette");
+  if (palType && palType.startsWith("proj_group:")) {
+    e.preventDefault();
+    addProjectGroupFromPreset(palType.slice("proj_group:".length), -1);
+  }
+});
+
+$("expandAllProjGroupsBtn").addEventListener("click", () => {
+  collapsedProjGroups.clear();
+  renderProjectGroupsEditor();
+});
+$("collapseAllProjGroupsBtn").addEventListener("click", () => {
+  if (draftDetail && draftDetail.groups) {
+    Object.keys(draftDetail.groups).forEach((gid) => collapsedProjGroups.add(gid));
+  }
+  renderProjectGroupsEditor();
+});
+
+$("addProjectGroupBtn").addEventListener("click", () => {
+  addProjectGroupFromPreset("normal", -1);
+});
+
+$("projectGroupsMount").addEventListener("input", (e) => {
+  const el = e.target;
+  const gid = el.dataset.pgId, k = el.dataset.pgK;
+  if (!gid || !k || k === "__id" || el.tagName === "SELECT" || el.type === "checkbox") return;
+  if (!draftDetail.groups || !draftDetail.groups[gid]) return;
+  draftDetail.groups[gid][k] = el.value;
+  selectedProjGroupId = gid;
+  markChanged(-1, `已更新群組 ${gid}`);
+});
+
+$("projectGroupsMount").addEventListener("change", (e) => {
+  const el = e.target;
+  const gid = el.dataset.pgId, k = el.dataset.pgK;
+  if (!gid || !k || !draftDetail.groups || !draftDetail.groups[gid]) return;
+  if (k === "__id") {
+    const nextId = el.value.trim();
+    if (!nextId || nextId === gid || draftDetail.groups[nextId]) { el.value = gid; return; }
+    const rebuilt = {};
+    for (const [ok, ov] of Object.entries(draftDetail.groups)) rebuilt[ok === gid ? nextId : ok] = ov;
+    draftDetail.groups = rebuilt;
+    if (collapsedProjGroups.has(gid)) { collapsedProjGroups.delete(gid); collapsedProjGroups.add(nextId); }
+    selectedProjGroupId = nextId;
+    renderProjectGroupsEditor(); markChanged(-1, `已重新命名群組 ${nextId}`);
+  } else if (el.type === "checkbox") {
+    if (k === "default" && el.checked) {
+      Object.values(draftDetail.groups).forEach((g) => { if (g && typeof g === "object") delete g.default; });
+    }
+    if (el.checked) draftDetail.groups[gid][k] = true; else delete draftDetail.groups[gid][k];
+    selectedProjGroupId = gid;
+    renderProjectGroupsEditor(); markChanged(-1, `已更新群組 ${gid}`);
+  } else if (el.tagName === "SELECT") {
+    if (el.value) draftDetail.groups[gid][k] = el.value; else delete draftDetail.groups[gid][k];
+    selectedProjGroupId = gid;
+    renderProjectGroupsEditor(); markChanged(-1, `已更新群組顏色 ${gid}`);
+  }
+});
+
+$("projectGroupsMount").addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn || !draftDetail.groups) return;
+  if (btn.dataset.pgFold) {
+    const gid = btn.dataset.pgFold;
+    if (collapsedProjGroups.has(gid)) collapsedProjGroups.delete(gid);
+    else collapsedProjGroups.add(gid);
+    renderProjectGroupsEditor();
+  } else if (btn.dataset.pgJump) {
+    selectProjectGroupBlock(btn.dataset.pgJump, false, true);
+  } else if (btn.dataset.pgDel) {
+    const gid = btn.dataset.pgDel;
+    delete draftDetail.groups[gid];
+    collapsedProjGroups.delete(gid);
+    if (selectedProjGroupId === gid) selectedProjGroupId = "";
+    if (!Object.keys(draftDetail.groups).length) delete draftDetail.groups;
+    renderProjectGroupsEditor(); markChanged(-1, "已刪除專案群組");
+  } else if (btn.dataset.pgMove) {
+    const [idx, d] = btn.dataset.pgMove.split(":").map(Number);
+    const entries = Object.entries(draftDetail.groups);
+    const ni = idx + d;
+    if (ni >= 0 && ni < entries.length) {
+      [entries[idx], entries[ni]] = [entries[ni], entries[idx]];
+      draftDetail.groups = Object.fromEntries(entries);
+      selectedProjGroupId = entries[ni][0];
+      renderProjectGroupsEditor(); markChanged(-1, "已調整群組順序");
+      scrollPreviewToGroup(selectedProjGroupId, `已移動群組：${selectedProjGroupId}`);
+    }
+  }
+});
+function renderProjectGroupsEditor() {
+  const sec = $("projectGroupsSection");
+  if (!currentItem || currentItem.kind !== "project") { sec.style.display = "none"; return; }
+  sec.style.display = "block";
+  const groupsObj = (draftDetail && typeof draftDetail.groups === "object" && !Array.isArray(draftDetail.groups)) ? draftDetail.groups : {};
+  const entries = Object.entries(groupsObj);
+  const gColors = (treeData && treeData.group_colors) || {};
+  const colorVars = Object.keys(gColors);
+  const mount = $("projectGroupsMount");
+  if (!entries.length) {
+    mount.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;text-align:center;">目前尚未設定專案群組，點擊右上角「+ 新增群組」即可建立。</div>';
+    return;
+  }
+  mount.innerHTML = entries.map(([gid, g], idx) => {
+    const info = (g && typeof g === "object") ? g : {};
+    const curCol = String(info.color || "");
+    const resolvedHex = curCol.startsWith("var(") ? (gColors[curCol.slice(4, -1).trim()] || "#38bdf8") : (curCol || "#38bdf8");
+    const colOpts = ['<option value="">預設主題色</option>']
+      .concat(colorVars.map((cv) => `<option value="var(${cv})" ${curCol === `var(${cv})` ? "selected" : ""}>${cv} (${gColors[cv]})</option>`))
+      .join("");
+    return `
+      <div class="vblock" style="border-left:3px solid ${esc(resolvedHex)};">
+        <div class="vblock-head" style="cursor:default;">
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="color-dot" style="background:${esc(resolvedHex)};"></span>
+            <span class="vblock-badge">${esc(info.title || gid)} (${esc(gid)})</span>
+            ${info.default ? '<span class="mini staged">預設</span>' : ""}
+            ${info.highlight ? '<span class="mini">高光</span>' : ""}
+          </div>
+          <div class="vblock-actions">
+            <button type="button" class="btn small" data-pg-move="${idx}:-1" ${idx === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
+            <button type="button" class="btn small" data-pg-move="${idx}:1" ${idx === entries.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
+            <button type="button" class="btn small danger" data-pg-del="${esc(gid)}" title="刪除群組">${svgIcon("trashLg", "🗑")}</button>
+          </div>
+        </div>
+        <div class="grid-2">
+          <div class="field"><label>群組 ID (key)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="__id" value="${esc(gid)}" /></div>
+          <div class="field"><label>顯示標題 (title)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="title" value="${esc(info.title || "")}" /></div>
+          <div class="field" style="grid-column:span 2;"><label>群組摘要 (description)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="description" value="${esc(info.description || "")}" /></div>
+          <div class="field"><label>群組顏色變數 (color)</label><select class="sel" data-pg-id="${esc(gid)}" data-pg-k="color">${colOpts}</select></div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:16px;">
+            <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="default" ${info.default ? "checked" : ""} /> 預設群組</label>
+            <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="highlight" ${info.highlight ? "checked" : ""} /> 高光</label>
+          </div>
+        </div>
+      </div>`;
+  }).join("");
+}
+
+$("addProjectGroupBtn").addEventListener("click", () => {
+  if (!draftDetail) return;
+  draftDetail.groups = (draftDetail.groups && typeof draftDetail.groups === "object" && !Array.isArray(draftDetail.groups)) ? draftDetail.groups : {};
+  let n = Object.keys(draftDetail.groups).length + 1;
+  while (draftDetail.groups["group_" + n]) n++;
+  const gid = "group_" + n;
+  draftDetail.groups[gid] = { title: "新群組 " + n, description: "", color: `var(--group-c${((n - 1) % 5) + 1})` };
+  renderProjectGroupsEditor();
+  markChanged(-1, "已新增專案群組");
+});
+
+$("projectGroupsMount").addEventListener("input", (e) => {
+  const el = e.target;
+  const gid = el.dataset.pgId, k = el.dataset.pgK;
+  if (!gid || !k || k === "__id" || el.tagName === "SELECT" || el.type === "checkbox") return;
+  if (!draftDetail.groups || !draftDetail.groups[gid]) return;
+  draftDetail.groups[gid][k] = el.value;
+  markChanged(-1, `已更新群組 ${gid}`);
+});
+
+$("projectGroupsMount").addEventListener("change", (e) => {
+  const el = e.target;
+  const gid = el.dataset.pgId, k = el.dataset.pgK;
+  if (!gid || !k || !draftDetail.groups || !draftDetail.groups[gid]) return;
+  if (k === "__id") {
+    const nextId = el.value.trim();
+    if (!nextId || nextId === gid || draftDetail.groups[nextId]) { el.value = gid; return; }
+    const rebuilt = {};
+    for (const [ok, ov] of Object.entries(draftDetail.groups)) rebuilt[ok === gid ? nextId : ok] = ov;
+    draftDetail.groups = rebuilt;
+    renderProjectGroupsEditor(); markChanged(-1, `已重新命名群組 ${nextId}`);
+  } else if (el.type === "checkbox") {
+    if (k === "default" && el.checked) {
+      Object.values(draftDetail.groups).forEach((g) => { if (g && typeof g === "object") delete g.default; });
+    }
+    if (el.checked) draftDetail.groups[gid][k] = true; else delete draftDetail.groups[gid][k];
+    renderProjectGroupsEditor(); markChanged(-1, `已更新群組 ${gid}`);
+  } else if (el.tagName === "SELECT") {
+    if (el.value) draftDetail.groups[gid][k] = el.value; else delete draftDetail.groups[gid][k];
+    renderProjectGroupsEditor(); markChanged(-1, `已更新群組顏色 ${gid}`);
+  }
+});
+
+$("projectGroupsMount").addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn || !draftDetail.groups) return;
+  if (btn.dataset.pgDel) {
+    delete draftDetail.groups[btn.dataset.pgDel];
+    if (!Object.keys(draftDetail.groups).length) delete draftDetail.groups;
+    renderProjectGroupsEditor(); markChanged(-1, "已刪除專案群組");
+  } else if (btn.dataset.pgMove) {
+    const [idx, d] = btn.dataset.pgMove.split(":").map(Number);
+    const entries = Object.entries(draftDetail.groups);
+    const ni = idx + d;
+    if (ni >= 0 && ni < entries.length) {
+      [entries[idx], entries[ni]] = [entries[ni], entries[idx]];
+      draftDetail.groups = Object.fromEntries(entries);
+      renderProjectGroupsEditor(); markChanged(-1, "已調整專案群組順序");
+    }
+  }
+});
+
 /* ---- Guide & Version Help Modal ---- */
+function renderGuideMarkdown(md) {
+  const lines = String(md || "").replace(/\r\n/g, "\n").split("\n");
+  const out = [];
+  const toc = [];
+  let hIdx = 0, listTag = "";
+  const fmtInline = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  const closeList = () => { if (listTag) { out.push(`</${listTag}>`); listTag = ""; } };
+  for (const raw of lines) {
+    const t = raw.trim();
+    if (!t) { closeList(); continue; }
+    if (t.startsWith("### ")) {
+      closeList();
+      const title = t.slice(4).trim();
+      const id = "help-h-" + (++hIdx);
+      out.push(`<h3 id="${id}">${fmtInline(title)}</h3>`);
+    } else if (t.startsWith("## ")) {
+      closeList();
+      const title = t.slice(3).trim();
+      const id = "help-h-" + (++hIdx);
+      toc.push({ id, title });
+      out.push(`<h2 id="${id}">${fmtInline(title)}</h2>`);
+    } else if (t.startsWith("# ")) {
+      closeList();
+      out.push(`<h1 id="help-top">${fmtInline(t.slice(2).trim())}</h1>`);
+    } else if (/^[-*] /.test(t)) {
+      if (listTag !== "ul") { closeList(); out.push("<ul>"); listTag = "ul"; }
+      out.push(`<li>${fmtInline(t.slice(2).trim())}</li>`);
+    } else if (/^\d+\.\s+/.test(t)) {
+      if (listTag !== "ol") { closeList(); out.push("<ol>"); listTag = "ol"; }
+      out.push(`<li>${fmtInline(t.replace(/^\d+\.\s+/, ""))}</li>`);
+    } else {
+      closeList();
+      out.push(`<p>${fmtInline(t)}</p>`);
+    }
+  }
+  closeList();
+  return { html: out.join("\n"), toc };
+}
+
 $("helpBtn").addEventListener("click", async () => {
   $("helpModal").classList.add("open");
   try {
     const r = await fetch("/api/guide", { cache: "no-store" });
     const d = await r.json();
     $("helpModalTitle").textContent = `Azustock Content Studio 使用說明${d.version ? `（主站版本 ${d.version}）` : ""}`;
-    let hIdx = 0;
-    const toc = [];
-    const html = esc(d.markdown || "")
-      .replace(/^## (.+)$/gm, (_, t) => { const id = "help-h-" + (++hIdx); toc.push({ id, title: t }); return `<h2 id="${id}">${t}</h2>`; })
-      .replace(/^# (.+)$/gm, (_, t) => `<h1 id="help-top">${t}</h1>`)
-      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
-      .replace(/`([^`]+)`/g, "<code>$1</code>")
-      .replace(/^- (.+)$/gm, "<li>$1</li>")
-      .replace(/\n\n/g, "<br><br>");
+    const { html, toc } = renderGuideMarkdown(d.markdown || "");
     $("helpModalBody").innerHTML = html;
     const tocEl = $("helpTocMount");
     if (toc.length) {
       tocEl.style.display = "flex";
-      tocEl.innerHTML = toc.map((x) => `<button type="button" data-help-jump="${x.id}">${x.title}</button>`).join("");
+      tocEl.innerHTML = toc.map((x) => `<button type="button" data-help-jump="${x.id}">${esc(x.title)}</button>`).join("");
     } else {
       tocEl.style.display = "none";
     }

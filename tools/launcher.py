@@ -517,7 +517,7 @@ def create_handler(manager: LauncherManager, html_path: Path):
             path = parsed.path
             try:
                 if path in ('/', '/index.html'):
-                    self._send_bytes(200, 'text/html; charset=utf-8', html_path.read_bytes())
+                    self._send_html(html_path.read_bytes())
                 elif path == '/api/status':
                     self._send_json(200, manager.get_status())
                 elif path == '/api/task-status':
@@ -582,7 +582,9 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
     cout.info('關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
     if open_browser and os.environ.get('AZUSTOCK_NO_BROWSER') != '1':
         attach_auto_close(server)
-        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
+        _t = threading.Timer(0.3, lambda: webbrowser.open(url))
+        _t.daemon = True
+        _t.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
