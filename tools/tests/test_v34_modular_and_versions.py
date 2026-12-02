@@ -16,7 +16,7 @@ class TestV34ModularAndVersions(unittest.TestCase):
     def test_shared_markdown_script_builds(self):
         data = _build_shared_md_script_bytes()
         self.assertIn(b'azuRenderMarkdown', data)
-        self.assertTrue(data.startswith(b'<script>') and data.endswith(b'</script>'))
+        self.assertTrue(data.startswith(b'<script data-azu-shared="markdown">') and data.endswith(b'</script>'))
 
     def test_launcher_guides_include_version_info(self):
         mgr = LauncherManager(REPO_ROOT)

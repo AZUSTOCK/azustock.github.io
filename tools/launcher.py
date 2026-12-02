@@ -21,7 +21,7 @@ if not __package__:
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
-from tools.common.web_server import LocalToolHandler, attach_auto_close, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version
+from tools.common.web_server import LocalToolHandler, attach_auto_close, get_cached_tool_version, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -212,7 +212,7 @@ class LauncherManager:
         'verify_public': ('tools/deployment',),
     }
 
-    def _serialize_task(self, task_id: str, *, include_output: bool = False) -> dict:
+    def _serialize_task(self, task_id: str, *, include_output: bool = False, include_versions: bool = True) -> dict:
         st = self.task_states[task_id]
         elapsed = (
             round(time.perf_counter() - st['started_mono'], 2)
@@ -228,7 +228,7 @@ class LauncherManager:
             'running': st['status'] == 'running',
             'ok': st['status'] == 'ok',
             'returncode': st['returncode'],
-            'version_info': resolve_tool_version(task_id, self.root, watch_paths=self._TASK_WATCH_PATHS.get(task_id)),
+            'version_info': (resolve_tool_version(task_id, self.root, watch_paths=self._TASK_WATCH_PATHS.get(task_id)) if include_versions else get_cached_tool_version(task_id, self.root, watch_paths=self._TASK_WATCH_PATHS.get(task_id))),
             'elapsed': elapsed,
             'started_at': st['started_at'],
             'has_output': bool(st['output']),
@@ -237,13 +237,14 @@ class LauncherManager:
             out['output'] = st['output']
         return out
 
-    def get_status(self) -> dict:
+    def get_status(self, *, include_versions: bool = False) -> dict:
         with self.lock:
             tools_out = []
             for t in WEB_TOOLS:
                 tid = t['id']
                 running = self._is_alive(tid)
                 url = self.procs[tid]['url'] if running else ''
+                vinfo = resolve_tool_version(tid, self.root) if include_versions else get_cached_tool_version(tid, self.root)
                 tools_out.append({
                     'id': tid,
                     'num': t['num'],
@@ -253,17 +254,33 @@ class LauncherManager:
                     'available': self._module_exists(t['module']),
                     'running': running,
                     'url': url,
-                    'version_info': resolve_tool_version(tid, self.root),
+                    'version_info': vinfo,
                 })
-            tasks_out = [self._serialize_task(k, include_output=False) for k in CLI_TASKS]
+            tasks_out = [self._serialize_task(k, include_output=False, include_versions=include_versions) for k in CLI_TASKS]
+            hub_ver = resolve_tool_version('hub', self.root) if include_versions else get_cached_tool_version('hub', self.root)
             return {
                 'token': self.token,
                 'root': str(self.root),
                 'tools': tools_out,
                 'tasks': tasks_out,
-                'guides': self.list_guides(),
-                'hub_version': resolve_tool_version('hub', self.root),
+                'guides': list_guide_docs(self.root, include_versions=include_versions),
+                'hub_version': hub_ver,
             }
+
+    def get_all_versions(self) -> dict:
+        tools_ver = {t['id']: resolve_tool_version(t['id'], self.root) for t in WEB_TOOLS}
+        tasks_ver = {
+            tid: resolve_tool_version(tid, self.root, watch_paths=self._TASK_WATCH_PATHS.get(tid))
+            for tid in CLI_TASKS
+        }
+        guides_list = list_guide_docs(self.root, include_versions=True)
+        guides_ver = {g['file']: g['version_info'] for g in guides_list}
+        return {
+            'hub_version': resolve_tool_version('hub', self.root),
+            'tools': tools_ver,
+            'tasks': tasks_ver,
+            'guides': guides_ver,
+        }
 
     def list_guides(self) -> list:
         return list_guide_docs(self.root)
@@ -495,7 +512,11 @@ def create_handler(manager: LauncherManager, html_path: Path):
                 if path in ('/', '/index.html'):
                     self._send_html(html_path.read_bytes())
                 elif path == '/api/status':
-                    self._send_json(200, manager.get_status())
+                    qs = parse_qs(parsed.query)
+                    inc_ver = (qs.get('versions') or ['0'])[0] == '1'
+                    self._send_json(200, manager.get_status(include_versions=inc_ver))
+                elif path == '/api/versions':
+                    self._send_json(200, manager.get_all_versions())
                 elif path == '/api/task-status':
                     qs = parse_qs(parsed.query)
                     tid = (qs.get('id') or [''])[0]

@@ -162,6 +162,21 @@ def read_site_version(root_dir: Path | str | None = None) -> str:
     return ''
 
 
+def get_cached_tool_version(
+    tool_id: str,
+    root_dir: Path | str | None = None,
+    *,
+    watch_paths: tuple[str, ...] | list[str] | None = None,
+) -> dict | None:
+    root = Path(root_dir) if root_dir is not None else ROOT_DIR
+    paths = tuple(watch_paths) if watch_paths else tuple(TOOL_VERSION_WATCH_PATHS.get(tool_id, ()))
+    ckey = (str(root.resolve()), tool_id, paths)
+    hit = _TOOL_VER_CACHE.get(ckey)
+    if hit and (time.monotonic() - hit[0]) < _VER_CACHE_TTL:
+        return dict(hit[1])
+    return None
+
+
 def resolve_tool_version(
     tool_id: str,
     root_dir: Path | str | None = None,
@@ -198,7 +213,10 @@ def resolve_tool_version(
         for df in meta['dirty_files']
         for np in norm_paths
     )
-    last_commit = _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
+    if not is_dirty:
+        last_commit = _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
+    else:
+        last_commit = ''
 
     if not is_dirty and last_commit:
         tags_out = _run_git(root, ['tag', '--contains', last_commit, '--sort=version:refname']) or ''
@@ -254,7 +272,7 @@ def _build_shared_core_script_bytes() -> bytes:
         if _SHARED_CORE_CACHE['mtime'] == mtime and _SHARED_CORE_CACHE['bytes']:
             return _SHARED_CORE_CACHE['bytes']
         js_src = core_path.read_text(encoding='utf-8').replace('</script>', '<\/script>')
-        script = f'<script>{js_src}</script>'.encode('utf-8')
+        script = f'<script data-azu-shared="core">{js_src}</script>'.encode('utf-8')
         _SHARED_CORE_CACHE['mtime'] = mtime
         _SHARED_CORE_CACHE['bytes'] = script
         return script
@@ -262,7 +280,7 @@ def _build_shared_core_script_bytes() -> bytes:
         return b''
 
 
-def list_guide_docs(root_dir: Path | str | None = None) -> list[dict]:
+def list_guide_docs(root_dir: Path | str | None = None, *, include_versions: bool = True) -> list[dict]:
     root = Path(root_dir).resolve() if root_dir else ROOT_DIR
     guide_dir = root / 'guide'
     if not guide_dir.is_dir():
@@ -293,7 +311,7 @@ def list_guide_docs(root_dir: Path | str | None = None) -> list[dict]:
             'file': p.name,
             'title': title,
             'summary': summary or f'檢視 guide/{p.name}',
-            'version_info': resolve_tool_version(f'guide:{p.name}', root, watch_paths=(f'guide/{p.name}',)),
+            'version_info': (resolve_tool_version(f'guide:{p.name}', root, watch_paths=(f'guide/{p.name}',)) if include_versions else get_cached_tool_version(f'guide:{p.name}', root, watch_paths=(f'guide/{p.name}',))),
         })
     return items
 
@@ -336,7 +354,7 @@ def _build_shared_md_script_bytes() -> bytes:
         if _SHARED_MD_CACHE['mtime'] == mtime and _SHARED_MD_CACHE['bytes']:
             return _SHARED_MD_CACHE['bytes']
         js_src = md_path.read_text(encoding='utf-8').replace('</script>', '<\/script>')
-        script = f'<script>{js_src}</script>'.encode('utf-8')
+        script = f'<script data-azu-shared="markdown">{js_src}</script>'.encode('utf-8')
         _SHARED_MD_CACHE['mtime'] = mtime
         _SHARED_MD_CACHE['bytes'] = script
         return script
@@ -384,7 +402,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             code == 200
             and content_type.startswith('text/html')
             and self.path.split('?', 1)[0] in ('/', '/index.html')
-            and b'window.azuToolsTheme=' not in data
+            and b'data-azu-shared="theme"' not in data
         ):
             data = self._inject_version_snippet(data)
         self.send_response(code)
@@ -443,7 +461,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         return True
 
     def _inject_version_snippet(self, html_bytes: bytes) -> bytes:
-        if b'window.azuToolsTheme=' in html_bytes:
+        if b'data-azu-shared="theme"' in html_bytes:
             return html_bytes
         tool_id = getattr(self.server, '_azu_tool_id', '')
         root_dir = getattr(self.server, '_azu_root_dir', None) or ROOT_DIR
@@ -453,7 +471,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             payload = json.dumps(info, ensure_ascii=False).replace('</', '<\/')
             ver_prefix = f'window.AZU_VERSION={payload};'
         snippet = (
-            f'<script>{ver_prefix}'
+            f'<script data-azu-shared="theme">{ver_prefix}'
             '(function(){'
             'var TKEY="azu_tools_ui_theme";'
             'function applyToolTheme(t){if(t!=="light"&&t!=="dark")return;document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=t;window.dispatchEvent(new CustomEvent("azu:theme-change",{detail:t}));}'
@@ -472,8 +490,8 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             'if(target){if(target.tagName==="H1")target.appendChild(pill);else target.insertAdjacentElement("afterend",pill);}'
             '});})();</script>'
         ).encode('utf-8')
-        core_script = b'' if b'azuEscapeHtml' in html_bytes else _build_shared_core_script_bytes()
-        md_script = b'' if b'azuRenderMarkdown' in html_bytes else _build_shared_md_script_bytes()
+        core_script = b'' if b'data-azu-shared="core"' in html_bytes else _build_shared_core_script_bytes()
+        md_script = b'' if b'data-azu-shared="markdown"' in html_bytes else _build_shared_md_script_bytes()
         bundle = snippet + core_script + md_script
         if b'</head>' in html_bytes:
             return html_bytes.replace(b'</head>', bundle + b'</head>', 1)

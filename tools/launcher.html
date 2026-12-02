@@ -464,6 +464,53 @@ function taskBadgeHtml(task) {
   return `<span class="dot"></span>尚未執行`;
 }
 
+function renderVerPillHtml(vi) {
+  if (!vi || !vi.version) return '<span class="ver-pill" style="opacity:.45;" title="背景載入版本資訊中">⋯</span>';
+  const cls = vi.status === 'released' ? 'released' : 'dev';
+  return `<span class="ver-pill ${cls}" title="主站：${escapeHtml(vi.site_version || '-')}｜狀態：${escapeHtml(vi.status || '-')}">${escapeHtml(vi.version)}</span>`;
+}
+
+let _verLoadPromise = null;
+function loadVersionsInBackground(force = false) {
+  if (_verLoadPromise && !force) return _verLoadPromise;
+  _verLoadPromise = api('/api/versions').then((vdata) => {
+    if (!vdata) return vdata;
+    if (vdata.hub_version) {
+      hub.hub_version = vdata.hub_version;
+      const hubVerEl = document.getElementById('hub-ver-pill');
+      if (hubVerEl && vdata.hub_version.version) {
+        hubVerEl.textContent = 'Hub ' + vdata.hub_version.version + ' · 主站 ' + (vdata.hub_version.site_version || '-');
+        hubVerEl.title = 'Tools Hub 版本：' + vdata.hub_version.version + '（狀態：' + (vdata.hub_version.status || '-') + '）｜點擊檢視版本總覽';
+      }
+    }
+    const patchSlot = (key, vi) => {
+      const slot = document.querySelector(`[data-ver-slot="${CSS.escape(key)}"]`);
+      if (slot) slot.innerHTML = renderVerPillHtml(vi);
+    };
+    if (vdata.tools) {
+      for (const t of hub.tools) {
+        if (vdata.tools[t.id]) { t.version_info = vdata.tools[t.id]; patchSlot('tool:' + t.id, t.version_info); }
+      }
+    }
+    if (vdata.tasks) {
+      for (const tk of hub.tasks) {
+        if (vdata.tasks[tk.id]) {
+          tk.version_info = vdata.tasks[tk.id];
+          if (hub.taskCache[tk.id]) hub.taskCache[tk.id].version_info = tk.version_info;
+          patchSlot('task:' + tk.id, tk.version_info);
+        }
+      }
+    }
+    if (vdata.guides) {
+      for (const g of hub.guides) {
+        if (vdata.guides[g.file]) { g.version_info = vdata.guides[g.file]; patchSlot('guide:' + g.file, g.version_info); }
+      }
+    }
+    return vdata;
+  }).catch(() => null);
+  return _verLoadPromise;
+}
+
 function renderHomeGrids() {
   const hubVerEl = document.getElementById('hub-ver-pill');
   const effHubVer = (hub.hub_version && hub.hub_version.version) ? hub.hub_version : (window.AZU_VERSION || null);
@@ -481,7 +528,7 @@ function renderHomeGrids() {
         <div class="card-top">
           <span class="num-pill">${t.num}</span>
           <span style="display:inline-flex;gap:5px;align-items:center;">
-            ${t.version_info && t.version_info.version ? `<span class="tag" style="font-family:ui-monospace,Consolas,monospace;color:${t.version_info.status === 'released' ? '#7dd3fc' : '#fbbf24'};" title="主站：${t.version_info.site_version || '-'}｜狀態：${t.version_info.status}">${t.version_info.version}</span>` : ''}
+            <span data-ver-slot="tool:${escapeHtml(t.id)}">${renderVerPillHtml(t.version_info)}</span>
             <span class="tag">${t.tag}</span>
           </span>
         </div>
@@ -512,7 +559,7 @@ function renderHomeGrids() {
         <div class="card-top">
           <span class="num-pill">${task.num}</span>
           <span style="display:inline-flex;gap:5px;align-items:center;">
-            ${tvi && tvi.version ? `<span class="ver-pill ${tvi.status === 'released' ? 'released' : 'dev'}" title="主站：${tvi.site_version || '-'}｜狀態：${tvi.status}">${escapeHtml(tvi.version)}</span>` : ''}
+            <span data-ver-slot="task:${escapeHtml(task.id)}">${renderVerPillHtml(tvi)}</span>
             <span class="tag">指令</span>
           </span>
         </div>
@@ -723,6 +770,7 @@ async function refreshStatus() {
   renderQuickBar();
   renderHomeGrids();
   renderGuidesGrid();
+  if (!hub.tools.every(t => t.version_info && t.version_info.version) || !hub.guides.every(g => g.version_info && g.version_info.version)) { loadVersionsInBackground(); }
   updateHubTabBadges();
   if (hub.selectedTaskId) renderConsole();
   ensurePolling();
@@ -806,7 +854,7 @@ function renderGuidesGrid() {
         <div class="card-top">
           <span class="num-pill" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
           <span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
-            ${g.version_info && g.version_info.version ? `<span class="ver-pill ${g.version_info.status === 'released' ? 'released' : 'dev'}" title="主站：${escapeHtml(g.version_info.site_version || '-')}｜狀態：${escapeHtml(g.version_info.status || '-')}">${escapeHtml(g.version_info.version)}</span>` : ''}
+            <span data-ver-slot="guide:${escapeHtml(g.file)}">${renderVerPillHtml(g.version_info)}</span>
             <span class="tag">${escapeHtml(g.file)}</span>
           </span>
         </div>
@@ -960,7 +1008,7 @@ window.addEventListener('azu:reconnected', () => { refreshStatus(); });
 
 
 function buildVersionSummaryMarkdown() {
-  const siteVer = (hub.hubVersion && hub.hubVersion.site_version) || '-';
+  const siteVer = ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).site_version) || '-';
   const lines = [`# Azustock 工具套件版本總覽（主站 ${siteVer}）`, ''];
   const fmtRows = (title, rows) => {
     lines.push(`## ${title}`, '', '| 項目 | 版本 | 狀態 |', '| :--- | :--- | :--- |');
@@ -968,7 +1016,7 @@ function buildVersionSummaryMarkdown() {
     lines.push('');
   };
   fmtRows('網頁互動工具', [
-    { name: 'Azustock Tools Hub', ver: (hub.hubVersion && hub.hubVersion.version) || '-', status: (hub.hubVersion && hub.hubVersion.status) || '-' },
+    { name: 'Azustock Tools Hub', ver: ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).version) || '-', status: ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).status) || '-' },
     ...hub.tools.map(t => ({ name: t.name, ver: (t.version_info && t.version_info.version) || '-', status: (t.version_info && t.version_info.status) || '-' })),
   ]);
   fmtRows('建置與驗證指令', hub.tasks.map(t => ({ name: t.name, ver: (t.version_info && t.version_info.version) || '-', status: (t.version_info && t.version_info.status) || '-' })));
@@ -976,12 +1024,13 @@ function buildVersionSummaryMarkdown() {
   return lines.join('\n');
 }
 
-function openVersionModal() {
+async function openVersionModal() {
+  if (!hub.tools.every(t => t.version_info && t.version_info.version)) { await loadVersionsInBackground(); }
   const overlay = document.getElementById('ver-modal-overlay');
   const body = document.getElementById('ver-modal-body');
   const sitePill = document.getElementById('ver-modal-site-pill');
   if (!overlay || !body) return;
-  const siteVer = (hub.hubVersion && hub.hubVersion.site_version) || '-';
+  const siteVer = ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).site_version) || '-';
   if (sitePill) sitePill.textContent = `主站 ${siteVer}`;
   const renderSec = (title, rows) => `
     <h4 style="margin:0 0 8px;font-size:13px;color:var(--accent);">${escapeHtml(title)}</h4>
@@ -990,7 +1039,7 @@ function openVersionModal() {
     </tbody></table>`;
   body.innerHTML =
     renderSec('網頁互動工具', [
-      { name: 'Azustock Tools Hub', ver: (hub.hubVersion && hub.hubVersion.version) || '-', status: (hub.hubVersion && hub.hubVersion.status) || '-' },
+      { name: 'Azustock Tools Hub', ver: ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).version) || '-', status: ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).status) || '-' },
       ...hub.tools.map(t => ({ name: t.name, ver: (t.version_info && t.version_info.version) || '-', status: (t.version_info && t.version_info.status) || '-' })),
     ]) +
     renderSec('建置與驗證指令', hub.tasks.map(t => ({ name: t.name, ver: (t.version_info && t.version_info.version) || '-', status: (t.version_info && t.version_info.status) || '-' }))) +
