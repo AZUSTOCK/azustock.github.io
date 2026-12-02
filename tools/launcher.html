@@ -273,6 +273,11 @@
     .ver-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
     #hub-ver-pill { cursor: pointer; transition: filter .15s ease; }
     #hub-ver-pill:hover { filter: brightness(1.15); }
+    .hub-tab.kb-focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+    }
   </style>
 </head>
 <body>
@@ -389,6 +394,8 @@ const hub = {
   taskCache: {},     // task_id -> latest task status + output
   selectedToolId: '',
   selectedTaskId: '',
+  selectedGuideFile: '',
+  focusZone: 'grid',
   activeToolId: '',
   activeUrl: '',
   pollTimer: null,
@@ -524,6 +531,7 @@ function renderHomeGrids() {
   for (const t of hub.tools) {
     const card = document.createElement('div');
     card.className = 'card' + (t.available ? '' : ' disabled') + (hub.selectedToolId === t.id ? ' selected' : '');
+    card.dataset.toolCard = t.id;
     card.innerHTML = `
       <div>
         <div class="card-top">
@@ -818,14 +826,172 @@ document.getElementById('console-close-btn').onclick = () => {
   renderConsole();
 };
 
-function selectToolCard(toolId) {
+function getGridColumnCount(gridEl) {
+  if (!gridEl) return 1;
+  const cards = Array.from(gridEl.children).filter((el) => el.classList && el.classList.contains('card'));
+  if (cards.length <= 1) return 1;
+  const firstTop = cards[0].offsetTop;
+  let cols = 0;
+  for (const c of cards) {
+    if (Math.abs(c.offsetTop - firstTop) <= 4) cols++;
+    else break;
+  }
+  return Math.max(1, cols);
+}
+
+function selectToolCard(toolId, { toast = true } = {}) {
   switchHubTab('tools');
   hub.selectedToolId = toolId;
   hub.selectedTaskId = '';
+  hub.selectedGuideFile = '';
   renderHomeGrids();
+  const cardEl = document.querySelector(`[data-tool-card="${CSS.escape(toolId)}"]`);
+  if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   const t = hub.tools.find(x => x.id === toolId);
-  if (t && typeof window.azuToast === 'function') {
+  if (toast && t && typeof window.azuToast === 'function') {
     window.azuToast(`已選取 [${t.num}] ${t.name} — 按 Enter 啟動 / Esc 取消`);
+  }
+}
+
+function selectGuideCard(filename, { toast = true } = {}) {
+  switchHubTab('guides');
+  hub.selectedToolId = '';
+  hub.selectedTaskId = '';
+  hub.selectedGuideFile = filename;
+  renderGuidesGrid();
+  const cardEl = document.querySelector(`[data-guide-card="${CSS.escape(filename)}"]`);
+  if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const g = hub.guides.find(x => x.file === filename);
+  if (toast && g && typeof window.azuToast === 'function') {
+    window.azuToast(`已選取指南：${g.title} — 按 Enter 閱讀 / Esc 取消`);
+  }
+}
+
+function updateTabKbFocus() {
+  const curTab = hub.activeHubTab || 'tools';
+  document.querySelectorAll('#hub-tabs [data-hub-tab]').forEach((btn) => {
+    btn.classList.toggle('kb-focus', hub.focusZone === 'tabs' && btn.dataset.hubTab === curTab);
+  });
+}
+
+function enterTabsFocus() {
+  hub.focusZone = 'tabs';
+  if (!hub.activeHubTab) switchHubTab('tools');
+  updateTabKbFocus();
+  const activeBtn = document.querySelector(`#hub-tabs [data-hub-tab="${hub.activeHubTab}"]`);
+  if (activeBtn) activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function enterGridFocus(pickIndex = 0) {
+  hub.focusZone = 'grid';
+  updateTabKbFocus();
+  const tab = hub.activeHubTab || 'tools';
+  if (tab === 'tools') {
+    const items = hub.tools.filter(t => t.available);
+    const target = items[Math.min(pickIndex, items.length - 1)];
+    if (target) selectToolCard(target.id, { toast: false });
+  } else if (tab === 'tasks') {
+    const target = hub.tasks[Math.min(pickIndex, hub.tasks.length - 1)];
+    if (target) {
+      hub.selectedToolId = '';
+      hub.selectedGuideFile = '';
+      selectTask(target.id, { scroll: false });
+      const cardEl = document.querySelector(`[data-task-card="${CSS.escape(target.id)}"]`);
+      if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  } else if (tab === 'guides') {
+    const target = hub.guides[Math.min(pickIndex, hub.guides.length - 1)];
+    if (target) selectGuideCard(target.file, { toast: false });
+  }
+}
+
+function navigateActiveGrid(key) {
+  const tabs = ['tools', 'tasks', 'guides'];
+
+  // 若焦點目前在頂部 #hub-tabs 列
+  if (hub.focusZone === 'tabs') {
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const cur = tabs.indexOf(hub.activeHubTab || 'tools');
+      const step = key === 'ArrowLeft' ? -1 : 1;
+      const next = tabs[(cur + step + tabs.length) % tabs.length];
+      switchHubTab(next);
+      hub.focusZone = 'tabs';
+      updateTabKbFocus();
+      return;
+    }
+    if (key === 'ArrowDown') {
+      enterGridFocus(0);
+      return;
+    }
+    return;
+  }
+
+  // 焦點在卡片格線內
+  const tab = hub.activeHubTab || 'tools';
+  if (!hub.activeHubTab) switchHubTab('tools');
+  let items = [];
+  let gridId = '';
+  let curIdx = -1;
+
+  if (tab === 'tools') {
+    items = hub.tools.filter(t => t.available);
+    gridId = 'tools-grid';
+    curIdx = items.findIndex(t => t.id === hub.selectedToolId);
+  } else if (tab === 'tasks') {
+    items = hub.tasks;
+    gridId = 'tasks-grid';
+    curIdx = items.findIndex(t => t.id === hub.selectedTaskId);
+  } else if (tab === 'guides') {
+    items = hub.guides;
+    gridId = 'guides-grid';
+    curIdx = items.findIndex(g => g.file === hub.selectedGuideFile);
+  }
+
+  if (!items.length) {
+    if (key === 'ArrowUp') enterTabsFocus();
+    return;
+  }
+
+  const cols = getGridColumnCount(document.getElementById(gridId));
+  let nextIdx = curIdx;
+  if (curIdx < 0) {
+    if (key === 'ArrowUp') { enterTabsFocus(); return; }
+    nextIdx = key === 'ArrowLeft' ? items.length - 1 : 0;
+  } else if (key === 'ArrowRight') {
+    nextIdx = (curIdx + 1) % items.length;
+  } else if (key === 'ArrowLeft') {
+    nextIdx = (curIdx - 1 + items.length) % items.length;
+  } else if (key === 'ArrowDown') {
+    if (curIdx + cols < items.length) {
+      nextIdx = curIdx + cols;
+    } else if (Math.floor(curIdx / cols) < Math.floor((items.length - 1) / cols)) {
+      nextIdx = items.length - 1;
+    } else {
+      nextIdx = curIdx % cols;
+    }
+  } else if (key === 'ArrowUp') {
+    if (curIdx - cols >= 0) {
+      nextIdx = curIdx - cols;
+    } else {
+      enterTabsFocus();
+      return;
+    }
+  }
+
+  hub.focusZone = 'grid';
+  updateTabKbFocus();
+  const picked = items[nextIdx];
+  if (!picked) return;
+  if (tab === 'tools') {
+    selectToolCard(picked.id, { toast: false });
+  } else if (tab === 'tasks') {
+    hub.selectedToolId = '';
+    hub.selectedGuideFile = '';
+    selectTask(picked.id, { scroll: false });
+    const cardEl = document.querySelector(`[data-task-card="${CSS.escape(picked.id)}"]`);
+    if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else if (tab === 'guides') {
+    selectGuideCard(picked.file, { toast: false });
   }
 }
 
@@ -839,10 +1005,14 @@ window.addEventListener('keydown', (e) => {
     if (verOpen) { closeVersionModal(); return; }
     if (hub.activeGuideFile) { closeGuideModal(); return; }
     if (hub.activeToolId) { showHome(); return; }
-    if (hub.selectedToolId || hub.selectedTaskId) {
+    if (hub.focusZone === 'tabs' || hub.selectedToolId || hub.selectedTaskId || hub.selectedGuideFile) {
+      hub.focusZone = 'grid';
       hub.selectedToolId = '';
       hub.selectedTaskId = '';
+      hub.selectedGuideFile = '';
+      updateTabKbFocus();
       renderHomeGrids();
+      renderGuidesGrid();
       renderConsole();
       if (typeof window.azuToast === 'function') window.azuToast('已取消選取');
     }
@@ -852,14 +1022,42 @@ window.addEventListener('keydown', (e) => {
   if (isTyping || hub.activeGuideFile || verOpen || hub.activeToolId) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
 
-  // 數字鍵 1–9：選取對應工具或指令卡片（不直接誤觸啟動）
+  // [ / ] 或 Shift + ←/→：隨時快速切換三大分頁
+  if (e.key === '[' || e.key === ']' || (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+    const tabs = ['tools', 'tasks', 'guides'];
+    const cur = tabs.indexOf(hub.activeHubTab || 'tools');
+    const step = (e.key === '[' || e.key === 'ArrowLeft') ? -1 : 1;
+    const next = tabs[(cur + step + tabs.length) % tabs.length];
+    e.preventDefault();
+    switchHubTab(next);
+    updateTabKbFocus();
+    return;
+  }
+
+  // 上下左右方向鍵：在卡片格線與 #hub-tabs 之間無縫移動選取
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    navigateActiveGrid(e.key);
+    return;
+  }
+
+  // 數字鍵 1–9：直接選取對應工具或指令卡片
   if (/^[1-9]$/.test(e.key)) {
     const matchTool = hub.tools.find(t => t.num === e.key && t.available);
-    if (matchTool) { e.preventDefault(); selectToolCard(matchTool.id); return; }
+    if (matchTool) {
+      e.preventDefault();
+      hub.focusZone = 'grid';
+      updateTabKbFocus();
+      selectToolCard(matchTool.id);
+      return;
+    }
     const matchTask = hub.tasks.find(t => t.num === e.key);
     if (matchTask) {
       e.preventDefault();
+      hub.focusZone = 'grid';
       hub.selectedToolId = '';
+      hub.selectedGuideFile = '';
+      updateTabKbFocus();
       selectTask(matchTask.id);
       if (typeof window.azuToast === 'function') {
         window.azuToast(`已選取 [${matchTask.num}] ${matchTask.name} — 按 Enter 執行 / Esc 取消`);
@@ -868,14 +1066,20 @@ window.addEventListener('keydown', (e) => {
     }
   }
 
-  // Enter：啟動已選取的工具或執行已選取的指令；Shift+Enter 停止執行中的指令
+  // Enter：在 #hub-tabs 時進入該分頁第一張卡片；在卡片上時啟動工具／執行指令／閱讀指南
   if (e.key === 'Enter') {
-    if (hub.selectedToolId) {
+    if (hub.focusZone === 'tabs') {
+      e.preventDefault();
+      enterGridFocus(0);
+      return;
+    }
+    const curTab = hub.activeHubTab || 'tools';
+    if (curTab === 'tools' && hub.selectedToolId) {
       e.preventDefault();
       openTool(hub.selectedToolId);
       return;
     }
-    if (hub.selectedTaskId) {
+    if (curTab === 'tasks' && hub.selectedTaskId) {
       e.preventDefault();
       const st = hub.taskCache[hub.selectedTaskId] || hub.tasks.find(t => t.id === hub.selectedTaskId);
       if (st && st.status === 'running') {
@@ -886,17 +1090,14 @@ window.addEventListener('keydown', (e) => {
       }
       return;
     }
-  }
-
-  // 左/右方向鍵或 [ / ]：切換三大分頁
-  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === '[' || e.key === ']') {
-    const tabs = ['tools', 'tasks', 'guides'];
-    const cur = tabs.indexOf(hub.activeTab || 'tools');
-    const step = (e.key === 'ArrowLeft' || e.key === '[') ? -1 : 1;
-    const next = tabs[(cur + step + tabs.length) % tabs.length];
-    e.preventDefault();
-    switchHubTab(next);
-    return;
+    if (curTab === 'guides' && hub.selectedGuideFile) {
+      e.preventDefault();
+      openGuideModal(hub.selectedGuideFile);
+      return;
+    }
+    if (hub.selectedToolId) { e.preventDefault(); openTool(hub.selectedToolId); return; }
+    if (hub.selectedTaskId) { e.preventDefault(); runTask(hub.selectedTaskId); return; }
+    if (hub.selectedGuideFile) { e.preventDefault(); openGuideModal(hub.selectedGuideFile); return; }
   }
 
   // v：開啟版本總覽彈窗
@@ -920,7 +1121,8 @@ function renderGuidesGrid() {
   grid.innerHTML = '';
   for (const g of hub.guides) {
     const card = document.createElement('div');
-    card.className = 'card';
+    card.className = 'card' + (hub.selectedGuideFile === g.file ? ' selected' : '');
+    card.dataset.guideCard = g.file;
     card.innerHTML = `
       <div>
         <div class="card-top">
@@ -1072,7 +1274,7 @@ function updateHubTabBadges() {
 
 document.getElementById('hub-tabs').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-hub-tab]');
-  if (btn) switchHubTab(btn.dataset.hubTab, { toggle: true });
+  if (btn) { hub.focusZone = 'grid'; switchHubTab(btn.dataset.hubTab, { toggle: true }); updateTabKbFocus(); }
 });
 hydrateUserSvgs();
 try { const saved = sessionStorage.getItem('azu_hub_tab'); switchHubTab(saved === null ? 'tools' : saved); } catch { switchHubTab('tools'); }
