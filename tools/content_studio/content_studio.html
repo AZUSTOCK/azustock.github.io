@@ -432,7 +432,7 @@
                 </div>
                 <div class="field">
                   <label>鎖定模式 (lock_mode)</label>
-                  <input class="inp" id="f_lock_mode" placeholder="如 visible / hidden" />
+                  <input class="inp" id="f_lock_mode" placeholder="預設 visible（可填 hidden）" />
                 </div>
               </div>
               <div style="margin-bottom:8px;">
@@ -502,6 +502,7 @@
           <option value="unlocked">全部解鎖</option>
           <option value="custom">自訂解鎖金鑰</option>
         </select>
+        <button class="btn small" id="pvReloadBtn" title="重新載入預覽畫面"><span class="ico-svg" data-svg="refreshLg"></span>重整</button>
         <button class="btn small" id="pvThemeBtn">深／淺主題</button>
       </div>
       <div class="pv-key-checks" id="pvKeyChecks" style="display:none;"></div>
@@ -755,9 +756,9 @@ function createDefaultBlocksForType(type) {
   const firstImg = (currentItem && currentItem.media && currentItem.media.find((m) => !m.is_ori))
     ? "./" + currentItem.media.find((m) => !m.is_ori).webp_name : "./image.webp";
   if (type === "text") return [{ type: "text", text: "在此輸入文章內容..." }];
-  if (type === "figure") return [{ type: "figure", cls: "float-right", src: firstImg, alt: "主視覺", caption: "圖片說明" }];
+  if (type === "figure") return [{ type: "figure", cls: "", src: firstImg, alt: "主視覺", caption: "圖片說明" }];
   if (type === "image") return [{ type: "image", attr: "", src: firstImg, caption: "" }];
-  if (type === "gallery") return [{ type: "gallery", width: "200px", rows: "1", ratio: "9/16", items: [{ src: firstImg, alt: "img", caption: "圖說" }] }];
+  if (type === "gallery") return [{ type: "gallery", width: "200px", rows: "1", ratio: "1/1", items: [{ src: firstImg, alt: "img", caption: "圖說" }] }];
   if (type === "embed") return [{ type: "embed", label: "文件.pdf", src: "./file.pdf?h=450", poster: "" }];
   if (type === "button") return [{ type: "button", text: "前往連結", href: "https://github.com/AZUSTOCK", style: "btn btn-fill" }];
   if (type === "divider") return [{ type: "divider", cls: "md-clear" }];
@@ -1133,7 +1134,7 @@ function parseMdToBlocks(mdText) {
       const style = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "").style || "";
       const gw = style.match(/--g-width:\s*([^;]+)/i)?.[1]?.trim() || "200px";
       const gr = style.match(/--g-rows:\s*([^;]+)/i)?.[1]?.trim() || "1";
-      const grat = style.match(/--g-ratio:\s*([^;]+)/i)?.[1]?.trim() || "9/16";
+      const grat = style.match(/--g-ratio:\s*([^;]+)/i)?.[1]?.trim() || "1/1";
       const inner = raw.replace(/^<div\b[^>]*>/i, "").replace(/<\/div>$/i, "");
       const items = [];
       // Support BOTH <figure><img ...><figcaption>...</figcaption></figure> AND Markdown ![alt](src "cap") inside .gallery!
@@ -1167,12 +1168,13 @@ function parseMdToBlocks(mdText) {
     } else if (t === "tabs") {
       const grp = raw.match(/data-group=["']([^"']+)["']/i)?.[1] || "tab-group-1";
       const endCls = raw.match(/class=["']([^"']*\bmd-tab-end\b[^"']*)["']/i)?.[1] || "md-tab-end";
+      const syncFalse = /data-sync=["']false["']/i.test(raw);
       const btnTitles = Array.from(raw.matchAll(/<button\b[^>]*class=["'][^"']*tab-btn[^"']*["'][^>]*>([\s\S]*?)<\/button>/gi)).map((x) => x[1].trim());
       const panelBodies = Array.from(raw.matchAll(/<div\b[^>]*class=["'][^"']*tab-panel[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)).map((x) => x[1].trim());
       const count = Math.max(btnTitles.length, panelBodies.length, 1);
       const panels = [];
       for (let i = 0; i < count; i++) panels.push({ title: btnTitles[i] || `分頁 ${i + 1}`, body: panelBodies[i] || "" });
-      blocks.push({ type: "tabs", group: grp, endClass: endCls, panels });
+      blocks.push({ type: "tabs", group: grp, endClass: endCls, syncFalse, panels });
     } else if (t === "secret") {
       blocks.push({ type: "secret", indent: best.m[1] || "", key: best.m[2].trim(), cover: best.m[3] || "ENCRYPTED DATA", body: best.m[4].replace(/\n$/, "") });
     } else if (t === "stealth") {
@@ -1215,37 +1217,43 @@ function serializeBlock(b) {
     return "```" + hdr + "\n" + (b.code || "") + "\n```";
   }
   if (b.type === "gallery") {
-    const figs = (b.items || []).map((it) =>
-      `<figure><img src="${it.src}" alt="${it.alt}" loading="lazy" decoding="async">\n\n<figcaption>${it.caption}</figcaption></figure>`
-    ).join("\n\n");
-    return `<div class="gallery" style="--g-width: ${b.width || "200px"}; --g-rows: ${b.rows || "1"}; --g-ratio: ${b.ratio || "9/16"}">\n\n${figs}\n\n</div>`;
+    const figs = (b.items || []).map((it) => {
+      const cap = it.caption ? `<figcaption>${it.caption}</figcaption>` : "";
+      return `<figure><img src="${it.src}" alt="${it.alt}" loading="lazy" decoding="async">${cap}</figure>`;
+    }).join("\n");
+    return `<div class="gallery" style="--g-width: ${b.width || "200px"}; --g-rows: ${b.rows || "1"}; --g-ratio: ${b.ratio || "1/1"};">\n${figs}\n</div>`;
   }
   if (b.type === "tabs") {
     const grp = b.group || "tab-group-1";
     const panels = b.panels || [{ title: "分頁一", body: "" }];
     const btns = panels.map((p, i) => `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="window.switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${p.title}</button>`).join("\n");
-    const divs = panels.map((p, i) => `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${i > 0 ? ' style="display:none;"' : ' style="display:block;"'}>\n\n${p.body}\n\n</div>`).join("\n\n");
+    const syncAttr = b.syncFalse ? ' data-sync="false"' : "";
+    const divs = panels.map((p, i) => `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${syncAttr}${i > 0 ? ' style="display:none;"' : ' style="display:block;"'}>\n\n${p.body}\n\n</div>`).join("\n\n");
     return `<div class="tab-buttons">\n${btns}\n</div>\n\n${divs}\n\n<div class="${b.endClass || "md-tab-end"}"></div>`;
   }
   if (b.type === "secret") return `${ind}:::secret[${b.key || "KEY_01"}] "${b.cover || "ENCRYPTED DATA"}"\n${b.body || ""}\n${ind}:::`;
   if (b.type === "stealth") return `${ind}:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n${ind}---\n${b.body || ""}\n${ind}:::`;
   if (b.type === "details") return `${ind}:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n${ind}:::`;
   if (b.type === "lang") return `${ind}:::lang[${b.spec || "ja"}]\n${b.body || ""}\n${ind}:::`;
-  if (b.type === "vertical") return `<div class="vertical-wrapper" data-indent="${b.indent ? "true" : "false"}">\n\n${b.body || ""}\n\n</div>`;
+  if (b.type === "vertical") return `<div class="vertical-wrapper"${b.indent === false ? ' data-indent="false"' : ""}>\n\n${b.body || ""}\n\n</div>`;
   return "";
 }
 
 function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
   const out = [];
+  let hlDepth = 0;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     const s = serializeBlock(b);
     if (!s) continue;
-    if (withPreviewAnchors && b.type !== "highlight_end" && !b.indent) {
-      out.push(`<span class="pv-block-anchor" data-block-idx="${i}"></span>\n` + s);
-    } else {
-      out.push(s);
+    const isStart = b.type === "highlight_start";
+    const isEnd = b.type === "highlight_end";
+    if (isEnd) hlDepth = Math.max(0, hlDepth - 1);
+    if (withPreviewAnchors && hlDepth === 0 && !isEnd && !b.indent) {
+      out.push(`<div class="pv-block-anchor" data-block-idx="${i}"></div>`);
     }
+    out.push(s);
+    if (isStart) hlDepth++;
   }
   return out.join("\n\n") + "\n";
 }
@@ -1715,6 +1723,7 @@ function populateEditor() {
   $("f_version").value = draftDetail.version ?? "";
   $("f_link").value = draftDetail.link ?? "";
   $("f_cover").value = draftDetail.cover ?? "";
+  $("f_cover").placeholder = currentItem.auto_cover_name ? `自動偵測：${currentItem.auto_cover_name}（留空沿用）` : "cover.webp";
   $("f_key").value = draftDetail.required_key ?? draftDetail.key ?? "";
   $("f_lock_mode").value = draftDetail.lock_mode ?? "";
   $("f_pinned").checked = Boolean(draftDetail.pinned);
@@ -1754,6 +1763,7 @@ function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
     relPath: currentItem.rel_path,
     folder: currentItem.folder,
     detail: draftDetail,
+    autoCoverName: currentItem.auto_cover_name || "",
     mdText: draftMd,
     previewMdText,
     activeBlockIdx,
@@ -1874,6 +1884,7 @@ $("pvKeyMode").addEventListener("change", () => {
   $("pvKeyChecks").style.display = $("pvKeyMode").value === "custom" ? "flex" : "none";
   pushPreview(-1, "切換金鑰預覽模式");
 });
+$("pvReloadBtn").addEventListener("click", () => { previewReady = false; $("previewFrame").src = "/preview-frame?t=" + Date.now(); toast("已重新載入主站預覽"); });
 $("pvThemeBtn").addEventListener("click", () => { previewTheme = previewTheme === "dark" ? "light" : "dark"; pushPreview(-1, "切換預覽主題"); });
 
 $("expandTreeBtn").addEventListener("click", () => { collapsedPaths.clear(); renderTree(); });

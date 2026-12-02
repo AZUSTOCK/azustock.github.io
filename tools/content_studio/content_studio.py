@@ -71,14 +71,25 @@ def _resolve_media_with_fallback(candidate: Path) -> tuple[Path | None, bool]:
     return None, False
 
 
-def _resolve_cover_media(folder: Path, cover_name: str, api_thumb_rel: str = '') -> dict:
-    """解析封面縮圖路徑，支援 XXX.webp → XXX.png 自動 fallback 與待轉檔狀態標記。"""
+AUTO_COVER_CANDIDATES = ('basic.webp', 'architecture.webp')
+
+
+def _resolve_cover_media(folder: Path, cover_name: str, api_thumb_rel: str = '', *, allow_auto: bool = False) -> dict:
+    """解析封面縮圖路徑，支援 XXX.webp → XXX.png 自動 fallback、自動縮圖判斷 (basic/architecture.webp) 與待轉檔標記。"""
+    auto_cover_name = ''
+    if not cover_name and allow_auto and folder.is_dir():
+        for cand in AUTO_COVER_CANDIDATES:
+            res_p, _ = _resolve_media_with_fallback(folder / cand)
+            if res_p is not None:
+                cover_name = cand
+                auto_cover_name = cand
+                break
     if not cover_name:
-        return {'cover_url': '', 'pending_webp': False, 'missing': False, 'has_api_thumb': False}
+        return {'cover_url': '', 'pending_webp': False, 'missing': False, 'has_api_thumb': False, 'auto_cover_name': ''}
 
     raw_cover = str(cover_name).strip()
     if raw_cover.startswith(('http://', 'https://')):
-        return {'cover_url': raw_cover, 'pending_webp': False, 'missing': False, 'has_api_thumb': False}
+        return {'cover_url': raw_cover, 'pending_webp': False, 'missing': False, 'has_api_thumb': False, 'auto_cover_name': ''}
 
     has_api_thumb = bool(api_thumb_rel and (ROOT_DIR / api_thumb_rel).is_file())
     candidate = (
@@ -93,8 +104,9 @@ def _resolve_cover_media(folder: Path, cover_name: str, api_thumb_rel: str = '')
             'pending_webp': pending,
             'missing': False,
             'has_api_thumb': has_api_thumb,
+            'auto_cover_name': auto_cover_name,
         }
-    return {'cover_url': '', 'pending_webp': False, 'missing': True, 'has_api_thumb': has_api_thumb}
+    return {'cover_url': '', 'pending_webp': False, 'missing': True, 'has_api_thumb': has_api_thumb, 'auto_cover_name': auto_cover_name}
 
 
 def _find_md_file(folder: Path) -> Path | None:
@@ -225,7 +237,7 @@ def scan_content_tree() -> dict:
                 p_detail = _read_detail(proj_dir / 'detail.json')
                 if p_key := _extract_key(p_detail):
                     known_keys.add(p_key)
-                p_cover = _resolve_cover_media(proj_dir, str(p_detail.get('cover') or ''), f'api/{p_clean}/cover_thumb.webp')
+                p_cover = _resolve_cover_media(proj_dir, str(p_detail.get('cover') or ''), f'api/{p_clean}/cover_thumb.webp', allow_auto=('cover' not in p_detail))
 
                 articles = []
                 art_root = proj_dir / 'articles'
@@ -240,7 +252,7 @@ def scan_content_tree() -> dict:
                         a_detail = _read_detail(art_dir / 'detail.json')
                         if a_key := _extract_key(a_detail):
                             known_keys.add(a_key)
-                        a_cover = _resolve_cover_media(art_dir, str(a_detail.get('cover') or ''), f'api/{p_clean}/{a_clean}/cover_thumb.webp')
+                        a_cover = _resolve_cover_media(art_dir, str(a_detail.get('cover') or ''), f'api/{p_clean}/{a_clean}/cover_thumb.webp', allow_auto=('cover' not in a_detail))
                         articles.append(_build_tree_node(
                             'article', art_dir, a_detail, a_cover,
                             has_md=_find_md_file(art_dir) is not None,
@@ -331,7 +343,7 @@ def load_item(rel_path: str) -> dict:
         'md_text': md_text,
         'media': _list_folder_media(folder),
         'backups': list_item_backups(rel_norm),
-        **_resolve_cover_media(folder, str(detail.get('cover') or '')),
+        **_resolve_cover_media(folder, str(detail.get('cover') or ''), allow_auto=('cover' not in detail and kind != 'category')),
     }
 
 
@@ -492,14 +504,27 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     outline: 1px dashed rgba(56, 189, 248, 0.45);
     outline-offset: 6px;
     border-radius: 8px;
-    margin: 14px 0;
+    margin: 22px 0 16px;
+    padding-top: 14px;
   }
   .tab-section-wrapper::before {
     content: "Tab 內部範圍（結束於 .md-tab-end）";
-    position: absolute; top: -11px; right: 8px;
-    font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
-    background: #0f172a; color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45);
+    position: absolute; top: -10px; right: 10px; z-index: 60;
+    font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px;
+    background: #0f172a; color: #7dd3fc; border: 1px solid rgba(56,189,248,0.55);
+    box-shadow: 0 2px 8px rgba(0,0,0,0.45);
     pointer-events: none;
+  }
+  #pv-lightbox {
+    position: fixed; inset: 0; z-index: 99998; display: none; align-items: center; justify-content: center;
+    flex-direction: column; gap: 10px; padding: 20px; background: rgba(5, 8, 15, 0.88); backdrop-filter: blur(4px);
+  }
+  #pv-lightbox.open { display: flex; }
+  #pv-lightbox img { max-width: 92vw; max-height: 80vh; border-radius: 8px; box-shadow: 0 12px 36px rgba(0,0,0,0.6); }
+  #pv-lightbox .lb-bar { display: flex; gap: 8px; align-items: center; font: 600 12px system-ui, sans-serif; color: #e2e8f0; }
+  #pv-lightbox .lb-bar a, #pv-lightbox .lb-bar button {
+    padding: 5px 11px; border-radius: 7px; border: 1px solid #334155; background: #1e293b; color: #fff;
+    text-decoration: none; cursor: pointer; font: inherit;
   }
   .pv-block-anchor { display: block; height: 0; overflow: hidden; margin: 0; padding: 0; }
   .pv-active-flash {
@@ -542,7 +567,19 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
   window.handleImageError = () => {};
   window.handleMediaError = () => {};
   window.handleSpaLink = (e) => { if (e && e.preventDefault) e.preventDefault(); return false; };
-  window.openLightbox = () => {};
+  window.openLightbox = (btn, ev) => {
+    if (ev && ev.stopPropagation) ev.stopPropagation();
+    const fig = btn && btn.closest ? btn.closest('figure') : null;
+    const img = fig ? fig.querySelector('img') : (btn && btn.tagName === 'IMG' ? btn : null);
+    if (!img) return;
+    const url = img.getAttribute('data-full') || img.getAttribute('src') || '';
+    if (!url) return;
+    const lb = document.getElementById('pv-lightbox');
+    if (!lb) return;
+    lb.querySelector('img').src = url;
+    lb.querySelector('a').href = url;
+    lb.classList.add('open');
+  };
   window.copyCodeBlock = () => {};
   window.zoomMermaid = () => {};
   window.reloadMermaid = () => {};
@@ -568,11 +605,15 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     const height = hMatch ? Number(hMatch[1]) : 450;
     const safeHref = window.escapeHtml(href);
     const safeAlt = window.escapeHtml(altText || 'PDF 文件');
+    const posterHtml = posterUrl
+      ? `<div style="padding:8px 12px;border-bottom:1px solid var(--border,#2b3345);display:flex;align-items:center;gap:10px;font-size:11.5px;opacity:.88;"><img src="${window.escapeHtml(posterUrl)}" alt="PDF 封面" style="height:56px;border-radius:5px;object-fit:cover;border:1px solid var(--border,#2b3345);" /><span>已偵測 PDF 封面縮圖</span></div>`
+      : '';
     return `<div class="pdf-container" style="border:1px solid var(--border,#2b3345);border-radius:10px;overflow:hidden;margin:12px 0;background:var(--card,#161d28);">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border,#2b3345);font-size:12px;font-weight:700;">
         <span>${(typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.docIcon) ? GLOBAL_SVGS.docIcon : ''} ${safeAlt}</span>
-        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:var(--accent,#38bdf8);text-decoration:none;">開啟 PDF ↗</a>
+        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:var(--accent,#38bdf8);text-decoration:none;">新分頁開啟 PDF ↗</a>
       </div>
+      ${posterHtml}
       <iframe src="${safeHref}" title="${safeAlt}" style="width:100%;height:${height}px;border:0;display:block;background:#0d1117;"></iframe>
     </div>`;
   };
@@ -607,6 +648,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
   <div id="pv-hud"></div>
   <div id="pv-card-mount"></div>
   <div id="pv-article-mount" class="markdown-body"></div>
+  <div id="pv-lightbox" onclick="if(event.target===this)this.classList.remove('open')"><img src="" alt="" /><div class="lb-bar"><a href="#" target="_blank" rel="noopener noreferrer">新分頁開啟原圖 ↗</a><button type="button" onclick="document.getElementById('pv-lightbox').classList.remove('open')">關閉</button></div></div>
 <script>
   let _lastMsg = null;
   let _hudTimer = null;
@@ -619,14 +661,27 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     clearTimeout(_hudTimer);
     _hudTimer = setTimeout(() => el.classList.remove('show'), 2200);
   }
+  function _resolveSingleUrl(u, relPath) {
+    const s = String(u || '').trim();
+    if (!s || /^(https?:|data:|#|\/media\/)/i.test(s)) return s;
+    const qIdx = s.indexOf('?');
+    const base = (qIdx >= 0 ? s.slice(0, qIdx) : s).replace(/^\.\//, '');
+    const query = qIdx >= 0 ? s.slice(qIdx) : '';
+    if (base.startsWith('projects/') || base.startsWith('assets/')) return '/media/' + encodeURI(base) + query;
+    return '/media/' + encodeURI((relPath ? relPath + '/' : '') + base) + query;
+  }
   function resolveMediaUrl(raw, relPath) {
     const s = String(raw || '').trim();
-    if (!s || /^(https?:|data:|#|\/media\/)/i.test(s)) return s;
+    if (!s) return s;
     const parts = s.split('#');
-    const clean = parts[0].replace(/^\.\//, '');
-    const rest = parts.length > 1 ? '#' + parts.slice(1).join('#') : '';
-    if (clean.startsWith('projects/') || clean.startsWith('assets/')) return '/media/' + encodeURI(clean) + rest;
-    return '/media/' + encodeURI((relPath ? relPath + '/' : '') + clean) + rest;
+    const head = _resolveSingleUrl(parts[0], relPath);
+    if (parts.length === 1) return head;
+    const tail = parts.slice(1).map((seg) => {
+      if (seg.startsWith('poster=')) return 'poster=' + _resolveSingleUrl(seg.slice(7), relPath);
+      if (seg.startsWith('full=')) return 'full=' + _resolveSingleUrl(seg.slice(5), relPath);
+      return seg;
+    });
+    return head + '#' + tail.join('#');
   }
   function rewriteMdMedia(md, relPath) {
     let out = String(md || '');
@@ -659,7 +714,8 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     const detail = msg.detail || {};
     const relPath = msg.relPath || '';
     const statusTags = msg.statusTags || {};
-    const coverUrl = detail.cover ? resolveMediaUrl(detail.cover, relPath) : '';
+    const effCover = detail.cover || msg.autoCoverName || '';
+    const coverUrl = effCover ? resolveMediaUrl(effCover, relPath) : '';
 
     const tagsHtml = (Array.isArray(detail.tags) ? detail.tags : []).map(t => {
       const base = String(t).split(':')[0].toUpperCase();
@@ -720,7 +776,15 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       const rewritten = rewriteMdMedia(mdSource, relPath);
       try {
         artMount.innerHTML = (typeof marked !== 'undefined' && marked.parse) ? marked.parse(rewritten) : `<pre>${esc(rewritten)}</pre>`;
-        artMount.querySelectorAll('.gallery').forEach(g => window.normalizeGalleryItems(g));
+        artMount.querySelectorAll('.gallery').forEach(g => {
+          window.normalizeGalleryItems(g);
+          g.querySelectorAll('figure').forEach(fig => {
+            fig.addEventListener('click', (e) => {
+              if (e.target.closest('button, a')) return;
+              window.openLightbox(fig.querySelector('img'), e);
+            });
+          });
+        });
         if (typeof window.initTabSections === 'function') window.initTabSections(artMount);
         if (typeof window.syncSpoilerLayout === 'function') window.syncSpoilerLayout(artMount);
         artMount.querySelectorAll('.vertical-wrapper').forEach(el => {
