@@ -225,7 +225,7 @@ class ToolsHubLauncherTests(unittest.TestCase):
         mgr = LauncherManager(root=sc.ROOT_DIR)
         st = mgr.get_status()
         tool_ids = [t['id'] for t in st['tools']]
-        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'check_exif'])
+        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'check_exif', 'content_studio'])
         task_ids = [t['id'] for t in st['tasks']]
         self.assertIn('site_config', task_ids)
         self.assertIn('build', task_ids)

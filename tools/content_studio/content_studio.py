@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import mimetypes
 import os
@@ -437,6 +438,196 @@ def restore_item_backup(rel_path: str, backup_name: str) -> dict:
     }
 
 
+
+PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Preview</title>
+<link rel="stylesheet" href="/site-assets/style.css" />
+<style>
+  html, body { margin: 0; padding: 14px 16px 40px; min-height: 100%; overflow-x: hidden; }
+  body::before, body::after { pointer-events: none; }
+  .pv-card {
+    border: 1px solid var(--border, #2a3649);
+    border-radius: 12px; overflow: hidden;
+    background: var(--card, #161d28);
+    max-width: 420px; margin: 0 auto 18px;
+  }
+  .pv-card-img { width: 100%; height: 190px; object-fit: cover; display: block; background: #121722; }
+  .pv-card-body { padding: 12px 14px; }
+  .pv-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
+  .pv-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; }
+  .tab-section-wrapper {
+    position: relative;
+    outline: 1px dashed rgba(56, 189, 248, 0.45);
+    outline-offset: 6px;
+    border-radius: 8px;
+    margin: 14px 0;
+  }
+  .tab-section-wrapper::before {
+    content: "Tab 內部範圍（結束於 .md-tab-end）";
+    position: absolute; top: -11px; right: 8px;
+    font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 4px;
+    background: #0f172a; color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45);
+    pointer-events: none;
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script>
+  window._previewKeyMode = 'locked';
+  window._previewUnlockedKeys = new Set();
+  window._currentRenderPlace = 'content_studio_preview';
+  window.SysStorage = {
+    has: () => true,
+    add: () => {},
+  };
+  window.stripHtml = (s) => String(s || '').replace(/<[^>]*>/g, '');
+  window.isSecretUnlocked = (secretId) => {
+    if (window._previewKeyMode === 'unlocked') return true;
+    if (window._previewKeyMode === 'locked') return false;
+    return window._previewUnlockedKeys.has(String(secretId || '').trim());
+  };
+</script>
+<script src="/site-assets/js/01_config.js"></script>
+<script src="/site-assets/js/06_markdown_tabs.js"></script>
+</head>
+<body>
+  <div id="pv-card-mount"></div>
+  <div id="pv-article-mount" class="markdown-body"></div>
+<script>
+  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function resolveMediaUrl(raw, relPath) {
+    const s = String(raw || '').trim();
+    if (!s || /^(https?:|data:|#|\/media\/)/i.test(s)) return s;
+    const parts = s.split('#');
+    const clean = parts[0].replace(/^\.\//, '');
+    const rest = parts.length > 1 ? '#' + parts.slice(1).join('#') : '';
+    if (clean.startsWith('projects/') || clean.startsWith('assets/')) return '/media/' + encodeURI(clean) + rest;
+    return '/media/' + encodeURI((relPath ? relPath + '/' : '') + clean) + rest;
+  }
+  function rewriteMdMedia(md, relPath) {
+    let out = String(md || '');
+    out = out.replace(/!\[([^\]]*)\]\(([^)\n]+)\)/g, (m, alt, inner) => {
+      const mTitle = inner.match(/^(.*?)(\s+["'][^"']*["'])$/);
+      const urlPart = (mTitle ? mTitle[1] : inner).trim();
+      const titlePart = mTitle ? mTitle[2] : '';
+      return `![${alt}](${resolveMediaUrl(urlPart, relPath)}${titlePart})`;
+    });
+    out = out.replace(/(<img\b[^>]*\bsrc=["'])([^"']+)(["'])/gi, (m, pre, src, post) => pre + resolveMediaUrl(src, relPath) + post);
+    return out;
+  }
+  window.addEventListener('message', (ev) => {
+    if (ev.origin !== window.location.origin) return;
+    const msg = ev.data || {};
+    if (msg.type !== 'render-preview') return;
+    document.documentElement.dataset.theme = msg.theme || 'dark';
+    window._previewKeyMode = msg.keyMode || 'locked';
+    window._previewUnlockedKeys = new Set(msg.unlockedKeys || []);
+
+    const detail = msg.detail || {};
+    const relPath = msg.relPath || '';
+    const statusTags = msg.statusTags || {};
+    const coverUrl = detail.cover ? resolveMediaUrl(detail.cover, relPath) : '';
+
+    const tagsHtml = (Array.isArray(detail.tags) ? detail.tags : []).map(t => {
+      const base = String(t).split(':')[0].toUpperCase();
+      const cfg = statusTags[base];
+      const col = (typeof cfg === 'string' && cfg.startsWith('#')) ? cfg : ((cfg && cfg.color && cfg.color.startsWith('#')) ? cfg.color : '#334155');
+      return `<span class="pv-tag" style="background:${col}">${esc(t)}</span>`;
+    }).join('');
+
+    const sens = detail.sensitive;
+    let sensLabel = '';
+    if (sens && typeof sens === 'object' && !Array.isArray(sens)) {
+      const ks = Object.keys(sens).filter(k => sens[k] !== false);
+      if (ks.length) sensLabel = '⚠ 敏感: ' + ks.join(', ');
+    } else if (Array.isArray(sens) && sens.length) {
+      sensLabel = '⚠ 敏感: ' + sens.join(', ');
+    } else if (sens) {
+      sensLabel = '⚠ 敏感: ' + String(sens);
+    }
+
+    const flags = [
+      detail.pinned ? '📌 置頂' : '',
+      detail.hidden ? '🙈 隱藏' : '',
+      (detail.required_key || detail.key) ? ('🔑 ' + esc(detail.required_key || detail.key)) : '',
+      sensLabel ? esc(sensLabel) : '',
+    ].filter(Boolean).join(' · ');
+
+    document.getElementById('pv-card-mount').innerHTML = `
+      <div class="pv-card">
+        ${coverUrl ? `<img class="pv-card-img" src="${esc(coverUrl)}" alt="" />` : ''}
+        <div class="pv-card-body">
+          ${tagsHtml ? `<div class="pv-tags">${tagsHtml}</div>` : ''}
+          <div style="font-size:16px;font-weight:800;margin-bottom:4px;">${esc(detail.title || msg.folder || '')}</div>
+          <div style="font-size:12.5px;opacity:.78;margin-bottom:6px;">${esc(detail.description || '')}</div>
+          ${flags ? `<div style="font-size:11px;opacity:.75;">${flags}</div>` : ''}
+        </div>
+      </div>`;
+
+    const artMount = document.getElementById('pv-article-mount');
+    if (typeof msg.mdText === 'string') {
+      const rewritten = rewriteMdMedia(msg.mdText, relPath);
+      try {
+        artMount.innerHTML = (typeof marked !== 'undefined' && marked.parse) ? marked.parse(rewritten) : `<pre>${esc(rewritten)}</pre>`;
+        if (typeof window.initTabSections === 'function') window.initTabSections(artMount);
+        if (typeof window.syncSpoilerLayout === 'function') window.syncSpoilerLayout(artMount);
+        artMount.querySelectorAll('.vertical-wrapper').forEach(el => {
+          if (typeof window.applyIndentToVerticalWrapper === 'function') window.applyIndentToVerticalWrapper(el);
+        });
+      } catch (err) {
+        artMount.innerHTML = `<pre style="color:#f87171;">預覽渲染錯誤：${esc(err.message || err)}</pre>`;
+      }
+    } else {
+      artMount.innerHTML = '';
+    }
+  });
+  window.parent.postMessage({ type: 'preview-ready' }, window.location.origin);
+</script>
+</body>
+</html>
+"""
+
+
+def upload_media_file(rel_path: str, filename: str, data_b64: str, *, as_ori: bool = False) -> dict:
+    folder = _safe_rel_path(rel_path)
+    if not folder.is_dir():
+        raise FileNotFoundError(f'找不到目錄：{rel_path}')
+    clean_name = Path(str(filename or '')).name.strip()
+    if not clean_name or clean_name.startswith('.'):
+        raise ValueError('檔名無效。')
+    ext = Path(clean_name).suffix.lower()
+    if ext not in IMAGE_EXTS:
+        raise ValueError(f'不支援的圖片格式：{ext}')
+    if as_ori and '_ori' not in Path(clean_name).stem.lower():
+        clean_name = f'_ori_{clean_name}'
+    raw_b64 = str(data_b64 or '').split(',', 1)[-1]
+    raw_bytes = base64.b64decode(raw_b64, validate=True)
+    if len(raw_bytes) > 15 * 1024 * 1024:
+        raise ValueError('圖片檔案超過 15MB 上限。')
+    dest = (folder / clean_name).resolve()
+    if dest.parent != folder.resolve():
+        raise ValueError('無效的目標檔名。')
+    dest.write_bytes(raw_bytes)
+    rel_norm = folder.relative_to(ROOT_DIR.resolve()).as_posix()
+    return {'ok': True, 'filename': clean_name, 'item': load_item(rel_norm), 'tree': scan_content_tree()}
+
+
+def delete_media_file(rel_path: str, filename: str) -> dict:
+    folder = _safe_rel_path(rel_path)
+    clean_name = Path(str(filename or '')).name.strip()
+    target = (folder / clean_name).resolve()
+    if not clean_name or target.parent != folder.resolve() or not target.is_file():
+        raise FileNotFoundError(f'找不到圖片：{clean_name}')
+    if target.suffix.lower() not in IMAGE_EXTS:
+        raise ValueError('只能刪除圖片檔案。')
+    target.unlink()
+    rel_norm = folder.relative_to(ROOT_DIR.resolve()).as_posix()
+    return {'ok': True, 'deleted': clean_name, 'item': load_item(rel_norm), 'tree': scan_content_tree()}
+
+
 def create_handler():
     csrf_token = secrets.token_urlsafe(24)
     csp_header = build_local_csp(allow_local_frame=True)
@@ -453,6 +644,24 @@ def create_handler():
             if path in ('/', '/index.html'):
                 html = HTML_PATH.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', csrf_token)
                 self._send_html(html.encode('utf-8'), extra_headers=self._common_headers())
+                return
+
+            if path == '/preview-frame':
+                pv_csp = (
+                    "default-src 'self'; "
+                    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+                    "style-src 'self' 'unsafe-inline'; "
+                    "img-src 'self' data: https:; "
+                    "frame-ancestors 'self';"
+                )
+                self._send_bytes(200, 'text/html; charset=utf-8', PREVIEW_FRAME_HTML.encode('utf-8'), extra_headers={'Content-Security-Policy': pv_csp})
+                return
+
+            if path in ('/site-assets/js/01_config.js', '/site-assets/js/06_markdown_tabs.js'):
+                fname = Path(path).name
+                js_file = ROOT_DIR / 'src' / 'js' / fname
+                data = js_file.read_bytes() if js_file.is_file() else b''
+                self._send_bytes(200, 'application/javascript; charset=utf-8', data, extra_headers=self._common_headers())
                 return
 
             if path == '/site-assets/style.css':
@@ -504,6 +713,7 @@ def create_handler():
                 body = self._read_json_body(
                     token_header='X-Content-Studio-Token',
                     expected_token=csrf_token,
+                    max_bytes=22 * 1024 * 1024,
                     require_content_type=True,
                 )
             except PermissionError as exc:
@@ -524,6 +734,19 @@ def create_handler():
                     return
                 if parsed.path == '/api/restore':
                     res = restore_item_backup(body.get('rel_path', ''), body.get('backup_name', ''))
+                    self._send_json(200, res)
+                    return
+                if parsed.path == '/api/media/upload':
+                    res = upload_media_file(
+                        body.get('rel_path', ''),
+                        body.get('filename', ''),
+                        body.get('data_b64', ''),
+                        as_ori=bool(body.get('as_ori', False)),
+                    )
+                    self._send_json(200, res)
+                    return
+                if parsed.path == '/api/media/delete':
+                    res = delete_media_file(body.get('rel_path', ''), body.get('filename', ''))
                     self._send_json(200, res)
                     return
                 if parsed.path == '/api/rebuild':
