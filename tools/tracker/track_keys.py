@@ -14,7 +14,6 @@ import json
 import os
 import re
 import sys
-import urllib.parse
 from datetime import datetime
 from pathlib import Path
 

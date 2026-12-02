@@ -10,9 +10,6 @@ from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, unquote, quote
 
-import rjsmin  # type: ignore
-import rcssmin  # type: ignore
-
 from tools.common.build_cache import stat_key, atomic_write, signature, file_lock
 from tools.media.convert_webp import generate_cover_thumbnail
 from tools.build.update_paths import update_extensions_to_webp
@@ -22,12 +19,9 @@ from tools.build.github_sync import (
     prefetch_github_repos,
     sync_github_metadata,
     _should_omit_project_link,
-    normalize_github_version,
 )
 from tools.build.expiration_check import (
-    _scan_markdown_code,
     _transform_markdown_outside_code,
-    _mask_markdown_code_preserve_lines,
     check_expiration_reminders,
     check_markdown_highlight_expirations,
 )
@@ -44,7 +38,6 @@ from tools.build.media_pipeline import (
     convert_project_images,
     get_image_dimensions,
     has_webp_changes,
-    print_conversion,
     create_og_image,
     generate_pdf_thumbnail,
     run_image_tasks as _run_image_tasks_impl,

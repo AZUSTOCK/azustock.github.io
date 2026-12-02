@@ -2,7 +2,6 @@
 import argparse
 import atexit
 from http.server import ThreadingHTTPServer
-import json
 import os
 from pathlib import Path
 import re

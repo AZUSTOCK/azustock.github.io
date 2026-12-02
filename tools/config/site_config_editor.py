@@ -1,7 +1,5 @@
 """Site Config 本機網頁編輯器：視覺化檢視、驗證、Diff 預覽、備份還原並一鍵注入 main.js / style.css。"""
 import argparse
-from datetime import datetime, timezone
-import difflib
 import hashlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -10,7 +8,6 @@ import secrets
 import sys
 import threading
 from urllib.parse import urlsplit
-import webbrowser
 
 HERE = Path(__file__).resolve().parent
 if not __package__:

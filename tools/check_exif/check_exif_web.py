@@ -11,7 +11,6 @@ import re
 import threading
 import unicodedata
 from urllib.parse import parse_qs, urlsplit
-import webbrowser
 import xml.etree.ElementTree as ET
 
 from PIL import ExifTags, Image, ImageOps

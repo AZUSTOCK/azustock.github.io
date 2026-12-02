@@ -1,7 +1,5 @@
 """Azustock UI Live Studio：本機即時預覽、主題變數調參、全規則樣式/動效/顏色檢視、SVG 替換(可接 azusvg)、Diff 預覽與安全寫回。"""
 import argparse
-from datetime import datetime, timezone
-import difflib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import mimetypes
@@ -11,7 +9,6 @@ import secrets
 import sys
 import threading
 from urllib.parse import unquote, urlsplit
-import webbrowser
 
 HERE = Path(__file__).resolve().parent
 if not __package__:
