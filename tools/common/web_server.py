@@ -162,6 +162,56 @@ def read_site_version(root_dir: Path | str | None = None) -> str:
     return ''
 
 
+
+def _build_path_commit_map(root_dir: Path) -> dict[str, str]:
+    """單次 git log 掃描所有檔案的最後提交雜湊，避免逐路徑重複啟動 git 子程序。"""
+    out = _run_git(root_dir, ['log', '--format=__AZU_C__%H', '--name-only'])
+    if not out:
+        return {}
+    path_to_commit: dict[str, str] = {}
+    cur_commit = ''
+    for raw in out.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith('__AZU_C__'):
+            cur_commit = line[len('__AZU_C__'):].strip()
+        elif cur_commit and line not in path_to_commit:
+            path_to_commit[line] = cur_commit
+    return path_to_commit
+
+
+def _lookup_last_commit(meta: dict, root: Path, paths: tuple[str, ...]) -> str:
+    cmap = meta.get('path_commits')
+    if cmap is None:
+        cmap = _build_path_commit_map(root)
+        meta['path_commits'] = cmap
+    if cmap:
+        norm = [p.rstrip('/') for p in paths]
+        # Because git log is reverse-chronological, dict insertion order preserves newest commit first!
+        for file_path, commit_hash in cmap.items():
+            for np in norm:
+                if file_path == np or file_path.startswith(np + '/'):
+                    return commit_hash
+        return ''
+    return _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
+
+
+def _lookup_release_tag(meta: dict, root: Path, commit_hash: str) -> str:
+    tcache = meta.setdefault('tags_by_commit', {})
+    if commit_hash in tcache:
+        return tcache[commit_hash]
+    tags_out = _run_git(root, ['tag', '--contains', commit_hash, '--sort=version:refname']) or ''
+    matched = ''
+    for line in tags_out.splitlines():
+        t = line.strip()
+        if _semver_tuple(t) is not None:
+            matched = t
+            break
+    tcache[commit_hash] = matched
+    return matched
+
+
 def get_cached_tool_version(
     tool_id: str,
     root_dir: Path | str | None = None,
@@ -214,24 +264,22 @@ def resolve_tool_version(
         for np in norm_paths
     )
     if not is_dirty:
-        last_commit = _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
+        last_commit = _lookup_last_commit(meta, root, paths)
     else:
         last_commit = ''
 
     if not is_dirty and last_commit:
-        tags_out = _run_git(root, ['tag', '--contains', last_commit, '--sort=version:refname']) or ''
-        for line in tags_out.splitlines():
-            t = line.strip()
-            if _semver_tuple(t) is not None:
-                res = {
-                    'tool_id': tool_id,
-                    'version': t,
-                    'site_version': site_ver,
-                    'latest_tag': latest_tag,
-                    'status': 'released',
-                }
-                _TOOL_VER_CACHE[ckey] = (now, res)
-                return dict(res)
+        rel_tag = _lookup_release_tag(meta, root, last_commit)
+        if rel_tag:
+            res = {
+                'tool_id': tool_id,
+                'version': rel_tag,
+                'site_version': site_ver,
+                'latest_tag': latest_tag,
+                'status': 'released',
+            }
+            _TOOL_VER_CACHE[ckey] = (now, res)
+            return dict(res)
 
     log_tup = _semver_tuple(log_ver)
     tag_tup = _semver_tuple(latest_tag)

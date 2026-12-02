@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
@@ -100,13 +101,21 @@ def walk_entries(root, *, filter_excluded=False):
 
 def prepare_public_site(root, *, stage_dir=None):
     stage = Path(stage_dir) if stage_dir is not None else reset_output(root, STAGING)
+    copy_jobs = []
     for rel, path in walk_entries(root, filter_excluded=True):
         dest = stage / rel
         if path.is_dir():
             dest.mkdir(parents=True, exist_ok=True)
         else:
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, dest)
+            copy_jobs.append((path, dest))
+    if len(copy_jobs) >= 16:
+        max_workers = min(16, (os.cpu_count() or 4) + 4)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            list(pool.map(lambda pair: shutil.copy2(pair[0], pair[1]), copy_jobs))
+    else:
+        for src_p, dst_p in copy_jobs:
+            shutil.copy2(src_p, dst_p)
     return stage
 
 
@@ -130,11 +139,26 @@ def generate_inventory(stage, *, file_hashes=None):
     files = []
     groups = defaultdict(lambda: {"files": 0, "bytes": 0})
     cached_hashes = file_hashes if file_hashes is not None else {}
+    entries = []
+    to_hash = []
     for rel, path in walk_entries(stage):
         if not path.is_file():
             continue
         size = path.stat().st_size
-        digest = cached_hashes.get(rel) or file_hash(path)
+        entries.append((rel, path, size))
+        if not cached_hashes.get(rel):
+            to_hash.append((rel, path))
+    if len(to_hash) >= 8:
+        max_workers = min(16, (os.cpu_count() or 4) + 4)
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            computed = list(pool.map(lambda item: (item[0], file_hash(item[1])), to_hash))
+        for rel, digest in computed:
+            cached_hashes[rel] = digest
+    else:
+        for rel, path in to_hash:
+            cached_hashes[rel] = file_hash(path)
+    for rel, path, size in entries:
+        digest = cached_hashes[rel]
         files.append({"path": rel, "bytes": size, "sha256": digest})
         group = rel.split("/", 1)[0] + "/" if "/" in rel else "(root)"
         groups[group]["files"] += 1

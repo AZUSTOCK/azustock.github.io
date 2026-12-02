@@ -19,6 +19,7 @@ from tools.build.update_paths import update_extensions_to_webp
 from tools.build.github_sync import (
     clear_github_cache,
     set_skip_github_sync,
+    prefetch_github_repos,
     sync_github_metadata,
     _should_omit_project_link,
     normalize_github_version,
@@ -1044,6 +1045,14 @@ def generate_projects_json(
     _FILE_HASH_MEMO.clear()
     clear_media_caches()
     clear_github_cache()
+    if os.path.isdir(base_dir):
+        _prefetch_items = []
+        for _r, _d, _f in os.walk(base_dir):
+            if 'detail.json' in _f:
+                _raw_d = load_detail_json(os.path.join(_r, 'detail.json'))
+                if isinstance(_raw_d, dict):
+                    _prefetch_items.append(_raw_d)
+        prefetch_github_repos(_prefetch_items, cout_obj=cout)
     stats.clear()
     valid_api_files.clear()
 
