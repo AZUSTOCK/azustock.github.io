@@ -25,6 +25,7 @@
   }
   #toc-mount-point { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; }
   #toc-mount-point .toc-dropdown { right: 0; left: auto; }
+  .markdown-body h1, .markdown-body h2, .markdown-body h3, .markdown-body h4, .markdown-body [id] { scroll-margin-top: 66px; }
   #pv-pwa-pill {
     display: none; font: 700 11px/1 system-ui, sans-serif; padding: 4px 9px; border-radius: 999px;
     background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.45);
@@ -138,7 +139,8 @@
       try { el = document.getElementById(decodeURIComponent(id)); } catch {}
     }
     if (el) {
-      const y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 20);
+      const stripH = (document.getElementById('pv-top-strip')?.offsetHeight || 44) + 18;
+      const y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - stripH);
       window.scrollTo({ top: y, behavior: 'smooth' });
       el.classList.add('pv-active-flash');
       setTimeout(() => el.classList.remove('pv-active-flash'), 1400);

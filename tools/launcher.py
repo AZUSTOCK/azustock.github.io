@@ -21,7 +21,7 @@ if not __package__:
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
-from tools.common.web_server import LocalToolHandler, attach_auto_close
+from tools.common.web_server import LocalToolHandler, attach_auto_close, resolve_tool_version
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -191,6 +191,13 @@ class LauncherManager:
         entry = self.procs.get(tool_id)
         return bool(entry and entry['proc'].poll() is None)
 
+    _TASK_WATCH_PATHS = {
+        'sync_config': ('tools/config/site_config.py', 'tools/config/site_config.json', 'tools/config/svgs.json'),
+        'build_skip_gh': ('generate_projects.py', 'tools/build'),
+        'run_tests': ('tools/tests',),
+        'verify_public': ('tools/deployment',),
+    }
+
     def _serialize_task(self, task_id: str, *, include_output: bool = False) -> dict:
         st = self.task_states[task_id]
         elapsed = (
@@ -207,6 +214,7 @@ class LauncherManager:
             'running': st['status'] == 'running',
             'ok': st['status'] == 'ok',
             'returncode': st['returncode'],
+            'version_info': resolve_tool_version(task_id, self.root, watch_paths=self._TASK_WATCH_PATHS.get(task_id)),
             'elapsed': elapsed,
             'started_at': st['started_at'],
             'has_output': bool(st['output']),
@@ -231,6 +239,7 @@ class LauncherManager:
                     'available': self._module_exists(t['module']),
                     'running': running,
                     'url': url,
+                    'version_info': resolve_tool_version(tid, self.root),
                 })
             tasks_out = [self._serialize_task(k, include_output=False) for k in CLI_TASKS]
             return {
@@ -239,6 +248,7 @@ class LauncherManager:
                 'tools': tools_out,
                 'tasks': tasks_out,
                 'guides': self.list_guides(),
+                'hub_version': resolve_tool_version('hub', self.root),
             }
 
     def list_guides(self) -> list:
@@ -574,6 +584,8 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
     if not html_path.is_file():
         raise FileNotFoundError(f'找不到啟動頁介面：{html_path}')
     server = ThreadingHTTPServer(('127.0.0.1', port), create_handler(manager, html_path))
+    server._azu_tool_id = 'hub'
+    server._azu_root_dir = manager.root
     actual_port = server.server_address[1]
     query = f'?tool={initial_tool}' if initial_tool else ''
     url = f'http://127.0.0.1:{actual_port}/{query}'

@@ -9,27 +9,27 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <button class="btn small" id="toggleSidebarBtn" title="展開／收合左側欄">
-      <span class="ico-svg" data-svg="chevronLeft"></span><span id="toggleSidebarLabel">收合側欄</span>
+    <button class="btn small icon-btn" id="toggleSidebarBtn" title="收合／展開左側欄">
+      <span class="ico-svg" data-svg="chevronLeft"></span><span id="toggleSidebarLabel" class="sr-only">收合側欄</span>
     </button>
-    <button class="btn small" id="switchSidebarModeBtn" title="切換文章目錄與積木面板">
-      <span class="ico-svg" data-svg="sysControl"></span><span id="switchSidebarModeLabel">積木面板</span>
+    <button class="btn small icon-btn" id="switchSidebarModeBtn" title="切換文章目錄／積木面板">
+      <span class="ico-svg" data-svg="sysControl"></span><span id="switchSidebarModeLabel" class="sr-only">積木面板</span>
     </button>
     <h1>Azustock Content Studio</h1>
-    <span class="pill" id="siteVersionPill" title="自動對齊根目錄 version.json">v--</span>
-    <span class="pill" id="activePathPill">請從左側選擇專案或文章</span>
+    <span class="pill" id="siteVersionPill" title="動態工具版本">v--</span>
+    <span class="pill" id="activePathPill" title="目前編輯項目路徑">請從左側選擇項目</span>
     <span class="pill saved" id="dirtyPill">已同步</span>
   </div>
   <div class="actions">
-    <button class="btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled><span class="ico-svg" data-svg="historyBack"></span>復原</button>
-    <button class="btn" id="redoBtn" title="重做 (Ctrl+Y)" disabled><span class="ico-svg" data-svg="historyBack" style="transform:scaleX(-1);"></span>重做</button>
-    <select class="sel" id="backupSelect"><option value="">備份 (0)</option></select>
-    <button class="btn" id="restoreBtn" disabled>還原備份</button>
-    <button class="btn" id="refreshBtn"><span class="ico-svg" data-svg="refreshLg"></span>重新整理</button>
-    <button class="btn" id="rebuildBtn" title="執行 generate_projects.py --skip-github"><span class="ico-svg" data-svg="retrySm"></span>重建快取</button>
-    <button class="btn danger small" id="discardStageBtn" disabled title="放棄目前項目的暫存變更">放棄暫存</button>
-    <button class="btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span>說明</button>
-    <button class="btn primary" id="saveBtn" disabled><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查變更並套用</span></button>
+    <button class="btn icon-btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled><span class="ico-svg" data-svg="historyBack"></span></button>
+    <button class="btn icon-btn" id="redoBtn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled><span class="ico-svg" data-svg="historyBack" style="transform:scaleX(-1);"></span></button>
+    <select class="sel" id="backupSelect" title="選擇歷史備份"><option value="">備份 (0)</option></select>
+    <button class="btn icon-btn" id="restoreBtn" title="還原選取的備份" disabled><span class="ico-svg" data-svg="retrySm"></span></button>
+    <button class="btn icon-btn" id="refreshBtn" title="重新整理目錄"><span class="ico-svg" data-svg="refreshLg"></span></button>
+    <button class="btn icon-btn" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="sysControl"></span></button>
+    <button class="btn danger small" id="discardStageBtn" disabled title="放棄目前項目的暫存變更">放棄</button>
+    <button class="btn icon-btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span></button>
+    <button class="btn primary" id="saveBtn" disabled title="檢視差異並寫入硬碟"><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查並套用</span></button>
   </div>
 </header>
 

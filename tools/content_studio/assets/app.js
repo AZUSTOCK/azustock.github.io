@@ -634,7 +634,10 @@ function populateEditor() {
   if (!currentItem || !draftDetail) return;
   $("editorEmpty").style.display = "none";
   $("editorBody").style.display = "block";
-  $("activePathPill").textContent = currentItem.rel_path;
+  const _segs = String(currentItem.rel_path || "").split("/").filter((s) => s && s !== "projects" && s !== "articles");
+  const _shortPath = _segs.length > 2 ? "…/" + _segs.slice(-2).join("/") : _segs.join("/");
+  $("activePathPill").textContent = _shortPath || currentItem.rel_path;
+  $("activePathPill").title = currentItem.rel_path;
   $("kindPill").textContent = currentItem.kind;
 
   $("f_title").value = draftDetail.title ?? "";

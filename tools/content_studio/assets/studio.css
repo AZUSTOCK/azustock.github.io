@@ -184,7 +184,7 @@
 
   /* Two Visually Distinct Collapsible Zones: Common Settings (Top) vs Article Blocks (Bottom) */
   .zone-card {
-    border-radius: 12px; margin-bottom: 14px; overflow: hidden;
+    border-radius: 12px; margin-bottom: 14px; overflow: visible;
     border: 1.5px solid var(--border); background: #131823;
   }
   .zone-card.zone-common {
@@ -490,3 +490,31 @@
   }
   .toast.show { opacity: 1; transform: translateY(0); }
   .toast.err { background: #7f1d1d; border-color: #ef4444; }
+
+  /* Sticky text-block inline formatting toolbar (inspired by main site .tab-buttons) */
+  .zone-card > .zone-head { border-radius: 10px 10px 0 0; }
+  .zone-card.collapsed > .zone-head { border-radius: 10px; }
+  .inline-bar-grouped {
+    position: sticky; top: 0; z-index: 24;
+    padding: 6px 4px; margin: -2px -4px 6px; border-radius: 8px;
+    background: rgba(19, 24, 35, 0.94); backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.16);
+  }
+  .topbar h1 {
+    font-size: 16px !important; font-weight: 900 !important; letter-spacing: .02em;
+    background: linear-gradient(90deg, #f0f9ff 0%, #38bdf8 100%);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    white-space: nowrap;
+  }
+  .btn.icon-btn {
+    padding: 6px 8px; min-width: 30px; justify-content: center;
+  }
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+    overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+  }
+  #activePathPill {
+    max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px;
+    color: #bae6fd; border-color: rgba(56, 189, 248, 0.35);
+  }

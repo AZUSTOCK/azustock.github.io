@@ -127,7 +127,7 @@
       padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
       transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; cursor: pointer;
     }
-    .card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 28px rgba(0,0,0,0.35); }
+    .card:hover { border-color: var(--accent); box-shadow: 0 8px 24px rgba(56,189,248,0.14); }
     .card.selected {
       border-color: var(--accent);
       box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22), 0 10px 24px rgba(0,0,0,0.35);
@@ -418,9 +418,10 @@ function taskBadgeHtml(task) {
 
 function renderHomeGrids() {
   const hubVerEl = document.getElementById('hub-ver-pill');
-  if (hubVerEl && hub.hub_version && hub.hub_version.version) {
-    hubVerEl.textContent = 'Hub ' + hub.hub_version.version + ' · 主站 ' + (hub.hub_version.site_version || '-');
-    hubVerEl.title = 'Tools Hub 版本：' + hub.hub_version.version + '（狀態：' + hub.hub_version.status + '）';
+  const effHubVer = (hub.hub_version && hub.hub_version.version) ? hub.hub_version : (window.AZU_VERSION || null);
+  if (hubVerEl && effHubVer && effHubVer.version) {
+    hubVerEl.textContent = 'Hub ' + effHubVer.version + ' · 主站 ' + (effHubVer.site_version || '-');
+    hubVerEl.title = 'Tools Hub 版本：' + effHubVer.version + '（狀態：' + (effHubVer.status || '-') + '）';
   }
   const tGrid = document.getElementById('tools-grid');
   tGrid.innerHTML = '';
@@ -456,17 +457,22 @@ function renderHomeGrids() {
     const isSel = hub.selectedTaskId === task.id;
     const card = document.createElement('div');
     card.className = 'card' + (isSel ? ' selected' : '');
+    card.dataset.taskCard = task.id;
+    const tvi = st.version_info || task.version_info;
     card.innerHTML = `
       <div>
         <div class="card-top">
           <span class="num-pill">${task.num}</span>
-          <span class="tag">指令</span>
+          <span style="display:inline-flex;gap:5px;align-items:center;">
+            ${tvi && tvi.version ? `<span class="tag" style="font-family:ui-monospace,Consolas,monospace;color:${tvi.status === 'released' ? '#7dd3fc' : '#fbbf24'};" title="主站：${tvi.site_version || '-'}｜狀態：${tvi.status}">${tvi.version}</span>` : ''}
+            <span class="tag">指令</span>
+          </span>
         </div>
         <h3>${task.name}</h3>
         <p>${task.desc}</p>
       </div>
       <div class="card-foot">
-        <span style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
+        <span data-task-badge="${task.id}" style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
           ${taskBadgeHtml(task)}
         </span>
         <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">
@@ -556,8 +562,19 @@ function ensurePolling() {
       await Promise.all([...runningIds].map(async (tid) => {
         const st = await api(`/api/task-status?id=${encodeURIComponent(tid)}`);
         hub.taskCache[tid] = st;
+        const badgeEl = document.querySelector(`[data-task-badge="${tid}"]`);
+        const baseTask = hub.tasks.find(x => x.id === tid) || st;
+        if (badgeEl) badgeEl.innerHTML = taskBadgeHtml(baseTask);
+        const cardEl = document.querySelector(`[data-task-card="${tid}"]`);
+        const btnEl = cardEl && cardEl.querySelector('button[data-action]');
+        if (btnEl) {
+          const isRun = st.status === 'running';
+          btnEl.className = 'btn ' + (isRun ? 'danger' : 'run-btn');
+          btnEl.dataset.action = isRun ? 'stop' : 'run';
+          btnEl.textContent = isRun ? '■ 停止' : '▶ 執行';
+        }
       }));
-      renderHomeGrids();
+      if (typeof updateTabBadges === 'function') updateTabBadges();
       renderConsole();
       updateHubTabBadges();
       ensurePolling();
