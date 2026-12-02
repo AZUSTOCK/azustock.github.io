@@ -428,7 +428,15 @@ function renderSensitiveList() {
 }
 
 function populateMetadataDropdowns() {
-  if (treeData && treeData.site_version) $("siteVersionPill").textContent = treeData.site_version;
+  if (treeData) {
+    const tvi = treeData.tool_version_info || window.AZU_VERSION;
+    if (tvi && tvi.version) {
+      $("siteVersionPill").textContent = tvi.version;
+      $("siteVersionPill").title = `Content Studio 版本：${tvi.version}｜主站版號：${treeData.site_version || tvi.site_version || "-"}（${tvi.status}）`;
+    } else if (treeData.site_version) {
+      $("siteVersionPill").textContent = treeData.site_version;
+    }
+  }
   const tags = Object.keys((treeData && treeData.status_tags) || {});
   $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("") + '<option value="__CUSTOM__">自訂標籤...</option>';
   syncTagInputState();

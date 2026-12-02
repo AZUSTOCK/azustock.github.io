@@ -733,6 +733,8 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True):
         port=port,
         fallback_random_port=False,
         open_browser=open_browser,
+        tool_id='ui_studio',
+        root_dir=root,
         banner_fn=lambda srv, url: (cout.stage('UI Live Studio', f'本機服務已啟動：{url}', icon_key='rocket'), cout.info(f'專案目錄：{engine.root}', icon_key='folder'), cout.info('按 Ctrl+C 停止服務。')),
         stop_message='\n[UI Live Studio] 已停止服務。',
     )

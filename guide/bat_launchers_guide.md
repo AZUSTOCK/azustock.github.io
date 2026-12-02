@@ -39,3 +39,16 @@
 - **啟動時跳出「找不到 Python 3」**：請安裝 Python 3.9+ 並在安裝時勾選 `Add Python to PATH`。
 - **不希望自動開啟瀏覽器（例如測試或自動化腳本）**：加上 `--no-open` 參數，或設定環境變數 `AZUSTOCK_NO_BROWSER=1`。
 - **修改前端程式碼後畫面仍是舊版**：於工具網頁按 `Ctrl+F5` 強制清除快取重新載入。
+
+## 5. 各工具獨立動態版本系統（方案 B × `azu-workflows`）
+
+所有 6 支 `.bat` 工具皆不硬寫版本號，也不依賴 `generate_projects.py` 快取，而是啟動時由 `tools/common/web_server.py` 的 `resolve_tool_version()` 透過 Git Tag 與本地 `logs/` 即時推導：
+
+- **已發布（如 `U1.7.5`）**：該工具目錄無未提交改動，且最後一次修改 commit 已被某個版本 Tag 包含 → 顯示最早包含該 commit 的正式版本 Tag。未改動的工具會維持在上次修改所屬的版本。
+- **待發布（如 `U1.8.0-dev`）**：該工具已有新修改，且本地 `logs/` 已建立高於最新 Tag 的新版日誌（例如 `logs/U1.8/U1.8.0`）。待 GitHub 手動建 Release 打上 `U1.8.0` Tag（或透過 `AZUSTOCK/azu-workflows` 的 `reusable-log-release.yml` 自動建 Tag）並 `git fetch --tags` 後，工具會自動轉正為 `U1.8.0`。
+- **開發中（如 `U1.7.5+dev`）**：該工具已有新修改，但本地尚未建立新版 `logs/`。
+- **Release 核對指令**：於專案根目錄執行以下指令，可一次列出 6 支工具目前的獨立版本與狀態，方便發版寫 log 時直接核對：
+
+```bash
+python -m tools.common.web_server --versions
+```

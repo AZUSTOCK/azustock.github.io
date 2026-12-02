@@ -273,7 +273,7 @@
 
   <main id="hub-home" class="hub-home">
     <div class="hub-container">
-      <h1 class="hub-title">Azustock 本機工具中心</h1>
+      <h1 class="hub-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span>Azustock 本機工具中心</span><span id="hub-ver-pill" class="tag" style="font-size:12px;font-family:ui-monospace,Consolas,monospace;color:#7dd3fc;border-color:rgba(56,189,248,.45);">v--</span></h1>
       <p class="hub-sub">點選下方分頁標籤展開對應區塊；點擊工具卡片可即時啟動互切（數字鍵快捷開啟、<code>Esc</code> 返回），指令卡片按 <strong>▶ 執行</strong> 才正式執行。</p>
 
       <div class="hub-tabs" id="hub-tabs" role="tablist">
@@ -412,6 +412,11 @@ function taskBadgeHtml(task) {
 }
 
 function renderHomeGrids() {
+  const hubVerEl = document.getElementById('hub-ver-pill');
+  if (hubVerEl && hub.hub_version && hub.hub_version.version) {
+    hubVerEl.textContent = 'Hub ' + hub.hub_version.version + ' · 主站 ' + (hub.hub_version.site_version || '-');
+    hubVerEl.title = 'Tools Hub 版本：' + hub.hub_version.version + '（狀態：' + hub.hub_version.status + '）';
+  }
   const tGrid = document.getElementById('tools-grid');
   tGrid.innerHTML = '';
   for (const t of hub.tools) {
@@ -421,7 +426,10 @@ function renderHomeGrids() {
       <div>
         <div class="card-top">
           <span class="num-pill">${t.num}</span>
-          <span class="tag">${t.tag}</span>
+          <span style="display:inline-flex;gap:5px;align-items:center;">
+            ${t.version_info && t.version_info.version ? `<span class="tag" style="font-family:ui-monospace,Consolas,monospace;color:${t.version_info.status === 'released' ? '#7dd3fc' : '#fbbf24'};" title="主站：${t.version_info.site_version || '-'}｜狀態：${t.version_info.status}">${t.version_info.version}</span>` : ''}
+            <span class="tag">${t.tag}</span>
+          </span>
         </div>
         <h3>${t.name}</h3>
         <p>${t.desc}</p>
@@ -637,6 +645,7 @@ async function refreshStatus() {
   hub.tools = data.tools || [];
   hub.tasks = data.tasks || [];
   hub.guides = data.guides || [];
+  hub.hub_version = data.hub_version || null;
   for (const t of hub.tasks) {
     hub.taskCache[t.id] = { ...(hub.taskCache[t.id] || {}), ...t };
   }

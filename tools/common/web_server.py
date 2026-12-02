@@ -2,6 +2,8 @@
 from http.server import BaseHTTPRequestHandler
 import json
 import os
+import re
+import subprocess
 from pathlib import Path
 import secrets
 import threading
@@ -28,16 +30,162 @@ def load_site_svgs() -> dict:
 
 
 
-def read_site_version(root_dir: Path | None = None) -> str:
-    """從根目錄 version.json 讀取目前主站統一版本號。"""
-    vf = (Path(root_dir) if root_dir is not None else ROOT_DIR) / 'version.json'
-    if not vf.is_file():
-        return ''
+_RE_SEMVER = re.compile(r'^(?P<prefix>[A-Za-z]*)?(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)$')
+
+TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
+    'hub': ('tools/launcher.py', 'tools/launcher.html', 'azustock_tools.bat'),
+    'content_studio': ('tools/content_studio',),
+    'ui_studio': ('tools/ui_studio',),
+    'config_editor': (
+        'tools/config/site_config_editor.py',
+        'tools/config/site_config_editor.html',
+        'tools/config/start_config_editor.bat',
+    ),
+    'tracker': ('tools/tracker',),
+    'check_exif': ('tools/check_exif',),
+}
+
+
+def _semver_tuple(ver: str) -> tuple[int, int, int] | None:
+    m = _RE_SEMVER.match(str(ver or '').strip())
+    if not m:
+        return None
+    return (int(m.group('maj')), int(m.group('min')), int(m.group('pat')))
+
+
+def _run_git(root_dir: Path, args: list[str]) -> str | None:
     try:
-        data = json.loads(vf.read_text(encoding='utf-8-sig'))
-        return str(data.get('version') or '').strip() if isinstance(data, dict) else ''
-    except (OSError, ValueError):
+        r = subprocess.run(
+            ['git', *args],
+            cwd=str(root_dir),
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if r.returncode != 0:
+            return None
+        return r.stdout.strip()
+    except Exception:
+        return None
+
+
+def read_latest_log_version(root_dir: Path | str | None = None) -> str:
+    """掃描 logs/ 目錄（優先排除 _archive），回傳語意化最高的日誌版號（如 U1.8.0）。"""
+    logs_dir = (Path(root_dir) if root_dir is not None else ROOT_DIR) / 'logs'
+    if not logs_dir.is_dir():
         return ''
+    candidates: list[tuple[tuple[int, int, int], str]] = []
+    archived: list[tuple[tuple[int, int, int], str]] = []
+    for p in logs_dir.rglob('*'):
+        if not p.is_dir():
+            continue
+        tup = _semver_tuple(p.name)
+        if tup is None:
+            continue
+        if '_archive' in p.relative_to(logs_dir).parts:
+            archived.append((tup, p.name))
+        else:
+            candidates.append((tup, p.name))
+    pool = candidates or archived
+    if not pool:
+        return ''
+    pool.sort(key=lambda item: item[0])
+    return pool[-1][1]
+
+
+def _read_latest_git_tag(root_dir: Path) -> str:
+    out = _run_git(root_dir, ['tag', '--list', '--sort=-version:refname'])
+    if not out:
+        return ''
+    for line in out.splitlines():
+        t = line.strip()
+        if _semver_tuple(t) is not None:
+            return t
+    return ''
+
+
+def read_site_version(root_dir: Path | str | None = None) -> str:
+    """依序從 logs/ 最新日誌 → 最新 Git 版本 Tag → version.json 取得主站目前版號。"""
+    root = Path(root_dir) if root_dir is not None else ROOT_DIR
+    log_ver = read_latest_log_version(root)
+    if log_ver:
+        return log_ver
+    tag_ver = _read_latest_git_tag(root)
+    if tag_ver:
+        return tag_ver
+    vf = root / 'version.json'
+    if vf.is_file():
+        try:
+            data = json.loads(vf.read_text(encoding='utf-8-sig'))
+            return str(data.get('version') or '').strip() if isinstance(data, dict) else ''
+        except (OSError, ValueError):
+            pass
+    return ''
+
+
+def resolve_tool_version(
+    tool_id: str,
+    root_dir: Path | str | None = None,
+    *,
+    watch_paths: tuple[str, ...] | list[str] | None = None,
+) -> dict:
+    """方案 B 動態工具版本解析：依工具目錄最後修改 commit 與 Git Tag / logs/ 即時計算版本。"""
+    root = Path(root_dir) if root_dir is not None else ROOT_DIR
+    paths = list(watch_paths) if watch_paths else list(TOOL_VERSION_WATCH_PATHS.get(tool_id, ()))
+    log_ver = read_latest_log_version(root)
+    site_ver = read_site_version(root) or 'dev'
+
+    in_git = _run_git(root, ['rev-parse', '--is-inside-work-tree']) == 'true'
+    if not in_git or not paths:
+        return {
+            'tool_id': tool_id,
+            'version': site_ver,
+            'site_version': site_ver,
+            'latest_tag': '',
+            'status': 'fallback',
+        }
+
+    latest_tag = _read_latest_git_tag(root)
+    dirty_out = _run_git(root, ['status', '--porcelain', '--', *paths])
+    is_dirty = bool(dirty_out)
+    last_commit = _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
+
+    if not is_dirty and last_commit:
+        tags_out = _run_git(root, ['tag', '--contains', last_commit, '--sort=version:refname']) or ''
+        for line in tags_out.splitlines():
+            t = line.strip()
+            if _semver_tuple(t) is not None:
+                return {
+                    'tool_id': tool_id,
+                    'version': t,
+                    'site_version': site_ver,
+                    'latest_tag': latest_tag,
+                    'status': 'released',
+                }
+
+    log_tup = _semver_tuple(log_ver)
+    tag_tup = _semver_tuple(latest_tag)
+    if log_tup and (tag_tup is None or log_tup > tag_tup):
+        return {
+            'tool_id': tool_id,
+            'version': f'{log_ver}-dev',
+            'site_version': site_ver,
+            'latest_tag': latest_tag,
+            'status': 'pending_release',
+        }
+    base_ver = latest_tag or log_ver or site_ver
+    return {
+        'tool_id': tool_id,
+        'version': f'{base_ver}+dev',
+        'site_version': site_ver,
+        'latest_tag': latest_tag,
+        'status': 'dev',
+    }
+
+
+def resolve_all_tool_versions(root_dir: Path | str | None = None) -> dict[str, dict]:
+    """一次計算所有已登錄本機工具的動態版本資訊。"""
+    return {tid: resolve_tool_version(tid, root_dir) for tid in TOOL_VERSION_WATCH_PATHS}
 
 
 def _build_svgs_script_bytes() -> bytes:
@@ -99,6 +247,28 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             extra_headers=extra_headers,
         )
 
+    def _inject_version_snippet(self, html_bytes: bytes) -> bytes:
+        tool_id = getattr(self.server, '_azu_tool_id', '')
+        if not tool_id or b'window.AZU_VERSION=' in html_bytes:
+            return html_bytes
+        root_dir = getattr(self.server, '_azu_root_dir', None) or ROOT_DIR
+        info = resolve_tool_version(tool_id, root_dir)
+        payload = json.dumps(info, ensure_ascii=False).replace('</', '<\/')
+        snippet = (
+            f'<script>window.AZU_VERSION={payload};'
+            '(function(){document.addEventListener("DOMContentLoaded",function(){'
+            'if(document.getElementById("siteVersionPill")||document.getElementById("hub-ver-pill"))return;'
+            'var v=window.AZU_VERSION;if(!v||!v.version)return;'
+            'var el=document.createElement("div");el.id="azu-auto-ver-pill";'
+            'el.title="工具版本："+v.version+"｜主站版號："+(v.site_version||"-");'
+            'el.style.cssText="position:fixed;right:10px;bottom:8px;z-index:9990;padding:2px 8px;border-radius:999px;font:700 11px/1.4 ui-monospace,Consolas,monospace;background:rgba(15,23,42,.86);color:#7dd3fc;border:1px solid rgba(56,189,248,.4);backdrop-filter:blur(6px);pointer-events:auto;opacity:.85;";'
+            'el.textContent=v.tool_id+" · "+v.version;'
+            'document.body.appendChild(el);});})();</script>'
+        ).encode('utf-8')
+        if b'</head>' in html_bytes:
+            return html_bytes.replace(b'</head>', snippet + b'</head>', 1)
+        return snippet + html_bytes
+
     def _send_html(self, html_bytes: bytes, *, code: int = 200, extra_headers: dict | None = None):
         if b'window.AZU_SVGS=' not in html_bytes:
             svg_script = _build_svgs_script_bytes()
@@ -106,6 +276,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
                 html_bytes = html_bytes.replace(b'</head>', svg_script + b'</head>', 1)
             else:
                 html_bytes = svg_script + html_bytes
+        html_bytes = self._inject_version_snippet(html_bytes)
         if getattr(self.server, '_auto_close_enabled', False) and b'/__azu_heartbeat' not in html_bytes:
             if b'</body>' in html_bytes:
                 html_bytes = html_bytes.replace(b'</body>', _HEARTBEAT_SNIPPET + b'</body>', 1)
@@ -222,6 +393,8 @@ def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float =
                 and path_only in ('/', '/index.html')
                 and b'/__azu_heartbeat' not in body
             ):
+                if hasattr(self, '_inject_version_snippet'):
+                    body = self._inject_version_snippet(body)
                 if b'</body>' in body:
                     body = body.replace(b'</body>', _HEARTBEAT_SNIPPET + b'</body>', 1)
                 else:
@@ -276,6 +449,8 @@ def serve_local_http(
     open_browser: bool = True,
     banner_fn=None,
     stop_message: str = '',
+    tool_id: str = '',
+    root_dir: Path | str | None = None,
 ) -> int:
     """啟動本機 HTTP 服務、處理埠號回退、瀏覽器開啟與優雅結束。"""
     try:
@@ -286,6 +461,10 @@ def serve_local_http(
         cout.warn(f'連接埠 {port} 無法使用，改用可用連接埠。')
         server = server_factory(0)
 
+    if tool_id:
+        server._azu_tool_id = tool_id
+    if root_dir is not None:
+        server._azu_root_dir = Path(root_dir)
     url = f'http://127.0.0.1:{server.server_port}/'
     if banner_fn:
         banner_fn(server, url)
@@ -306,3 +485,20 @@ def serve_local_http(
     finally:
         server.server_close()
     return 0
+
+
+if __name__ == '__main__':
+    import argparse
+
+    _parser = argparse.ArgumentParser(description='Azustock 本機工具版本檢查器')
+    _parser.add_argument('--versions', action='store_true', help='列出全站 6 支工具目前的動態版本與狀態')
+    _parser.add_argument('--root', type=Path, default=ROOT_DIR, help='網站根目錄')
+    _args = _parser.parse_args()
+    if _args.versions:
+        _all = resolve_all_tool_versions(_args.root)
+        _site = read_site_version(_args.root)
+        print(f'主站最新日誌／版號：{_site}')
+        print(f'{"工具 ID":<16} {"工具版本":<16} {"狀態":<16} {"最新 Tag"}')
+        print('-' * 64)
+        for _tid, _info in _all.items():
+            print(f'{_tid:<16} {_info["version"]:<16} {_info["status"]:<16} {_info["latest_tag"] or "-"}')

@@ -20,7 +20,7 @@ from tools.common.build_cache import atomic_write
 from tools.common.cout import cout
 from tools.common.json_utils import read_strict_json
 from tools.common.paths import PROJECTS_DIR, ROOT_DIR
-from tools.common.web_server import read_site_version
+from tools.common.web_server import read_site_version, resolve_tool_version
 from tools.tracker.track_keys import extract_bases
 from tools.tracker.tracker_common import parse_folder_id
 from tools.config import site_config as site_cfg
@@ -357,6 +357,7 @@ def scan_content_tree() -> dict:
         'tag_expire_days': site_cfg.TAG_EXPIRE_DAYS,
         'themes': list(themes.keys()),
         'site_version': _read_site_version(),
+        'tool_version_info': resolve_tool_version('content_studio', _ctx()[0]),
         'group_colors': group_colors,
     }
 

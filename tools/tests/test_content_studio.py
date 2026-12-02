@@ -189,5 +189,48 @@ class ContentStudioTests(unittest.TestCase):
             srv.server_close()
 
 
+
+    def test_dynamic_tool_version_option_b_lifecycle(self):
+        import subprocess
+        from tools.common.web_server import resolve_tool_version
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            def git(*args):
+                subprocess.run(['git', *args], cwd=tmp, check=True, capture_output=True, text=True)
+
+            git('init')
+            git('config', 'user.email', 'test@example.com')
+            git('config', 'user.name', 'Tester')
+
+            (root / 'tools' / 'tracker').mkdir(parents=True)
+            (root / 'tools' / 'ui_studio').mkdir(parents=True)
+            (root / 'logs' / 'U1.7' / 'U1.7.4').mkdir(parents=True)
+            (root / 'tools' / 'tracker' / 'a.py').write_text('v1', encoding='utf-8')
+            (root / 'tools' / 'ui_studio' / 'b.py').write_text('v1', encoding='utf-8')
+            git('add', '.')
+            git('commit', '-m', 'init U1.7.4')
+            git('tag', 'U1.7.4')
+
+            self.assertEqual(resolve_tool_version('tracker', root)['version'], 'U1.7.4')
+            self.assertEqual(resolve_tool_version('tracker', root)['status'], 'released')
+
+            (root / 'tools' / 'tracker' / 'a.py').write_text('v2', encoding='utf-8')
+            self.assertEqual(resolve_tool_version('tracker', root)['version'], 'U1.7.4+dev')
+            self.assertEqual(resolve_tool_version('tracker', root)['status'], 'dev')
+            self.assertEqual(resolve_tool_version('ui_studio', root)['version'], 'U1.7.4')
+
+            (root / 'logs' / 'U1.8' / 'U1.8.0').mkdir(parents=True)
+            self.assertEqual(resolve_tool_version('tracker', root)['version'], 'U1.8.0-dev')
+            self.assertEqual(resolve_tool_version('tracker', root)['status'], 'pending_release')
+
+            git('add', '.')
+            git('commit', '-m', 'release U1.8.0')
+            git('tag', 'U1.8.0')
+            self.assertEqual(resolve_tool_version('tracker', root)['version'], 'U1.8.0')
+            self.assertEqual(resolve_tool_version('tracker', root)['status'], 'released')
+            self.assertEqual(resolve_tool_version('ui_studio', root)['version'], 'U1.7.4')
+
+
 if __name__ == '__main__':
     unittest.main()

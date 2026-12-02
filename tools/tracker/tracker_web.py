@@ -602,6 +602,8 @@ def serve(root, port=8766, open_browser=True):
         lambda p: TrackerServer(root, p),
         port=port,
         open_browser=open_browser,
+        tool_id='tracker',
+        root_dir=root,
         banner_fn=lambda srv, url: (cout.stage('Tracker 管理介面', f'本機服務已啟動：{url}', icon_key='search'), cout.info(f'網站根目錄：{srv.engine.root}', icon_key='folder'), cout.info('按 Ctrl+C 關閉。')),
         stop_message='\n已關閉 Tracker 管理介面。',
     )

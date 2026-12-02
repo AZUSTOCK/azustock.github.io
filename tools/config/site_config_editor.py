@@ -276,6 +276,8 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True):
         port=port,
         fallback_random_port=False,
         open_browser=open_browser,
+        tool_id='config_editor',
+        root_dir=root,
         banner_fn=lambda srv, url: (cout.stage('Site Config Editor', f'本機服務已啟動：{url}', icon_key='config'), cout.info(f'設定檔：{engine.config_path}', icon_key='folder'), cout.info('按 Ctrl+C 停止服務。')),
         stop_message='\n[Site Config Editor] 已停止服務。',
     )

@@ -231,6 +231,8 @@ def main(argv=None) -> int:
         lambda p: ThreadingHTTPServer(('127.0.0.1', p), create_handler()),
         port=args.port,
         open_browser=not args.no_open,
+        tool_id='content_studio',
+        root_dir=ROOT_DIR,
         banner_fn=lambda srv, url: cout.stage('Content Studio', f'文章與專案管理工具已啟動：{url}', icon_key='rocket'),
         stop_message='Content Studio 已停止。',
     )
