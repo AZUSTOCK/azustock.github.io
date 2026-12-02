@@ -27,7 +27,9 @@ if not __package__:
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
-from tools.tracker.tracker_common import (TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, print_unset_targets_list)
+from tools.tracker.tracker_common import (
+    build_location_record,
+    filter_grouped_records,TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, print_unset_targets_list)
 
 from tools.common.paths import ROOT_DIR
 from tools.build.expiration_check import is_date_expired, mask_markdown_code, parse_highlight_badge_details
@@ -146,25 +148,17 @@ def add_record(tag_name, record_type, detail_path, line_num, column, raw_str,
     entry = results.setdefault(tag_name, {'projects': [], 'articles': [], 'markdown': []})
     abs_detail = os.path.abspath(detail_path)
     rel_detail = os.path.relpath(abs_detail).replace('\\', '/')
-    context = context.strip()
-
-    item = {
-        'file': rel_detail,
-        'line': line_num,
-        'column': column,
-        'raw': raw_str,
-        'context': context[:240] + ('…' if len(context) > 240 else ''),
-        'abs_path': urllib.parse.quote(abs_detail.replace('\\', '/'), safe='/:'),
-        'raw_abs': abs_detail,
-        'kind': record_type,
-        'title': title,
-        'target_id': target_id,
-        'tag': tag_name,
-        'raw_tag': raw_tag_val or tag_name,
-        'source_type': source_type,
-        'is_status': tag_name.upper() in STATUS_TAGS,
-        'is_expired': is_expired,
-    }
+    item = build_location_record(
+        detail_path, line_num, column, raw_str, context, record_type,
+        rel_path=rel_detail,
+        title=title,
+        target_id=target_id,
+        tag=tag_name,
+        raw_tag=raw_tag_val or tag_name,
+        source_type=source_type,
+        is_status=tag_name.upper() in STATUS_TAGS,
+        is_expired=is_expired,
+    )
     if md_file:
         abs_md = os.path.abspath(md_file)
         item['md_file'] = os.path.relpath(abs_md).replace('\\', '/')
@@ -411,37 +405,36 @@ def tag_sort_key(tag_name):
 
 def search_records(query='', file_filter='', kind='all', exact=False, category_filter='all'):
     """標籤名稱符合時顯示該標籤全部 detail.json 位置；否則顯示位置／標題／內文符合的紀錄。"""
-    query_cf, file_cf = query.casefold(), file_filter.casefold()
-    found = {}
-    for tag in sorted(results, key=tag_sort_key):
+    def _tag_key_ok(tag, entry):
         cat = tag_category(tag)
         if category_filter == 'status' and cat != 'status':
-            continue
+            return False
         if category_filter == 'custom' and cat != 'custom':
-            continue
-        if category_filter == 'markdown' and not results[tag]['markdown']:
-            continue
-        tag_match = (tag.casefold() == query_cf) if exact else (query_cf in tag.casefold())
-        if exact and not tag_match:
-            continue
-        matches = {'projects': [], 'articles': [], 'markdown': []}
-        for record_type in ('projects', 'articles', 'markdown'):
-            if kind != 'all' and record_type != kind:
-                continue
-            if category_filter == 'markdown' and record_type != 'markdown':
-                continue
-            for item in results[tag][record_type]:
-                if category_filter == 'expired' and not item.get('is_expired'):
-                    continue
-                if file_cf and not any(file_cf in str(item.get(f, '')).casefold()
-                                       for f in ('file', 'raw_abs', 'target_id', 'title', 'md_file')):
-                    continue
-                if tag_match or any(query_cf in str(item.get(field, '')).casefold()
-                                    for field in ('file', 'raw', 'context', 'title', 'target_id', 'raw_tag', 'md_file')):
-                    matches[record_type].append(item)
-        if matches['projects'] or matches['articles'] or matches['markdown']:
-            found[tag] = matches
-    return found
+            return False
+        if category_filter == 'markdown' and not entry['markdown']:
+            return False
+        return True
+
+    def _tag_item_ok(rt, item):
+        if category_filter == 'markdown' and rt != 'markdown':
+            return False
+        if category_filter == 'expired' and not item.get('is_expired'):
+            return False
+        return True
+
+    return filter_grouped_records(
+        results,
+        record_types=('projects', 'articles', 'markdown'),
+        query=query,
+        file_filter=file_filter,
+        kind=kind,
+        exact=exact,
+        sort_key=tag_sort_key,
+        key_filter=_tag_key_ok,
+        item_filter=_tag_item_ok,
+        file_fields=('file', 'raw_abs', 'target_id', 'title', 'md_file'),
+        match_fields=('file', 'raw', 'context', 'title', 'target_id', 'raw_tag', 'md_file'),
+    )
 
 
 def print_query(query='', file_filter='', kind='all', exact=False, summary_only=False, category_filter='all'):
