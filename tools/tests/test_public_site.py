@@ -1,3 +1,5 @@
+import contextlib
+import io
 """Run with python -m unittest discover -s tools/tests -p test_public_site.py -v."""
 import hashlib
 import json
@@ -217,7 +219,8 @@ class PublicSiteTests(unittest.TestCase):
 
     def test_report_is_not_staged_and_local_baseline(self):
         with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}):
-            site.main(["--root", str(self.root)])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                site.main(["--root", str(self.root)])
             report = self.root / site.REPORT_DIR
             self.assertEqual(report, self.root / "tools/public-site-inventory")
             self.assertTrue((report / "public_inventory.txt").is_file())
@@ -227,7 +230,8 @@ class PublicSiteTests(unittest.TestCase):
             self.assertFalse((self.root / site.LEGACY_REPORT_DIR).exists())
             (report / "stale.txt").write_text("old", encoding="utf-8")
             self.put("new.txt")
-            site.main(["--root", str(self.root), "--baseline", str(report / "public_inventory.json")])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                site.main(["--root", str(self.root), "--baseline", str(report / "public_inventory.json")])
             inv = json.loads((report / "public_inventory.json").read_text(encoding="utf-8"))
             self.assertEqual(inv["comparison"]["added"], ["new.txt"])
             self.assertFalse((report / "stale.txt").exists())
@@ -441,13 +445,15 @@ class PublicSiteTests(unittest.TestCase):
     def test_main_blocks_invalid_release_before_report(self):
         self.put("version.json", '{"version":"U1.6.2"}')
         with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}), self.assertRaises(SystemExit) as exc:
-            site.main(["--root", str(self.root)])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                site.main(["--root", str(self.root)])
         self.assertEqual(exc.exception.code, 1)
         self.assertFalse((self.root / site.REPORT_DIR / "public_inventory.json").exists())
 
     def test_report_includes_validation(self):
         with patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}):
-            site.main(["--root", str(self.root)])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                site.main(["--root", str(self.root)])
         report = self.root / site.REPORT_DIR
         inv = json.loads((report / "public_inventory.json").read_text(encoding="utf-8"))
         self.assertEqual(inv["validation"], {"version": self.version, "articles_checked": 1, "warnings": []})

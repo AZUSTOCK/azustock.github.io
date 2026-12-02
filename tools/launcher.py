@@ -80,25 +80,25 @@ WEB_TOOLS = [
 
 CLI_TASKS = {
     'site_config': {
-        'num': '5',
+        'num': '6',
         'name': '同步設定與圖示注入',
         'desc': '驗證 site_config.json / svgs.json 並同步注入 main.js、style.css、index_local.html 與 .min',
         'cmd': [sys.executable, '-u', '-m', 'tools.config.site_config'],
     },
     'build': {
-        'num': '6',
+        'num': '7',
         'name': '執行全站建置（略過 GitHub API）',
         'desc': '執行 generate_projects.py --skip-github（離線快速建置與壓縮）',
         'cmd': [sys.executable, '-u', 'generate_projects.py', '--skip-github'],
     },
     'test': {
-        'num': '7',
+        'num': '8',
         'name': '執行 Python 單元測試',
-        'desc': '執行 python -m unittest discover -s tools/tests -v',
-        'cmd': [sys.executable, '-u', '-m', 'unittest', 'discover', '-s', 'tools/tests', '-v'],
+        'desc': '執行 tools/tests 單元測試並以 cout / azucout 輸出分模組統計報表',
+        'cmd': [sys.executable, '-u', '-m', 'tools.tests.run_tests'],
     },
     'prepare': {
-        'num': '8',
+        'num': '9',
         'name': '公開站點驗證（不產出暫存目錄）',
         'desc': '執行 tools.deployment.prepare_public_site --no-stage 驗證發布完整性與排除規則（不建立 .gh-pages-temp）',
         'cmd': [sys.executable, '-u', '-m', 'tools.deployment.prepare_public_site', '--no-stage'],
@@ -205,10 +205,10 @@ class LauncherManager:
         return bool(entry and entry['proc'].poll() is None)
 
     _TASK_WATCH_PATHS = {
-        'sync_config': ('tools/config/site_config.py', 'tools/config/site_config.json', 'tools/config/svgs.json'),
-        'build_skip_gh': ('generate_projects.py', 'tools/build'),
-        'run_tests': ('tools/tests',),
-        'verify_public': ('tools/deployment',),
+        'site_config': ('tools/config/site_config.py', 'tools/config/site_config.json', 'tools/config/svgs.json'),
+        'build': ('generate_projects.py', 'tools/build'),
+        'test': ('tools/tests',),
+        'prepare': ('tools/deployment',),
     }
 
     def _serialize_task(self, task_id: str, *, include_output: bool = False, include_versions: bool = True) -> dict:

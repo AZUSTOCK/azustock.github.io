@@ -387,6 +387,7 @@ const hub = {
   guides: [],
   activeGuideFile: '',
   taskCache: {},     // task_id -> latest task status + output
+  selectedToolId: '',
   selectedTaskId: '',
   activeToolId: '',
   activeUrl: '',
@@ -522,7 +523,7 @@ function renderHomeGrids() {
   tGrid.innerHTML = '';
   for (const t of hub.tools) {
     const card = document.createElement('div');
-    card.className = 'card' + (t.available ? '' : ' disabled');
+    card.className = 'card' + (t.available ? '' : ' disabled') + (hub.selectedToolId === t.id ? ' selected' : '');
     card.innerHTML = `
       <div>
         <div class="card-top">
@@ -682,6 +683,7 @@ function ensurePolling() {
 
 async function selectTask(taskId, { scroll = true } = {}) {
   switchHubTab('tasks');
+  hub.selectedToolId = '';
   hub.selectedTaskId = taskId;
   renderHomeGrids();
   try {
@@ -816,21 +818,91 @@ document.getElementById('console-close-btn').onclick = () => {
   renderConsole();
 };
 
+function selectToolCard(toolId) {
+  switchHubTab('tools');
+  hub.selectedToolId = toolId;
+  hub.selectedTaskId = '';
+  renderHomeGrids();
+  const t = hub.tools.find(x => x.id === toolId);
+  if (t && typeof window.azuToast === 'function') {
+    window.azuToast(`已選取 [${t.num}] ${t.name} — 按 Enter 啟動 / Esc 取消`);
+  }
+}
+
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && hub.activeGuideFile) {
-    closeGuideModal();
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+  const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
+  const verOverlay = document.getElementById('ver-modal-overlay');
+  const verOpen = Boolean(verOverlay && verOverlay.classList.contains('show'));
+
+  if (e.key === 'Escape') {
+    if (verOpen) { closeVersionModal(); return; }
+    if (hub.activeGuideFile) { closeGuideModal(); return; }
+    if (hub.activeToolId) { showHome(); return; }
+    if (hub.selectedToolId || hub.selectedTaskId) {
+      hub.selectedToolId = '';
+      hub.selectedTaskId = '';
+      renderHomeGrids();
+      renderConsole();
+      if (typeof window.azuToast === 'function') window.azuToast('已取消選取');
+    }
     return;
   }
-  if (e.key === 'Escape' && hub.activeToolId) {
-    showHome();
-    return;
-  }
-  if (hub.activeGuideFile) return;
-  if (!hub.activeToolId && !e.ctrlKey && !e.metaKey && !e.altKey) {
+
+  if (isTyping || hub.activeGuideFile || verOpen || hub.activeToolId) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  // 數字鍵 1–9：選取對應工具或指令卡片（不直接誤觸啟動）
+  if (/^[1-9]$/.test(e.key)) {
     const matchTool = hub.tools.find(t => t.num === e.key && t.available);
-    if (matchTool) { openTool(matchTool.id); return; }
+    if (matchTool) { e.preventDefault(); selectToolCard(matchTool.id); return; }
     const matchTask = hub.tasks.find(t => t.num === e.key);
-    if (matchTask) { selectTask(matchTask.id); }
+    if (matchTask) {
+      e.preventDefault();
+      hub.selectedToolId = '';
+      selectTask(matchTask.id);
+      if (typeof window.azuToast === 'function') {
+        window.azuToast(`已選取 [${matchTask.num}] ${matchTask.name} — 按 Enter 執行 / Esc 取消`);
+      }
+      return;
+    }
+  }
+
+  // Enter：啟動已選取的工具或執行已選取的指令；Shift+Enter 停止執行中的指令
+  if (e.key === 'Enter') {
+    if (hub.selectedToolId) {
+      e.preventDefault();
+      openTool(hub.selectedToolId);
+      return;
+    }
+    if (hub.selectedTaskId) {
+      e.preventDefault();
+      const st = hub.taskCache[hub.selectedTaskId] || hub.tasks.find(t => t.id === hub.selectedTaskId);
+      if (st && st.status === 'running') {
+        if (e.shiftKey) stopTask(hub.selectedTaskId);
+        else if (typeof window.azuToast === 'function') window.azuToast('此指令正在執行中（按 Shift+Enter 可停止）');
+      } else {
+        runTask(hub.selectedTaskId);
+      }
+      return;
+    }
+  }
+
+  // 左/右方向鍵或 [ / ]：切換三大分頁
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === '[' || e.key === ']') {
+    const tabs = ['tools', 'tasks', 'guides'];
+    const cur = tabs.indexOf(hub.activeTab || 'tools');
+    const step = (e.key === 'ArrowLeft' || e.key === '[') ? -1 : 1;
+    const next = tabs[(cur + step + tabs.length) % tabs.length];
+    e.preventDefault();
+    switchHubTab(next);
+    return;
+  }
+
+  // v：開啟版本總覽彈窗
+  if (e.key === 'v' || e.key === 'V') {
+    e.preventDefault();
+    openVersionModal();
   }
 });
 

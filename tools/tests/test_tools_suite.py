@@ -1,5 +1,6 @@
 import json
 import re
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -114,6 +115,14 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
             self.assertEqual(vb['version'], 'U1.0.0+dev')
 
 
+    def test_cout_azucout_bridge_and_runner_module(self):
+        from tools.common import cout as cout_mod
+        from tools.tests import run_tests as runner_mod
+        self.assertIn(cout_mod.COUT_BACKEND, ('azucout', 'builtin'))
+        self.assertIsInstance(cout_mod.AZUCOUT_AVAILABLE, bool)
+        self.assertTrue(callable(runner_mod.main))
+
+
 class LauncherAndAllToolsE2ETests(unittest.TestCase):
     def _fetch_from_server(self, srv, tool_id: str) -> str:
         srv._azu_tool_id = tool_id
@@ -161,20 +170,22 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
 
             shared_blocks = re.findall(r'<script data-azu-shared="(?:core|markdown)">([\s\S]*?)</script>', html)
             self.assertEqual(len(shared_blocks), 2)
-            node_code = (
-                "const vm = require('vm');\n"
-                "const ctx = { window: {} };\n"
-                "vm.createContext(ctx);\n"
-                + "".join(f"vm.runInContext({json.dumps(blk)}, ctx);\n" for blk in shared_blocks)
-                + "if (typeof ctx.window.azuEscapeHtml !== 'function') throw new Error('azuEscapeHtml missing');\n"
-                + "if (typeof ctx.window.azuRenderMarkdown !== 'function') throw new Error('azuRenderMarkdown missing');\n"
-                + "const out = ctx.window.azuRenderMarkdown('# Title\\n\\n## Sec\\n\\n- **bold** [doc](README.md)', { enableGuideLinks: true });\n"
-                + "if (!out.html.includes('<h1') || !out.html.includes('data-guide-link=\"README.md\"') || out.toc.length !== 1) throw new Error('bad render');\n"
-                + "console.log('SHARED_MD_RUNTIME_OK');\n"
-            )
-            res = subprocess.run(['node', '-e', node_code], capture_output=True, text=True)
-            self.assertEqual(res.returncode, 0, msg=res.stderr)
-            self.assertIn('SHARED_MD_RUNTIME_OK', res.stdout)
+            node_bin = shutil.which('node')
+            if node_bin:
+                node_code = (
+                    "const vm = require('vm');\n"
+                    "const ctx = { window: {} };\n"
+                    "vm.createContext(ctx);\n"
+                    + "".join(f"vm.runInContext({json.dumps(blk)}, ctx);\n" for blk in shared_blocks)
+                    + "if (typeof ctx.window.azuEscapeHtml !== 'function') throw new Error('azuEscapeHtml missing');\n"
+                    + "if (typeof ctx.window.azuRenderMarkdown !== 'function') throw new Error('azuRenderMarkdown missing');\n"
+                    + "const out = ctx.window.azuRenderMarkdown('# Title\\n\\n## Sec\\n\\n- **bold** [doc](README.md)', { enableGuideLinks: true });\n"
+                    + "if (!out.html.includes('<h1') || !out.html.includes('data-guide-link=\"README.md\"') || out.toc.length !== 1) throw new Error('bad render');\n"
+                    + "console.log('SHARED_MD_RUNTIME_OK');\n"
+                )
+                res = subprocess.run([node_bin, '-e', node_code], capture_output=True, text=True)
+                self.assertEqual(res.returncode, 0, msg=res.stderr)
+                self.assertIn('SHARED_MD_RUNTIME_OK', res.stdout)
 
             t0 = time.perf_counter()
             with urlopen(f'http://127.0.0.1:{port}/api/status') as r:
@@ -230,8 +241,11 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
             site_config_editor.create_handler(sc_engine, REPO_ROOT / 'tools' / 'config' / 'site_config_editor.html'),
             'site_config',
         )
-        tr_html = self._fetch_from_server(tracker_web.TrackerServer(REPO_ROOT, port=0), 'tracker')
-        ex_html = self._fetch_from_server(check_exif_web.CatalogServer(REPO_ROOT, port=0), 'check_exif')
+        with tempfile.TemporaryDirectory() as light_td:
+            light_root = Path(light_td)
+            (light_root / 'projects').mkdir()
+            tr_html = self._fetch_from_server(tracker_web.TrackerServer(light_root, port=0), 'tracker')
+            ex_html = self._fetch_from_server(check_exif_web.CatalogServer(light_root, port=0), 'check_exif')
 
         for name, html in [
             ('ui_studio', ui_html),
@@ -245,6 +259,15 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
                 self.assertIn('data-azu-shared="markdown"', html)
                 self.assertIn('data-azu-shared="theme"', html)
                 self.assertIn('window.AZU_VERSION=', html)
+
+
+    def test_launcher_web_tools_and_cli_tasks_have_unique_shortcut_numbers(self):
+        from tools.launcher import CLI_TASKS, WEB_TOOLS, LauncherManager
+        nums = [t['num'] for t in WEB_TOOLS] + [spec['num'] for spec in CLI_TASKS.values()]
+        self.assertEqual(len(nums), len(set(nums)), f'Duplicate shortcut numbers: {nums}')
+        self.assertEqual(nums, [str(i) for i in range(1, len(nums) + 1)])
+        for tid in CLI_TASKS:
+            self.assertIn(tid, LauncherManager._TASK_WATCH_PATHS)
 
 
 class TrackerAndParserCoreTests(unittest.TestCase):
@@ -274,6 +297,9 @@ class TrackerAndParserCoreTests(unittest.TestCase):
         self.assertEqual(track_keys.extract_bases('KEY_A|顯示名稱'), ['KEY_A'])
 
     def test_content_studio_parser_js_via_node(self):
+        node_bin = shutil.which('node')
+        if not node_bin:
+            self.skipTest('Node.js required for parser.js test')
         parser_path = REPO_ROOT / 'tools' / 'content_studio' / 'assets' / 'parser.js'
         node_script = f"""
 const fs = require('fs');
@@ -317,7 +343,7 @@ if (!bal || bal.endIdx < 0) {{
 }}
 console.log('PARSER_JS_OK');
 """
-        res = subprocess.run(['node', '-e', node_script], capture_output=True, text=True)
+        res = subprocess.run([node_bin, '-e', node_script], capture_output=True, text=True)
         self.assertEqual(res.returncode, 0, msg=f'node parser.js test failed:\n{res.stderr}\n{res.stdout}')
         self.assertIn('PARSER_JS_OK', res.stdout)
 
