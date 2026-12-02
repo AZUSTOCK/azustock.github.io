@@ -1,7 +1,7 @@
 """Azustock Tools Hub：統一本機網頁控制台，整合所有網頁工具與建置／測試指令（stdlib only）。"""
 import argparse
 import atexit
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
@@ -21,7 +21,7 @@ if not __package__:
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
-from tools.common.web_server import LocalToolHandler, attach_auto_close, resolve_all_tool_versions, resolve_tool_version
+from tools.common.web_server import LocalToolHandler, attach_auto_close, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -266,64 +266,10 @@ class LauncherManager:
             }
 
     def list_guides(self) -> list:
-        guide_dir = self.root / 'guide'
-        if not guide_dir.is_dir():
-            return []
-        items = []
-        files = sorted(
-            (p for p in guide_dir.iterdir() if p.is_file() and p.suffix.lower() == '.md'),
-            key=lambda p: (0 if p.name.upper() == 'README.MD' else 1, p.name.lower()),
-        )
-        for p in files:
-            try:
-                raw = p.read_text(encoding='utf-8')
-            except OSError:
-                continue
-            title = p.stem
-            summary = ''
-            for line in raw.splitlines():
-                s = line.strip()
-                if not s:
-                    continue
-                if s.startswith('# ') and title == p.stem:
-                    title = s[2:].strip()
-                    continue
-                if not s.startswith('#') and not s.startswith('|') and not s.startswith('>') and not s.startswith('```'):
-                    summary = re.sub(r'[*`]', '', s)[:90]
-                    break
-            items.append({
-                'file': p.name,
-                'title': title,
-                'summary': summary or f'檢視 guide/{p.name}',
-                'version_info': resolve_tool_version(f'guide:{p.name}', self.root, watch_paths=(f'guide/{p.name}',)),
-            })
-        return items
+        return list_guide_docs(self.root)
 
     def get_guide(self, filename: str) -> dict:
-        clean = str(filename or '').strip()
-        if not clean or '/' in clean or '\\' in clean or '..' in clean or not clean.lower().endswith('.md'):
-            raise ValueError('無效的指南檔案名稱。')
-        guide_dir = (self.root / 'guide').resolve()
-        target = (guide_dir / clean).resolve()
-        try:
-            target.relative_to(guide_dir)
-        except ValueError as exc:
-            raise ValueError('只能讀取 guide/ 目錄內的文件。') from exc
-        if not target.is_file():
-            raise FileNotFoundError(f'找不到指南檔案：guide/{clean}')
-        raw = target.read_text(encoding='utf-8')
-        title = target.stem
-        for line in raw.splitlines():
-            s = line.strip()
-            if s.startswith('# '):
-                title = s[2:].strip()
-                break
-        return {
-            'file': target.name,
-            'title': title,
-            'markdown': raw,
-            'version_info': resolve_tool_version(f'guide:{target.name}', self.root, watch_paths=(f'guide/{target.name}',)),
-        }
+        return read_guide_doc(self.root, filename)
 
     def get_task_status(self, task_id: str) -> dict:
         if task_id not in self.task_states:

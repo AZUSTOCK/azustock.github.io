@@ -677,22 +677,7 @@ def create_handler(engine: UIStudioEngine, html_path: Path):
                 if path in ('/', '/index.html'):
                     self._send_bytes(200, 'text/html; charset=utf-8', html_path.read_bytes())
                 elif path.startswith('/assets/'):
-                    assets_dir = (html_path.parent / 'assets').resolve()
-                    rel_asset = path[len('/assets/'):].lstrip('/')
-                    target = (assets_dir / rel_asset).resolve()
-                    try:
-                        target.relative_to(assets_dir)
-                    except ValueError:
-                        self._send_json(403, {'error': 'Forbidden'})
-                        return
-                    if not target.is_file():
-                        self._send_json(404, {'error': f'Not Found: {rel_asset}'})
-                        return
-                    ctype, _ = mimetypes.guess_type(str(target))
-                    ctype = ctype or 'application/octet-stream'
-                    if ctype.startswith('text/') or ctype in ('application/javascript', 'text/javascript', 'application/json', 'image/svg+xml'):
-                        ctype = f'{ctype}; charset=utf-8'
-                    self._send_bytes(200, ctype, target.read_bytes())
+                    self._serve_static_dir(html_path.parent / 'assets', path[len('/assets/'):])
                 elif path == '/api/state':
                     self._send_json(200, engine.get_state())
                 elif path == '/api/mtime':

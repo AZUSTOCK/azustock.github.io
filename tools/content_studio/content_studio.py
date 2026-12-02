@@ -72,20 +72,7 @@ def create_handler():
                 self._send_html(html.encode('utf-8'), extra_headers=self._common_headers())
                 return
             if path.startswith('/assets/'):
-                fname = unquote(path[len('/assets/'):])
-                if '/' in fname or '\\' in fname or '..' in fname:
-                    self._send_json(403, {'error': '無效的靜態資源路徑'})
-                    return
-                target = (ASSETS_DIR / fname).resolve()
-                if not target.is_file() or not str(target).startswith(str(ASSETS_DIR.resolve())):
-                    self._send_json(404, {'error': '找不到靜態資源'})
-                    return
-                ctype = mimetypes.guess_type(target.name)[0] or 'application/octet-stream'
-                if target.suffix == '.js':
-                    ctype = 'application/javascript; charset=utf-8'
-                elif target.suffix == '.css':
-                    ctype = 'text/css; charset=utf-8'
-                self._send_bytes(200, ctype, target.read_bytes(), extra_headers=self._common_headers())
+                self._serve_static_dir(ASSETS_DIR, unquote(path[len('/assets/'):]), extra_headers=self._common_headers())
                 return
 
             if path == '/preview-frame':
@@ -126,11 +113,18 @@ def create_handler():
                 return
 
             if path == '/api/guide':
-                gf = ROOT_DIR / 'guide' / 'content_studio_guide.md'
+                try:
+                    gdoc = read_guide_doc(ROOT_DIR, 'content_studio_guide.md')
+                    md_txt = gdoc['markdown']
+                    vinfo = gdoc.get('version_info')
+                except FileNotFoundError:
+                    md_txt = '# 使用說明\n\n尚未建立指南檔案。'
+                    vinfo = None
                 self._send_json(200, {
                     'ok': True,
                     'version': _read_site_version(),
-                    'markdown': gf.read_text(encoding='utf-8') if gf.is_file() else '# 使用說明\n\n尚未建立指南檔案。',
+                    'version_info': vinfo,
+                    'markdown': md_txt,
                 }, extra_headers=self._common_headers())
                 return
 

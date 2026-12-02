@@ -2,6 +2,7 @@
   'use strict';
 
   function escapeHtml(str) {
+    if (typeof global.azuEscapeHtml === 'function') return global.azuEscapeHtml(str);
     return String(str || '')
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')

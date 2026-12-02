@@ -37,6 +37,7 @@ h2,h3,p{margin:0}
 .nav-btn{border:0;background:transparent;text-align:left;padding:9px 11px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px}
 .nav-btn small{font-size:11px;color:var(--muted)}
 .nav-btn.active{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.nav-btn.active:hover:enabled{background:var(--accent-hover);color:var(--accent-ink)}
 .nav-btn.active small{color:inherit;opacity:.8}
 .side-meta{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:11px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
 .main{overflow:auto;padding:24px 28px 40px;min-height:0}
@@ -849,7 +850,7 @@ function renderDebug(root) {
     ),
     h('p', { class: 'hint', style: 'margin-bottom:14px' }, '只修改本地 main.js 的測試開關，不動 site_config.json 與 version.json；下次一般建置或上 GitHub Actions 會自動歸零。'),
     h('div', { class: 'card' },
-      h('h3', {}, '⚡ 一鍵測試情境預設（點選後再按右上角「套用至 main.js」）'),
+      h('h3', {}, '一鍵測試情境預設（點選後再按右上角「套用至 main.js」）'),
       h('div', { class: 'actions' },
         preset('測載入膠囊取消 (3秒)', { delay_ms: 3000 }),
         preset('測逾時重試 (500ms 逾時)', { delay_ms: 1500, fetch_timeout_ms: 500 }),

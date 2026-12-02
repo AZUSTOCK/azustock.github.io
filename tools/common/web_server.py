@@ -1,6 +1,7 @@
 """本機管理工具共用的 HTTP Server、安全標頭、SVG 圖示注入與斷線重連心跳基礎設施。"""
 from http.server import BaseHTTPRequestHandler
 import json
+import mimetypes
 import os
 import re
 import subprocess
@@ -243,6 +244,88 @@ def resolve_all_tool_versions(root_dir: Path | str | None = None) -> dict[str, d
     return {tid: resolve_tool_version(tid, root_dir) for tid in TOOL_VERSION_WATCH_PATHS}
 
 
+_SHARED_CORE_CACHE = {'mtime': None, 'bytes': b''}
+
+
+def _build_shared_core_script_bytes() -> bytes:
+    core_path = Path(__file__).resolve().parent / 'assets' / 'tool_core.js'
+    try:
+        mtime = core_path.stat().st_mtime
+        if _SHARED_CORE_CACHE['mtime'] == mtime and _SHARED_CORE_CACHE['bytes']:
+            return _SHARED_CORE_CACHE['bytes']
+        js_src = core_path.read_text(encoding='utf-8').replace('</script>', '<\/script>')
+        script = f'<script>{js_src}</script>'.encode('utf-8')
+        _SHARED_CORE_CACHE['mtime'] = mtime
+        _SHARED_CORE_CACHE['bytes'] = script
+        return script
+    except Exception:
+        return b''
+
+
+def list_guide_docs(root_dir: Path | str | None = None) -> list[dict]:
+    root = Path(root_dir).resolve() if root_dir else ROOT_DIR
+    guide_dir = root / 'guide'
+    if not guide_dir.is_dir():
+        return []
+    items = []
+    files = sorted(
+        (p for p in guide_dir.iterdir() if p.is_file() and p.suffix.lower() == '.md'),
+        key=lambda p: (0 if p.name.upper() == 'README.MD' else 1, p.name.lower()),
+    )
+    for p in files:
+        try:
+            raw = p.read_text(encoding='utf-8')
+        except OSError:
+            continue
+        title = p.stem
+        summary = ''
+        for line in raw.splitlines():
+            s = line.strip()
+            if not s:
+                continue
+            if s.startswith('# ') and title == p.stem:
+                title = s[2:].strip()
+                continue
+            if not s.startswith('#') and not s.startswith('|') and not s.startswith('>') and not s.startswith('```'):
+                summary = re.sub(r'[*`]', '', s)[:90]
+                break
+        items.append({
+            'file': p.name,
+            'title': title,
+            'summary': summary or f'檢視 guide/{p.name}',
+            'version_info': resolve_tool_version(f'guide:{p.name}', root, watch_paths=(f'guide/{p.name}',)),
+        })
+    return items
+
+
+def read_guide_doc(root_dir: Path | str | None, filename: str) -> dict:
+    root = Path(root_dir).resolve() if root_dir else ROOT_DIR
+    clean = str(filename or '').strip()
+    if not clean or '/' in clean or '\\' in clean or '..' in clean or not clean.lower().endswith('.md'):
+        raise ValueError('無效的指南檔案名稱。')
+    guide_dir = (root / 'guide').resolve()
+    target = (guide_dir / clean).resolve()
+    try:
+        target.relative_to(guide_dir)
+    except ValueError as exc:
+        raise ValueError('只能讀取 guide/ 目錄內的文件。') from exc
+    if not target.is_file():
+        raise FileNotFoundError(f'找不到指南檔案：guide/{clean}')
+    raw = target.read_text(encoding='utf-8')
+    title = target.stem
+    for line in raw.splitlines():
+        s = line.strip()
+        if s.startswith('# '):
+            title = s[2:].strip()
+            break
+    return {
+        'file': target.name,
+        'title': title,
+        'markdown': raw,
+        'version_info': resolve_tool_version(f'guide:{target.name}', root, watch_paths=(f'guide/{target.name}',)),
+    }
+
+
 _SHARED_MD_CACHE = {'mtime': None, 'bytes': b''}
 
 
@@ -301,7 +384,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             code == 200
             and content_type.startswith('text/html')
             and self.path.split('?', 1)[0] in ('/', '/index.html')
-            and b'window.AZU_VERSION=' not in data
+            and b'window.azuToolsTheme=' not in data
         ):
             data = self._inject_version_snippet(data)
         self.send_response(code)
@@ -327,15 +410,50 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             extra_headers=extra_headers,
         )
 
+    def _serve_static_dir(
+        self,
+        base_dir: Path,
+        rel_path: str,
+        *,
+        extra_headers: dict | None = None,
+    ) -> bool:
+        clean = str(rel_path or '').lstrip('/')
+        if not clean or '\\' in clean or '..' in clean.split('/'):
+            self._send_json(403, {'error': 'Forbidden'}, extra_headers=extra_headers)
+            return True
+        root_res = Path(base_dir).resolve()
+        target = (root_res / clean).resolve()
+        try:
+            target.relative_to(root_res)
+        except ValueError:
+            self._send_json(403, {'error': 'Forbidden'}, extra_headers=extra_headers)
+            return True
+        if not target.is_file():
+            self._send_json(404, {'error': f'Not Found: {clean}'}, extra_headers=extra_headers)
+            return True
+        ctype, _ = mimetypes.guess_type(str(target))
+        ctype = ctype or 'application/octet-stream'
+        if target.suffix == '.js':
+            ctype = 'application/javascript; charset=utf-8'
+        elif target.suffix == '.css':
+            ctype = 'text/css; charset=utf-8'
+        elif ctype.startswith('text/') or ctype in ('application/json', 'image/svg+xml'):
+            ctype = f'{ctype}; charset=utf-8'
+        self._send_bytes(200, ctype, target.read_bytes(), extra_headers=extra_headers)
+        return True
+
     def _inject_version_snippet(self, html_bytes: bytes) -> bytes:
-        tool_id = getattr(self.server, '_azu_tool_id', '')
-        if not tool_id or b'window.AZU_VERSION=' in html_bytes:
+        if b'window.azuToolsTheme=' in html_bytes:
             return html_bytes
+        tool_id = getattr(self.server, '_azu_tool_id', '')
         root_dir = getattr(self.server, '_azu_root_dir', None) or ROOT_DIR
-        info = resolve_tool_version(tool_id, root_dir)
-        payload = json.dumps(info, ensure_ascii=False).replace('</', '<\/')
+        ver_prefix = ''
+        if tool_id and b'window.AZU_VERSION=' not in html_bytes:
+            info = resolve_tool_version(tool_id, root_dir)
+            payload = json.dumps(info, ensure_ascii=False).replace('</', '<\/')
+            ver_prefix = f'window.AZU_VERSION={payload};'
         snippet = (
-            f'<script>window.AZU_VERSION={payload};'
+            f'<script>{ver_prefix}'
             '(function(){'
             'var TKEY="azu_tools_ui_theme";'
             'function applyToolTheme(t){if(t!=="light"&&t!=="dark")return;document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=t;window.dispatchEvent(new CustomEvent("azu:theme-change",{detail:t}));}'
@@ -354,8 +472,9 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             'if(target){if(target.tagName==="H1")target.appendChild(pill);else target.insertAdjacentElement("afterend",pill);}'
             '});})();</script>'
         ).encode('utf-8')
+        core_script = b'' if b'azuEscapeHtml' in html_bytes else _build_shared_core_script_bytes()
         md_script = b'' if b'azuRenderMarkdown' in html_bytes else _build_shared_md_script_bytes()
-        bundle = snippet + md_script
+        bundle = snippet + core_script + md_script
         if b'</head>' in html_bytes:
             return html_bytes.replace(b'</head>', bundle + b'</head>', 1)
         return bundle + html_bytes
