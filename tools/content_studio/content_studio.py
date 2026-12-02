@@ -273,14 +273,21 @@ def scan_content_tree() -> dict:
                         if a_key := _extract_key(a_detail):
                             known_keys.add(a_key)
                         a_cover = _resolve_cover_media(art_dir, str(a_detail.get('cover') or ''), f'api/{p_clean}/{a_clean}/cover_thumb.webp', allow_auto=('cover' not in a_detail))
+                        p_groups = p_detail.get('groups') if isinstance(p_detail.get('groups'), dict) else {}
+                        a_grp = str(a_detail.get('group') or '').strip()
+                        g_meta = p_groups.get(a_grp) if isinstance(p_groups.get(a_grp), dict) else {}
                         articles.append(_build_tree_node(
                             'article', art_dir, a_detail, a_cover,
                             has_md=_find_md_file(art_dir) is not None,
+                            group=a_grp,
+                            group_title=str(g_meta.get('title') or a_grp),
+                            group_color=str(g_meta.get('color') or ''),
                         ))
                     is_desc = str(p_detail.get('default_sort') or '').strip().lower() == 'desc'
                     articles.sort(key=lambda x: _item_sort_key(x, desc=is_desc))
 
-                projects.append(_build_tree_node('project', proj_dir, p_detail, p_cover, articles=articles))
+                p_groups_map = p_detail.get('groups') if isinstance(p_detail.get('groups'), dict) else {}
+                projects.append(_build_tree_node('project', proj_dir, p_detail, p_cover, articles=articles, groups=p_groups_map))
             projects.sort(key=_item_sort_key)
 
             categories.append(_build_tree_node('category', cat_dir, cat_detail, cat_cover, projects=projects))
@@ -355,7 +362,15 @@ def load_item(rel_path: str) -> dict:
 
     parts = Path(rel_norm).parts
     kind = 'category' if len(parts) == 2 else ('article' if 'articles' in parts else 'project')
+    available_groups = {}
+    if kind == 'article' and 'articles' in parts:
+        art_idx = parts.index('articles')
+        proj_folder = ROOT_DIR.joinpath(*parts[:art_idx])
+        p_det = _read_detail(proj_folder / 'detail.json')
+        if isinstance(p_det.get('groups'), dict):
+            available_groups = p_det['groups']
     return {
+        'available_groups': available_groups,
         'kind': kind,
         'rel_path': rel_norm,
         'folder': folder.name,
@@ -453,6 +468,24 @@ def restore_item_backup(rel_path: str, backup_name: str) -> dict:
     return _item_state_response(rel_norm)
 
 
+def _next_sibling_order(parent_dir: Path) -> int:
+    max_ord = 0
+    if parent_dir.is_dir():
+        for child in parent_dir.iterdir():
+            if not child.is_dir() or child.name.startswith('.'):
+                continue
+            f_ord, _ = parse_folder_meta(child.name)
+            det = _read_detail(child / 'detail.json')
+            raw = det.get('order', f_ord if f_ord != 999 else 0)
+            try:
+                val = int(float(raw))
+                if val > max_ord:
+                    max_ord = val
+            except (TypeError, ValueError):
+                pass
+    return max_ord + 1
+
+
 def create_content_item(
     kind: str,
     parent_rel: str,
@@ -461,6 +494,7 @@ def create_content_item(
     *,
     order: int | float | None = None,
     description: str = '',
+    group: str = '',
 ) -> dict:
     """建立新的分類 (category)、專案 (project) 或文章 (article) 目錄與初始檔案。"""
     kind_clean = str(kind or '').strip().lower()
@@ -486,10 +520,11 @@ def create_content_item(
         base_parent = proj_dir / 'articles'
         base_parent.mkdir(parents=True, exist_ok=True)
 
-    # 若資料夾名未含序號前綴且有指定 order，自動加上兩位數前綴（如 03_xxx）
-    if order is not None and not RE_FOLDER_META.match(raw_slug):
+    # 排序留空時自動排在最後（既有最大序號 + 1），並依慣例加上 {order}_{名稱} 資料夾前綴
+    eff_order = _next_sibling_order(base_parent) if order is None else order
+    if not RE_FOLDER_META.match(raw_slug):
         try:
-            ord_int = int(order)
+            ord_int = int(float(eff_order))
             folder_name = f'{ord_int:02d}_{raw_slug}' if ord_int >= 0 else f'{ord_int}_{raw_slug}'
         except (TypeError, ValueError):
             folder_name = raw_slug
@@ -506,10 +541,11 @@ def create_content_item(
     detail: dict = {'title': title_clean}
     if description.strip():
         detail['description'] = description.strip()
-    if order is not None:
-        detail['order'] = int(order) if float(order).is_integer() else float(order)
+    detail['order'] = int(eff_order) if float(eff_order).is_integer() else float(eff_order)
     if kind_clean == 'article':
         detail['date'] = datetime.now().strftime('%Y-%m-%d')
+        if str(group or '').strip():
+            detail['group'] = str(group).strip()
 
     atomic_write(target / 'detail.json', json.dumps(detail, ensure_ascii=False, indent=2) + '\n')
     if kind_clean == 'project':
@@ -1123,6 +1159,7 @@ def create_handler():
                         body.get('title', ''),
                         order=ord_val,
                         description=str(body.get('description', '')),
+                        group=str(body.get('group', '')),
                     ))
                 elif parsed.path == '/api/diff':
                     self._send_json(200, compute_item_diff(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))

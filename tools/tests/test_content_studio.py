@@ -55,9 +55,12 @@ class ContentStudioTests(unittest.TestCase):
                 p_res = cs.create_content_item('project', c_res['rel_path'], 'demo', '測試專案', order=2)
                 self.assertEqual(p_res['rel_path'], 'projects/01_works/02_demo')
                 self.assertTrue((tmp_root / 'projects/01_works/02_demo/articles').is_dir())
-                a_res = cs.create_content_item('article', p_res['rel_path'], 'intro', '序章', order=3)
-                self.assertEqual(a_res['rel_path'], 'projects/01_works/02_demo/articles/03_intro')
-                self.assertTrue((tmp_root / 'projects/01_works/02_demo/articles/03_intro/index.md').is_file())
+                a_res = cs.create_content_item('article', p_res['rel_path'], 'intro', '序章', order=None, group='main')
+                self.assertEqual(a_res['rel_path'], 'projects/01_works/02_demo/articles/01_intro')
+                self.assertEqual(a_res['item']['detail']['group'], 'main')
+                a2_res = cs.create_content_item('article', p_res['rel_path'], 'ch2', '第二章', order=None)
+                self.assertEqual(a2_res['rel_path'], 'projects/01_works/02_demo/articles/02_ch2')
+                self.assertTrue((tmp_root / 'projects/01_works/02_demo/articles/01_intro/index.md').is_file())
                 self.assertEqual(a_res['tree']['site_version'], 'U1.8.0')
 
     def test_blocks_schema_loads_cleanly(self):

@@ -59,10 +59,51 @@
   /* Resizable & Collapsible 3-Pane Workspace */
   .workspace { flex: 1; min-height: 0; display: flex; overflow: hidden; width: 100%; }
   .col-left {
-    width: var(--left-w); flex-shrink: 0; height: 100%; overflow-y: auto;
-    border-right: 1px solid var(--border); padding: 10px 10px 120px; background: #12161f;
-    display: flex; flex-direction: column; gap: 8px; transition: width .16s ease, padding .16s ease;
+    width: var(--left-w); flex-shrink: 0; height: 100%; overflow: hidden;
+    border-right: 1px solid var(--border); padding: 0; background: #12161f;
+    display: flex; flex-direction: column; transition: width .16s ease;
   }
+  .sidebar-scroll-pane {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 8px 10px 120px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .seg-switch {
+    display: inline-flex; padding: 2px; border-radius: 8px;
+    background: #0b0f17; border: 1px solid var(--border); gap: 2px;
+  }
+  .seg-switch .seg-btn {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 4px 10px; border-radius: 6px; border: 0; background: transparent;
+    color: var(--muted); font: 700 11.5px/1 inherit; cursor: pointer; transition: all .15s;
+  }
+  .seg-switch .seg-btn:hover { color: #fff; }
+  .seg-switch .seg-btn.active { background: var(--accent); color: #06131f; }
+  .ctrl-divider { width: 1px; height: 18px; background: var(--border); margin: 0 3px; }
+  .tree-row.selected-tree { background: rgba(129, 140, 248, 0.16); border-color: rgba(129, 140, 248, 0.55); }
+  .tree-open-btn {
+    opacity: 0; padding: 2px 7px; font-size: 10.5px; border-radius: 5px; flex-shrink: 0;
+    border: 1px solid rgba(56,189,248,0.5); background: rgba(56,189,248,0.16); color: #7dd3fc; cursor: pointer;
+    transition: opacity .12s;
+  }
+  .tree-row:hover .tree-open-btn, .tree-row.selected-tree .tree-open-btn, .tree-row.active .tree-open-btn { opacity: 1; }
+  .palette-cat-btn {
+    width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    padding: 5px 6px; margin: 4px 0 2px; border: 0; border-radius: 6px;
+    background: rgba(56,189,248,0.08); color: var(--accent); cursor: pointer;
+    font: 700 11px/1.2 inherit; letter-spacing: .04em; text-align: left;
+  }
+  .palette-cat-btn:hover { background: rgba(56,189,248,0.16); }
+  .palette-cat-items { display: flex; flex-direction: column; gap: 6px; }
+  .palette-cat-items.collapsed { display: none; }
+  .help-toc {
+    display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px; margin-bottom: 10px;
+    border-radius: 8px; background: var(--field); border: 1px solid var(--border);
+  }
+  .help-toc button {
+    font-size: 11px; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border);
+    background: var(--panel); color: #7dd3fc; cursor: pointer;
+  }
+  .help-toc button:hover { border-color: var(--accent); color: #fff; }
   .col-left.collapsed { width: 0; padding: 0; border-right: 0; overflow: hidden; }
   .col-main { flex: 1; min-width: 320px; height: 100%; overflow-y: auto; padding: 12px 12px 120px; }
   .col-resizer { width: 6px; flex-shrink: 0; cursor: col-resize; background: var(--border); transition: background .15s; }
@@ -75,7 +116,7 @@
   body.resizing-col iframe#previewFrame { pointer-events: none; }
 
   /* Left Sidebar Mode Bar & Draggable Palette */
-  .left-mode-bar { display: flex; align-items: center; gap: 5px; flex-shrink: 0; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .left-mode-bar { display: flex; align-items: center; gap: 5px; flex-shrink: 0; padding: 10px 10px 8px; border-bottom: 1px solid var(--border); background: #12161f; z-index: 5; }
   .palette-list { display: flex; flex-direction: column; gap: 6px; padding-bottom: 40px; }
   .palette-item {
     display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
@@ -442,7 +483,7 @@
       </button>
     </div>
 
-    <div id="sidebarTreeView" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;">
+    <div id="sidebarTreeView" class="sidebar-scroll-pane">
       <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
       <div class="filter-bar" id="filterBar">
         <button class="chip active" data-filter="all">全部</button>
@@ -458,7 +499,7 @@
       <div id="treeContainer">載入中...</div>
     </div>
 
-    <div id="sidebarPaletteView" style="display:none;flex-direction:column;gap:6px;flex:1;min-height:0;">
+    <div id="sidebarPaletteView" class="sidebar-scroll-pane" style="display:none;">
       <div style="font-size:11px;color:var(--muted);line-height:1.45;">
         拖曳積木到中間文章區插入，或點擊直接加入文末。
       </div>
@@ -491,6 +532,7 @@
                 <div class="field" style="grid-column:span 2;"><label>描述 (description)</label><input class="inp" id="f_desc" /></div>
                 <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
                 <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
+                <div class="field" id="f_group_wrap" style="display:none;grid-column:span 2;"><label>所屬群組 (group — 對應上層專案 groups 設定)</label><select class="sel" id="f_group"><option value="">-- 未指定群組 --</option></select></div>
                 <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
                 <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_cover" placeholder="cover.webp" style="flex:1;" /><button type="button" class="btn small" id="pickCoverBtn">選圖／製圖</button></div></div>
               </div>
@@ -559,11 +601,16 @@
       <div class="zone-card zone-blocks" id="mdSection" style="display:none;">
         <div class="zone-head">
           <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="docIcon"></span><span id="mdFileTitle">文章積木編輯區（Markdown）</span></span>
-          <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
-            <button type="button" class="btn small" id="expandAllBlocksBtn" title="展開全部積木">全部展開</button>
-            <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
-            <button type="button" class="btn small active-mode" id="modeBlocksBtn"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
-            <button type="button" class="btn small" id="modeRawBtn"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">
+            <div id="blockFoldGroup" style="display:inline-flex;gap:4px;">
+              <button type="button" class="btn small" id="expandAllBlocksBtn" title="展開全部積木">全部展開</button>
+              <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
+            </div>
+            <span class="ctrl-divider"></span>
+            <div class="seg-switch" role="tablist" aria-label="編輯模式切換">
+              <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
+              <button type="button" class="seg-btn" id="modeRawBtn" role="tab"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
+            </div>
           </div>
         </div>
         <div class="zone-body">
@@ -647,9 +694,10 @@
             <option value="category">分類 (category)</option>
           </select>
         </div>
-        <div class="field"><label>排序 (order)</label><input class="inp" id="newOrder" type="number" step="any" placeholder="如 1" /></div>
+        <div class="field"><label>排序 (order)</label><input class="inp" id="newOrder" type="number" step="any" placeholder="留空 = 排在最後" /></div>
       </div>
       <div class="field" id="newParentField"><label id="newParentLabel">上層專案</label><select class="sel" id="newParent"></select></div>
+      <div class="field" id="newGroupField" style="display:none;"><label>所屬群組 (group，選填)</label><select class="sel" id="newGroup"><option value="">-- 未指定群組 --</option></select></div>
       <div class="field"><label>資料夾英文／識別名稱（自動補序號前綴）</label><input class="inp" id="newFolderSlug" placeholder="如 my_new_article" /></div>
       <div class="field"><label>顯示標題 (title)</label><input class="inp" id="newTitle" placeholder="如 新文章標題" /></div>
       <div class="field"><label>簡短描述 (description，選填)</label><input class="inp" id="newDesc" placeholder="文章或專案簡介" /></div>
@@ -668,7 +716,8 @@
       <h3 style="margin:0;font-size:15px;color:var(--accent);" id="helpModalTitle">使用說明</h3>
       <button type="button" class="btn small" id="closeHelpBtn"><span class="ico-svg" data-svg="closeX"></span>關閉</button>
     </div>
-    <div id="helpModalBody" class="help-body">載入中...</div>
+    <div id="helpTocMount" class="help-toc" style="display:none;"></div>
+    <div id="helpModalBody" class="help-body" style="max-height:60vh;overflow-y:auto;padding-right:4px;">載入中...</div>
   </div>
 </div>
 
@@ -750,6 +799,8 @@ let pvInspectOn = false;
 let previewPwaMode = false;
 let pendingRestoreScrollY = 0;
 let foldedBlockIndices = new Set();
+let selectedTreePath = "";
+let collapsedPaletteCats = new Set();
 const stagedDrafts = new Map(); // rel_path -> { detail, md, origDetail, origMd, title, autoCoverName }
 let confirmDiffList = [];
 let activeConfirmIdx = 0;
@@ -1086,17 +1137,26 @@ function renderPalette() {
         items: customBlockList.map((d) => ({ type: "custom:" + d.tag.toLowerCase(), icon: d.icon, title: d.label, desc: d.desc })),
       }]
     : PALETTE_GROUPS;
-  $("paletteList").innerHTML = groups.map((g) => `
-    <div class="palette-cat">${esc(g.cat)}</div>
-    ${g.items.map((it) => `
-      <div class="palette-item" draggable="true" data-palette-type="${esc(it.type)}">
-        ${svgIcon(it.icon, "+")}
-        <div style="min-width:0;">
-          <div class="p-title">${esc(it.title)}</div>
-          <div class="p-desc">${esc(it.desc)}</div>
+  $("paletteList").innerHTML = groups.map((g) => {
+    const col = collapsedPaletteCats.has(g.cat);
+    return `
+      <div>
+        <button type="button" class="palette-cat-btn" data-pal-cat="${esc(g.cat)}">
+          <span>${esc(g.cat)} (${g.items.length})</span>
+          <span>${col ? "▸" : "▾"}</span>
+        </button>
+        <div class="palette-cat-items${col ? " collapsed" : ""}">
+          ${g.items.map((it) => `
+            <div class="palette-item" draggable="true" data-palette-type="${esc(it.type)}">
+              ${svgIcon(it.icon, "+")}
+              <div style="min-width:0;">
+                <div class="p-title">${esc(it.title)}</div>
+                <div class="p-desc">${esc(it.desc)}</div>
+              </div>
+            </div>`).join("")}
         </div>
-      </div>`).join("")}
-  `).join("");
+      </div>`;
+  }).join("");
 }
 
 function insertPaletteTypeAt(type, insertIdx = -1) {
@@ -1125,6 +1185,13 @@ $("paletteList").addEventListener("dragstart", (e) => {
   e.dataTransfer.effectAllowed = "copy";
 });
 $("paletteList").addEventListener("click", (e) => {
+  const catBtn = e.target.closest("[data-pal-cat]");
+  if (catBtn) {
+    const c = catBtn.dataset.palCat;
+    if (collapsedPaletteCats.has(c)) collapsedPaletteCats.delete(c); else collapsedPaletteCats.add(c);
+    renderPalette();
+    return;
+  }
   const item = e.target.closest("[data-palette-type]");
   if (item) insertPaletteTypeAt(item.dataset.paletteType, -1);
 });
@@ -1149,6 +1216,7 @@ function matchesFilter(node) {
 
 function renderRowHtml(node, indentCls, hasChildren) {
   const active = currentItem && currentItem.rel_path === node.rel_path ? " active" : "";
+  const selTree = selectedTreePath === node.rel_path ? " selected-tree" : "";
   const isCol = collapsedPaths.has(node.rel_path);
   const chev = hasChildren
     ? `<button type="button" class="tree-chev${isCol ? " collapsed" : ""}" data-chev-path="${esc(node.rel_path)}" title="展開／收合">▾</button>`
@@ -1160,18 +1228,20 @@ function renderRowHtml(node, indentCls, hasChildren) {
   const badges = [];
   if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
   if (node.order !== undefined && node.order !== null && node.order !== "") badges.push(`<span class="mini">#${esc(node.order)}</span>`);
+  if (node.group) badges.push(`<span class="mini" style="color:#c4b5fd;border-color:rgba(168,85,247,0.45);">${esc(node.group_title || node.group)}</span>`);
   if (node.pinned) badges.push(`<span class="mini">${svgIcon("pinSmall", "📌")}</span>`);
   if (node.hidden) badges.push('<span class="mini">隱藏</span>');
   if (node.required_key) badges.push(`<span class="mini">${svgIcon("lockSm", "🔑")} ${esc(node.required_key)}</span>`);
   if (node.sensitive) badges.push(`<span class="mini">${svgIcon("warning", "⚠")}</span>`);
   if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
   return `
-    <div class="tree-row ${indentCls}${active}" data-open-path="${esc(node.rel_path)}" role="button" tabindex="0">
+    <div class="tree-row ${indentCls}${active}${selTree}" data-open-path="${esc(node.rel_path)}" role="button" tabindex="0">
       ${chev}${thumb}
       <div class="tree-meta">
         <div class="tree-title">${esc(node.title)}</div>
         ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
       </div>
+      <button type="button" class="tree-open-btn" data-launch-path="${esc(node.rel_path)}" title="開啟並切換至積木面板">開啟</button>
     </div>`;
 }
 
@@ -1213,8 +1283,31 @@ $("treeContainer").addEventListener("click", (e) => {
     renderTree();
     return;
   }
+  const launch = e.target.closest("[data-launch-path]");
+  if (launch) {
+    e.stopPropagation();
+    selectedTreePath = launch.dataset.launchPath;
+    selectItem(launch.dataset.launchPath, true);
+    return;
+  }
   const row = e.target.closest("[data-open-path]");
-  if (row && row.dataset.openPath) selectItem(row.dataset.openPath);
+  if (row && row.dataset.openPath) {
+    const p = row.dataset.openPath;
+    if (selectedTreePath === p) {
+      selectedTreePath = "";
+      renderTree();
+    } else {
+      selectedTreePath = p;
+      selectItem(p, false);
+    }
+  }
+});
+$("treeContainer").addEventListener("dblclick", (e) => {
+  const row = e.target.closest("[data-open-path]");
+  if (row && row.dataset.openPath) {
+    selectedTreePath = row.dataset.openPath;
+    selectItem(row.dataset.openPath, true);
+  }
 });
 
 /* ---- Sensitive, Tags, Keys, Media ---- */
@@ -2020,8 +2113,13 @@ function scrollCardIntoViewSmart(card) {
   }
 }
 
-function selectVisualBlock(idx, scrollToCard = true, jumpPreview = true) {
+function selectVisualBlock(idx, scrollToCard = true, jumpPreview = true, allowToggleDeselect = false) {
   if (idx < 0 || idx >= parsedBlocks.length) return;
+  if (allowToggleDeselect && selectedBlockIdx === idx) {
+    selectedBlockIdx = -1;
+    renderVisualBlocks();
+    return;
+  }
   if (selectedBlockIdx !== idx) {
     selectedBlockIdx = idx;
     renderVisualBlocks();
@@ -2068,7 +2166,7 @@ vbMount.addEventListener("click", (e) => {
   if (!btn) {
     const card = e.target.closest("[data-block-card]");
     if (card && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
-      selectVisualBlock(Number(card.dataset.blockCard), true, true);
+      selectVisualBlock(Number(card.dataset.blockCard), true, true, true);
     }
     return;
   }
@@ -2147,8 +2245,9 @@ vbMount.addEventListener("click", (e) => {
 
 function setMdMode(mode) {
   mdEditorMode = mode;
-  $("modeBlocksBtn").classList.toggle("active-mode", mode === "blocks");
-  $("modeRawBtn").classList.toggle("active-mode", mode === "raw");
+  $("modeBlocksBtn").classList.toggle("active", mode === "blocks");
+  $("modeRawBtn").classList.toggle("active", mode === "raw");
+  $("blockFoldGroup").style.display = mode === "blocks" ? "inline-flex" : "none";
   if (mode === "blocks") {
     parsedBlocks = parseMdToBlocks(draftMd);
     renderVisualBlocks();
@@ -2203,6 +2302,25 @@ function populateEditor() {
   $("f_desc").value = draftDetail.description ?? "";
   $("f_date").value = draftDetail.date ?? "";
   $("f_version").value = draftDetail.version ?? "";
+  const grpWrap = $("f_group_wrap");
+  const grpSel = $("f_group");
+  const availGrps = currentItem.available_groups || {};
+  const grpKeys = Object.keys(availGrps);
+  if (currentItem.kind === "article" && (grpKeys.length || draftDetail.group)) {
+    grpWrap.style.display = "flex";
+    const opts = ['<option value="">-- 未指定群組 --</option>'];
+    grpKeys.forEach((gk) => {
+      const g = availGrps[gk] || {};
+      opts.push(`<option value="${esc(gk)}">${esc(g.title || gk)} (${esc(gk)})</option>`);
+    });
+    if (draftDetail.group && !availGrps[draftDetail.group]) {
+      opts.push(`<option value="${esc(draftDetail.group)}">${esc(draftDetail.group)} (未定義)</option>`);
+    }
+    grpSel.innerHTML = opts.join("");
+    grpSel.value = draftDetail.group || "";
+  } else {
+    grpWrap.style.display = "none";
+  }
   $("f_link").value = draftDetail.link ?? "";
   $("f_cover").value = draftDetail.cover ?? "";
   $("f_cover").placeholder = currentItem.auto_cover_name ? `自動偵測：${currentItem.auto_cover_name}（留空沿用）` : "cover.webp";
@@ -2293,13 +2411,13 @@ async function fetchTree() {
   }
 }
 
-async function selectItem(relPath) {
+async function selectItem(relPath, jumpToPalette = false) {
   commitHistory();
   try {
     const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
     const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     if (!res.ok) throw new Error(data.error || "載入失敗");
-    applyLoadedItem(data, null, true);
+    applyLoadedItem(data, null, jumpToPalette);
   } catch (err) { toast(err.message, true); }
 }
 
@@ -2357,6 +2475,7 @@ function performRedo() {
     markChanged(-1, "已切換" + lbl);
   });
 });
+$("f_group").addEventListener("change", (e) => setFieldVal("group", e.target.value));
 $("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPreviewKeyCheckboxes(); markChanged(-1, "已編輯 Markdown"); });
 
 $("modeBlocksBtn").addEventListener("click", () => setMdMode("blocks"));
@@ -2530,14 +2649,30 @@ $("collapseAllBlocksBtn").addEventListener("click", () => {
 });
 
 /* ---- Create Category / Project / Article Wizard ---- */
+function refreshCreateGroupOptions() {
+  const kind = $("newKind").value;
+  const gField = $("newGroupField");
+  const gSel = $("newGroup");
+  if (kind !== "article") { gField.style.display = "none"; return; }
+  const pRel = $("newParent").value;
+  let proj = null;
+  for (const c of treeData?.categories || []) {
+    for (const p of c.projects || []) if (p.rel_path === pRel) proj = p;
+  }
+  const grps = (proj && proj.groups) || {};
+  const keys = Object.keys(grps);
+  if (!keys.length) { gField.style.display = "none"; gSel.innerHTML = '<option value="">-- 未指定群組 --</option>'; return; }
+  gField.style.display = "flex";
+  gSel.innerHTML = '<option value="">-- 未指定群組 --</option>' + keys.map((k) => `<option value="${esc(k)}">${esc(grps[k].title || k)} (${esc(k)})</option>`).join("");
+}
 function refreshCreateParentOptions() {
   const kind = $("newKind").value;
   const field = $("newParentField");
   const sel = $("newParent");
+  $("newOrder").value = ""; // 預設留空 = 排在最後
   if (kind === "category") {
     field.style.display = "none";
-    const maxOrd = Math.max(0, ...(treeData?.categories || []).map((c) => Number(c.order) || 0));
-    $("newOrder").value = String(maxOrd + 1);
+    $("newGroupField").style.display = "none";
     return;
   }
   field.style.display = "flex";
@@ -2548,17 +2683,16 @@ function refreshCreateParentOptions() {
     $("newParentLabel").textContent = "上層專案 (project)";
     const opts = [];
     for (const c of treeData?.categories || []) {
-      for (const p of c.projects || []) {
-        opts.push(`<option value="${esc(p.rel_path)}">${esc(c.title)} / ${esc(p.title)}</option>`);
-      }
+      for (const p of c.projects || []) opts.push(`<option value="${esc(p.rel_path)}">${esc(c.title)} / ${esc(p.title)}</option>`);
     }
     sel.innerHTML = opts.join("");
   }
-  if (currentItem) {
-    const match = Array.from(sel.options).find((o) => currentItem.rel_path.startsWith(o.value));
+  const refPath = selectedTreePath || (currentItem && currentItem.rel_path) || "";
+  if (refPath) {
+    const match = Array.from(sel.options).find((o) => refPath === o.value || refPath.startsWith(o.value + "/"));
     if (match) sel.value = match.value;
   }
-  $("newOrder").value = "1";
+  refreshCreateGroupOptions();
 }
 $("newItemBtn").addEventListener("click", () => {
   $("newFolderSlug").value = ""; $("newTitle").value = ""; $("newDesc").value = "";
@@ -2566,6 +2700,7 @@ $("newItemBtn").addEventListener("click", () => {
   $("createItemModal").classList.add("open");
 });
 $("newKind").addEventListener("change", refreshCreateParentOptions);
+$("newParent").addEventListener("change", refreshCreateGroupOptions);
 $("cancelCreateBtn").addEventListener("click", () => $("createItemModal").classList.remove("open"));
 $("confirmCreateBtn").addEventListener("click", async () => {
   try {
@@ -2576,6 +2711,7 @@ $("confirmCreateBtn").addEventListener("click", async () => {
       title: $("newTitle").value.trim(),
       order: $("newOrder").value.trim(),
       description: $("newDesc").value.trim(),
+      group: $("newKind").value === "article" ? $("newGroup").value : "",
     });
     $("createItemModal").classList.remove("open");
     applyLoadedItem(res.item, res.tree, true);
@@ -2590,17 +2726,32 @@ $("helpBtn").addEventListener("click", async () => {
     const r = await fetch("/api/guide", { cache: "no-store" });
     const d = await r.json();
     $("helpModalTitle").textContent = `Azustock Content Studio 使用說明${d.version ? `（主站版本 ${d.version}）` : ""}`;
+    let hIdx = 0;
+    const toc = [];
     const html = esc(d.markdown || "")
-      .replace(/^## (.+)$/gm, "<h2>$1</h2>")
-      .replace(/^# (.+)$/gm, "<h1>$1</h1>")
+      .replace(/^## (.+)$/gm, (_, t) => { const id = "help-h-" + (++hIdx); toc.push({ id, title: t }); return `<h2 id="${id}">${t}</h2>`; })
+      .replace(/^# (.+)$/gm, (_, t) => `<h1 id="help-top">${t}</h1>`)
       .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
       .replace(/`([^`]+)`/g, "<code>$1</code>")
       .replace(/^- (.+)$/gm, "<li>$1</li>")
       .replace(/\n\n/g, "<br><br>");
     $("helpModalBody").innerHTML = html;
+    const tocEl = $("helpTocMount");
+    if (toc.length) {
+      tocEl.style.display = "flex";
+      tocEl.innerHTML = toc.map((x) => `<button type="button" data-help-jump="${x.id}">${x.title}</button>`).join("");
+    } else {
+      tocEl.style.display = "none";
+    }
   } catch (err) {
     $("helpModalBody").textContent = "載入說明失敗：" + err.message;
   }
+});
+$("helpTocMount").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-help-jump]");
+  if (!b) return;
+  const target = document.getElementById(b.dataset.helpJump);
+  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
 });
 $("closeHelpBtn").addEventListener("click", () => $("helpModal").classList.remove("open"));
 
