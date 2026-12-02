@@ -135,12 +135,32 @@ def _extract_key(detail: dict) -> str:
     return ''
 
 
-def _item_sort_key(node: dict, *, include_pinned: bool = True) -> tuple:
-    raw_order = str(node.get('order', 999))
-    order_num = int(raw_order) if raw_order.lstrip('-').isdigit() else 999
+def _parse_order_num(val) -> float:
+    if val is None or isinstance(val, bool):
+        return 999999.0
+    try:
+        return float(val)
+    except (TypeError, ValueError):
+        return 999999.0
+
+
+def _item_sort_key(node: dict, *, include_pinned: bool = True, desc: bool = False) -> tuple:
+    order_num = _parse_order_num(node.get('order'))
+    ord_key = -order_num if desc else order_num
     if include_pinned:
-        return (-1 if node.get('pinned') else 0, order_num, node.get('folder', ''))
-    return (order_num, node.get('folder', ''))
+        return (-1 if node.get('pinned') else 0, ord_key, node.get('folder', ''))
+    return (ord_key, node.get('folder', ''))
+
+
+def _read_site_version() -> str:
+    vf = ROOT_DIR / 'version.json'
+    if not vf.is_file():
+        return ''
+    try:
+        data = read_strict_json(vf, dict, encoding='utf-8-sig')
+        return str(data.get('version') or '').strip()
+    except ValueError:
+        return ''
 
 
 def _build_tree_node(kind: str, folder: Path, detail: dict, cover_info: dict, **extra) -> dict:
@@ -257,7 +277,8 @@ def scan_content_tree() -> dict:
                             'article', art_dir, a_detail, a_cover,
                             has_md=_find_md_file(art_dir) is not None,
                         ))
-                    articles.sort(key=_item_sort_key)
+                    is_desc = str(p_detail.get('default_sort') or '').strip().lower() == 'desc'
+                    articles.sort(key=lambda x: _item_sort_key(x, desc=is_desc))
 
                 projects.append(_build_tree_node('project', proj_dir, p_detail, p_cover, articles=articles))
             projects.sort(key=_item_sort_key)
@@ -272,6 +293,7 @@ def scan_content_tree() -> dict:
         'sensitive_templates': sensitive_templates,
         'tag_expire_days': site_cfg.TAG_EXPIRE_DAYS,
         'themes': list(themes.keys()),
+        'site_version': _read_site_version(),
     }
 
 
@@ -429,6 +451,74 @@ def restore_item_backup(rel_path: str, backup_name: str) -> dict:
     if snap.get('md_name') and snap.get('md_text') is not None:
         atomic_write(folder / snap['md_name'], snap['md_text'])
     return _item_state_response(rel_norm)
+
+
+def create_content_item(
+    kind: str,
+    parent_rel: str,
+    folder_slug: str,
+    title: str,
+    *,
+    order: int | float | None = None,
+    description: str = '',
+) -> dict:
+    """建立新的分類 (category)、專案 (project) 或文章 (article) 目錄與初始檔案。"""
+    kind_clean = str(kind or '').strip().lower()
+    if kind_clean not in ('category', 'project', 'article'):
+        raise ValueError('無效的建立類型（僅支援 category / project / article）。')
+
+    raw_slug = re.sub(r'[\\/:*?"<>|]+', '_', str(folder_slug or '').strip()).strip('. ')
+    if not raw_slug:
+        raise ValueError('請輸入有效的資料夾名稱。')
+    title_clean = str(title or '').strip() or raw_slug
+
+    if kind_clean == 'category':
+        base_parent = PROJECTS_DIR.resolve()
+        base_parent.mkdir(parents=True, exist_ok=True)
+    elif kind_clean == 'project':
+        base_parent = _safe_rel_path(parent_rel)
+        if not base_parent.is_dir():
+            raise FileNotFoundError(f'找不到上層分類目錄：{parent_rel}')
+    else:
+        proj_dir = _safe_rel_path(parent_rel)
+        if not proj_dir.is_dir():
+            raise FileNotFoundError(f'找不到上層專案目錄：{parent_rel}')
+        base_parent = proj_dir / 'articles'
+        base_parent.mkdir(parents=True, exist_ok=True)
+
+    # 若資料夾名未含序號前綴且有指定 order，自動加上兩位數前綴（如 03_xxx）
+    if order is not None and not RE_FOLDER_META.match(raw_slug):
+        try:
+            ord_int = int(order)
+            folder_name = f'{ord_int:02d}_{raw_slug}' if ord_int >= 0 else f'{ord_int}_{raw_slug}'
+        except (TypeError, ValueError):
+            folder_name = raw_slug
+    else:
+        folder_name = raw_slug
+
+    target = (base_parent / folder_name).resolve()
+    if not target.is_relative_to(PROJECTS_DIR.resolve()):
+        raise ValueError('目標路徑超出 projects/ 範圍。')
+    if target.exists():
+        raise FileExistsError(f'目錄已存在：{folder_name}')
+
+    target.mkdir(parents=True, exist_ok=False)
+    detail: dict = {'title': title_clean}
+    if description.strip():
+        detail['description'] = description.strip()
+    if order is not None:
+        detail['order'] = int(order) if float(order).is_integer() else float(order)
+    if kind_clean == 'article':
+        detail['date'] = datetime.now().strftime('%Y-%m-%d')
+
+    atomic_write(target / 'detail.json', json.dumps(detail, ensure_ascii=False, indent=2) + '\n')
+    if kind_clean == 'project':
+        (target / 'articles').mkdir(exist_ok=True)
+    elif kind_clean == 'article':
+        atomic_write(target / 'index.md', f'# {title_clean}\n\n在此撰寫文章內容...\n')
+
+    rel_norm = _norm_rel(target)
+    return _item_state_response(rel_norm, rel_path=rel_norm)
 
 
 def _decode_media_b64(data_b64: str) -> bytes:
@@ -658,6 +748,21 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
   };
   window.handleSpaLink = (e) => { if (e && e.preventDefault) e.preventDefault(); return false; };
   window.updateSystemModalUrl = () => {};
+  window.getActiveScrollContainer = () => document.scrollingElement || document.documentElement;
+  window.executeAnchorScroll = (targetHash) => {
+    const id = String(targetHash || '').replace(/^#/, '');
+    if (!id) return;
+    let el = document.getElementById(id);
+    if (!el) {
+      try { el = document.getElementById(decodeURIComponent(id)); } catch {}
+    }
+    if (el) {
+      const y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 20);
+      window.scrollTo({ top: y, behavior: 'smooth' });
+      el.classList.add('pv-active-flash');
+      setTimeout(() => el.classList.remove('pv-active-flash'), 1400);
+    }
+  };
 </script>
 </head>
 <body>
@@ -962,6 +1067,15 @@ def create_handler():
                 self._send_json(200, {'ok': True, 'csrf_token': csrf_token}, extra_headers=self._common_headers())
                 return
 
+            if path == '/api/guide':
+                gf = ROOT_DIR / 'guide' / 'content_studio_guide.md'
+                self._send_json(200, {
+                    'ok': True,
+                    'version': _read_site_version(),
+                    'markdown': gf.read_text(encoding='utf-8') if gf.is_file() else '# 使用說明\n\n尚未建立指南檔案。',
+                }, extra_headers=self._common_headers())
+                return
+
             if path == '/api/blocks-schema':
                 self._send_json(200, load_blocks_schema(), extra_headers=self._common_headers())
                 return
@@ -999,7 +1113,18 @@ def create_handler():
                 return
 
             try:
-                if parsed.path == '/api/diff':
+                if parsed.path == '/api/create':
+                    raw_ord = body.get('order')
+                    ord_val = None if raw_ord in (None, '') else float(raw_ord)
+                    self._send_json(200, create_content_item(
+                        body.get('kind', ''),
+                        body.get('parent_rel', ''),
+                        body.get('folder_slug', ''),
+                        body.get('title', ''),
+                        order=ord_val,
+                        description=str(body.get('description', '')),
+                    ))
+                elif parsed.path == '/api/diff':
                     self._send_json(200, compute_item_diff(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))
                 elif parsed.path == '/api/save':
                     self._send_json(200, save_item(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))

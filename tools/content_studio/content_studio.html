@@ -234,6 +234,22 @@
     display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, opacity .15s;
   }
   .vblock.dragging-card { opacity: 0.4; }
+  .vblock.vblock-folded > *:not(.vblock-head) { display: none !important; }
+  .vblock.vblock-folded .vblock-head { padding-bottom: 0; border-bottom: 0; }
+  .vblock-summary {
+    font-size: 11px; color: var(--muted); max-width: 240px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .mini.staged { background: rgba(245,158,11,0.2); color: #fbbf24; border-color: rgba(245,158,11,0.5); }
+  .diff-tabs { display: flex; gap: 6px; margin: 10px 0; border-bottom: 1px solid var(--border); padding-bottom: 8px; flex-wrap: wrap; }
+  .diff-preview-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .diff-preview-pane { display: flex; flex-direction: column; gap: 6px; }
+  .diff-preview-pane iframe { width: 100%; height: 420px; border: 1px solid var(--border); border-radius: 8px; background: #0f141c; }
+  .help-body { font-size: 13px; line-height: 1.65; color: var(--text); }
+  .help-body h1, .help-body h2 { color: var(--accent); margin: 14px 0 6px; font-size: 15px; }
+  .help-body code { background: var(--field); padding: 1px 5px; border-radius: 4px; font-size: 12px; }
+  .help-body ul, .help-body ol { padding-left: 20px; margin: 6px 0; }
+
   .vblock.selected-block {
     border-color: var(--accent) !important;
     box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
@@ -397,6 +413,7 @@
       <span class="ico-svg" data-svg="sysControl"></span><span id="switchSidebarModeLabel">積木面板</span>
     </button>
     <h1>Azustock Content Studio</h1>
+    <span class="pill" id="siteVersionPill" title="自動對齊根目錄 version.json">v--</span>
     <span class="pill" id="activePathPill">請從左側選擇專案或文章</span>
     <span class="pill saved" id="dirtyPill">已同步</span>
   </div>
@@ -407,7 +424,9 @@
     <button class="btn" id="restoreBtn" disabled>還原備份</button>
     <button class="btn" id="refreshBtn"><span class="ico-svg" data-svg="refreshLg"></span>重新整理</button>
     <button class="btn" id="rebuildBtn" title="執行 generate_projects.py --skip-github"><span class="ico-svg" data-svg="retrySm"></span>重建快取</button>
-    <button class="btn primary" id="saveBtn" disabled><span class="ico-svg" data-svg="checkBold14"></span>檢查變更並套用</button>
+    <button class="btn danger small" id="discardStageBtn" style="display:none;" title="放棄目前項目的暫存變更">放棄暫存</button>
+    <button class="btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span>說明</button>
+    <button class="btn primary" id="saveBtn" disabled><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查變更並套用</span></button>
   </div>
 </header>
 
@@ -432,6 +451,7 @@
         <button class="chip" data-filter="locked">金鑰</button>
         <button class="chip" data-filter="sensitive">敏感</button>
         <span style="flex:1"></span>
+        <button class="btn small primary" id="newItemBtn" title="新增分類／專案／文章">+ 新增</button>
         <button class="btn small" id="expandTreeBtn" title="全部展開">+</button>
         <button class="btn small" id="collapseTreeBtn" title="全部收合">−</button>
       </div>
@@ -540,6 +560,8 @@
         <div class="zone-head">
           <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="docIcon"></span><span id="mdFileTitle">文章積木編輯區（Markdown）</span></span>
           <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
+            <button type="button" class="btn small" id="expandAllBlocksBtn" title="展開全部積木">全部展開</button>
+            <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
             <button type="button" class="btn small active-mode" id="modeBlocksBtn"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
             <button type="button" class="btn small" id="modeRawBtn"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
           </div>
@@ -579,17 +601,74 @@
   </section>
 </div>
 
-<!-- Confirmation Diff Modal -->
+<!-- Confirmation Diff & Visual Before/After Preview Modal -->
 <div class="modal-bg" id="confirmModal">
-  <div class="modal-box">
-    <h3 style="margin:0 0 8px;font-size:15px;">確認套用修改（系統將自動建立備份）</h3>
-    <div id="diffSummary" style="font-size:12.5px;color:var(--muted);margin-bottom:8px;"></div>
-    <div id="diffFieldsMount"></div>
-    <div id="diffRawMount"></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
-      <button class="btn" id="cancelConfirmBtn">取消</button>
-      <button class="btn primary" id="applyConfirmBtn">確認套用修改</button>
+  <div class="modal-box" style="max-width:1040px;">
+    <h3 style="margin:0 0 8px;font-size:15px;">確認套用暫存修改（系統將自動為每個項目建立備份）</h3>
+    <div id="diffItemTabs" class="pills-wrap" style="margin-bottom:8px;"></div>
+    <div id="diffSummary" style="font-size:12.5px;color:var(--muted);margin-bottom:6px;"></div>
+    <div class="diff-tabs">
+      <button type="button" class="btn small active-mode" id="diffTabCodeBtn">程式碼差異 (Diff)</button>
+      <button type="button" class="btn small" id="diffTabPreviewBtn">前後預覽對比 (Before / After)</button>
     </div>
+    <div id="diffCodePane">
+      <div id="diffFieldsMount"></div>
+      <div id="diffRawMount"></div>
+    </div>
+    <div id="diffPreviewPane" style="display:none;">
+      <div class="diff-preview-grid">
+        <div class="diff-preview-pane">
+          <div class="pill" style="align-self:flex-start;">修改前（磁碟原版）</div>
+          <iframe id="diffBeforeFrame" src="about:blank" title="Before Preview"></iframe>
+        </div>
+        <div class="diff-preview-pane">
+          <div class="pill dirty" style="align-self:flex-start;">修改後（暫存新版）</div>
+          <iframe id="diffAfterFrame" src="about:blank" title="After Preview"></iframe>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button class="btn" id="cancelConfirmBtn">取消</button>
+      <button class="btn primary" id="applyConfirmBtn">確認套用全部暫存修改</button>
+    </div>
+  </div>
+</div>
+
+<!-- Create Category / Project / Article Modal -->
+<div class="modal-bg" id="createItemModal">
+  <div class="modal-box" style="max-width:520px;">
+    <h3 style="margin:0 0 12px;font-size:15px;color:var(--accent);">新增分類／專案／文章</h3>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div class="grid-2">
+        <div class="field"><label>建立類型</label>
+          <select class="sel" id="newKind">
+            <option value="article">文章 (article)</option>
+            <option value="project">專案 (project)</option>
+            <option value="category">分類 (category)</option>
+          </select>
+        </div>
+        <div class="field"><label>排序 (order)</label><input class="inp" id="newOrder" type="number" step="any" placeholder="如 1" /></div>
+      </div>
+      <div class="field" id="newParentField"><label id="newParentLabel">上層專案</label><select class="sel" id="newParent"></select></div>
+      <div class="field"><label>資料夾英文／識別名稱（自動補序號前綴）</label><input class="inp" id="newFolderSlug" placeholder="如 my_new_article" /></div>
+      <div class="field"><label>顯示標題 (title)</label><input class="inp" id="newTitle" placeholder="如 新文章標題" /></div>
+      <div class="field"><label>簡短描述 (description，選填)</label><input class="inp" id="newDesc" placeholder="文章或專案簡介" /></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button class="btn" id="cancelCreateBtn">取消</button>
+      <button class="btn primary" id="confirmCreateBtn">立即建立並開啟</button>
+    </div>
+  </div>
+</div>
+
+<!-- Guide & Version Modal -->
+<div class="modal-bg" id="helpModal">
+  <div class="modal-box" style="max-width:720px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <h3 style="margin:0;font-size:15px;color:var(--accent);" id="helpModalTitle">使用說明</h3>
+      <button type="button" class="btn small" id="closeHelpBtn"><span class="ico-svg" data-svg="closeX"></span>關閉</button>
+    </div>
+    <div id="helpModalBody" class="help-body">載入中...</div>
   </div>
 </div>
 
@@ -670,6 +749,10 @@ let selectedBlockIdx = -1;
 let pvInspectOn = false;
 let previewPwaMode = false;
 let pendingRestoreScrollY = 0;
+let foldedBlockIndices = new Set();
+const stagedDrafts = new Map(); // rel_path -> { detail, md, origDetail, origMd, title, autoCoverName }
+let confirmDiffList = [];
+let activeConfirmIdx = 0;
 let activeFilter = "all";
 let isDirty = false;
 let previewReady = false;
@@ -751,13 +834,42 @@ function commitHistory() {
   }
 }
 function scheduleHistory() { clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 250); }
+function updateStageButtons() {
+  const count = stagedDrafts.size;
+  const pill = $("dirtyPill");
+  if (count > 0) {
+    pill.textContent = `暫存變更 (${count})`;
+    pill.className = "pill dirty";
+  } else {
+    pill.textContent = "已同步";
+    pill.className = "pill saved";
+  }
+  $("saveBtn").disabled = count === 0;
+  $("saveBtnLabel").textContent = count > 1 ? `檢查並套用 (${count})` : "檢查變更並套用";
+  $("discardStageBtn").style.display = (currentItem && stagedDrafts.has(currentItem.rel_path)) ? "inline-flex" : "none";
+}
+
 function setDirty(flag) {
   isDirty = flag;
-  const pill = $("dirtyPill");
-  pill.textContent = flag ? "有未儲存變更" : "已同步";
-  pill.className = "pill " + (flag ? "dirty" : "saved");
-  $("saveBtn").disabled = !flag || !currentItem;
+  if (currentItem) {
+    if (flag) {
+      const existing = stagedDrafts.get(currentItem.rel_path);
+      stagedDrafts.set(currentItem.rel_path, {
+        detail: JSON.parse(JSON.stringify(draftDetail || {})),
+        md: draftMd,
+        origDetail: existing ? existing.origDetail : JSON.parse(JSON.stringify(currentItem.detail || {})),
+        origMd: existing ? existing.origMd : currentItem.md_text,
+        title: (draftDetail && draftDetail.title) || currentItem.folder,
+        autoCoverName: currentItem.auto_cover_name || "",
+      });
+    } else {
+      stagedDrafts.delete(currentItem.rel_path);
+    }
+  }
+  updateStageButtons();
+  renderTree();
 }
+
 function markChanged(activeIdx = -1, actionLabel = "") {
   syncDirtyFromState(); scheduleHistory(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); pushPreview(activeIdx, actionLabel);
 }
@@ -1046,6 +1158,8 @@ function renderRowHtml(node, indentCls, hasChildren) {
     ? `<img class="tree-thumb" src="${esc(node.cover_url)}" alt="" />`
     : `<div class="tree-thumb">${fallbackSvg}</div>`;
   const badges = [];
+  if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
+  if (node.order !== undefined && node.order !== null && node.order !== "") badges.push(`<span class="mini">#${esc(node.order)}</span>`);
   if (node.pinned) badges.push(`<span class="mini">${svgIcon("pinSmall", "📌")}</span>`);
   if (node.hidden) badges.push('<span class="mini">隱藏</span>');
   if (node.required_key) badges.push(`<span class="mini">${svgIcon("lockSm", "🔑")} ${esc(node.required_key)}</span>`);
@@ -1144,6 +1258,7 @@ function renderSensitiveList() {
 }
 
 function populateMetadataDropdowns() {
+  if (treeData && treeData.site_version) $("siteVersionPill").textContent = treeData.site_version;
   const tags = Object.keys((treeData && treeData.status_tags) || {});
   $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
   const keys = (treeData && treeData.known_keys) || [];
@@ -1740,16 +1855,23 @@ function renderVisualBlocks() {
     }
 
     const selCls = i === selectedBlockIdx ? " selected-block" : "";
+    const foldCls = foldedBlockIndices.has(i) ? " vblock-folded" : "";
     const selPill = i === selectedBlockIdx ? '<span class="sel-hint-pill">已選取・新積木插於下方</span>' : "";
+    const rawSum = (b.text || b.body || b.caption || b.title || b.badge || b.src || b.code || "").split("\n")[0].trim();
+    const sumHtml = (foldedBlockIndices.has(i) && rawSum) ? `<span class="vblock-summary">${esc(rawSum.slice(0, 42))}</span>` : "";
+    const canFold = Boolean(bodyHtml);
+    const foldBtn = canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "";
     return `
-      <div class="vblock${wrapCls}${selCls}" data-block-card="${i}">
+      <div class="vblock${wrapCls}${selCls}${foldCls}" data-block-card="${i}">
         <div class="vblock-head" draggable="true" data-block-head="${i}">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
             <span class="drag-grip" title="拖曳標題列調整積木順序">⠿</span>
             <span class="vblock-badge ${bCls}">${svgIcon(icoKey)}<span>${esc(label)} #${i + 1}</span></span>
+            ${sumHtml}
             ${selPill}
           </div>
           <div class="vblock-actions">
+            ${foldBtn}
             <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
             <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
             <button type="button" class="btn small danger" data-vb-del="${i}" title="刪除區塊">${svgIcon("trashLg", "🗑")}</button>
@@ -1950,6 +2072,12 @@ vbMount.addEventListener("click", (e) => {
     }
     return;
   }
+  if (btn.dataset.vbFold !== undefined) {
+    const fi = Number(btn.dataset.vbFold);
+    if (foldedBlockIndices.has(fi)) foldedBlockIndices.delete(fi); else foldedBlockIndices.add(fi);
+    renderVisualBlocks();
+    return;
+  }
   if (btn.dataset.openPicker) {
     openMediaPicker(btn.dataset.openPicker);
     return;
@@ -2037,10 +2165,22 @@ function setMdMode(mode) {
 function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   if (newTree) treeData = newTree;
   currentItem = item;
+  foldedBlockIndices.clear();
+  selectedBlockIdx = -1;
+  // Establish disk baseline first, then restore any staged edits for this item!
   draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
   draftMd = item.md_text;
   resetHistory();
-  setDirty(false);
+  const staged = stagedDrafts.get(item.rel_path);
+  if (staged) {
+    draftDetail = JSON.parse(JSON.stringify(staged.detail));
+    draftMd = staged.md;
+    lastSnapshot = snapshotStr();
+    isDirty = (lastSnapshot !== savedSnapshot);
+  } else {
+    isDirty = false;
+  }
+  updateStageButtons();
   if (newTree) populateMetadataDropdowns();
   populateEditor();
   renderTree();
@@ -2154,7 +2294,7 @@ async function fetchTree() {
 }
 
 async function selectItem(relPath) {
-  if (isDirty && !confirm("目前項目有未儲存的修改，確定要切換嗎？")) return;
+  commitHistory();
   try {
     const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
     const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
@@ -2276,18 +2416,86 @@ $("collapseTreeBtn").addEventListener("click", () => {
   renderTree();
 });
 
+function renderConfirmActiveItem() {
+  const entry = confirmDiffList[activeConfirmIdx];
+  if (!entry) return;
+  $("diffItemTabs").innerHTML = confirmDiffList.map((d, idx) =>
+    `<button type="button" class="btn small${idx === activeConfirmIdx ? " active-mode" : ""}" data-diff-idx="${idx}">${esc(d.title || d.rel_path)}</button>`
+  ).join("");
+  const diff = entry.diff;
+  $("diffSummary").innerHTML = `將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
+    (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "");
+  $("diffFieldsMount").innerHTML = (diff.field_changes && diff.field_changes.length)
+    ? `<table class="diff-table"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
+      diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
+    : "";
+  $("diffRawMount").innerHTML = renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
+}
+
+function pushDiffSideBySidePreviews() {
+  const entry = confirmDiffList[activeConfirmIdx];
+  if (!entry) return;
+  const st = entry.staged;
+  const sendTo = (frameEl, det, md) => {
+    const payload = {
+      type: "render-preview", theme: previewTheme, keyMode: $("pvKeyMode").value,
+      unlockedKeys: Array.from(unlockedCustomKeys), relPath: entry.rel_path,
+      folder: entry.rel_path.split("/").pop() || "", detail: det, autoCoverName: st.autoCoverName || "",
+      mdText: md, previewMdText: md, statusTags: (treeData && treeData.status_tags) || {},
+    };
+    const push = () => { try { frameEl.contentWindow.postMessage(payload, window.location.origin); } catch {} };
+    frameEl.onload = () => setTimeout(push, 180);
+    frameEl.src = "/preview-frame?cmp=" + Date.now();
+  };
+  sendTo($("diffBeforeFrame"), st.origDetail || {}, st.origMd);
+  sendTo($("diffAfterFrame"), st.detail || {}, st.md);
+}
+
+function setDiffModalTab(mode) {
+  const isCode = mode === "code";
+  $("diffTabCodeBtn").classList.toggle("active-mode", isCode);
+  $("diffTabPreviewBtn").classList.toggle("active-mode", !isCode);
+  $("diffCodePane").style.display = isCode ? "block" : "none";
+  $("diffPreviewPane").style.display = isCode ? "none" : "block";
+  if (!isCode) pushDiffSideBySidePreviews();
+}
+
+$("diffTabCodeBtn").addEventListener("click", () => setDiffModalTab("code"));
+$("diffTabPreviewBtn").addEventListener("click", () => setDiffModalTab("preview"));
+$("diffItemTabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-diff-idx]");
+  if (!b) return;
+  activeConfirmIdx = Number(b.dataset.diffIdx);
+  renderConfirmActiveItem();
+  if ($("diffPreviewPane").style.display !== "none") pushDiffSideBySidePreviews();
+});
+
+$("discardStageBtn").addEventListener("click", () => {
+  if (!currentItem || !stagedDrafts.has(currentItem.rel_path)) return;
+  if (!confirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？")) return;
+  stagedDrafts.delete(currentItem.rel_path);
+  clearLocalDraft(currentItem.rel_path);
+  applyLoadedItem(currentItem, null, false);
+  toast("已放棄目前項目暫存變更");
+});
+
 $("saveBtn").addEventListener("click", async () => {
   commitHistory();
+  if (!stagedDrafts.size) { toast("目前沒有任何暫存變更"); return; }
   try {
-    const diff = await apiPost("/api/diff", { rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd });
-    if (!diff.has_changes) { setDirty(false); toast("檔案與磁碟內容相同"); return; }
-    $("diffSummary").innerHTML = `將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
-      (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "");
-    $("diffFieldsMount").innerHTML = (diff.field_changes && diff.field_changes.length)
-      ? `<table class="diff-table"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
-        diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
-      : "";
-    $("diffRawMount").innerHTML = renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
+    confirmDiffList = [];
+    for (const [relPath, st] of stagedDrafts.entries()) {
+      const diff = await apiPost("/api/diff", { rel_path: relPath, detail: st.detail, md_text: st.md });
+      if (diff.has_changes) confirmDiffList.push({ rel_path: relPath, title: st.title, staged: st, diff });
+    }
+    if (!confirmDiffList.length) {
+      stagedDrafts.clear(); updateStageButtons(); renderTree();
+      toast("所有暫存項目皆與磁碟內容相同");
+      return;
+    }
+    activeConfirmIdx = 0;
+    setDiffModalTab("code");
+    renderConfirmActiveItem();
     $("confirmModal").classList.add("open");
   } catch (err) { toast(err.message, true); }
 });
@@ -2295,13 +2503,106 @@ $("saveBtn").addEventListener("click", async () => {
 $("cancelConfirmBtn").addEventListener("click", () => $("confirmModal").classList.remove("open"));
 $("applyConfirmBtn").addEventListener("click", async () => {
   $("confirmModal").classList.remove("open");
+  let lastTree = null;
+  let updatedCurrent = null;
+  let savedCount = 0;
   try {
-    const data = await apiPost("/api/save", { rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd });
-    clearLocalDraft(data.item.rel_path);
-    applyLoadedItem(data.item, data.tree, false);
-    toast(`已套用並自動更新（備份：${data.backup_name}）`);
+    for (const entry of confirmDiffList) {
+      const data = await apiPost("/api/save", { rel_path: entry.rel_path, detail: entry.staged.detail, md_text: entry.staged.md });
+      stagedDrafts.delete(entry.rel_path);
+      clearLocalDraft(entry.rel_path);
+      lastTree = data.tree;
+      if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = data.item;
+      savedCount++;
+    }
+    if (updatedCurrent) applyLoadedItem(updatedCurrent, lastTree, false);
+    else if (lastTree) { treeData = lastTree; populateMetadataDropdowns(); renderTree(); updateStageButtons(); }
+    toast(`已套用 ${savedCount} 個項目的修改並自動建立備份`);
   } catch (err) { toast(err.message, true); }
 });
+
+/* ---- Expand All / Collapse All Visual Blocks ---- */
+$("expandAllBlocksBtn").addEventListener("click", () => { foldedBlockIndices.clear(); renderVisualBlocks(); });
+$("collapseAllBlocksBtn").addEventListener("click", () => {
+  foldedBlockIndices.clear();
+  parsedBlocks.forEach((_, idx) => foldedBlockIndices.add(idx));
+  renderVisualBlocks();
+});
+
+/* ---- Create Category / Project / Article Wizard ---- */
+function refreshCreateParentOptions() {
+  const kind = $("newKind").value;
+  const field = $("newParentField");
+  const sel = $("newParent");
+  if (kind === "category") {
+    field.style.display = "none";
+    const maxOrd = Math.max(0, ...(treeData?.categories || []).map((c) => Number(c.order) || 0));
+    $("newOrder").value = String(maxOrd + 1);
+    return;
+  }
+  field.style.display = "flex";
+  if (kind === "project") {
+    $("newParentLabel").textContent = "上層分類 (category)";
+    sel.innerHTML = (treeData?.categories || []).map((c) => `<option value="${esc(c.rel_path)}">${esc(c.title)} (${esc(c.folder)})</option>`).join("");
+  } else {
+    $("newParentLabel").textContent = "上層專案 (project)";
+    const opts = [];
+    for (const c of treeData?.categories || []) {
+      for (const p of c.projects || []) {
+        opts.push(`<option value="${esc(p.rel_path)}">${esc(c.title)} / ${esc(p.title)}</option>`);
+      }
+    }
+    sel.innerHTML = opts.join("");
+  }
+  if (currentItem) {
+    const match = Array.from(sel.options).find((o) => currentItem.rel_path.startsWith(o.value));
+    if (match) sel.value = match.value;
+  }
+  $("newOrder").value = "1";
+}
+$("newItemBtn").addEventListener("click", () => {
+  $("newFolderSlug").value = ""; $("newTitle").value = ""; $("newDesc").value = "";
+  refreshCreateParentOptions();
+  $("createItemModal").classList.add("open");
+});
+$("newKind").addEventListener("change", refreshCreateParentOptions);
+$("cancelCreateBtn").addEventListener("click", () => $("createItemModal").classList.remove("open"));
+$("confirmCreateBtn").addEventListener("click", async () => {
+  try {
+    const res = await apiPost("/api/create", {
+      kind: $("newKind").value,
+      parent_rel: $("newParent").value,
+      folder_slug: $("newFolderSlug").value.trim(),
+      title: $("newTitle").value.trim(),
+      order: $("newOrder").value.trim(),
+      description: $("newDesc").value.trim(),
+    });
+    $("createItemModal").classList.remove("open");
+    applyLoadedItem(res.item, res.tree, true);
+    toast(`已建立：${res.rel_path}`);
+  } catch (err) { toast(err.message, true); }
+});
+
+/* ---- Guide & Version Help Modal ---- */
+$("helpBtn").addEventListener("click", async () => {
+  $("helpModal").classList.add("open");
+  try {
+    const r = await fetch("/api/guide", { cache: "no-store" });
+    const d = await r.json();
+    $("helpModalTitle").textContent = `Azustock Content Studio 使用說明${d.version ? `（主站版本 ${d.version}）` : ""}`;
+    const html = esc(d.markdown || "")
+      .replace(/^## (.+)$/gm, "<h2>$1</h2>")
+      .replace(/^# (.+)$/gm, "<h1>$1</h1>")
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/^- (.+)$/gm, "<li>$1</li>")
+      .replace(/\n\n/g, "<br><br>");
+    $("helpModalBody").innerHTML = html;
+  } catch (err) {
+    $("helpModalBody").textContent = "載入說明失敗：" + err.message;
+  }
+});
+$("closeHelpBtn").addEventListener("click", () => $("helpModal").classList.remove("open"));
 
 $("restoreBtn").addEventListener("click", async () => {
   const bname = $("backupSelect").value;
