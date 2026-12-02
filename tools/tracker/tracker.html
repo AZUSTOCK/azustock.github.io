@@ -13,7 +13,7 @@
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
-const THEME_KEY='azustock_tracker_theme';
+const THEME_KEY='azu_tools_ui_theme';
 function applyTheme(theme){const mode=theme==='dark'?'dark':'light';document.documentElement.setAttribute('data-theme',mode);try{localStorage.setItem(THEME_KEY,mode);}catch{}const btn=$('theme-toggle');if(btn)btn.textContent=mode==='dark'?'☀ 淺色':'☾ 深色';}
 (()=>{let saved='';try{saved=localStorage.getItem(THEME_KEY)||'';}catch{}const initial=(saved==='dark'||saved==='light')?saved:(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');applyTheme(initial);})();
 const state={tool:'keys',mode:'records',folder:'',groups:[],badges:[],page:1,pages:1,items:[],selected:null,file:null,csrf:'',timer:null,controller:null,requestId:0,detailId:0,folderId:0,editor:null,plan:null,preferredPath:null};

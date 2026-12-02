@@ -332,8 +332,8 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             'pill.title="工具版本："+v.version+"｜主站版號："+(v.site_version||"-")+"（"+(v.status||"-")+"）";'
             'pill.style.cssText="display:inline-flex;align-items:center;padding:2px 8px;margin-left:8px;border-radius:999px;font:700 11px/1.35 ui-monospace,Consolas,monospace;background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.42);vertical-align:middle;white-space:nowrap;";'
             'pill.textContent=v.version;'
-            'var target=document.querySelector("header .brand, header h1, .topbar .brand, .top h1, h1");'
-            'if(target&&target.parentElement){if(target.tagName==="H1"||target.classList.contains("brand"))target.insertAdjacentElement("afterend",pill);else target.appendChild(pill);}'
+            'var target=document.querySelector("header h1, .top h1, .topbar .brand, h1");'
+            'if(target){if(target.tagName==="H1")target.appendChild(pill);else target.insertAdjacentElement("afterend",pill);}'
             '});})();</script>'
         ).encode('utf-8')
         if b'</head>' in html_bytes:

@@ -228,7 +228,15 @@
     .svg-lib-thumb { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; color: var(--text); }
     .svg-lib-thumb svg { max-width: 24px; max-height: 24px; }
     .svg-lib-key { font-family: monospace; font-size: 10.5px; color: var(--muted); word-break: break-all; text-align: center; }
-  </style>
+  
+  [data-theme="light"] {
+    --bg: #f1f5f9; --panel: #ffffff; --panel-2: #f8fafc; --border: #cbd5e1;
+    --text: #0f172a; --muted: #475569; --accent: #0284c7; --accent-2: #7c3aed;
+  }
+  [data-theme="light"] .topbar, [data-theme="light"] .sidebar, [data-theme="light"] .tabs { background: #ffffff; color: #0f172a; }
+  [data-theme="light"] .btn, [data-theme="light"] input, [data-theme="light"] select, [data-theme="light"] textarea { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+  .ui-ico { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+</style>
 </head>
 <body>
 <div class="studio-shell">
@@ -261,8 +269,8 @@
       <div class="tabs">
         <button class="active" data-tab="tokens">主題色</button>
         <button data-tab="inspect">元件 / Motion</button>
-        <button data-tab="svgs">🎨 圖示庫</button>
-        <button data-tab="slots">🧩 添加 UI</button>
+        <button data-tab="svgs"><span class="ui-ico" data-ui-svg="palette"></span>圖示庫</button>
+        <button data-tab="slots"><span class="ui-ico" data-ui-svg="puzzle"></span>添加 UI</button>
         <button data-tab="diff">Diff</button>
       </div>
 
@@ -297,7 +305,7 @@
         <!-- SVG Redraw / Replace Card (auto-shown when SVG is picked or inside picked element) -->
         <div class="card" id="svg-card" style="display:none;border-color:rgba(245,213,71,0.45);">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-            <strong style="color:var(--accent-2);">🎨 偵測到 SVG — 重繪與替換</strong>
+            <strong style="color:var(--accent-2);"><span class="ui-ico" data-ui-svg="palette"></span>偵測到 SVG — 重繪與替換</strong>
             <span id="svg-source-badge" class="badge">檢查來源中...</span>
           </div>
           <div id="svg-preview-box" class="svg-preview-box"></div>
@@ -317,23 +325,23 @@
         <!-- Matched Style Breakdown: Color / UI Layout / Motion & States -->
         <div class="card" id="matched-styles-card" style="display:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-            <strong>🔍 命中樣式完整分析</strong>
+            <strong><span class="ui-ico" data-ui-svg="zoomIcon"></span>命中樣式完整分析</strong>
             <span id="matched-sel-label" class="badge"></span>
           </div>
           <div class="hint" style="margin-top:0;">已掃描 <code>style.css</code> 所有命中此元件的規則（含 <code>:hover</code>、<code>:active</code>、<code>::before/::after</code> 與 <code>@keyframes</code>），點任一規則即可帶入微調。</div>
 
           <details class="cat-group" open>
-            <summary><span>🎨 顏色與視覺設計 (Color & Surface)</span><span id="cnt-color" class="badge">0</span></summary>
+            <summary><span><span class="ui-ico" data-ui-svg="palette"></span>顏色與視覺設計 (Color & Surface)</span><span id="cnt-color" class="badge">0</span></summary>
             <div class="cat-items" id="list-color"></div>
           </details>
 
           <details class="cat-group" open>
-            <summary><span>📐 版面與 UI 設計 (Layout & UI)</span><span id="cnt-ui" class="badge">0</span></summary>
+            <summary><span><span class="ui-ico" data-ui-svg="sysControl"></span>版面與 UI 設計 (Layout & UI)</span><span id="cnt-ui" class="badge">0</span></summary>
             <div class="cat-items" id="list-ui"></div>
           </details>
 
           <details class="cat-group" open>
-            <summary><span>✨ 動效與互動狀態 (Motion, States & Keyframes)</span><span id="cnt-motion" class="badge">0</span></summary>
+            <summary><span><span class="ui-ico" data-ui-svg="sparkle"></span>動效與互動狀態 (Motion, States & Keyframes)</span><span id="cnt-motion" class="badge">0</span></summary>
             <div class="cat-items" id="list-motion"></div>
           </details>
         </div>
@@ -341,7 +349,7 @@
         <!-- Figma Motion Curve & Timing Studio -->
         <div class="card" id="motion-studio-card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-            <strong>🎞️ Motion 曲線與動效實驗室</strong>
+            <strong><span class="ui-ico" data-ui-svg="sparkle"></span>Motion 曲線與動效實驗室</strong>
             <span id="motion-bezier-label" class="badge">cubic-bezier(0.22, 1, 0.36, 1)</span>
           </div>
           <div class="preset-chips" id="motion-presets" style="margin-top:6px;">
@@ -387,7 +395,7 @@
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
             <strong>目標選擇器微調 (CSS Selector)</strong>
-            <button id="inspect-btn-2" class="btn small">🎯 點選元件</button>
+            <button id="inspect-btn-2" class="btn small"><span class="ui-ico" data-ui-svg="crosshair"></span>點選元件</button>
           </div>
           <div class="hint">可編輯一般選擇器或 <code>:hover</code> / <code>::after</code> 偽類規則；拖動下方滑桿可即時預覽。</div>
           <input type="text" id="sel-input" placeholder="例如：.footer-btn 或 .footer-btn:hover" />
@@ -508,7 +516,7 @@
   <div class="guide-modal" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
     <div class="guide-head">
       <div>
-        <strong id="guide-modal-title" style="color:var(--accent);font-size:14px;">📖 UI Live Studio 使用說明書</strong>
+        <strong id="guide-modal-title" style="color:var(--accent);font-size:14px;"><span class="ui-ico" data-ui-svg="docIcon"></span>UI Live Studio 使用說明書</strong>
         <span id="guide-file-badge" class="badge" style="margin-left:6px;">USER_GUIDE.md</span>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
@@ -646,26 +654,23 @@ function renderThemeSeg() {
   if (!seg) return;
   const names = Object.keys(state.themes || {});
   seg.innerHTML = '';
-  if (names.length > 2) {
-    const sel = document.createElement('select');
-    sel.style.cssText = 'background:transparent;color:var(--text);border:0;padding:4px 8px;font-size:12px;cursor:pointer;';
-    names.forEach((m) => {
-      const opt = document.createElement('option');
-      opt.value = m; opt.textContent = m === 'dark' ? '深色 (dark)' : (m === 'light' ? '淺色 (light)' : m);
-      opt.selected = state.activeTheme === m;
-      sel.appendChild(opt);
-    });
-    sel.addEventListener('change', () => { state.activeTheme = sel.value; applyPreviewLive(); renderControls(); });
-    seg.appendChild(sel);
-  } else {
-    names.forEach((m) => {
-      const btn = document.createElement('button');
-      btn.textContent = m === 'dark' ? '深色' : (m === 'light' ? '淺色' : m);
-      if (state.activeTheme === m) btn.className = 'active';
-      btn.onclick = () => { state.activeTheme = m; renderThemeSeg(); applyPreviewLive(); renderControls(); };
-      seg.appendChild(btn);
-    });
-  }
+  const sel = document.createElement('select');
+  sel.id = 'theme-select';
+  sel.title = '切換預覽與編輯的網站主題';
+  sel.style.cssText = 'background:transparent;color:var(--text);border:0;padding:4px 8px;font-size:12px;font-weight:700;cursor:pointer;';
+  names.forEach((m) => {
+    const opt = document.createElement('option');
+    opt.value = m;
+    opt.textContent = m === 'dark' ? '主題：dark（深色）' : (m === 'light' ? '主題：light（淺色）' : `主題：${m}`);
+    opt.selected = state.activeTheme === m;
+    sel.appendChild(opt);
+  });
+  sel.addEventListener('change', () => {
+    state.activeTheme = sel.value;
+    if (typeof syncIframePreview === 'function') syncIframePreview();
+    if (typeof renderTokens === 'function') renderTokens();
+  });
+  seg.appendChild(sel);
 }
 
 function syncIframePreview() {
@@ -1097,7 +1102,7 @@ function renderRules() {
     const div = document.createElement('div');
     div.className = 'rule-item';
     div.style.borderColor = 'rgba(245,213,71,0.45)';
-    div.innerHTML = `<div class="rule-head"><span class="rule-sel" style="color:var(--accent-2);">🎨 SVG 替換：${rep.target}</span><button class="btn small danger del-btn">移除</button></div><div class="hint" style="margin:0;">寫回目標：<code>${rep.file}</code></div>`;
+    div.innerHTML = `<div class="rule-head"><span class="rule-sel" style="color:var(--accent-2);">SVG 替換：${rep.target}</span><button class="btn small danger del-btn">移除</button></div><div class="hint" style="margin:0;">寫回目標：<code>${rep.file}</code></div>`;
     div.querySelector('.del-btn').onclick = () => {
       state.svgReplacements.splice(idx, 1);
       renderRules();
@@ -1276,7 +1281,7 @@ function attachIframeInspector() {
       hl.style.height = r.height + 'px';
       hl.style.borderColor = svgHit ? '#f5d547' : '#38bdf8';
       hl.firstChild.style.background = svgHit ? '#f5d547' : '#38bdf8';
-      hl.firstChild.textContent = svgHit ? '🎨 SVG · ' + bestSelector(svgHit.parentElement || svgHit) : bestSelector(target);
+      hl.firstChild.textContent = svgHit ? 'SVG · ' + bestSelector(svgHit.parentElement || svgHit) : bestSelector(target);
     }, true);
 
     doc.addEventListener('click', (e) => {
@@ -2144,6 +2149,14 @@ document.getElementById('svg-lib-azusvg-btn').onclick = async () => {
     applyServerState(data);
   } catch (e) { showToast('初始化失敗：' + e.message, true); }
 })();
+
+document.addEventListener('DOMContentLoaded', () => {
+  const m = window.AZU_SVGS || {};
+  document.querySelectorAll('[data-ui-svg]').forEach((el) => {
+    const raw = m[el.dataset.uiSvg];
+    if (raw) el.innerHTML = raw;
+  });
+});
 </script>
 </body>
 </html>

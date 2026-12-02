@@ -518,3 +518,16 @@
     font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 11.5px;
     color: #bae6fd; border-color: rgba(56, 189, 248, 0.35);
   }
+
+  /* Shared Light Theme support (synced via window.azuToolsTheme) */
+  [data-theme="light"] {
+    --bg: #f1f5f9; --panel: #ffffff; --panel-2: #f8fafc; --field: #ffffff;
+    --border: #cbd5e1; --text: #0f172a; --muted: #475569; --accent: #0284c7;
+  }
+  [data-theme="light"] body, [data-theme="light"] .col-preview { background: var(--bg); color: var(--text); }
+  [data-theme="light"] .topbar { background: #ffffff; border-bottom-color: var(--border); }
+  [data-theme="light"] .topbar h1 { background: linear-gradient(90deg, #0f172a 0%, #0284c7 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+  [data-theme="light"] .zone-card, [data-theme="light"] .sec, [data-theme="light"] .vblock, [data-theme="light"] .tracker-subbox, [data-theme="light"] .inline-group { background: #ffffff; border-color: #cbd5e1; }
+  [data-theme="light"] .inline-bar-grouped { background: rgba(255, 255, 255, 0.94); }
+  [data-theme="light"] .btn, [data-theme="light"] .inp, [data-theme="light"] .sel, [data-theme="light"] .ta { background: #f8fafc; color: #0f172a; border-color: #cbd5e1; }
+  [data-theme="light"] .btn.primary { background: #0284c7; color: #ffffff; border-color: #0284c7; }

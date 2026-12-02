@@ -395,9 +395,25 @@ function renderQuickBar() {
     const btn = document.createElement('button');
     btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
     btn.disabled = !t.available;
-    btn.innerHTML = `<span class="dot ${t.running ? 'on' : ''}"></span>[${t.num}] ${t.name}`;
-    btn.onclick = () => openTool(t.id);
+    btn.innerHTML = `<span class="dot ${t.running ? 'on' : ''}"></span><span>[${t.num}] ${t.name}</span>${t.running ? `<span class="q-close" data-stop-tid="${t.id}" title="關閉 ${t.name}">×</span>` : ''}`;
+    btn.onclick = (e) => {
+      const closeEl = e.target.closest('[data-stop-tid]');
+      if (closeEl) { e.stopPropagation(); stopToolById(closeEl.dataset.stopTid); return; }
+      openTool(t.id);
+    };
     bar.appendChild(btn);
+  }
+}
+
+
+async function stopToolById(toolId) {
+  if (!toolId) return;
+  try {
+    await api('/api/stop', 'POST', { id: toolId });
+    if (hub.activeToolId === toolId) showHome();
+    await refreshStatus();
+  } catch (err) {
+    alert('停止工具失敗：' + err.message);
   }
 }
 
