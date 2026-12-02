@@ -762,10 +762,19 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     border: 1px solid var(--border, #2a3649); border-left: 4px solid var(--accent, #38bdf8);
   }
   .pv-card {
-    border: 1px solid var(--border, #2a3649); border-radius: 12px; overflow: hidden;
+    position: relative; border: 1px solid var(--border, #2a3649); border-radius: 12px; overflow: hidden;
     background: var(--card, #161d28); max-width: 440px; margin: 0 auto 18px;
     transition: opacity .2s, border-color .2s;
   }
+  .pv-card-watermark {
+    position: absolute; top: -8px; right: 10px; width: 130px; height: 130px;
+    opacity: 0.16; z-index: 0; pointer-events: none;
+    background-color: var(--accent, #38bdf8);
+    -webkit-mask: var(--pv-wm) no-repeat right top / contain;
+    mask: var(--pv-wm) no-repeat right top / contain;
+    transform: rotate(-10deg);
+  }
+  .pv-card-body { position: relative; z-index: 1; }
   .pv-card.is-card-locked { border-color: rgba(245, 158, 11, 0.55); }
   .pv-card.is-card-hidden-locked { opacity: 0.45; border-style: dashed; }
   .pv-card-img { width: 100%; height: 190px; object-fit: cover; display: block; background: #121722; }
@@ -1023,13 +1032,23 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
           : `<div class="pv-lock-banner">🔒 需金鑰解鎖：${esc(reqKey)}（${esc(lockMode)}）</div>`)
       : '';
 
+    const wmRaw = String(detail.watermark_url || '').trim();
+    const wmUrl = wmRaw ? resolveMediaUrl(wmRaw, relPath) : '';
+    const wmHtml = wmUrl
+      ? `<div class="pv-card-watermark" style="--pv-wm:url('${esc(wmUrl)}');" title="watermark_url: ${esc(wmRaw)}"></div>`
+      : '';
+    const metaHtml = detail.meta
+      ? `<div style="font-size:11px;font-weight:700;color:var(--accent,#38bdf8);letter-spacing:.04em;margin-bottom:4px;">${renderCardInline(detail.meta)}</div>`
+      : '';
     const cardMount = document.getElementById('pv-card-mount');
     cardMount.innerHTML = `
       <div class="${cardCls.join(' ')}">
-        ${coverUrl ? `<img class="pv-card-img" src="${esc(coverUrl)}" alt="" />` : ''}
+        ${wmHtml}
+        ${coverUrl ? `<img class="pv-card-img" src="${esc(coverUrl)}" alt="" style="position:relative;z-index:1;" />` : ''}
         <div class="pv-card-body">
           ${lockBanner}
           ${tagsHtml ? `<div class="pv-tags">${tagsHtml}</div>` : ''}
+          ${metaHtml}
           <div style="font-size:16px;font-weight:800;margin-bottom:4px;">${renderCardInline(detail.title || msg.folder || '')}</div>
           <div style="font-size:12.5px;opacity:.82;margin-bottom:6px;">${renderCardInline(detail.description || '')}</div>
           ${flags ? `<div style="font-size:11px;opacity:.75;">${flags}</div>` : ''}

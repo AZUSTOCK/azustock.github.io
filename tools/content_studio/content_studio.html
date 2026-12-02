@@ -382,7 +382,18 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     padding-bottom: 6px; border-bottom: 1px solid rgba(148,163,184,0.12);
   }
-  .vblock.hl-end .vblock-head { padding-bottom: 0; border-bottom: 0; }
+  .vblock.hl-end .vblock-head, .vblock.vert-end .vblock-head { padding-bottom: 0; border-bottom: 0; }
+  .vblock.in-vert { margin-left: 16px; border-left: 3px solid #14b8a6; background: rgba(20, 184, 166, 0.05); }
+  .vblock.vert-start {
+    border: 1.5px solid rgba(20, 184, 166, 0.65); border-bottom-style: dashed;
+    background: linear-gradient(180deg, rgba(20, 184, 166, 0.15), rgba(20, 184, 166, 0.04));
+    border-radius: 10px 10px 4px 4px;
+  }
+  .vblock.vert-end {
+    border: 1.5px solid rgba(20, 184, 166, 0.65); border-top-style: dashed;
+    background: linear-gradient(0deg, rgba(20, 184, 166, 0.15), rgba(20, 184, 166, 0.04));
+    border-radius: 4px 4px 10px 10px; padding: 7px 11px;
+  }
   .vblock.in-lang { margin-left: 16px; border-left: 3px solid #6366f1; background: rgba(99, 102, 241, 0.05); }
   .vblock.lang-start {
     border: 1.5px solid rgba(99, 102, 241, 0.65); border-bottom-style: dashed;
@@ -1055,6 +1066,7 @@ function resolveMediaPreviewSrc(rawSrc) {
 /* ---- Sidebar Collapse & Mode Switch ---- */
 function setSidebarMode(mode) {
   sidebarMode = mode === "palette" ? "palette" : "tree";
+  if (sidebarMode === "palette") renderPalette();
   $("tabTreeBtn").classList.toggle("active-mode", sidebarMode === "tree");
   $("tabPaletteBtn").classList.toggle("active-mode", sidebarMode === "palette");
   $("sidebarTreeView").style.display = sidebarMode === "tree" ? "flex" : "none";
@@ -1287,7 +1299,7 @@ function createDefaultBlocksForType(type) {
   if (type === "tabs") return [{ type: "tabs", group: "tab-group-1", endClass: "md-tab-end", panels: [{ title: "分頁一", body: "分頁一內容..." }, { title: "分頁二", body: "分頁二內容..." }] }];
   if (type === "details") return [{ type: "details", title: "點擊展開詳細說明", body: "詳細內容..." }];
   if (type === "lang") return [{ type: "lang_start", spec: "ja" }, { type: "text", text: "日本語テキスト" }, { type: "lang_end" }];
-  if (type === "vertical") return [{ type: "vertical", indent: true, body: "直書內容..." }];
+  if (type === "vertical") return [{ type: "vertical_start", indent: true }, { type: "text", text: "直書內容..." }, { type: "vertical_end" }];
   if (type === "secret") return [{ type: "secret", key: "KEY_01", cover: "ENCRYPTED DATA", body: "機密內容...", indent: "" }];
   if (type === "stealth") return [{ type: "stealth_start", key: "KEY_01" }, { type: "text", text: "表面偽裝文字" }, { type: "stealth_mid" }, { type: "text", text: "真實內容..." }, { type: "stealth_end" }];
   if (String(type).startsWith("custom:")) {
@@ -1343,7 +1355,6 @@ function addProjectGroupFromPreset(preset, insertIdx = -1) {
   selectedProjGroupId = gid;
   $("projectGroupsSection").classList.remove("collapsed");
   renderProjectGroupsEditor();
-  renderPalette();
   renderPalette();
   markChanged(-1, `已新增專案群組：${obj.title}`);
   scrollPreviewToGroup(gid, `已新增專案群組：${obj.title}`);
@@ -2004,7 +2015,9 @@ function parseMdToBlocks(mdText) {
     } else if (t === "vertical") {
       const openAttrs = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "");
       const body = raw.replace(/^<div\b[^>]*>/i, "").replace(/<\/div>$/i, "").trim();
-      blocks.push({ type: "vertical", indent: openAttrs["data-indent"] !== "false", body });
+      blocks.push({ type: "vertical_start", indent: openAttrs["data-indent"] !== "false" });
+      if (body) blocks.push(...parseMdToBlocks(body));
+      blocks.push({ type: "vertical_end" });
     }
     pos = best.m.index + raw.length;
   }
@@ -2057,6 +2070,8 @@ function serializeBlock(b) {
   if (b.type === "stealth") return `:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n---\n${b.body || ""}\n:::`;
   if (b.type === "details") return `:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n:::`;
   if (b.type === "lang") return `:::lang[${b.spec || "ja"}]\n${b.body || ""}\n:::`;
+  if (b.type === "vertical_start") return `<div class="vertical-wrapper"${b.indent === false ? ' data-indent="false"' : ""}>`;
+  if (b.type === "vertical_end") return `</div>`;
   if (b.type === "vertical") return `<div class="vertical-wrapper"${b.indent === false ? ' data-indent="false"' : ""}>\n\n${b.body || ""}\n\n</div>`;
   return "";
 }
@@ -2068,8 +2083,8 @@ function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
     const b = blocks[i];
     const s = serializeBlock(b);
     if (!s) continue;
-    const isStart = b.type === "highlight_start" || b.type === "lang_start" || b.type === "stealth_start" || b.type === "custom_start";
-    const isEnd = b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end" || b.type === "custom_end";
+    const isStart = b.type === "highlight_start" || b.type === "lang_start" || b.type === "stealth_start" || b.type === "custom_start" || b.type === "vertical_start";
+    const isEnd = b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end" || b.type === "custom_end" || b.type === "vertical_end";
     if (isEnd) wrapDepth = Math.max(0, wrapDepth - 1);
     if (withPreviewAnchors && wrapDepth === 0 && !isEnd && b.type !== "stealth_mid") {
       out.push(`<div class="pv-block-anchor" data-block-idx="${i}"></div>`);
@@ -2113,6 +2128,8 @@ const BLOCK_META = {
   stealth: ["無痕偽裝區塊", "secret", "secretPinSmall"],
   details: ["摺疊區塊", "", "detailsArrow"],
   lang: ["語系區塊", "", "textScale"],
+  vertical_start: ["直書排版（開始）", "", "textScale"],
+  vertical_end: ["直書排版（結束）", "", "textScale"],
   vertical: ["直書容器", "", "textScale"],
   custom_container: ["自訂容器區塊", "tabs", "sysControl"],
   custom_start: ["自訂包覆・開始", "tabs", "sysControl"],
@@ -2137,6 +2154,7 @@ const INLINE_TOOLS = [
   { cat: "主站互動", label: "??偽裝??", pre: '??[KEY_01] "偽裝文字" ', suf: " ??", ph: "真實文字" },
 ];
 const INLINE_CAT_ORDER = ["文字樣式", "排版結構", "主站互動"];
+const textBlockUiState = new Map();
 function renderInlineToolbarHtml(blockIdx) {
   return `<div class="inline-bar-grouped">${INLINE_CAT_ORDER.map((cat) => {
     const btns = INLINE_TOOLS.map((t, ti) => t.cat === cat
@@ -2160,14 +2178,16 @@ function renderVisualBlocks() {
     else if (b.type === "lang_start") { wrapCls = " lang-start"; wrapStack.push("lang"); }
     else if (b.type === "stealth_start") { wrapCls = " st-start"; wrapStack.push("st"); }
     else if (b.type === "custom_start") { wrapCls = " lang-start"; wrapStack.push("lang"); }
+    else if (b.type === "vertical_start") { wrapCls = " vert-start"; wrapStack.push("vert"); }
     else if (b.type === "stealth_mid") { wrapCls = " st-mid"; }
     else if (b.type === "highlight_end") { if (wrapStack[wrapStack.length - 1] === "hl") wrapStack.pop(); wrapCls = " hl-end"; }
     else if (b.type === "lang_end") { if (wrapStack[wrapStack.length - 1] === "lang") wrapStack.pop(); wrapCls = " lang-end"; }
     else if (b.type === "stealth_end") { if (wrapStack[wrapStack.length - 1] === "st") wrapStack.pop(); wrapCls = " st-end"; }
     else if (b.type === "custom_end") { if (wrapStack[wrapStack.length - 1] === "lang") wrapStack.pop(); wrapCls = " lang-end"; }
+    else if (b.type === "vertical_end") { if (wrapStack[wrapStack.length - 1] === "vert") wrapStack.pop(); wrapCls = " vert-end"; }
     else if (wrapStack.length) {
       const top = wrapStack[wrapStack.length - 1];
-      wrapCls = top === "hl" ? " in-highlight" : (top === "lang" ? " in-lang" : " in-stealth");
+      wrapCls = top === "hl" ? " in-highlight" : (top === "lang" ? " in-lang" : (top === "vert" ? " in-vert" : " in-stealth"));
     }
 
     let bodyHtml = "";
@@ -2183,10 +2203,15 @@ function renderVisualBlocks() {
     } else if (b.type === "custom_container") {
       const def = customBlockDefs.get(String(b.tag || "").toLowerCase());
       bodyHtml = `<div class="grid-2"><div class="field"><label>語法標籤 (:::tag)</label><input class="inp" data-vb-i="${i}" data-vb-k="tag" value="${esc(b.tag)}" /></div><div class="field"><label>${esc(def ? def.param_label : "參數 [param]")}</label><input class="inp" data-vb-i="${i}" data-vb-k="param" value="${esc(b.param)}" /></div></div><textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
-    } else if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_mid" || b.type === "stealth_end" || b.type === "custom_end") {
+    } else if (b.type === "vertical_start") {
+      bodyHtml = `<label class="toggle"><input type="checkbox" data-vb-i="${i}" data-vb-k="indent" ${b.indent !== false ? "checked" : ""} /> 首行縮排 (data-indent)</label>`;
+    } else if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_mid" || b.type === "stealth_end" || b.type === "custom_end" || b.type === "vertical_end") {
       bodyHtml = "";
     } else if (b.type === "text") {
-      const hStyle = b._taExpanded ? `height:${b._taHeight || 360}px;min-height:260px;` : (b._taHeight ? `height:${b._taHeight}px;` : "");
+      const uiSt = textBlockUiState.get(i);
+      const isExp = uiSt ? Boolean(uiSt.expanded) : Boolean(b._taExpanded);
+      const savedH = uiSt && uiSt.height ? uiSt.height : b._taHeight;
+      const hStyle = isExp ? `height:${savedH || 360}px;min-height:260px;` : (savedH ? `height:${savedH}px;` : "");
       bodyHtml = `${renderInlineToolbarHtml(i)}<textarea class="ta compact" data-vb-i="${i}" data-vb-k="text" style="${hStyle}">${esc(b.text)}</textarea>`;
     } else if (b.type === "figure") {
       bodyHtml = `
@@ -2327,7 +2352,8 @@ function renderVisualBlocks() {
     const rawSum = (b.text || b.body || b.caption || b.title || b.badge || b.src || b.code || "").split("\n")[0].trim();
     const sumHtml = (foldedBlockIndices.has(i) && rawSum) ? `<span class="vblock-summary">${esc(rawSum.slice(0, 42))}</span>` : "";
     const canFold = Boolean(bodyHtml);
-    const taToggleBtn = b.type === "text" ? `<button type="button" class="btn small" data-vb-ta-toggle="${i}" title="展開或收小文字輸入區塊">${b._taExpanded ? "收小輸入" : "展開輸入"}</button>` : "";
+    const _uiSt = textBlockUiState.get(i); const _isTaExp = _uiSt ? Boolean(_uiSt.expanded) : Boolean(b._taExpanded);
+    const taToggleBtn = b.type === "text" ? `<button type="button" class="btn small" data-vb-ta-toggle="${i}" title="展開或收小文字輸入區塊">${_isTaExp ? "收小輸入" : "展開輸入"}</button>` : "";
     const foldBtn = taToggleBtn + (canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "");
     return `
       <div class="vblock${wrapCls}${selCls}${foldCls}" data-block-card="${i}">
@@ -2544,7 +2570,11 @@ vbMount.addEventListener("change", (e) => {
 vbMount.addEventListener("mouseup", (e) => {
   if (e.target.tagName === "TEXTAREA" && e.target.dataset.vbI !== undefined) {
     const bi = Number(e.target.dataset.vbI);
-    if (parsedBlocks[bi] && e.target.offsetHeight > 0) parsedBlocks[bi]._taHeight = e.target.offsetHeight;
+    if (parsedBlocks[bi] && e.target.offsetHeight > 0) {
+      parsedBlocks[bi]._taHeight = e.target.offsetHeight;
+      const prev = textBlockUiState.get(bi) || {};
+      textBlockUiState.set(bi, { ...prev, height: e.target.offsetHeight });
+    }
   }
 });
 vbMount.addEventListener("mousedown", (e) => {
@@ -2576,16 +2606,19 @@ vbMount.addEventListener("click", (e) => {
     const card = vbMount.querySelector(`[data-block-card="${i}"]`);
     const ta = card && card.querySelector("textarea");
     if (parsedBlocks[i] && ta) {
-      const nextExp = !parsedBlocks[i]._taExpanded;
+      const prev = textBlockUiState.get(i) || {};
+      const nextExp = !(prev.expanded ?? parsedBlocks[i]._taExpanded);
       parsedBlocks[i]._taExpanded = nextExp;
       if (nextExp) {
         const targetH = Math.max(360, ta.scrollHeight + 16);
         parsedBlocks[i]._taHeight = targetH;
+        textBlockUiState.set(i, { expanded: true, height: targetH });
         ta.style.height = targetH + "px";
         ta.style.minHeight = "260px";
         btn.textContent = "收小輸入";
       } else {
         delete parsedBlocks[i]._taHeight;
+        textBlockUiState.delete(i);
         ta.style.height = "";
         ta.style.minHeight = "";
         btn.textContent = "展開輸入";
@@ -2608,9 +2641,11 @@ vbMount.addEventListener("click", (e) => {
       const wrapped = tool.insertOnly
         ? tool.pre
         : (tool.pre + (selected || tool.ph) + tool.suf);
+      commitHistory();
       ta.value = ta.value.slice(0, s) + wrapped + ta.value.slice(en);
       parsedBlocks[i].text = ta.value;
       syncFromVisualBlocks(-1, `已套用：${tool.label} #${i + 1}`, false);
+      commitHistory();
       try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }
       const caretEnd = s + wrapped.length;
       ta.selectionStart = selected ? caretEnd : s + tool.pre.length;
@@ -2683,6 +2718,7 @@ function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   if (newTree) treeData = newTree;
   currentItem = item;
   foldedBlockIndices.clear();
+  textBlockUiState.clear();
   selectedBlockIdx = -1;
   // Establish disk baseline first, then restore any staged edits for this item!
   draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
@@ -2776,6 +2812,7 @@ function populateEditor() {
   renderMediaGrid();
   renderPreviewKeyCheckboxes();
   renderProjectGroupsEditor();
+  renderPalette();
 
   const hasMd = currentItem.md_text !== null;
   $("mdSection").style.display = hasMd ? "block" : "none";
@@ -2890,18 +2927,39 @@ function renderColorDiff(diffText) {
   return `<pre class="diff-pre">${html}</pre>`;
 }
 
-function performUndo() {
+function _restoreAfterHistory(focusVbIdx, prevMainScroll, prevTaScroll, prevSelEnd) {
+  const mainCol = document.querySelector(".col-main");
+  if (mainCol) mainCol.scrollTop = prevMainScroll;
+  if (focusVbIdx !== null && focusVbIdx >= 0) {
+    const ta = vbMount.querySelector(`textarea[data-vb-i="${focusVbIdx}"]`);
+    if (ta) {
+      try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }
+      const pos = Math.min(ta.value.length, prevSelEnd ?? ta.value.length);
+      try { ta.setSelectionRange(pos, pos); } catch {}
+      ta.scrollTop = prevTaScroll || 0;
+    }
+  }
+}
+function performUndo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
   commitHistory();
   if (!undoStack.length) return;
+  const mainCol = document.querySelector(".col-main");
+  const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
   const prev = undoStack.pop(); redoStack.push(lastSnapshot); lastSnapshot = prev;
   const parsed = JSON.parse(prev); draftDetail = parsed.detail; draftMd = parsed.md;
-  populateEditor(); syncDirtyFromState(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); updateUndoButtons(); pushPreview(-1, "已復原上一步"); toast("已復原上一步");
+  populateEditor();
+  _restoreAfterHistory(focusVbIdx, prevMainScroll, prevTaScroll, prevSelEnd);
+  syncDirtyFromState(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); updateUndoButtons(); pushPreview(-1, "已復原上一步"); toast("已復原上一步");
 }
-function performRedo() {
+function performRedo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
   if (!redoStack.length) return;
+  const mainCol = document.querySelector(".col-main");
+  const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
   const next = redoStack.pop(); undoStack.push(lastSnapshot); lastSnapshot = next;
   const parsed = JSON.parse(next); draftDetail = parsed.detail; draftMd = parsed.md;
-  populateEditor(); syncDirtyFromState(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); updateUndoButtons(); pushPreview(-1, "已重做"); toast("已重做");
+  populateEditor();
+  _restoreAfterHistory(focusVbIdx, prevMainScroll, prevTaScroll, prevSelEnd);
+  syncDirtyFromState(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); updateUndoButtons(); pushPreview(-1, "已重做"); toast("已重做");
 }
 
 /* ---- Unified Detail Field Bindings ---- */
@@ -3351,22 +3409,22 @@ function renderProjectGroupsEditor() {
       head.addEventListener("dragend", () => {
         pgDragIdx = -1;
         card.classList.remove("dragging-card");
-        mount.querySelectorAll(".vblock").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
+        mount.querySelectorAll(".vblock").forEach((el) => el.classList.remove("drop-before", "drop-after"));
       });
     }
     card.addEventListener("dragover", (e) => {
       e.preventDefault();
       const rect = card.getBoundingClientRect();
       const top = e.clientY < rect.top + rect.height / 2;
-      card.classList.toggle("drag-over-top", top);
-      card.classList.toggle("drag-over-bottom", !top);
+      card.classList.toggle("drop-before", top);
+      card.classList.toggle("drop-after", !top);
     });
-    card.addEventListener("dragleave", () => card.classList.remove("drag-over-top", "drag-over-bottom"));
+    card.addEventListener("dragleave", () => card.classList.remove("drop-before", "drop-after"));
     card.addEventListener("drop", (e) => {
       e.preventDefault(); e.stopPropagation();
       const rect = card.getBoundingClientRect();
       const insertAfter = e.clientY >= rect.top + rect.height / 2;
-      card.classList.remove("drag-over-top", "drag-over-bottom");
+      card.classList.remove("drop-before", "drop-after");
       const palType = e.dataTransfer.getData("application/x-azu-palette");
       if (palType && palType.startsWith("proj_group:")) {
         addProjectGroupFromPreset(palType.slice("proj_group:".length), insertAfter ? idx + 1 : idx);
@@ -3389,9 +3447,16 @@ function renderProjectGroupsEditor() {
 }
 
 $("projectGroupsMount").addEventListener("dragover", (e) => {
-  if (e.dataTransfer.types.includes("application/x-azu-palette")) e.preventDefault();
+  if (e.dataTransfer.types.includes("application/x-azu-palette")) {
+    e.preventDefault();
+    if (!e.target.closest(".vblock[data-pg-idx]")) $("projectGroupsMount").classList.add("drag-over-empty");
+  }
+});
+$("projectGroupsMount").addEventListener("dragleave", (e) => {
+  if (e.target === $("projectGroupsMount")) $("projectGroupsMount").classList.remove("drag-over-empty");
 });
 $("projectGroupsMount").addEventListener("drop", (e) => {
+  $("projectGroupsMount").classList.remove("drag-over-empty");
   const palType = e.dataTransfer.getData("application/x-azu-palette");
   if (palType && palType.startsWith("proj_group:")) {
     e.preventDefault();
@@ -3584,13 +3649,23 @@ $("refreshBtn").addEventListener("click", async () => {
 $("undoBtn").addEventListener("click", performUndo);
 $("redoBtn").addEventListener("click", performRedo);
 document.addEventListener("keydown", (e) => {
-  const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
-  if (tag === "input" || tag === "textarea") return;
-  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-    const k = e.key.toLowerCase();
-    if (k === "z" && !e.shiftKey) { e.preventDefault(); performUndo(); }
-    else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); performRedo(); }
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k !== "z" && k !== "y") return;
+  const active = document.activeElement;
+  const tag = (active && active.tagName || "").toLowerCase();
+  if (tag === "textarea" && active.closest && active.closest("#visualBlocksMount") && active.dataset.vbI !== undefined) {
+    e.preventDefault();
+    const bi = Number(active.dataset.vbI);
+    const sc = active.scrollTop;
+    const sel = active.selectionEnd;
+    if (k === "z" && !e.shiftKey) performUndo(bi, sc, sel);
+    else performRedo(bi, sc, sel);
+    return;
   }
+  if (tag === "input" || tag === "textarea") return;
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); performUndo(); }
+  else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); performRedo(); }
 });
 
 $("treeSearch").addEventListener("input", renderTree);
