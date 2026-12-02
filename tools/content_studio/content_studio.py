@@ -245,6 +245,7 @@ def scan_content_tree() -> dict:
     cfg = site_cfg.load_config()
     status_tags = cfg.get('status', {}).get('tags', {})
     expirable_tags = list(cfg.get('status', {}).get('expirable_tags', []))
+    metadata_flag_tags = [str(t).lower() for t in (cfg.get('status', {}).get('metadata_flag_tags') or [])]
     themes = cfg.get('themes', {})
     sensitive_templates = list((cfg.get('sensitive_templates') or {}).keys())
     group_colors = _load_group_colors()
@@ -322,6 +323,7 @@ def scan_content_tree() -> dict:
         'categories': categories,
         'status_tags': status_tags,
         'expirable_tags': expirable_tags,
+        'metadata_flag_tags': metadata_flag_tags,
         'known_keys': sorted(known_keys),
         'sensitive_templates': sensitive_templates,
         'tag_expire_days': site_cfg.TAG_EXPIRE_DAYS,

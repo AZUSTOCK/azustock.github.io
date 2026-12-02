@@ -679,6 +679,7 @@
                     <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
                     <input class="inp" id="f_hidden_date" style="width:175px;" placeholder="選填定時解封 YYYY-MM-DD" disabled />
                   </div>
+                  <div id="metaFlagTagsMount" style="display:flex;flex-direction:column;gap:5px;padding-top:4px;border-top:1px dashed var(--border);"></div>
                   <div>
                     <label class="toggle"><input type="checkbox" id="f_skip_exp" /> 跳過建置過期提醒 (skip_expiration_reminders)</label>
                   </div>
@@ -1847,6 +1848,18 @@ async function handleUploadFiles(fileList) {
 }
 
 /* ---- Robust Universal Markdown <-> Visual Blocks Parser & Serializer ---- */
+function findBalancedDivEnd(src, afterOpenIdx) {
+  const re = /<(\/?)div\b[^>]*>/gi;
+  re.lastIndex = afterOpenIdx;
+  let depth = 1, m;
+  while ((m = re.exec(src))) {
+    if (m[1] === "/") depth--;
+    else depth++;
+    if (depth === 0) return { innerEnd: m.index, outerEnd: m.index + m[0].length };
+  }
+  return null;
+}
+
 function parseAttrs(tagStr) {
   const attrs = {};
   for (const m of tagStr.matchAll(/([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
@@ -1866,7 +1879,7 @@ function parseMdToBlocks(mdText) {
     { type: "gallery", re: /<div\b[^>]*class=["'][^"']*\bgallery\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi },
     { type: "tabs", re: /<div\b[^>]*class=["'][^"']*\btab-buttons\b[^"']*["'][^>]*>[\s\S]*?<div\b[^>]*class=["'][^"']*\bmd-tab-end\b[^"']*["'][^>]*><\/div>/gi },
     { type: "figure", re: /<figure\b[^>]*>[\s\S]*?<\/figure>/gi },
-    { type: "vertical", re: /<div\b[^>]*class=["'][^"']*\bvertical-wrapper\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi },
+    { type: "vertical", re: /<div\b[^>]*class=["'][^"']*\bvertical-wrapper\b[^"']*["'][^>]*>/gi },
     { type: "divider", re: /<div\b[^>]*class=["'][^"']*\b(md-clear|md-divider)\b[^"']*["'][^>]*><\/div>/gi },
     { type: "secret", re: /^([ \t]*):::secret\[([^\]]*)\](?:[ \t]*"([^"]*)")?[ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
     { type: "stealth", re: /^([ \t]*):::stealth\[([^\]]*)\][ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
@@ -2014,10 +2027,18 @@ function parseMdToBlocks(mdText) {
       }
     } else if (t === "vertical") {
       const openAttrs = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "");
-      const body = raw.replace(/^<div\b[^>]*>/i, "").replace(/<\/div>$/i, "").trim();
-      blocks.push({ type: "vertical_start", indent: openAttrs["data-indent"] !== "false" });
-      if (body) blocks.push(...parseMdToBlocks(body));
-      blocks.push({ type: "vertical_end" });
+      const openEnd = best.m.index + raw.length;
+      const closeInfo = findBalancedDivEnd(src, openEnd);
+      if (closeInfo) {
+        const body = src.slice(openEnd, closeInfo.innerEnd).trim();
+        blocks.push({ type: "vertical_start", indent: openAttrs["data-indent"] !== "false" });
+        if (body) blocks.push(...parseMdToBlocks(body));
+        blocks.push({ type: "vertical_end" });
+        pos = closeInfo.outerEnd;
+        continue;
+      } else {
+        pushText(raw);
+      }
     }
     pos = best.m.index + raw.length;
   }
@@ -2805,6 +2826,7 @@ function populateEditor() {
   $("f_hidden_date").disabled = !hVal;
   $("f_hidden_date").value = typeof hVal === "string" ? hVal : "";
   $("f_skip_exp").checked = Boolean(draftDetail.skip_expiration_reminders);
+  renderMetaFlagTags();
   selectedTagIdx = -1;
 
   renderTagPills();
@@ -3014,6 +3036,48 @@ $("f_grant_key").addEventListener("input", (e) => {
   };
   $(cbId).addEventListener("change", syncFlag);
   $(dtId).addEventListener("input", syncFlag);
+});
+function renderMetaFlagTags() {
+  const mount = $("metaFlagTagsMount");
+  if (!mount || !draftDetail) return;
+  const flagKeys = (treeData && treeData.metadata_flag_tags && treeData.metadata_flag_tags.length)
+    ? treeData.metadata_flag_tags : ["new", "updated", "wip", "archived"];
+  mount.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:2px;">獨立狀態旗標（對齊 site_config.json metadata_flag_tags，可選填限期 YYYY-MM-DD）</div>` +
+    flagKeys.map((fk) => {
+      const val = draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()];
+      const on = Boolean(val);
+      const dt = typeof val === "string" ? val : "";
+      return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label class="toggle" style="min-width:128px;"><input type="checkbox" data-mft-cb="${esc(fk)}" ${on ? "checked" : ""} /> ${esc(fk.toUpperCase())} (${esc(fk)})</label>
+        <input class="inp" data-mft-dt="${esc(fk)}" value="${esc(dt)}" style="width:175px;" placeholder="選填限期 YYYY-MM-DD" ${on ? "" : "disabled"} />
+      </div>`;
+    }).join("");
+}
+$("metaFlagTagsMount").addEventListener("change", (e) => {
+  const cb = e.target.closest("[data-mft-cb]");
+  if (!cb || !draftDetail) return;
+  const fk = cb.dataset.mftCb;
+  const dtInp = $("metaFlagTagsMount").querySelector(`[data-mft-dt="${CSS.escape(fk)}"]`);
+  delete draftDetail[fk.toUpperCase()];
+  if (!cb.checked) {
+    if (dtInp) { dtInp.value = ""; dtInp.disabled = true; }
+    delete draftDetail[fk];
+  } else {
+    if (dtInp) dtInp.disabled = false;
+    const dt = dtInp ? dtInp.value.trim() : "";
+    draftDetail[fk] = dt || true;
+  }
+  markChanged(-1, `已更新狀態旗標 ${fk}`);
+});
+$("metaFlagTagsMount").addEventListener("input", (e) => {
+  const inp = e.target.closest("[data-mft-dt]");
+  if (!inp || !draftDetail) return;
+  const fk = inp.dataset.mftDt;
+  const cb = $("metaFlagTagsMount").querySelector(`[data-mft-cb="${CSS.escape(fk)}"]`);
+  if (!cb || !cb.checked) return;
+  delete draftDetail[fk.toUpperCase()];
+  draftDetail[fk] = inp.value.trim() || true;
+  markChanged(-1, `已更新狀態旗標日期 ${fk}`);
 });
 $("f_skip_exp").addEventListener("change", (e) => {
   if (e.target.checked) draftDetail.skip_expiration_reminders = true; else delete draftDetail.skip_expiration_reminders;
