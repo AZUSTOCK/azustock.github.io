@@ -45,3 +45,5 @@ private/
 
 # AZUSTOCK local log template
 logs/_template/
+
+tools/content_studio/backups/

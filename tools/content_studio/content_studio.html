@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" data-theme="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Azustock Content Studio</title>
+<link rel="stylesheet" href="/site-assets/style.css" />
+<style>
+  :root, :root[data-theme="dark"] {
+    color-scheme: dark;
+    --cs-bg: #101319;
+    --cs-panel: #171b24;
+    --cs-field: #1e2430;
+    --cs-border: #2b3345;
+    --cs-text: #eef2f7;
+    --cs-muted: #94a3b8;
+    --cs-accent: #38bdf8;
+    --cs-ok: #10b981;
+    --cs-warn: #f59e0b;
+    --cs-err: #ef4444;
+    --scroll-track: #131720;
+    --scroll-thumb: #384359;
+    --scroll-thumb-hover: #52617f;
+  }
+  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
+  *::-webkit-scrollbar { width: 8px; height: 8px; }
+  *::-webkit-scrollbar-track { background: var(--scroll-track); }
+  *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
+  *::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
+
+  body {
+    margin: 0 !important; padding: 0 !important;
+    background: var(--cs-bg) !important; color: var(--cs-text) !important;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif !important;
+    overflow: hidden;
+    height: 100vh;
+    display: flex; flex-direction: column;
+  }
+
+  .cs-topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    padding: 9px 16px; background: var(--cs-panel); border-bottom: 1px solid var(--cs-border);
+    flex-shrink: 0;
+  }
+  .cs-brand { display: flex; align-items: center; gap: 8px; }
+  .cs-brand h1 { margin: 0; font-size: 15px; font-weight: 700; color: var(--cs-text); }
+  .cs-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+  .cs-pill {
+    font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600;
+    background: var(--cs-field); color: var(--cs-muted); border: 1px solid var(--cs-border);
+  }
+  .cs-pill.dirty { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
+  .cs-pill.saved { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.4); }
+  .cs-pill.warn { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
+  .cs-pill.ori { background: rgba(168,85,247,0.2); color: #d8b4fe; border-color: rgba(168,85,247,0.45); }
+
+  .cs-btn, .cs-select {
+    font: 600 12px/1 inherit; padding: 7px 11px; border-radius: 7px;
+    border: 1px solid var(--cs-border); background: var(--cs-field); color: var(--cs-text);
+    cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .cs-btn:hover:not(:disabled) { border-color: var(--cs-accent); color: var(--cs-accent); }
+  .cs-btn.primary { background: var(--cs-accent); border-color: var(--cs-accent); color: #06131f; }
+  .cs-btn.primary:hover:not(:disabled) { opacity: .9; color: #06131f; }
+  .cs-btn.small { padding: 4px 8px; font-size: 11.5px; }
+  .cs-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  .cs-workspace {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 280px minmax(360px, 1.05fr) minmax(360px, 1fr);
+    overflow: hidden;
+  }
+  @media (max-width: 1100px) {
+    .cs-workspace { grid-template-columns: 240px 1fr; }
+    .cs-col-preview { display: none; }
+  }
+  .cs-col {
+    min-width: 0; height: 100%; overflow-y: auto;
+    border-right: 1px solid var(--cs-border); padding: 12px;
+  }
+  .cs-col:last-child { border-right: 0; }
+
+  /* Left Tree */
+  .cs-search {
+    width: 100%; padding: 7px 10px; border-radius: 7px; margin-bottom: 8px;
+    background: var(--cs-field); color: var(--cs-text); border: 1px solid var(--cs-border); font: inherit; font-size: 12.5px;
+  }
+  .cs-filter-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+  .cs-chip-btn {
+    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
+    border: 1px solid var(--cs-border); background: var(--cs-field); color: var(--cs-muted); cursor: pointer;
+  }
+  .cs-chip-btn.active { background: rgba(56,189,248,0.18); color: #7dd3fc; border-color: #38bdf8; }
+  .tree-cat { margin-bottom: 10px; }
+  .tree-node {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 7px;
+    cursor: pointer; border: 1px solid transparent; transition: background .12s;
+    font-size: 12.5px;
+  }
+  .tree-node:hover { background: rgba(255,255,255,0.04); }
+  .tree-node.active { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.55); color: #fff; }
+  .tree-node.indent-1 { margin-left: 12px; }
+  .tree-node.indent-2 { margin-left: 24px; font-size: 12px; }
+  .tree-thumb {
+    width: 28px; height: 28px; border-radius: 5px; object-fit: cover; flex-shrink: 0;
+    background: #222938; border: 1px solid var(--cs-border);
+  }
+  .tree-meta { flex: 1; min-width: 0; }
+  .tree-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+  .tree-badges { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 2px; }
+  .mini-badge { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--cs-field); color: var(--cs-muted); border: 1px solid var(--cs-border); }
+
+  /* Middle Editor */
+  .cs-sec {
+    background: var(--cs-panel); border: 1px solid var(--cs-border); border-radius: 10px;
+    padding: 13px 14px; margin-bottom: 12px;
+  }
+  .cs-sec h3 { margin: 0 0 10px; font-size: 13px; color: var(--cs-accent); display: flex; align-items: center; justify-content: space-between; }
+  .cs-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+  .cs-field { display: flex; flex-direction: column; gap: 4px; }
+  .cs-field label { font-size: 11.5px; color: var(--cs-muted); font-weight: 600; }
+  .cs-input, .cs-textarea {
+    width: 100%; padding: 6px 9px; border-radius: 7px; font: inherit; font-size: 12.5px;
+    background: var(--cs-field); color: var(--cs-text); border: 1px solid var(--cs-border);
+  }
+  .cs-textarea { resize: vertical; min-height: 220px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.55; }
+  .cs-input:focus, .cs-textarea:focus { outline: none; border-color: var(--cs-accent); }
+
+  .cs-toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+  .cs-toggle {
+    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px;
+    background: var(--cs-field); border: 1px solid var(--cs-border); font-size: 12px; cursor: pointer;
+  }
+  .cs-toggle input { accent-color: var(--cs-accent); }
+
+  .tag-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .tag-pill {
+    display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px;
+    font-size: 11.5px; font-weight: 700; color: #fff; background: #334155;
+  }
+  .tag-pill button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 2px; font-weight: 800; }
+
+  .media-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 8px;
+    max-height: 220px; overflow-y: auto; padding-right: 4px;
+  }
+  .media-card {
+    position: relative; border-radius: 8px; overflow: hidden; border: 2px solid var(--cs-border);
+    background: var(--cs-field); cursor: pointer; text-align: left; padding: 0;
+  }
+  .media-card.selected { border-color: var(--cs-accent); }
+  .media-card.is-ori { border-color: rgba(168,85,247,0.55); }
+  .media-card img { display: block; width: 100%; height: 68px; object-fit: cover; background: #0d1117; }
+  .media-cap { padding: 4px 6px; font-size: 10.5px; color: var(--cs-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .media-badge {
+    position: absolute; top: 4px; left: 4px; font-size: 9.5px; font-weight: 700;
+    padding: 1px 5px; border-radius: 4px; background: rgba(15,23,42,0.86); color: #fbbf24;
+  }
+  .media-badge.ori { color: #d8b4fe; }
+
+  /* Right Preview */
+  .preview-stage {
+    border: 1px solid var(--cs-border); border-radius: 12px; padding: 16px;
+    background: var(--bg, #0f141c); color: var(--text, #e6edf7);
+  }
+  .preview-card-box {
+    border: 1px solid var(--border, #2a3649); border-radius: 12px; overflow: hidden;
+    background: var(--card, #161d28); max-width: 420px; margin: 0 auto 14px;
+  }
+  .preview-card-img { width: 100%; height: 190px; object-fit: cover; display: block; background: #121722; }
+  .preview-card-body { padding: 12px 14px; }
+  .preview-article { line-height: 1.72; font-size: 14px; }
+  .preview-article img { max-width: 100%; border-radius: 8px; margin: 8px 0; display: block; }
+  .preview-article h1, .preview-article h2, .preview-article h3 { margin: 1em 0 .45em; }
+  .preview-article pre { padding: 10px; border-radius: 8px; background: rgba(0,0,0,0.35); overflow-x: auto; }
+  .preview-article code { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; }
+
+  /* Confirmation Diff Modal */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0.72);
+    display: none; place-items: center; padding: 20px;
+  }
+  .modal-bg.open { display: grid; }
+  .modal-box {
+    width: 100%; max-width: 720px; max-height: 86vh; overflow-y: auto;
+    background: var(--cs-panel); border: 1px solid var(--cs-border); border-radius: 12px; padding: 18px 20px;
+  }
+  .diff-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0; }
+  .diff-table th, .diff-table td { padding: 6px 8px; border: 1px solid var(--cs-border); text-align: left; vertical-align: top; }
+  .diff-table th { background: var(--cs-field); }
+  .diff-pre {
+    margin: 8px 0 0; padding: 10px; border-radius: 8px; background: #0c1017; border: 1px solid var(--cs-border);
+    font: 11.5px/1.5 ui-monospace, Consolas, monospace; overflow-x: auto; max-height: 260px; white-space: pre;
+  }
+  .diff-add { color: #34d399; }
+  .diff-del { color: #f87171; }
+  .diff-hdr { color: #38bdf8; }
+
+  .cs-toast {
+    position: fixed; bottom: 16px; right: 18px; z-index: 99;
+    padding: 9px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+    background: #1f2937; border: 1px solid var(--cs-border); color: #fff;
+    opacity: 0; transform: translateY(8px); transition: all .2s; pointer-events: none;
+  }
+  .cs-toast.show { opacity: 1; transform: translateY(0); }
+  .cs-toast.err { background: #7f1d1d; border-color: #ef4444; }
+</style>
+</head>
+<body>
+<header class="cs-topbar">
+  <div class="cs-brand">
+    <h1>Azustock Content Studio</h1>
+    <span class="cs-pill" id="activePathPill">請從左側選擇專案或文章</span>
+    <span class="cs-pill saved" id="dirtyPill">已同步</span>
+  </div>
+  <div class="cs-actions">
+    <button class="cs-btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled>↶ 復原</button>
+    <button class="cs-btn" id="redoBtn" title="重做 (Ctrl+Y)" disabled>↷ 重做</button>
+    <select class="cs-select" id="backupSelect" title="還原磁碟備份"><option value="">備份 (0)</option></select>
+    <button class="cs-btn" id="restoreBtn" disabled>還原備份</button>
+    <button class="cs-btn" id="previewThemeBtn">切換預覽深淺色</button>
+    <button class="cs-btn" id="refreshBtn">↻ 重新整理</button>
+    <button class="cs-btn" id="rebuildBtn" title="執行 generate_projects.py --skip-github 更新縮圖與快取">⚡ 重建快取</button>
+    <button class="cs-btn primary" id="saveBtn" disabled>💾 檢查變更並套用</button>
+  </div>
+</header>
+
+<div class="cs-workspace">
+  <!-- Left: Directory Tree -->
+  <aside class="cs-col">
+    <input class="cs-search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
+    <div class="cs-filter-bar" id="filterBar">
+      <button class="cs-chip-btn active" data-filter="all">全部</button>
+      <button class="cs-chip-btn" data-filter="pinned">置頂</button>
+      <button class="cs-chip-btn" data-filter="hidden">隱藏</button>
+      <button class="cs-chip-btn" data-filter="locked">金鑰鎖</button>
+      <button class="cs-chip-btn" data-filter="sensitive">敏感</button>
+    </div>
+    <div id="treeContainer">載入中...</div>
+  </aside>
+
+  <!-- Middle: Structured Editor -->
+  <main class="cs-col" id="editorCol">
+    <div id="editorEmpty" style="color:var(--cs-muted);padding:32px;text-align:center;">
+      請從左側點選任一分類、專案或文章開始檢視與編輯。
+    </div>
+    <div id="editorBody" style="display:none;">
+      <section class="cs-sec">
+        <h3><span>基本資訊（detail.json）</span><span class="cs-pill" id="kindPill">project</span></h3>
+        <div class="cs-grid-2">
+          <div class="cs-field"><label>標題 (title)</label><input class="cs-input" id="f_title" /></div>
+          <div class="cs-field"><label>排序 (order)</label><input class="cs-input" id="f_order" type="number" /></div>
+          <div class="cs-field" style="grid-column:span 2;"><label>描述 (description)</label><input class="cs-input" id="f_desc" /></div>
+          <div class="cs-field"><label>日期 (date)</label><input class="cs-input" id="f_date" placeholder="YYYY-MM-DD" /></div>
+          <div class="cs-field"><label>版號 (version)</label><input class="cs-input" id="f_version" placeholder="v1.0.0" /></div>
+          <div class="cs-field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="cs-input" id="f_link" placeholder="https://..." /></div>
+          <div class="cs-field" style="grid-column:span 2;"><label>封面圖片 (cover — 建議填 .webp，預覽會自動 fallback 同名 .png)</label><input class="cs-input" id="f_cover" placeholder="cover.webp" /></div>
+        </div>
+      </section>
+
+      <section class="cs-sec">
+        <h3><span>Key、Tag 與顯示狀態（整合 Tracker）</span></h3>
+        <div class="tag-pills" id="tagPills"></div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+          <select class="cs-select" id="tagSelect"></select>
+          <input class="cs-input" id="tagDateInput" style="width:130px;" placeholder="到期日 YYYY-MM-DD" />
+          <button class="cs-btn small primary" id="addTagBtn">+ 新增標籤</button>
+        </div>
+        <div class="cs-grid-2">
+          <div class="cs-field">
+            <label>存取金鑰 (required_key)</label>
+            <input class="cs-input" id="f_key" list="knownKeysList" placeholder="留空表示公開" />
+            <datalist id="knownKeysList"></datalist>
+          </div>
+          <div class="cs-field">
+            <label>鎖定模式 (lock_mode)</label>
+            <input class="cs-input" id="f_lock_mode" placeholder="如 strict / soft（留空預設）" />
+          </div>
+        </div>
+        <div class="cs-toggles">
+          <label class="cs-toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
+          <label class="cs-toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+          <label class="cs-toggle"><input type="checkbox" id="f_sensitive" /> 敏感內容 (sensitive)</label>
+        </div>
+      </section>
+
+      <section class="cs-sec">
+        <h3>
+          <span>資料夾媒體縮圖（點選設為封面，含 _ori 原圖保護標記）</span>
+          <span class="cs-pill" id="mediaCountPill">0 張</span>
+        </h3>
+        <div class="media-grid" id="mediaGrid"></div>
+      </section>
+
+      <section class="cs-sec" id="mdSection" style="display:none;">
+        <h3>
+          <span id="mdFileTitle">文章內文（Markdown）</span>
+          <div style="display:flex;gap:6px;">
+            <button class="cs-btn small" id="insImgBtn">插入選中圖片</button>
+            <button class="cs-btn small" id="insMaskBtn">插入 ??[...]??</button>
+          </div>
+        </h3>
+        <textarea class="cs-textarea" id="f_md"></textarea>
+      </section>
+    </div>
+  </main>
+
+  <!-- Right: Real style.css Live Preview -->
+  <section class="cs-col cs-col-preview">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <strong style="font-size:13px;color:var(--cs-accent);">主站樣式即時預覽（套用真實 style.css）</strong>
+      <span class="cs-pill" id="previewStatusPill">待選取</span>
+    </div>
+    <div class="preview-stage" id="previewStage">
+      <div id="previewCardMount"></div>
+      <article class="preview-article" id="previewArticleMount"></article>
+    </div>
+  </section>
+</div>
+
+<!-- Confirmation Diff Modal -->
+<div class="modal-bg" id="confirmModal">
+  <div class="modal-box">
+    <h3 style="margin:0 0 8px;font-size:15px;">確認套用修改（系統將自動建立備份）</h3>
+    <div id="diffSummary" style="font-size:12.5px;color:var(--cs-muted);margin-bottom:8px;"></div>
+    <div id="diffFieldsMount"></div>
+    <div id="diffRawMount"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button class="cs-btn" id="cancelConfirmBtn">取消</button>
+      <button class="cs-btn primary" id="applyConfirmBtn">確認套用修改</button>
+    </div>
+  </div>
+</div>
+
+<div class="cs-toast" id="toast"></div>
+
+<script>
+const CSRF = "__CSRF_TOKEN__";
+const $ = (id) => document.getElementById(id);
+
+let treeData = null;
+let currentItem = null;
+let draftDetail = null;
+let draftMd = null;
+let selectedMediaWebp = "";
+let activeFilter = "all";
+let isDirty = false;
+
+let undoStack = [];
+let redoStack = [];
+let lastSnapshot = null;
+let histTimer = null;
+const MAX_HISTORY = 50;
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+function toast(msg, isErr = false) {
+  const el = $("toast"); el.textContent = msg; el.className = "cs-toast show" + (isErr ? " err" : "");
+  clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = "cs-toast"; }, 2800);
+}
+function snapshotStr() { return JSON.stringify({ detail: draftDetail, md: draftMd }); }
+function updateUndoButtons() {
+  $("undoBtn").disabled = undoStack.length === 0;
+  $("redoBtn").disabled = redoStack.length === 0;
+}
+function resetHistory() {
+  undoStack = []; redoStack = [];
+  lastSnapshot = snapshotStr();
+  updateUndoButtons();
+}
+function commitHistory() {
+  clearTimeout(histTimer);
+  if (!draftDetail) return;
+  const cur = snapshotStr();
+  if (lastSnapshot !== null && cur !== lastSnapshot) {
+    undoStack.push(lastSnapshot);
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack = [];
+    lastSnapshot = cur;
+    updateUndoButtons();
+  }
+}
+function scheduleHistory() { clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 250); }
+function setDirty(flag) {
+  isDirty = flag;
+  const pill = $("dirtyPill");
+  pill.textContent = flag ? "有未儲存變更" : "已同步";
+  pill.className = "cs-pill " + (flag ? "dirty" : "saved");
+  $("saveBtn").disabled = !flag || !currentItem;
+}
+function markChanged() { setDirty(true); scheduleHistory(); renderPreview(); }
+
+function performUndo() {
+  commitHistory();
+  if (!undoStack.length) return;
+  const prev = undoStack.pop();
+  redoStack.push(lastSnapshot);
+  lastSnapshot = prev;
+  const parsed = JSON.parse(prev);
+  draftDetail = parsed.detail; draftMd = parsed.md;
+  populateEditor(); setDirty(true); updateUndoButtons(); renderPreview();
+  toast("已復原上一步");
+}
+function performRedo() {
+  if (!redoStack.length) return;
+  const next = redoStack.pop();
+  undoStack.push(lastSnapshot);
+  lastSnapshot = next;
+  const parsed = JSON.parse(next);
+  draftDetail = parsed.detail; draftMd = parsed.md;
+  populateEditor(); setDirty(true); updateUndoButtons(); renderPreview();
+  toast("已重做");
+}
+
+function tagColor(rawTag) {
+  const base = String(rawTag || "").split(":")[0].toUpperCase();
+  const map = (treeData && treeData.status_tags) || {};
+  const entry = map[base];
+  if (typeof entry === "string" && entry.startsWith("#")) return entry;
+  if (entry && typeof entry.color === "string" && entry.color.startsWith("#")) return entry.color;
+  return "#334155";
+}
+
+function matchesFilter(node) {
+  const q = $("treeSearch").value.trim().toLowerCase();
+  if (activeFilter === "pinned" && !node.pinned) return false;
+  if (activeFilter === "hidden" && !node.hidden) return false;
+  if (activeFilter === "locked" && !node.required_key) return false;
+  if (activeFilter === "sensitive" && !node.sensitive) return false;
+  if (!q) return true;
+  const hay = [node.title, node.folder, node.description, ...(node.tags || [])].join(" ").toLowerCase();
+  return hay.includes(q);
+}
+
+function renderNodeHtml(node, indentCls) {
+  const active = currentItem && currentItem.rel_path === node.rel_path ? " active" : "";
+  const thumb = node.cover_url
+    ? `<img class="tree-thumb" src="${esc(node.cover_url)}" alt="" />`
+    : `<div class="tree-thumb" style="display:grid;place-items:center;font-size:10px;color:#64748b;">${node.kind === "article" ? "MD" : "DIR"}</div>`;
+  const badges = [];
+  if (node.pinned) badges.push('<span class="mini-badge">📌</span>');
+  if (node.hidden) badges.push('<span class="mini-badge">🙈</span>');
+  if (node.required_key) badges.push(`<span class="mini-badge">🔑 ${esc(node.required_key)}</span>`);
+  if (node.sensitive) badges.push('<span class="mini-badge">⚠</span>');
+  if (node.pending_webp) badges.push('<span class="mini-badge" style="color:#fbbf24;">待轉WebP</span>');
+  return `
+    <div class="tree-node ${indentCls}${active}" data-open-path="${esc(node.rel_path)}">
+      ${thumb}
+      <div class="tree-meta">
+        <div class="tree-title">${esc(node.title)}</div>
+        ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
+      </div>
+    </div>`;
+}
+
+function renderTree() {
+  if (!treeData) return;
+  const chunks = [];
+  for (const cat of treeData.categories || []) {
+    const projHtml = [];
+    for (const p of cat.projects || []) {
+      const artHtml = (p.articles || []).filter(matchesFilter).map((a) => renderNodeHtml(a, "indent-2")).join("");
+      if (matchesFilter(p) || artHtml) {
+        projHtml.push(renderNodeHtml(p, "indent-1") + artHtml);
+      }
+    }
+    if (activeFilter === "all" || projHtml.length) {
+      chunks.push(`<div class="tree-cat">${renderNodeHtml(cat, "")}${projHtml.join("")}</div>`);
+    }
+  }
+  $("treeContainer").innerHTML = chunks.join("") || '<div style="color:var(--cs-muted);font-size:12px;">找不到符合條件的項目。</div>';
+  $("treeContainer").querySelectorAll("[data-open-path]").forEach((el) => {
+    el.addEventListener("click", () => selectItem(el.dataset.openPath));
+  });
+}
+
+function populateTagAndKeyControls() {
+  const tags = Object.keys((treeData && treeData.status_tags) || {});
+  $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+  $("knownKeysList").innerHTML = ((treeData && treeData.known_keys) || []).map((k) => `<option value="${esc(k)}"></option>`).join("");
+}
+
+function renderTagPills() {
+  const tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+  $("tagPills").innerHTML = tags.map((t, i) => `
+    <span class="tag-pill" style="background:${tagColor(t)}">
+      ${esc(t)} <button type="button" data-del-tag="${i}">×</button>
+    </span>`).join("") || '<span style="font-size:11.5px;color:var(--cs-muted);">尚未設定狀態標籤</span>';
+  $("tagPills").querySelectorAll("[data-del-tag]").forEach((b) => {
+    b.addEventListener("click", () => {
+      draftDetail.tags.splice(Number(b.dataset.delTag), 1);
+      if (!draftDetail.tags.length) delete draftDetail.tags;
+      renderTagPills(); markChanged();
+    });
+  });
+}
+
+function renderMediaGrid() {
+  const media = (currentItem && currentItem.media) || [];
+  $("mediaCountPill").textContent = `${media.length} 張`;
+  $("mediaGrid").innerHTML = media.map((m) => {
+    const isSel = (draftDetail.cover || "") === m.webp_name || (draftDetail.cover || "") === m.name;
+    const badge = m.is_ori
+      ? '<span class="media-badge ori">ORI 原圖</span>'
+      : (m.pending_webp ? '<span class="media-badge">待轉 WebP</span>' : '');
+    return `
+      <button type="button" class="media-card${isSel ? " selected" : ""}${m.is_ori ? " is-ori" : ""}" data-media-webp="${esc(m.webp_name)}" data-media-ori="${m.is_ori ? "1" : "0"}">
+        ${badge}
+        <img src="${esc(m.url)}" alt="" loading="lazy" />
+        <div class="media-cap" title="${esc(m.name)}">${esc(m.name)}</div>
+      </button>`;
+  }).join("") || '<div style="font-size:12px;color:var(--cs-muted);">此資料夾內目前沒有圖片。</div>';
+
+  $("mediaGrid").querySelectorAll(".media-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      if (card.dataset.mediaOri === "1") {
+        toast("含 _ori 的檔案為保留原圖，不建議直接設為公開封面", true);
+        return;
+      }
+      selectedMediaWebp = card.dataset.mediaWebp;
+      draftDetail.cover = selectedMediaWebp;
+      $("f_cover").value = selectedMediaWebp;
+      renderMediaGrid();
+      markChanged();
+    });
+  });
+}
+
+function populateEditor() {
+  if (!currentItem || !draftDetail) return;
+  $("editorEmpty").style.display = "none";
+  $("editorBody").style.display = "block";
+  $("activePathPill").textContent = currentItem.rel_path;
+  $("kindPill").textContent = currentItem.kind;
+
+  $("f_title").value = draftDetail.title ?? "";
+  $("f_order").value = draftDetail.order ?? "";
+  $("f_desc").value = draftDetail.description ?? "";
+  $("f_date").value = draftDetail.date ?? "";
+  $("f_version").value = draftDetail.version ?? "";
+  $("f_link").value = draftDetail.link ?? "";
+  $("f_cover").value = draftDetail.cover ?? "";
+  $("f_key").value = draftDetail.required_key ?? draftDetail.key ?? "";
+  $("f_lock_mode").value = draftDetail.lock_mode ?? "";
+  $("f_pinned").checked = Boolean(draftDetail.pinned);
+  $("f_hidden").checked = Boolean(draftDetail.hidden);
+  $("f_sensitive").checked = Boolean(draftDetail.sensitive);
+
+  renderTagPills();
+  renderMediaGrid();
+
+  const hasMd = currentItem.md_text !== null;
+  $("mdSection").style.display = hasMd ? "block" : "none";
+  if (hasMd) {
+    $("mdFileTitle").textContent = `文章內文（${currentItem.md_name}）`;
+    $("f_md").value = draftMd ?? "";
+  }
+
+  const bSel = $("backupSelect");
+  const backups = currentItem.backups || [];
+  bSel.innerHTML = `<option value="">備份 (${backups.length})</option>` +
+    backups.map((b) => `<option value="${esc(b.name)}">${esc(b.modified)}</option>`).join("");
+  $("restoreBtn").disabled = backups.length === 0;
+}
+
+function resolvePreviewImgUrl(raw) {
+  const s = String(raw || "").trim().split("#")[0];
+  if (!s) return "";
+  if (/^https?:\/\//i.test(s)) return s;
+  const clean = s.replace(/^\.\//, "");
+  if (clean.startsWith("projects/") || clean.startsWith("assets/")) return "/media/" + encodeURI(clean);
+  return "/media/" + encodeURI(`${currentItem.rel_path}/${clean}`);
+}
+
+function renderSimpleMd(md) {
+  const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let inCode = false;
+  for (const line of lines) {
+    if (line.trim().startsWith("```")) {
+      out.push(inCode ? "</code></pre>" : "<pre><code>");
+      inCode = !inCode;
+      continue;
+    }
+    if (inCode) { out.push(esc(line) + "\n"); continue; }
+    const h = line.match(/^(#{1,4})\s+(.+)$/);
+    if (h) { out.push(`<h${h[1].length}>${esc(h[2])}</h${h[1].length}>`); continue; }
+    let html = esc(line)
+      .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, url) => `<img src="${esc(resolvePreviewImgUrl(url))}" alt="${alt}" />`)
+      .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" rel="noreferrer">$1</a>')
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/`([^`]+)`/g, "<code>$1</code>");
+    if (line.trim()) out.push(`<p>${html}</p>`);
+  }
+  if (inCode) out.push("</code></pre>");
+  return out.join("\n");
+}
+
+function renderPreview() {
+  if (!currentItem || !draftDetail) return;
+  $("previewStatusPill").textContent = currentItem.kind === "article" ? "文章樣式預覽" : "目錄卡片預覽";
+  const coverUrl = draftDetail.cover ? resolvePreviewImgUrl(draftDetail.cover) : "";
+  const tagsHtml = (draftDetail.tags || []).map((t) => `<span class="tag-pill" style="background:${tagColor(t)};font-size:10.5px;">${esc(t)}</span>`).join(" ");
+  const flags = [
+    draftDetail.pinned ? "📌 置頂" : "",
+    draftDetail.hidden ? "🙈 隱藏" : "",
+    (draftDetail.required_key || draftDetail.key) ? `🔑 ${esc(draftDetail.required_key || draftDetail.key)}` : "",
+    draftDetail.sensitive ? "⚠ 敏感" : "",
+  ].filter(Boolean).join(" · ");
+
+  $("previewCardMount").innerHTML = `
+    <div class="preview-card-box">
+      ${coverUrl ? `<img class="preview-card-img" src="${esc(coverUrl)}" alt="" />` : ""}
+      <div class="preview-card-body">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px;">${tagsHtml}</div>
+        <div style="font-size:16px;font-weight:800;margin-bottom:4px;">${esc(draftDetail.title || currentItem.folder)}</div>
+        <div style="font-size:12.5px;opacity:.78;margin-bottom:6px;">${esc(draftDetail.description || "")}</div>
+        ${flags ? `<div style="font-size:11px;opacity:.7;">${flags}</div>` : ""}
+      </div>
+    </div>`;
+
+  $("previewArticleMount").innerHTML = currentItem.md_text !== null ? renderSimpleMd(draftMd || "") : "";
+}
+
+async function fetchTree() {
+  const res = await fetch("/api/tree", { cache: "no-store" });
+  treeData = await res.json();
+  populateTagAndKeyControls();
+  renderTree();
+}
+
+async function selectItem(relPath) {
+  if (isDirty && !confirm("目前項目有未儲存的修改，確定要切換嗎？")) return;
+  const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
+  const data = await res.json();
+  if (!res.ok) { toast(data.error || "載入失敗", true); return; }
+  currentItem = data;
+  draftDetail = JSON.parse(JSON.stringify(data.detail || {}));
+  draftMd = data.md_text;
+  resetHistory();
+  setDirty(false);
+  populateEditor();
+  renderTree();
+  renderPreview();
+}
+
+function setFieldVal(key, val, isNum = false) {
+  if (val === "" || val === null || val === undefined) delete draftDetail[key];
+  else draftDetail[key] = isNum ? Number(val) : val;
+  markChanged();
+}
+
+function bindEditorInputs() {
+  $("f_title").addEventListener("input", (e) => setFieldVal("title", e.target.value));
+  $("f_order").addEventListener("input", (e) => setFieldVal("order", e.target.value, true));
+  $("f_desc").addEventListener("input", (e) => setFieldVal("description", e.target.value));
+  $("f_date").addEventListener("input", (e) => setFieldVal("date", e.target.value.trim()));
+  $("f_version").addEventListener("input", (e) => setFieldVal("version", e.target.value.trim()));
+  $("f_link").addEventListener("input", (e) => setFieldVal("link", e.target.value.trim()));
+  $("f_cover").addEventListener("input", (e) => { setFieldVal("cover", e.target.value.trim()); renderMediaGrid(); });
+  $("f_key").addEventListener("input", (e) => { delete draftDetail.key; setFieldVal("required_key", e.target.value.trim()); });
+  $("f_lock_mode").addEventListener("input", (e) => setFieldVal("lock_mode", e.target.value.trim()));
+  $("f_pinned").addEventListener("change", (e) => { if (e.target.checked) draftDetail.pinned = true; else delete draftDetail.pinned; markChanged(); });
+  $("f_hidden").addEventListener("change", (e) => { if (e.target.checked) draftDetail.hidden = true; else delete draftDetail.hidden; markChanged(); });
+  $("f_sensitive").addEventListener("change", (e) => { if (e.target.checked) draftDetail.sensitive = true; else delete draftDetail.sensitive; markChanged(); });
+  $("f_md").addEventListener("input", (e) => { draftMd = e.target.value; markChanged(); });
+
+  $("addTagBtn").addEventListener("click", () => {
+    const base = $("tagSelect").value;
+    const dt = $("tagDateInput").value.trim();
+    if (!base) return;
+    const tag = dt ? `${base}:${dt}` : base;
+    draftDetail.tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+    if (!draftDetail.tags.includes(tag)) draftDetail.tags.push(tag);
+    $("tagDateInput").value = "";
+    renderTagPills(); markChanged();
+  });
+
+  $("insImgBtn").addEventListener("click", () => {
+    const name = selectedMediaWebp || draftDetail.cover || "image.webp";
+    const ta = $("f_md");
+    const pos = ta.selectionStart ?? ta.value.length;
+    const snippet = `![說明](${name})`;
+    ta.value = ta.value.slice(0, pos) + snippet + ta.value.slice(pos);
+    draftMd = ta.value; markChanged();
+  });
+  $("insMaskBtn").addEventListener("click", () => {
+    const ta = $("f_md");
+    const pos = ta.selectionStart ?? ta.value.length;
+    const snippet = '??[KEY] "提示文字" 隱藏內容 ??';
+    ta.value = ta.value.slice(0, pos) + snippet + ta.value.slice(pos);
+    draftMd = ta.value; markChanged();
+  });
+}
+
+function renderColorDiff(diffText) {
+  if (!diffText) return "";
+  const html = diffText.split("\n").map((line) => {
+    if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="diff-add">${esc(line)}</span>`;
+    if (line.startsWith("-") && !line.startsWith("---")) return `<span class="diff-del">${esc(line)}</span>`;
+    if (line.startsWith("@@") || line.startsWith("---") || line.startsWith("+++")) return `<span class="diff-hdr">${esc(line)}</span>`;
+    return esc(line);
+  }).join("\n");
+  return `<pre class="diff-pre">${html}</pre>`;
+}
+
+$("saveBtn").addEventListener("click", async () => {
+  commitHistory();
+  const res = await fetch("/api/diff", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
+    body: JSON.stringify({ rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd }),
+  });
+  const diff = await res.json();
+  if (!res.ok) { toast(diff.error || "差異檢查失敗", true); return; }
+  if (!diff.has_changes) { setDirty(false); toast("檔案與磁碟內容相同，沒有需要套用的變更"); return; }
+
+  $("diffSummary").innerHTML = `將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
+    (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "");
+
+  if (diff.field_changes && diff.field_changes.length) {
+    $("diffFieldsMount").innerHTML = `<table class="diff-table"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
+      diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") +
+      `</tbody></table>`;
+  } else {
+    $("diffFieldsMount").innerHTML = "";
+  }
+  $("diffRawMount").innerHTML = renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
+  $("confirmModal").classList.add("open");
+});
+
+$("cancelConfirmBtn").addEventListener("click", () => $("confirmModal").classList.remove("open"));
+$("applyConfirmBtn").addEventListener("click", async () => {
+  $("confirmModal").classList.remove("open");
+  const res = await fetch("/api/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
+    body: JSON.stringify({ rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd }),
+  });
+  const data = await res.json();
+  if (!res.ok) { toast(data.error || "套用失敗", true); return; }
+  // Auto-refresh tool state to latest disk snapshot
+  treeData = data.tree;
+  currentItem = data.item;
+  draftDetail = JSON.parse(JSON.stringify(data.item.detail || {}));
+  draftMd = data.item.md_text;
+  resetHistory();
+  setDirty(false);
+  populateTagAndKeyControls();
+  populateEditor();
+  renderTree();
+  renderPreview();
+  toast(`已套用並自動更新（備份：${data.backup_name}）`);
+});
+
+$("restoreBtn").addEventListener("click", async () => {
+  const bname = $("backupSelect").value;
+  if (!bname) { toast("請先從下拉選單選擇要還原的備份", true); return; }
+  if (!confirm(`確定要還原備份 ${bname} 嗎？（目前內容也會先自動備份）`)) return;
+  const res = await fetch("/api/restore", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
+    body: JSON.stringify({ rel_path: currentItem.rel_path, backup_name: bname }),
+  });
+  const data = await res.json();
+  if (!res.ok) { toast(data.error || "還原失敗", true); return; }
+  treeData = data.tree; currentItem = data.item;
+  draftDetail = JSON.parse(JSON.stringify(data.item.detail || {}));
+  draftMd = data.item.md_text;
+  resetHistory(); setDirty(false); populateEditor(); renderTree(); renderPreview();
+  toast("已還原備份並重新整理");
+});
+
+$("rebuildBtn").addEventListener("click", async () => {
+  $("rebuildBtn").disabled = true;
+  toast("正在執行 generate_projects.py --skip-github...");
+  try {
+    const res = await fetch("/api/rebuild", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
+      body: "{}",
+    });
+    const data = await res.json();
+    if (data.tree) { treeData = data.tree; renderTree(); }
+    if (currentItem) await selectItem(currentItem.rel_path);
+    toast(data.ok ? "快取與縮圖重建完成並已重新整理！" : "重建失敗，請檢查終端機輸出", !data.ok);
+  } finally {
+    $("rebuildBtn").disabled = false;
+  }
+});
+
+$("refreshBtn").addEventListener("click", async () => {
+  await fetchTree();
+  if (currentItem && !isDirty) await selectItem(currentItem.rel_path);
+  toast("已重新整理最新狀態");
+});
+
+$("previewThemeBtn").addEventListener("click", () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+});
+
+$("undoBtn").addEventListener("click", performUndo);
+$("redoBtn").addEventListener("click", performRedo);
+document.addEventListener("keydown", (e) => {
+  const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+  if (tag === "input" || tag === "textarea") return;
+  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+    const k = e.key.toLowerCase();
+    if (k === "z" && !e.shiftKey) { e.preventDefault(); performUndo(); }
+    else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); performRedo(); }
+  }
+});
+
+$("treeSearch").addEventListener("input", renderTree);
+$("filterBar").querySelectorAll("[data-filter]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeFilter = btn.dataset.filter;
+    $("filterBar").querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+    renderTree();
+  });
+});
+
+bindEditorInputs();
+fetchTree();
+</script>
+</body>
+</html>

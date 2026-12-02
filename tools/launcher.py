@@ -67,6 +67,16 @@ WEB_TOOLS = [
         'supports_port_and_no_open': True,
         'tag': '媒體檢查',
     },
+    {
+        'id': 'content_studio',
+        'num': '5',
+        'name': 'Content Studio',
+        'desc': '文章與專案視覺化管理、封面縮圖挑選、Key/Tag 整合、真實 style.css 預覽與差異確認存檔',
+        'module': 'tools.content_studio.content_studio',
+        'base_args': [],
+        'supports_port_and_no_open': True,
+        'tag': '圖文管理',
+    },
 ]
 
 CLI_TASKS = {
@@ -102,6 +112,8 @@ CLI_SHORTCUTS = {
     'config': 'config_editor',
     'tracker': 'tracker',
     'exif': 'check_exif',
+    'content': 'content_studio',
+    'cms': 'content_studio',
 }
 
 MAX_TASK_OUTPUT_CHARS = 200_000
