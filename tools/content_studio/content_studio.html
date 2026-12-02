@@ -57,22 +57,15 @@
   .btn:disabled { opacity: .4; cursor: not-allowed; }
 
   /* Resizable & Collapsible 3-Pane Workspace */
-  .workspace {
-    flex: 1; min-height: 0; display: flex; overflow: hidden; width: 100%;
-  }
+  .workspace { flex: 1; min-height: 0; display: flex; overflow: hidden; width: 100%; }
   .col-left {
     width: var(--left-w); flex-shrink: 0; height: 100%; overflow-y: auto;
-    border-right: 1px solid var(--border); padding: 10px; background: #12161f;
+    border-right: 1px solid var(--border); padding: 10px 10px 120px; background: #12161f;
     display: flex; flex-direction: column; gap: 8px; transition: width .16s ease, padding .16s ease;
   }
   .col-left.collapsed { width: 0; padding: 0; border-right: 0; overflow: hidden; }
-  .col-main {
-    flex: 1; min-width: 320px; height: 100%; overflow-y: auto; padding: 12px;
-  }
-  .col-resizer {
-    width: 6px; flex-shrink: 0; cursor: col-resize; background: var(--border);
-    transition: background .15s; position: relative;
-  }
+  .col-main { flex: 1; min-width: 320px; height: 100%; overflow-y: auto; padding: 12px 12px 120px; }
+  .col-resizer { width: 6px; flex-shrink: 0; cursor: col-resize; background: var(--border); transition: background .15s; }
   .col-resizer:hover, .col-resizer.dragging { background: var(--accent); }
   .col-preview {
     width: var(--preview-w); min-width: 260px; max-width: 68vw; flex-shrink: 0; height: 100%;
@@ -82,11 +75,8 @@
   body.resizing-col iframe#previewFrame { pointer-events: none; }
 
   /* Left Sidebar Mode Bar & Draggable Palette */
-  .left-mode-bar {
-    display: flex; align-items: center; gap: 5px; flex-shrink: 0;
-    padding-bottom: 8px; border-bottom: 1px solid var(--border);
-  }
-  .palette-list { display: flex; flex-direction: column; gap: 6px; }
+  .left-mode-bar { display: flex; align-items: center; gap: 5px; flex-shrink: 0; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+  .palette-list { display: flex; flex-direction: column; gap: 6px; padding-bottom: 40px; }
   .palette-item {
     display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
     background: var(--panel); border: 1px solid var(--border); cursor: grab; user-select: none;
@@ -128,25 +118,53 @@
   .tree-children.collapsed { display: none; }
   .tree-thumb {
     width: 26px; height: 26px; border-radius: 5px; object-fit: cover; flex-shrink: 0;
-    background: #222938; border: 1px solid var(--border);
+    background: #1c2333; border: 1px solid var(--border);
+    display: inline-flex; align-items: center; justify-content: center; color: #94a3b8;
   }
   .tree-meta { flex: 1; min-width: 0; }
   .tree-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .tree-badges { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 2px; }
   .mini { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--field); color: var(--muted); border: 1px solid var(--border); }
 
-  /* Collapsible Editor Sections */
-  .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
-  .sec-head {
-    margin: 0; padding: 11px 14px; font-size: 13px; color: var(--accent);
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    cursor: pointer; user-select: none; background: rgba(255,255,255,0.015);
+  /* Two Visually Distinct Collapsible Zones: Common Settings (Top) vs Article Blocks (Bottom) */
+  .zone-card {
+    border-radius: 12px; margin-bottom: 14px; overflow: hidden;
+    border: 1.5px solid var(--border); background: #131823;
   }
-  .sec-head:hover { background: rgba(56,189,248,0.06); }
+  .zone-card.zone-common {
+    border-color: rgba(129, 140, 248, 0.45);
+    background: linear-gradient(180deg, rgba(99, 102, 241, 0.08), rgba(19, 24, 35, 0.96) 90px);
+  }
+  .zone-card.zone-blocks {
+    border-color: rgba(56, 189, 248, 0.45);
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.07), rgba(19, 24, 35, 0.96) 90px);
+  }
+  .zone-head {
+    margin: 0; padding: 11px 14px; font-size: 13.5px; font-weight: 800;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    cursor: pointer; user-select: none;
+  }
+  .zone-common > .zone-head { color: #a5b4fc; background: rgba(99, 102, 241, 0.12); border-bottom: 1px solid rgba(129, 140, 248, 0.22); }
+  .zone-blocks > .zone-head { color: #7dd3fc; background: rgba(56, 189, 248, 0.11); border-bottom: 1px solid rgba(56, 189, 248, 0.22); }
+  .zone-body { padding: 12px; }
+  .zone-card.collapsed > .zone-body { display: none; }
+  .zone-card.collapsed > .zone-head { border-bottom: 0; }
+  .zone-chev { display: inline-flex; width: 14px; height: 14px; transition: transform .18s; transform: rotate(90deg); }
+  .zone-card.collapsed .zone-chev { transform: rotate(0deg); }
+
+  /* Collapsible Sub-Sections inside Common Zone */
+  .sec { background: rgba(23, 27, 36, 0.92); border: 1px solid rgba(129, 140, 248, 0.24); border-radius: 9px; margin-bottom: 10px; overflow: hidden; }
+  .sec:last-child { margin-bottom: 0; }
+  .sec-head {
+    margin: 0; padding: 9px 12px; font-size: 12.5px; color: #c7d2fe;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    cursor: pointer; user-select: none; background: rgba(129, 140, 248, 0.05);
+  }
+  .sec-head:hover { background: rgba(129, 140, 248, 0.11); }
   .sec-head-left { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; }
-  .sec-chev { display: inline-flex; width: 13px; height: 13px; transition: transform .18s; transform: rotate(90deg); }
+  .sec-chev { display: inline-flex; width: 12px; height: 12px; transition: transform .18s; transform: rotate(90deg); }
   .sec.collapsed .sec-chev { transform: rotate(0deg); }
-  .sec-body { padding: 12px 14px; border-top: 1px solid rgba(148,163,184,0.1); }
+  .sec-body { padding: 11px 12px; border-top: 1px solid rgba(129, 140, 248, 0.14); }
   .sec.collapsed .sec-body { display: none; }
 
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
@@ -208,18 +226,17 @@
   }
   .media-del:hover { background: #ef4444; color: #fff; }
 
-  /* Visual Block Cards + Highlight Wrapper Brackets + Drag Drop Indicator */
-  .visual-blocks-list { display: flex; flex-direction: column; gap: 8px; min-height: 80px; }
+  /* Visual Block Cards + Drag Reorder + Inline Quick Bar */
+  .visual-blocks-list { display: flex; flex-direction: column; gap: 8px; min-height: 90px; padding-bottom: 40px; }
   .visual-blocks-list.drag-over-empty { outline: 2px dashed var(--accent); border-radius: 10px; background: rgba(56,189,248,0.06); }
   .vblock {
     background: #141923; border: 1px solid var(--border); border-radius: 9px; padding: 10px 11px;
-    display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, box-shadow .15s;
+    display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, opacity .15s;
   }
+  .vblock.dragging-card { opacity: 0.4; }
   .vblock.drop-before { border-top: 3px solid var(--accent); }
   .vblock.drop-after { border-bottom: 3px solid var(--accent); }
-  .vblock.in-highlight {
-    margin-left: 16px; border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, 0.045);
-  }
+  .vblock.in-highlight { margin-left: 16px; border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, 0.045); }
   .vblock.hl-start {
     border: 1.5px solid rgba(245, 158, 11, 0.65); border-bottom-style: dashed;
     background: linear-gradient(180deg, rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.04));
@@ -235,6 +252,11 @@
     padding-bottom: 6px; border-bottom: 1px solid rgba(148,163,184,0.12);
   }
   .vblock.hl-end .vblock-head { padding-bottom: 0; border-bottom: 0; }
+  .drag-grip {
+    display: inline-flex; align-items: center; justify-content: center; padding: 2px 5px;
+    color: var(--muted); cursor: grab; user-select: none; font-size: 13px; border-radius: 4px;
+  }
+  .drag-grip:hover { background: rgba(255,255,255,0.08); color: #fff; }
   .vblock-badge {
     display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700;
     padding: 3px 9px; border-radius: 999px; white-space: nowrap;
@@ -244,13 +266,23 @@
   .vblock-badge.secret { background: rgba(245,158,11,0.16); color: #fcd34d; border-color: rgba(245,158,11,0.35); }
   .vblock-badge.tabs { background: rgba(168,85,247,0.16); color: #d8b4fe; border-color: rgba(168,85,247,0.35); }
   .vblock-badge.hl { background: rgba(245,158,11,0.22); color: #fde68a; border-color: rgba(245,158,11,0.55); }
+  .vblock-badge.code { background: rgba(148,163,184,0.16); color: #e2e8f0; border-color: rgba(148,163,184,0.4); }
   .vblock-actions { display: flex; gap: 4px; }
 
-  /* Gallery & Figure Row with Live Thumbnail + Folder Dropdown */
+  .inline-bar { display: flex; gap: 4px; flex-wrap: wrap; }
+  .inline-bar button {
+    font-size: 10.5px; padding: 2px 6px; border-radius: 5px; border: 1px solid var(--border);
+    background: rgba(255,255,255,0.03); color: var(--muted); cursor: pointer;
+  }
+  .inline-bar button:hover { border-color: var(--accent); color: #fff; }
+
+  /* Gallery & Figure Row with Live Thumbnail + Folder Dropdown + Drag Reorder */
   .gal-row {
-    display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center;
+    display: grid; grid-template-columns: 20px 44px 1fr auto; gap: 7px; align-items: center;
     padding: 6px 8px; border-radius: 7px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);
   }
+  .gal-row.gal-drop-before { border-top: 2px solid var(--accent); }
+  .gal-row.gal-drop-after { border-bottom: 2px solid var(--accent); }
   .gal-thumb {
     width: 44px; height: 44px; border-radius: 6px; object-fit: cover;
     background: #0c1017; border: 1px solid var(--border); display: block;
@@ -260,13 +292,10 @@
   /* Right Preview Iframe + Key Simulator */
   .pv-toolbar {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
-    flex-shrink: 0;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; flex-shrink: 0;
   }
   .pv-key-checks { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; margin-top: 4px; }
-  iframe#previewFrame {
-    flex: 1; width: 100%; border: 1px solid var(--border); border-radius: 10px; background: #0f141c;
-  }
+  iframe#previewFrame { flex: 1; width: 100%; border: 1px solid var(--border); border-radius: 10px; background: #0f141c; }
 
   /* Confirmation Modal */
   .modal-bg { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0.72); display: none; place-items: center; padding: 20px; }
@@ -330,7 +359,6 @@
       </button>
     </div>
 
-    <!-- Mode 1: Article Tree -->
     <div id="sidebarTreeView" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;">
       <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
       <div class="filter-bar" id="filterBar">
@@ -346,108 +374,118 @@
       <div id="treeContainer">載入中...</div>
     </div>
 
-    <!-- Mode 2: Draggable Block Palette -->
     <div id="sidebarPaletteView" style="display:none;flex-direction:column;gap:6px;flex:1;min-height:0;">
       <div style="font-size:11px;color:var(--muted);line-height:1.45;">
-        拖曳任一積木到中間文章區即可插入至指定位置，或直接點擊加入至文末。
+        拖曳積木到中間文章區插入，或點擊直接加入文末。
       </div>
       <div class="palette-list" id="paletteList"></div>
     </div>
   </aside>
 
-  <!-- Middle: Collapsible Editor Sections -->
+  <!-- Middle: Two Visually Distinct Collapsible Zones -->
   <main class="col-main">
     <div id="editorEmpty" style="color:var(--muted);padding:32px;text-align:center;">
       請從左側「文章目錄」點選任一分類、專案或文章開始編輯。
     </div>
     <div id="editorBody" style="display:none;">
-      <section class="sec" data-sec-id="basic">
-        <h3 class="sec-head">
-          <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>基本資訊（detail.json）</span>
+
+      <!-- TOP ZONE: Common Settings (Indigo Theme, Collapsible as a Whole + Per Sub-Section) -->
+      <div class="zone-card zone-common" id="zoneCommon">
+        <div class="zone-head">
+          <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="sysControl"></span>通用設定區（基本資訊・Key／Tag／敏感・媒體管理）</span>
           <span class="pill" id="kindPill">project</span>
-        </h3>
-        <div class="sec-body">
-          <div class="grid-2">
-            <div class="field"><label>標題 (title)</label><input class="inp" id="f_title" /></div>
-            <div class="field"><label>排序 (order)</label><input class="inp" id="f_order" type="number" /></div>
-            <div class="field" style="grid-column:span 2;"><label>描述 (description)</label><input class="inp" id="f_desc" /></div>
-            <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
-            <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
-            <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
-            <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><input class="inp" id="f_cover" placeholder="cover.webp" /></div>
-          </div>
         </div>
-      </section>
+        <div class="zone-body">
+          <section class="sec" data-sec-id="basic">
+            <h3 class="sec-head">
+              <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>基本資訊（detail.json）</span>
+            </h3>
+            <div class="sec-body">
+              <div class="grid-2">
+                <div class="field"><label>標題 (title)</label><input class="inp" id="f_title" /></div>
+                <div class="field"><label>排序 (order)</label><input class="inp" id="f_order" type="number" /></div>
+                <div class="field" style="grid-column:span 2;"><label>描述 (description)</label><input class="inp" id="f_desc" /></div>
+                <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
+                <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
+                <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
+                <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><input class="inp" id="f_cover" placeholder="cover.webp" /></div>
+              </div>
+            </div>
+          </section>
 
-      <section class="sec" data-sec-id="meta">
-        <h3 class="sec-head">
-          <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>Key、Tag 與多重敏感警告（整合 Tracker）</span>
-        </h3>
-        <div class="sec-body">
-          <div class="pills-wrap" id="tagPills"></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-            <select class="sel" id="tagSelect"></select>
-            <input class="inp" id="tagDateInput" style="width:130px;" placeholder="到期日 YYYY-MM-DD" />
-            <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
-          </div>
-          <div class="grid-2" style="margin-bottom:10px;">
-            <div class="field">
-              <label>存取金鑰 (required_key)</label>
-              <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開" />
-              <datalist id="knownKeysList"></datalist>
+          <section class="sec" data-sec-id="meta">
+            <h3 class="sec-head">
+              <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>Key、Tag 與多重敏感警告（整合 Tracker）</span>
+            </h3>
+            <div class="sec-body">
+              <div class="pills-wrap" id="tagPills"></div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+                <select class="sel" id="tagSelect"></select>
+                <input class="inp" id="tagDateInput" style="width:130px;" placeholder="到期日 YYYY-MM-DD" />
+                <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
+              </div>
+              <div class="grid-2" style="margin-bottom:10px;">
+                <div class="field">
+                  <label>存取金鑰 (required_key)</label>
+                  <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開" />
+                  <datalist id="knownKeysList"></datalist>
+                </div>
+                <div class="field">
+                  <label>鎖定模式 (lock_mode)</label>
+                  <input class="inp" id="f_lock_mode" placeholder="如 visible / hidden" />
+                </div>
+              </div>
+              <div style="margin-bottom:8px;">
+                <label style="font-size:11.5px;color:var(--muted);font-weight:600;display:block;margin-bottom:6px;">多重敏感頁面警告（sensitive，對齊 site_config.json）</label>
+                <div class="sens-list" id="sensList"></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <select class="sel" id="sensSelect"></select>
+                  <input class="inp" id="sensBypassInput" style="flex:1;min-width:140px;" placeholder="選填略過條件 bypass（留空=一律警告）" />
+                  <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
+                </div>
+              </div>
+              <div class="toggles">
+                <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
+                <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+              </div>
             </div>
-            <div class="field">
-              <label>鎖定模式 (lock_mode)</label>
-              <input class="inp" id="f_lock_mode" placeholder="如 visible / hidden" />
+          </section>
+
+          <section class="sec" data-sec-id="media">
+            <h3 class="sec-head">
+              <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>資料夾媒體管理（加圖／刪圖／設為封面）</span>
+              <span class="pill" id="mediaCountPill">0 張</span>
+            </h3>
+            <div class="sec-body">
+              <div class="dropzone" id="mediaDropzone">
+                <span>拖曳圖片到此，或點擊上傳至目前資料夾</span>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <label class="toggle" style="padding:3px 8px;font-size:11px;"><input type="checkbox" id="uploadAsOri" /> 存為 _ori_ 原圖</label>
+                  <input type="file" id="mediaFileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.svg" multiple style="display:none;" />
+                  <button type="button" class="btn small primary" id="uploadMediaBtn">+ 加圖</button>
+                </div>
+              </div>
+              <div class="media-grid" id="mediaGrid"></div>
             </div>
-          </div>
-          <div style="margin-bottom:8px;">
-            <label style="font-size:11.5px;color:var(--muted);font-weight:600;display:block;margin-bottom:6px;">多重敏感頁面警告（sensitive，對齊 site_config.json）</label>
-            <div class="sens-list" id="sensList"></div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <select class="sel" id="sensSelect"></select>
-              <input class="inp" id="sensBypassInput" style="flex:1;min-width:140px;" placeholder="選填略過條件 bypass（留空=一律警告）" />
-              <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
-            </div>
-          </div>
-          <div class="toggles">
-            <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
-            <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
-          </div>
+          </section>
         </div>
-      </section>
+      </div>
 
-      <section class="sec" data-sec-id="media">
-        <h3 class="sec-head">
-          <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>資料夾媒體管理（加圖／刪圖／設為封面）</span>
-          <span class="pill" id="mediaCountPill">0 張</span>
-        </h3>
-        <div class="sec-body">
-          <div class="dropzone" id="mediaDropzone">
-            <span>拖曳圖片到此，或點擊上傳至目前資料夾</span>
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <label class="toggle" style="padding:3px 8px;font-size:11px;"><input type="checkbox" id="uploadAsOri" /> 存為 _ori_ 原圖</label>
-              <input type="file" id="mediaFileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.svg" multiple style="display:none;" />
-              <button type="button" class="btn small primary" id="uploadMediaBtn">+ 加圖</button>
-            </div>
-          </div>
-          <div class="media-grid" id="mediaGrid"></div>
-        </div>
-      </section>
-
-      <section class="sec" id="mdSection" data-sec-id="md" style="display:none;">
-        <h3 class="sec-head">
-          <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span><span id="mdFileTitle">文章內文（Markdown）</span></span>
+      <!-- BOTTOM ZONE: Article Visual Blocks (Cyan Theme, Collapsible) -->
+      <div class="zone-card zone-blocks" id="mdSection" style="display:none;">
+        <div class="zone-head">
+          <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="docIcon"></span><span id="mdFileTitle">文章積木編輯區（Markdown）</span></span>
           <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
             <button type="button" class="btn small active-mode" id="modeBlocksBtn"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
             <button type="button" class="btn small" id="modeRawBtn"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
           </div>
-        </h3>
-        <div class="sec-body">
+        </div>
+        <div class="zone-body">
           <div id="visualBlocksMount" class="visual-blocks-list"></div>
           <textarea class="ta" id="f_md" style="display:none;"></textarea>
         </div>
-      </section>
+      </div>
+
     </div>
   </main>
 
@@ -502,7 +540,7 @@ let activeFilter = "all";
 let isDirty = false;
 let previewReady = false;
 let previewTheme = "dark";
-let sidebarMode = "tree"; // "tree" | "palette"
+let sidebarMode = "tree";
 let sidebarCollapsed = false;
 let collapsedPaths = new Set();
 let unlockedCustomKeys = new Set();
@@ -592,7 +630,7 @@ function resolveMediaPreviewSrc(rawSrc) {
   const s = String(rawSrc || "").trim();
   if (!s) return "";
   if (/^(https?:|data:|\/media\/)/i.test(s)) return s;
-  const clean = s.split("#")[0].replace(/^\.\//, "");
+  const clean = s.split("#")[0].split("?")[0].replace(/^\.\//, "");
   if (clean.startsWith("projects/") || clean.startsWith("assets/")) return "/media/" + encodeURI(clean);
   const rel = currentItem ? currentItem.rel_path : "";
   return "/media/" + encodeURI((rel ? rel + "/" : "") + clean);
@@ -615,7 +653,7 @@ function folderImageSelectOptions(currentSrc) {
   return opts.join("");
 }
 
-/* ---- Sidebar Collapse & Mode Switch (Tree <-> Block Palette) ---- */
+/* ---- Sidebar Collapse & Mode Switch ---- */
 function setSidebarMode(mode) {
   sidebarMode = mode === "palette" ? "palette" : "tree";
   $("tabTreeBtn").classList.toggle("active-mode", sidebarMode === "tree");
@@ -624,7 +662,6 @@ function setSidebarMode(mode) {
   $("sidebarPaletteView").style.display = sidebarMode === "palette" ? "flex" : "none";
   $("switchSidebarModeLabel").textContent = sidebarMode === "tree" ? "積木面板" : "文章目錄";
 }
-
 function setSidebarCollapsed(flag) {
   sidebarCollapsed = Boolean(flag);
   $("leftSidebar").classList.toggle("collapsed", sidebarCollapsed);
@@ -632,7 +669,6 @@ function setSidebarCollapsed(flag) {
   const ico = $("toggleSidebarBtn").querySelector(".ico-svg");
   if (ico) ico.style.transform = sidebarCollapsed ? "rotate(180deg)" : "";
 }
-
 $("toggleSidebarBtn").addEventListener("click", () => setSidebarCollapsed(!sidebarCollapsed));
 $("switchSidebarModeBtn").addEventListener("click", () => {
   if (sidebarCollapsed) setSidebarCollapsed(false);
@@ -650,10 +686,7 @@ $("tabPaletteBtn").addEventListener("click", () => setSidebarMode("palette"));
   const resizer = $("previewResizer");
   let dragging = false;
   resizer.addEventListener("mousedown", (e) => {
-    e.preventDefault();
-    dragging = true;
-    resizer.classList.add("dragging");
-    document.body.classList.add("resizing-col");
+    e.preventDefault(); dragging = true; resizer.classList.add("dragging"); document.body.classList.add("resizing-col");
   });
   window.addEventListener("mousemove", (e) => {
     if (!dragging) return;
@@ -662,9 +695,7 @@ $("tabPaletteBtn").addEventListener("click", () => setSidebarMode("palette"));
   });
   window.addEventListener("mouseup", () => {
     if (!dragging) return;
-    dragging = false;
-    resizer.classList.remove("dragging");
-    document.body.classList.remove("resizing-col");
+    dragging = false; resizer.classList.remove("dragging"); document.body.classList.remove("resizing-col");
     try {
       const w = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--preview-w"), 10);
       if (w) localStorage.setItem("azu_cs_preview_w", String(w));
@@ -672,23 +703,25 @@ $("tabPaletteBtn").addEventListener("click", () => setSidebarMode("palette"));
   });
 })();
 
-/* ---- Collapsible Editor Sections ---- */
+/* ---- Collapsible Zones & Sub-Sections ---- */
+document.querySelectorAll(".zone-card > .zone-head").forEach((hdr) => {
+  hdr.addEventListener("click", () => { const z = hdr.closest(".zone-card"); if (z) z.classList.toggle("collapsed"); });
+});
 document.querySelectorAll("#editorBody .sec > .sec-head").forEach((hdr) => {
-  hdr.addEventListener("click", () => {
-    const sec = hdr.closest(".sec");
-    if (sec) sec.classList.toggle("collapsed");
-  });
+  hdr.addEventListener("click", () => { const s = hdr.closest(".sec"); if (s) s.classList.toggle("collapsed"); });
 });
 
-/* ---- Left Draggable Block Palette ---- */
+/* ---- Left Draggable Block Palette (Full Site Syntax Coverage) ---- */
 const PALETTE_GROUPS = [
   {
     cat: "文字與媒體",
     items: [
-      { type: "text", icon: "docIcon", title: "文字段落區塊", desc: "標題、正文、劇透 ||...||、引言" },
+      { type: "text", icon: "docIcon", title: "文字段落區塊", desc: "標題、正文、防雷 ||...||、注音、行內高光" },
       { type: "figure", icon: "zoomIcon", title: "圖片區塊 (figure)", desc: "支援 float-right / float-left 與圖說" },
-      { type: "gallery", icon: "folderOpen", title: "Gallery 圖庫", desc: "可調寬度、列數、比例與縮圖挑選" },
-      { type: "image", icon: "zoomIcon", title: "Markdown 圖片", desc: "![attr](src) 行內圖片語法" },
+      { type: "gallery", icon: "folderOpen", title: "Gallery 圖庫", desc: "縮圖下拉選單＋拖曳排序＋比例參數" },
+      { type: "image", icon: "zoomIcon", title: "Markdown 圖片", desc: "![attr](src) 行內／浮動／圖示語法" },
+      { type: "embed", icon: "videoIcon", title: "檔案嵌入（PDF／影音）", desc: "PDF ?h=450、MP4 #poster=、WAV 音訊" },
+      { type: "button", icon: "linkLg", title: "原生按鈕連結", desc: "btn / btn-fill / btn-danger 實體按鈕" },
     ],
   },
   {
@@ -697,15 +730,22 @@ const PALETTE_GROUPS = [
       { type: "highlight_pair", icon: "pinSmall", title: "高光包覆（開始＋結束）", desc: "以開始/結束積木包覆任意區塊" },
       { type: "tabs", icon: "sysControl", title: "Tab 分頁區塊", desc: "自動補齊 .md-tab-end 區分內外部" },
       { type: "details", icon: "detailsArrow", title: "摺疊區塊 :::details", desc: "可展開收合的說明區塊" },
-      { type: "lang", icon: "textScale", title: "語系區塊 :::lang", desc: "日文／外語專屬排版容器" },
+      { type: "lang", icon: "textScale", title: "語系區塊 :::lang", desc: "日文／外語排版，支援 |no-format" },
       { type: "vertical", icon: "textScale", title: "直書容器", desc: "vertical-wrapper 直排文字" },
-      { type: "mermaid", icon: "sysControl", title: "Mermaid 圖表", desc: "流程圖與結構圖" },
+      { type: "divider", icon: "endMarker", title: "排版結界（清除浮動）", desc: ".md-clear 隱形清除 / .md-divider 分隔線" },
+    ],
+  },
+  {
+    cat: "程式碼與圖表",
+    items: [
+      { type: "code", icon: "copy", title: "程式碼區塊", desc: "支援語言與 [檔名] 顯示" },
+      { type: "mermaid", icon: "sysControl", title: "Mermaid 圖表", desc: "支援 [自訂標題] 與 ?h=高度" },
     ],
   },
   {
     cat: "金鑰與機密",
     items: [
-      { type: "secret", icon: "lockSm", title: "區塊機密 :::secret", desc: "需指定金鑰解鎖顯示" },
+      { type: "secret", icon: "lockSm", title: "區塊機密 :::secret", desc: "需指定金鑰解鎖顯示（支援 && / ||）" },
       { type: "stealth", icon: "secretPinSmall", title: "無痕偽裝 :::stealth", desc: "未解鎖前顯示表面偽裝文字" },
     ],
   },
@@ -718,18 +758,22 @@ function createDefaultBlocksForType(type) {
   if (type === "figure") return [{ type: "figure", cls: "float-right", src: firstImg, alt: "主視覺", caption: "圖片說明" }];
   if (type === "image") return [{ type: "image", attr: "", src: firstImg, caption: "" }];
   if (type === "gallery") return [{ type: "gallery", width: "200px", rows: "1", ratio: "9/16", items: [{ src: firstImg, alt: "img", caption: "圖說" }] }];
+  if (type === "embed") return [{ type: "embed", label: "文件.pdf", src: "./file.pdf?h=450", poster: "" }];
+  if (type === "button") return [{ type: "button", text: "前往連結", href: "https://github.com/AZUSTOCK", style: "btn btn-fill" }];
+  if (type === "divider") return [{ type: "divider", cls: "md-clear" }];
+  if (type === "code") return [{ type: "code", lang: "javascript", filename: "main.js", code: "console.log('Hello');" }];
+  if (type === "mermaid") return [{ type: "mermaid", title: "流程圖", height: "", code: "graph TD\n  A[Start] --> B[End]" }];
   if (type === "highlight_pair") return [
     { type: "highlight_start", badge: "UPDATED:" + new Date().toISOString().slice(0, 10) },
     { type: "text", text: "高光區內容..." },
     { type: "highlight_end" },
   ];
-  if (type === "tabs") return [{ type: "tabs", group: "tab-group-1", panels: [{ title: "分頁一", body: "分頁一內容..." }, { title: "分頁二", body: "分頁二內容..." }] }];
+  if (type === "tabs") return [{ type: "tabs", group: "tab-group-1", endClass: "md-tab-end", panels: [{ title: "分頁一", body: "分頁一內容..." }, { title: "分頁二", body: "分頁二內容..." }] }];
   if (type === "details") return [{ type: "details", title: "點擊展開詳細說明", body: "詳細內容..." }];
   if (type === "lang") return [{ type: "lang", spec: "ja", body: "日本語テキスト" }];
   if (type === "vertical") return [{ type: "vertical", indent: true, body: "直書內容..." }];
-  if (type === "mermaid") return [{ type: "mermaid", code: "graph TD\n  A[Start] --> B[End]" }];
-  if (type === "secret") return [{ type: "secret", key: "KEY_01", cover: "ENCRYPTED DATA", body: "機密內容..." }];
-  if (type === "stealth") return [{ type: "stealth", key: "KEY_01", cover: "表面偽裝文字", body: "真實內容..." }];
+  if (type === "secret") return [{ type: "secret", key: "KEY_01", cover: "ENCRYPTED DATA", body: "機密內容...", indent: "" }];
+  if (type === "stealth") return [{ type: "stealth", key: "KEY_01", cover: "表面偽裝文字", body: "真實內容...", indent: "" }];
   return [{ type: "text", text: "" }];
 }
 
@@ -756,8 +800,7 @@ function insertPaletteTypeAt(type, insertIdx = -1) {
   if (mdEditorMode !== "blocks") setMdMode("blocks");
   const pos = (insertIdx >= 0 && insertIdx <= parsedBlocks.length) ? insertIdx : parsedBlocks.length;
   parsedBlocks.splice(pos, 0, ...newBlocks);
-  renderVisualBlocks();
-  syncFromVisualBlocks(pos, `已新增：${BLOCK_META[newBlocks[0].type]?.[0] || "積木"} #${pos + 1}`);
+  syncFromVisualBlocks(pos, `已新增：${BLOCK_META[newBlocks[0].type]?.[0] || "積木"} #${pos + 1}`, true);
   toast("已插入積木區塊");
 }
 
@@ -772,7 +815,7 @@ $("paletteList").addEventListener("click", (e) => {
   if (item) insertPaletteTypeAt(item.dataset.paletteType, parsedBlocks.length);
 });
 
-/* ---- Tree & Metadata ---- */
+/* ---- Tree (with User Folder & Doc SVGs) ---- */
 function tagColor(rawTag) {
   const base = String(rawTag || "").split(":")[0].toUpperCase();
   const entry = ((treeData && treeData.status_tags) || {})[base];
@@ -780,7 +823,6 @@ function tagColor(rawTag) {
   if (entry && typeof entry.color === "string" && entry.color.startsWith("#")) return entry.color;
   return "#334155";
 }
-
 function matchesFilter(node) {
   const q = $("treeSearch").value.trim().toLowerCase();
   if (activeFilter === "pinned" && !node.pinned) return false;
@@ -797,9 +839,10 @@ function renderRowHtml(node, indentCls, hasChildren) {
   const chev = hasChildren
     ? `<button type="button" class="tree-chev${isCol ? " collapsed" : ""}" data-chev-path="${esc(node.rel_path)}" title="展開／收合">▾</button>`
     : `<span style="width:18px;flex-shrink:0;"></span>`;
+  const fallbackSvg = node.kind === "article" ? svgIcon("docIcon", "MD") : svgIcon("folderClosed", "DIR");
   const thumb = node.cover_url
     ? `<img class="tree-thumb" src="${esc(node.cover_url)}" alt="" />`
-    : `<div class="tree-thumb" style="display:grid;place-items:center;font-size:10px;color:#64748b;">${node.kind === "article" ? "MD" : "DIR"}</div>`;
+    : `<div class="tree-thumb">${fallbackSvg}</div>`;
   const badges = [];
   if (node.pinned) badges.push(`<span class="mini">${svgIcon("pinSmall", "📌")}</span>`);
   if (node.hidden) badges.push('<span class="mini">隱藏</span>');
@@ -1017,7 +1060,7 @@ async function handleUploadFiles(fileList) {
   renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已上傳新圖片");
 }
 
-/* ---- Auto Markdown <-> Visual Blocks Parser & Serializer (with Paired Highlight Start/End) ---- */
+/* ---- Robust Universal Markdown <-> Visual Blocks Parser & Serializer ---- */
 function parseAttrs(tagStr) {
   const attrs = {};
   for (const m of tagStr.matchAll(/([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
@@ -1030,17 +1073,20 @@ function parseMdToBlocks(mdText) {
   const src = String(mdText || "").replace(/\r\n/g, "\n");
   if (!src.trim()) return [];
   const blocks = [];
+  // Order matters: fenced code blocks MUST be matched first so code examples inside ```markdown are never misparsed!
   const patterns = [
-    { type: "highlight", re: /^:::highlight(?:\[([^\]]*)\])?[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
+    { type: "fence", re: /^```([^\n]*)\n([\s\S]*?)^```[ \t]*$/gm },
+    { type: "highlight", re: /^([ \t]*):::highlight(?:\[([^\]]*)\])?[ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
     { type: "gallery", re: /<div\b[^>]*class=["'][^"']*\bgallery\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi },
     { type: "tabs", re: /<div\b[^>]*class=["'][^"']*\btab-buttons\b[^"']*["'][^>]*>[\s\S]*?<div\b[^>]*class=["'][^"']*\bmd-tab-end\b[^"']*["'][^>]*><\/div>/gi },
     { type: "figure", re: /<figure\b[^>]*>[\s\S]*?<\/figure>/gi },
     { type: "vertical", re: /<div\b[^>]*class=["'][^"']*\bvertical-wrapper\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi },
-    { type: "secret", re: /^:::secret\[([^\]]*)\](?:[ \t]*"([^"]*)")?[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
-    { type: "stealth", re: /^:::stealth\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
-    { type: "details", re: /^:::details\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
-    { type: "lang", re: /^:::lang\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
-    { type: "mermaid", re: /^```mermaid[ \t]*\n([\s\S]*?)^```[ \t]*$/gm },
+    { type: "divider", re: /<div\b[^>]*class=["'][^"']*\b(md-clear|md-divider)\b[^"']*["'][^>]*><\/div>/gi },
+    { type: "secret", re: /^([ \t]*):::secret\[([^\]]*)\](?:[ \t]*"([^"]*)")?[ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
+    { type: "stealth", re: /^([ \t]*):::stealth\[([^\]]*)\][ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
+    { type: "details", re: /^([ \t]*):::details\[([^\]]*)\][ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
+    { type: "lang", re: /^([ \t]*):::lang\[([^\]]*)\][ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
+    { type: "button", re: /^\[([^\]]+)\]\(([^)\s]+)\s+"(btn[^"]*)"\)[ \t]*$/gm },
     { type: "image", re: /^!\[([^\]]*)\]\(([^)\n]+)\)[ \t]*$/gm },
   ];
 
@@ -1062,10 +1108,21 @@ function parseMdToBlocks(mdText) {
     const raw = best.m[0];
     const t = best.type;
 
-    if (t === "highlight") {
-      blocks.push({ type: "highlight_start", badge: (best.m[1] || "").trim() });
-      const innerBlocks = parseMdToBlocks(best.m[2]);
-      blocks.push(...innerBlocks);
+    if (t === "fence") {
+      const info = best.m[1].trim();
+      const body = best.m[2].replace(/\n$/, "");
+      if (info.toLowerCase().startsWith("mermaid")) {
+        const tm = info.match(/\[(.*?)\]/);
+        const hm = info.match(/[?&]h=(\d+)/i);
+        blocks.push({ type: "mermaid", title: tm ? tm[1] : "", height: hm ? hm[1] : "", code: body });
+      } else {
+        const fm = info.match(/\[(.*?)\]/);
+        const lang = info.split("[")[0].trim();
+        blocks.push({ type: "code", lang, filename: fm ? fm[1].trim() : "", code: body });
+      }
+    } else if (t === "highlight") {
+      blocks.push({ type: "highlight_start", badge: (best.m[2] || "").trim() });
+      blocks.push(...parseMdToBlocks(best.m[3]));
       blocks.push({ type: "highlight_end" });
     } else if (t === "figure") {
       const fa = parseAttrs(raw.match(/<figure\b([^>]*)>/i)?.[1] || "");
@@ -1077,40 +1134,58 @@ function parseMdToBlocks(mdText) {
       const gw = style.match(/--g-width:\s*([^;]+)/i)?.[1]?.trim() || "200px";
       const gr = style.match(/--g-rows:\s*([^;]+)/i)?.[1]?.trim() || "1";
       const grat = style.match(/--g-ratio:\s*([^;]+)/i)?.[1]?.trim() || "9/16";
+      const inner = raw.replace(/^<div\b[^>]*>/i, "").replace(/<\/div>$/i, "");
       const items = [];
-      for (const fm of raw.matchAll(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi)) {
+      // Support BOTH <figure><img ...><figcaption>...</figcaption></figure> AND Markdown ![alt](src "cap") inside .gallery!
+      for (const fm of inner.matchAll(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi)) {
         const ia = parseAttrs(fm[0].match(/<img\b([^>]*)>/i)?.[1] || "");
         const cap = fm[0].match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1]?.trim() || "";
         items.push({ src: ia.src || "./image.webp", alt: ia.alt || "", caption: cap });
+      }
+      if (!items.length) {
+        for (const mm of inner.matchAll(/!\[([^\]]*)\]\(([^)\n]+)\)/g)) {
+          const mt = mm[2].trim().match(/^(.*?)\s+["']([^"']*)["']$/);
+          items.push({ src: mt ? mt[1].trim() : mm[2].trim(), alt: mm[1].trim(), caption: mt ? mt[2] : "" });
+        }
       }
       blocks.push({ type: "gallery", width: gw, rows: gr, ratio: grat, items: items.length ? items : [{ src: "./image.webp", alt: "", caption: "" }] });
     } else if (t === "image") {
       const inner = best.m[2].trim();
       const mt = inner.match(/^(.*?)\s+["']([^"']*)["']$/);
-      blocks.push({ type: "image", attr: best.m[1].trim(), src: mt ? mt[1].trim() : inner, caption: mt ? mt[2] : "" });
+      const srcUrl = mt ? mt[1].trim() : inner;
+      const cleanExt = srcUrl.split("#")[0].split("?")[0].toLowerCase();
+      if (/\.(pdf|mp4|webm|ogg|mp3|wav)$/i.test(cleanExt)) {
+        const pm = srcUrl.match(/#poster=([^#\s]+)/i);
+        blocks.push({ type: "embed", label: best.m[1].trim(), src: srcUrl.replace(/#poster=[^#\s]+/i, ""), poster: pm ? pm[1] : "" });
+      } else {
+        blocks.push({ type: "image", attr: best.m[1].trim(), src: srcUrl, caption: mt ? mt[2] : "" });
+      }
+    } else if (t === "button") {
+      blocks.push({ type: "button", text: best.m[1], href: best.m[2], style: best.m[3] });
+    } else if (t === "divider") {
+      blocks.push({ type: "divider", cls: best.m[1] });
     } else if (t === "tabs") {
       const grp = raw.match(/data-group=["']([^"']+)["']/i)?.[1] || "tab-group-1";
+      const endCls = raw.match(/class=["']([^"']*\bmd-tab-end\b[^"']*)["']/i)?.[1] || "md-tab-end";
       const btnTitles = Array.from(raw.matchAll(/<button\b[^>]*class=["'][^"']*tab-btn[^"']*["'][^>]*>([\s\S]*?)<\/button>/gi)).map((x) => x[1].trim());
       const panelBodies = Array.from(raw.matchAll(/<div\b[^>]*class=["'][^"']*tab-panel[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)).map((x) => x[1].trim());
       const count = Math.max(btnTitles.length, panelBodies.length, 1);
       const panels = [];
       for (let i = 0; i < count; i++) panels.push({ title: btnTitles[i] || `分頁 ${i + 1}`, body: panelBodies[i] || "" });
-      blocks.push({ type: "tabs", group: grp, panels });
+      blocks.push({ type: "tabs", group: grp, endClass: endCls, panels });
     } else if (t === "secret") {
-      blocks.push({ type: "secret", key: best.m[1].trim(), cover: best.m[2] || "ENCRYPTED DATA", body: best.m[3].replace(/\n$/, "") });
+      blocks.push({ type: "secret", indent: best.m[1] || "", key: best.m[2].trim(), cover: best.m[3] || "ENCRYPTED DATA", body: best.m[4].replace(/\n$/, "") });
     } else if (t === "stealth") {
-      const parts = best.m[2].split(/\n---\n/);
-      blocks.push({ type: "stealth", key: best.m[1].trim(), cover: (parts[0] || "").trim(), body: (parts.slice(1).join("\n---\n") || "").replace(/\n$/, "") });
+      const parts = best.m[3].split(/\n[ \t]*---\n/);
+      blocks.push({ type: "stealth", indent: best.m[1] || "", key: best.m[2].trim(), cover: (parts[0] || "").trim(), body: (parts.slice(1).join("\n---\n") || "").replace(/\n$/, "") });
     } else if (t === "details") {
-      blocks.push({ type: "details", title: best.m[1].trim(), body: best.m[2].replace(/\n$/, "") });
+      blocks.push({ type: "details", indent: best.m[1] || "", title: best.m[2].trim(), body: best.m[3].replace(/\n$/, "") });
     } else if (t === "lang") {
-      blocks.push({ type: "lang", spec: best.m[1].trim(), body: best.m[2].replace(/\n$/, "") });
+      blocks.push({ type: "lang", indent: best.m[1] || "", spec: best.m[2].trim(), body: best.m[3].replace(/\n$/, "") });
     } else if (t === "vertical") {
       const openAttrs = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "");
       const body = raw.replace(/^<div\b[^>]*>/i, "").replace(/<\/div>$/i, "").trim();
       blocks.push({ type: "vertical", indent: openAttrs["data-indent"] !== "false", body });
-    } else if (t === "mermaid") {
-      blocks.push({ type: "mermaid", code: best.m[1].replace(/\n$/, "") });
     }
     pos = best.m.index + raw.length;
   }
@@ -1118,6 +1193,7 @@ function parseMdToBlocks(mdText) {
 }
 
 function serializeBlock(b) {
+  const ind = b.indent || "";
   if (b.type === "highlight_start") return `:::highlight${b.badge ? `[${b.badge}]` : ""}`;
   if (b.type === "highlight_end") return `:::`;
   if (b.type === "text") return b.text || "";
@@ -1127,6 +1203,17 @@ function serializeBlock(b) {
     return `<figure${clsAttr}>\n  <img src="${b.src || "./image.webp"}" alt="${b.alt || ""}" loading="lazy" decoding="async">${capLine}\n</figure>`;
   }
   if (b.type === "image") return `![${b.attr || ""}](${b.src || "./image.webp"}${b.caption ? ` "${b.caption}"` : ""})`;
+  if (b.type === "embed") return `![${b.label || "檔案"}](${b.src || "./file.pdf"}${b.poster ? `#poster=${b.poster}` : ""})`;
+  if (b.type === "button") return `[${b.text || "按鈕"}](${b.href || "#"} "${b.style || "btn"}")`;
+  if (b.type === "divider") return `<div class="${b.cls || "md-clear"}"></div>`;
+  if (b.type === "code") {
+    const hdr = (b.lang || "") + (b.filename ? ` [${b.filename}]` : "");
+    return "```" + hdr + "\n" + (b.code || "") + "\n```";
+  }
+  if (b.type === "mermaid") {
+    const hdr = "mermaid" + (b.title ? `[${b.title}]` : "") + (b.height ? `?h=${b.height}` : "");
+    return "```" + hdr + "\n" + (b.code || "") + "\n```";
+  }
   if (b.type === "gallery") {
     const figs = (b.items || []).map((it) =>
       `<figure><img src="${it.src}" alt="${it.alt}" loading="lazy" decoding="async">\n\n<figcaption>${it.caption}</figcaption></figure>`
@@ -1136,16 +1223,15 @@ function serializeBlock(b) {
   if (b.type === "tabs") {
     const grp = b.group || "tab-group-1";
     const panels = b.panels || [{ title: "分頁一", body: "" }];
-    const btns = panels.map((p, i) => `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${p.title}</button>`).join("\n");
-    const divs = panels.map((p, i) => `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${i > 0 ? ' style="display:none;"' : ""}>\n\n${p.body}\n\n</div>`).join("\n\n");
-    return `<div class="tab-buttons">\n${btns}\n</div>\n\n${divs}\n\n<div class="md-tab-end"></div>`;
+    const btns = panels.map((p, i) => `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="window.switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${p.title}</button>`).join("\n");
+    const divs = panels.map((p, i) => `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${i > 0 ? ' style="display:none;"' : ' style="display:block;"'}>\n\n${p.body}\n\n</div>`).join("\n\n");
+    return `<div class="tab-buttons">\n${btns}\n</div>\n\n${divs}\n\n<div class="${b.endClass || "md-tab-end"}"></div>`;
   }
-  if (b.type === "secret") return `:::secret[${b.key || "KEY_01"}] "${b.cover || "ENCRYPTED DATA"}"\n${b.body || ""}\n:::`;
-  if (b.type === "stealth") return `:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n---\n${b.body || ""}\n:::`;
-  if (b.type === "details") return `:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n:::`;
-  if (b.type === "lang") return `:::lang[${b.spec || "ja"}]\n${b.body || ""}\n:::`;
+  if (b.type === "secret") return `${ind}:::secret[${b.key || "KEY_01"}] "${b.cover || "ENCRYPTED DATA"}"\n${b.body || ""}\n${ind}:::`;
+  if (b.type === "stealth") return `${ind}:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n${ind}---\n${b.body || ""}\n${ind}:::`;
+  if (b.type === "details") return `${ind}:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n${ind}:::`;
+  if (b.type === "lang") return `${ind}:::lang[${b.spec || "ja"}]\n${b.body || ""}\n${ind}:::`;
   if (b.type === "vertical") return `<div class="vertical-wrapper" data-indent="${b.indent ? "true" : "false"}">\n\n${b.body || ""}\n\n</div>`;
-  if (b.type === "mermaid") return "```mermaid\n" + (b.code || "") + "\n```";
   return "";
 }
 
@@ -1155,7 +1241,7 @@ function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
     const b = blocks[i];
     const s = serializeBlock(b);
     if (!s) continue;
-    if (withPreviewAnchors && b.type !== "highlight_end") {
+    if (withPreviewAnchors && b.type !== "highlight_end" && !b.indent) {
       out.push(`<span class="pv-block-anchor" data-block-idx="${i}"></span>\n` + s);
     } else {
       out.push(s);
@@ -1164,9 +1250,13 @@ function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
   return out.join("\n\n") + "\n";
 }
 
-function syncFromVisualBlocks(activeIdx = -1, actionLabel = "") {
+function syncFromVisualBlocks(activeIdx = -1, actionLabel = "", reparseUi = false) {
   draftMd = serializeBlocksToMd(parsedBlocks, false);
   $("f_md").value = draftMd;
+  if (reparseUi && mdEditorMode === "blocks") {
+    parsedBlocks = parseMdToBlocks(draftMd);
+    renderVisualBlocks();
+  }
   renderPreviewKeyCheckboxes();
   markChanged(activeIdx, actionLabel);
 }
@@ -1176,6 +1266,11 @@ const BLOCK_META = {
   figure: ["圖片區塊 (figure)", "media", "zoomIcon"],
   image: ["Markdown 圖片", "media", "zoomIcon"],
   gallery: ["Gallery 圖庫", "media", "folderOpen"],
+  embed: ["檔案嵌入（PDF／影音）", "media", "videoIcon"],
+  button: ["原生按鈕", "", "linkLg"],
+  divider: ["排版結界", "", "endMarker"],
+  code: ["程式碼區塊", "code", "copy"],
+  mermaid: ["Mermaid 圖表", "code", "sysControl"],
   tabs: ["Tab 分頁（含 .md-tab-end）", "tabs", "sysControl"],
   highlight_start: ["高光區塊・開始", "hl", "pinSmall"],
   highlight_end: ["高光區塊・結束 (:::)", "hl", "endMarker"],
@@ -1184,8 +1279,17 @@ const BLOCK_META = {
   details: ["摺疊區塊", "", "detailsArrow"],
   lang: ["語系區塊", "", "textScale"],
   vertical: ["直書容器", "", "textScale"],
-  mermaid: ["Mermaid 圖表", "", "sysControl"],
 };
+
+const INLINE_SNIPPETS = [
+  ["||防雷||", "||防雷文字||"],
+  ["^^注音^^", "^^漢字(かんじ)^^"],
+  ["++高光++", "++[NEW]高光文字++"],
+  ["++KEY++", "++[KEY:KEY_01]解鎖文字++"],
+  ["!!機密!!", '!![KEY_01] "LOCKED" 機密文字 !!'],
+  ["??偽裝??", '??[KEY_01] "偽裝文字" 真實文字 ??'],
+  ["{#錨點}", " {#custom-anchor}"],
+];
 
 function renderVisualBlocks() {
   const mount = $("visualBlocksMount");
@@ -1197,26 +1301,21 @@ function renderVisualBlocks() {
   mount.innerHTML = parsedBlocks.map((b, i) => {
     const [label, bCls, icoKey] = BLOCK_META[b.type] || ["區塊", "", "docIcon"];
     let wrapCls = "";
-    if (b.type === "highlight_start") {
-      wrapCls = " hl-start";
-      hlDepth++;
-    } else if (b.type === "highlight_end") {
-      hlDepth = Math.max(0, hlDepth - 1);
-      wrapCls = " hl-end";
-    } else if (hlDepth > 0) {
-      wrapCls = " in-highlight";
-    }
+    if (b.type === "highlight_start") { wrapCls = " hl-start"; hlDepth++; }
+    else if (b.type === "highlight_end") { hlDepth = Math.max(0, hlDepth - 1); wrapCls = " hl-end"; }
+    else if (hlDepth > 0) wrapCls = " in-highlight";
 
     let bodyHtml = "";
     if (b.type === "highlight_start") {
-      bodyHtml = `<div class="field"><label>高光標籤與到期（如 UPDATED:2026-11-28 或 NEW:2026-12-31|HIDE）</label><input class="inp" data-vb-i="${i}" data-vb-k="badge" value="${esc(b.badge)}" /></div>`;
+      bodyHtml = `<div class="field"><label>高光標籤與到期（如 UPDATED:2026-11-28 或 NEW:2026-12-31|EXPIRE）</label><input class="inp" data-vb-i="${i}" data-vb-k="badge" value="${esc(b.badge)}" /></div>`;
     } else if (b.type === "highlight_end") {
       bodyHtml = "";
     } else if (b.type === "text") {
-      bodyHtml = `<textarea class="ta compact" data-vb-i="${i}" data-vb-k="text">${esc(b.text)}</textarea>`;
+      const quickBtns = INLINE_SNIPPETS.map(([lbl, sn]) => `<button type="button" data-inline-i="${i}" data-inline-sn="${esc(sn)}">${esc(lbl)}</button>`).join("");
+      bodyHtml = `<div class="inline-bar">${quickBtns}</div><textarea class="ta compact" data-vb-i="${i}" data-vb-k="text">${esc(b.text)}</textarea>`;
     } else if (b.type === "figure") {
       bodyHtml = `
-        <div class="gal-row">
+        <div class="gal-row" style="grid-template-columns:44px 1fr;">
           <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(b.src))}" alt="" />
           <div class="gal-fields">
             <select class="sel" data-vb-i="${i}" data-vb-k="src">${folderImageSelectOptions(b.src)}</select>
@@ -1231,11 +1330,10 @@ function renderVisualBlocks() {
             <input class="inp" data-vb-i="${i}" data-vb-k="caption" value="${esc(b.caption)}" placeholder="圖說 (figcaption)" />
             <input class="inp" style="grid-column:span 2;" data-vb-i="${i}" data-vb-k="alt" value="${esc(b.alt)}" placeholder="替代文字 (alt)" />
           </div>
-          <span></span>
         </div>`;
     } else if (b.type === "image") {
       bodyHtml = `
-        <div class="gal-row">
+        <div class="gal-row" style="grid-template-columns:44px 1fr;">
           <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(b.src))}" alt="" />
           <div class="gal-fields">
             <select class="sel" data-vb-i="${i}" data-vb-k="src">${folderImageSelectOptions(b.src)}</select>
@@ -1249,11 +1347,11 @@ function renderVisualBlocks() {
             </select>
             <input class="inp" data-vb-i="${i}" data-vb-k="caption" value="${esc(b.caption)}" placeholder="圖說" />
           </div>
-          <span></span>
         </div>`;
     } else if (b.type === "gallery") {
       const rows = (b.items || []).map((it, gi) => `
-        <div class="gal-row">
+        <div class="gal-row" draggable="true" data-gal-drag="${i}:${gi}">
+          <span class="drag-grip" title="拖曳調整圖庫順序">⠿</span>
           <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(it.src))}" alt="" />
           <div class="gal-fields">
             <select class="sel" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="src">${folderImageSelectOptions(it.src)}</select>
@@ -1271,6 +1369,46 @@ function renderVisualBlocks() {
         </div>
         ${rows}
         <div><button type="button" class="btn small" data-vbg-add="${i}">+ 新增圖庫項目</button></div>`;
+    } else if (b.type === "embed") {
+      bodyHtml = `
+        <div class="grid-3">
+          <div class="field"><label>顯示標題</label><input class="inp" data-vb-i="${i}" data-vb-k="label" value="${esc(b.label)}" /></div>
+          <div class="field"><label>檔案路徑（PDF/MP4/WAV）</label><input class="inp" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" /></div>
+          <div class="field"><label>封面 #poster= (選填)</label><input class="inp" data-vb-i="${i}" data-vb-k="poster" value="${esc(b.poster)}" /></div>
+        </div>`;
+    } else if (b.type === "button") {
+      bodyHtml = `
+        <div class="grid-3">
+          <div class="field"><label>按鈕文字</label><input class="inp" data-vb-i="${i}" data-vb-k="text" value="${esc(b.text)}" /></div>
+          <div class="field"><label>連結 URL</label><input class="inp" data-vb-i="${i}" data-vb-k="href" value="${esc(b.href)}" /></div>
+          <div class="field"><label>按鈕樣式</label>
+            <select class="sel" data-vb-i="${i}" data-vb-k="style">
+              <option value="btn" ${b.style === "btn" ? "selected" : ""}>btn（透明邊框）</option>
+              <option value="btn btn-fill" ${b.style === "btn btn-fill" ? "selected" : ""}>btn btn-fill（實心高光）</option>
+              <option value="btn btn-danger" ${b.style === "btn btn-danger" ? "selected" : ""}>btn btn-danger（紅色警告）</option>
+            </select>
+          </div>
+        </div>`;
+    } else if (b.type === "divider") {
+      bodyHtml = `
+        <select class="sel" data-vb-i="${i}" data-vb-k="cls">
+          <option value="md-clear" ${b.cls === "md-clear" ? "selected" : ""}>md-clear（隱形清除浮動）</option>
+          <option value="md-divider" ${b.cls === "md-divider" ? "selected" : ""}>md-divider（清除浮動＋分隔線）</option>
+        </select>`;
+    } else if (b.type === "code") {
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="field"><label>語言 (lang)</label><input class="inp" data-vb-i="${i}" data-vb-k="lang" value="${esc(b.lang)}" /></div>
+          <div class="field"><label>檔名 [filename] (選填)</label><input class="inp" data-vb-i="${i}" data-vb-k="filename" value="${esc(b.filename)}" /></div>
+        </div>
+        <textarea class="ta compact" data-vb-i="${i}" data-vb-k="code">${esc(b.code)}</textarea>`;
+    } else if (b.type === "mermaid") {
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="field"><label>圖表標題 [title]</label><input class="inp" data-vb-i="${i}" data-vb-k="title" value="${esc(b.title)}" /></div>
+          <div class="field"><label>自訂高度 ?h= (px，選填)</label><input class="inp" data-vb-i="${i}" data-vb-k="height" value="${esc(b.height)}" placeholder="如 320" /></div>
+        </div>
+        <textarea class="ta compact" data-vb-i="${i}" data-vb-k="code">${esc(b.code)}</textarea>`;
     } else if (b.type === "tabs") {
       const panelsHtml = (b.panels || []).map((p, pi) => `
         <div style="border:1px solid var(--border);border-radius:7px;padding:7px;display:flex;flex-direction:column;gap:5px;">
@@ -1304,14 +1442,15 @@ function renderVisualBlocks() {
       bodyHtml = `
         <label class="toggle"><input type="checkbox" data-vb-i="${i}" data-vb-k="indent" ${b.indent ? "checked" : ""} /> 首行縮排 (data-indent)</label>
         <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
-    } else if (b.type === "mermaid") {
-      bodyHtml = `<textarea class="ta compact" data-vb-i="${i}" data-vb-k="code">${esc(b.code)}</textarea>`;
     }
 
     return `
-      <div class="vblock${wrapCls}" data-block-card="${i}">
+      <div class="vblock${wrapCls}" data-block-card="${i}" draggable="true">
         <div class="vblock-head">
-          <span class="vblock-badge ${bCls}">${svgIcon(icoKey)}<span>${esc(label)} #${i + 1}</span></span>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span class="drag-grip" title="拖曳調整積木順序">⠿</span>
+            <span class="vblock-badge ${bCls}">${svgIcon(icoKey)}<span>${esc(label)} #${i + 1}</span></span>
+          </div>
           <div class="vblock-actions">
             <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
             <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
@@ -1323,43 +1462,123 @@ function renderVisualBlocks() {
   }).join("");
 }
 
-// Drag-and-Drop from Left Palette into #visualBlocksMount
+/* ---- Drag-and-Drop: Palette Insert + Block Card Reorder + Gallery Row Reorder ---- */
 const vbMount = $("visualBlocksMount");
+let dragState = null; // { kind: 'block', from } | { kind: 'gal', blockIdx, from }
+
 function clearDropIndicators() {
   vbMount.classList.remove("drag-over-empty");
-  vbMount.querySelectorAll(".drop-before, .drop-after").forEach((el) => el.classList.remove("drop-before", "drop-after"));
+  vbMount.querySelectorAll(".drop-before, .drop-after, .gal-drop-before, .gal-drop-after, .dragging-card")
+    .forEach((el) => el.classList.remove("drop-before", "drop-after", "gal-drop-before", "gal-drop-after", "dragging-card"));
 }
+
+vbMount.addEventListener("dragstart", (e) => {
+  // Don't hijack drag when selecting text inside inputs/textareas
+  if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) { e.preventDefault(); return; }
+  const galRow = e.target.closest("[data-gal-drag]");
+  if (galRow) {
+    e.stopPropagation();
+    const [bi, gi] = galRow.dataset.galDrag.split(":").map(Number);
+    dragState = { kind: "gal", blockIdx: bi, from: gi };
+    e.dataTransfer.setData("text/azu-gal-reorder", galRow.dataset.galDrag);
+    e.dataTransfer.effectAllowed = "move";
+    return;
+  }
+  const card = e.target.closest("[data-block-card]");
+  if (card) {
+    const idx = Number(card.dataset.blockCard);
+    dragState = { kind: "block", from: idx };
+    card.classList.add("dragging-card");
+    e.dataTransfer.setData("text/azu-block-reorder", String(idx));
+    e.dataTransfer.effectAllowed = "move";
+  }
+});
+
+vbMount.addEventListener("dragend", () => { dragState = null; clearDropIndicators(); });
+
 vbMount.addEventListener("dragover", (e) => {
-  if (!e.dataTransfer.types.includes("text/azu-block-type")) return;
+  const types = Array.from(e.dataTransfer.types || []);
+  const isPalette = types.includes("text/azu-block-type");
+  const isBlockMove = dragState && dragState.kind === "block";
+  const isGalMove = dragState && dragState.kind === "gal";
+  if (!isPalette && !isBlockMove && !isGalMove) return;
   e.preventDefault();
-  e.dataTransfer.dropEffect = "copy";
   clearDropIndicators();
+
+  if (isGalMove) {
+    const row = e.target.closest("[data-gal-drag]");
+    if (row) {
+      const [bi] = row.dataset.galDrag.split(":").map(Number);
+      if (bi === dragState.blockIdx) {
+        const rect = row.getBoundingClientRect();
+        row.classList.add((e.clientY - rect.top) < rect.height / 2 ? "gal-drop-before" : "gal-drop-after");
+      }
+    }
+    return;
+  }
   const card = e.target.closest("[data-block-card]");
   if (card) {
     const rect = card.getBoundingClientRect();
     card.classList.add((e.clientY - rect.top) < rect.height / 2 ? "drop-before" : "drop-after");
-  } else {
+  } else if (isPalette) {
     vbMount.classList.add("drag-over-empty");
   }
 });
-vbMount.addEventListener("dragleave", (e) => { if (!vbMount.contains(e.relatedTarget)) clearDropIndicators(); });
+
 vbMount.addEventListener("drop", (e) => {
-  const bType = e.dataTransfer.getData("text/azu-block-type");
+  const paletteType = e.dataTransfer.getData("text/azu-block-type");
+  const st = dragState;
+  dragState = null;
   clearDropIndicators();
-  if (!bType) return;
-  e.preventDefault();
-  const card = e.target.closest("[data-block-card]");
-  let idx = parsedBlocks.length;
-  if (card) {
-    const ci = Number(card.dataset.blockCard);
-    const rect = card.getBoundingClientRect();
-    idx = (e.clientY - rect.top) < rect.height / 2 ? ci : ci + 1;
+
+  if (st && st.kind === "gal") {
+    const row = e.target.closest("[data-gal-drag]");
+    if (!row) return;
+    e.preventDefault();
+    const [bi, toGi] = row.dataset.galDrag.split(":").map(Number);
+    if (bi !== st.blockIdx || toGi === st.from) return;
+    const rect = row.getBoundingClientRect();
+    const after = (e.clientY - rect.top) >= rect.height / 2;
+    const items = parsedBlocks[bi].items;
+    const [moved] = items.splice(st.from, 1);
+    let target = toGi + (after ? 1 : 0);
+    if (st.from < target) target--;
+    items.splice(target, 0, moved);
+    syncFromVisualBlocks(bi, `已調整圖庫順序 #${bi + 1}`, true);
+    return;
   }
-  insertPaletteTypeAt(bType, idx);
+
+  if (st && st.kind === "block") {
+    const card = e.target.closest("[data-block-card]");
+    if (!card) return;
+    e.preventDefault();
+    const toIdx = Number(card.dataset.blockCard);
+    if (toIdx === st.from) return;
+    const rect = card.getBoundingClientRect();
+    const after = (e.clientY - rect.top) >= rect.height / 2;
+    const [moved] = parsedBlocks.splice(st.from, 1);
+    let target = toIdx + (after ? 1 : 0);
+    if (st.from < target) target--;
+    parsedBlocks.splice(target, 0, moved);
+    syncFromVisualBlocks(target, `已拖曳移動：${BLOCK_META[moved.type]?.[0] || "積木"} → #${target + 1}`, true);
+    return;
+  }
+
+  if (paletteType) {
+    e.preventDefault();
+    const card = e.target.closest("[data-block-card]");
+    let idx = parsedBlocks.length;
+    if (card) {
+      const ci = Number(card.dataset.blockCard);
+      const rect = card.getBoundingClientRect();
+      idx = (e.clientY - rect.top) < rect.height / 2 ? ci : ci + 1;
+    }
+    insertPaletteTypeAt(paletteType, idx);
+  }
 });
 
-// Delegated edit listeners for Visual Blocks (with live thumbnail sync & preview jump!)
-function handleVisualBlockEdit(el, isSelectOrCheck) {
+/* ---- Visual Block Editing + Automatic Re-Parse ---- */
+function handleVisualBlockEdit(el, reparseUi = false) {
   const idx = Number(el.dataset.vbI);
   if (Number.isNaN(idx) || !parsedBlocks[idx]) return;
   const label = BLOCK_META[parsedBlocks[idx].type]?.[0] || "積木";
@@ -1374,10 +1593,10 @@ function handleVisualBlockEdit(el, isSelectOrCheck) {
         row.querySelectorAll(`[data-vbg-i="${gi}"][data-vbg-k="src"]`).forEach((sib) => { if (sib !== el) sib.value = el.value; });
       }
     }
-    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`);
+    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`, reparseUi);
   } else if (el.dataset.vbtK) {
     parsedBlocks[idx].panels[Number(el.dataset.vbtI)][el.dataset.vbtK] = el.value;
-    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`);
+    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`, reparseUi);
   } else if (el.dataset.vbK) {
     parsedBlocks[idx][el.dataset.vbK] = el.type === "checkbox" ? el.checked : el.value;
     if (el.dataset.vbK === "src") {
@@ -1388,47 +1607,62 @@ function handleVisualBlockEdit(el, isSelectOrCheck) {
         row.querySelectorAll(`[data-vb-i="${idx}"][data-vb-k="src"]`).forEach((sib) => { if (sib !== el) sib.value = el.value; });
       }
     }
-    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`);
+    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`, reparseUi);
   }
 }
 vbMount.addEventListener("input", (e) => { if (e.target.tagName !== "SELECT") handleVisualBlockEdit(e.target, false); });
-vbMount.addEventListener("change", (e) => { if (e.target.tagName === "SELECT" || e.target.type === "checkbox") handleVisualBlockEdit(e.target, true); });
+vbMount.addEventListener("change", (e) => {
+  // Re-parse Markdown on blur/change so newly typed syntax inside text blocks automatically becomes visual blocks!
+  if (e.target.tagName === "SELECT" || e.target.type === "checkbox" || e.target.tagName === "TEXTAREA") {
+    handleVisualBlockEdit(e.target, true);
+  }
+});
 vbMount.addEventListener("click", (e) => {
   const btn = e.target.closest("button");
   if (!btn) return;
-  if (btn.dataset.vbMove) {
+  if (btn.dataset.inlineSn !== undefined) {
+    const i = Number(btn.dataset.inlineI);
+    const card = vbMount.querySelector(`[data-block-card="${i}"]`);
+    const ta = card && card.querySelector("textarea");
+    if (ta) {
+      const s = ta.selectionStart ?? ta.value.length;
+      const en = ta.selectionEnd ?? ta.value.length;
+      ta.value = ta.value.slice(0, s) + btn.dataset.inlineSn + ta.value.slice(en);
+      parsedBlocks[i].text = ta.value;
+      syncFromVisualBlocks(i, `已插入行內語法 #${i + 1}`, false);
+      ta.focus();
+    }
+  } else if (btn.dataset.vbMove) {
     const [i, d] = btn.dataset.vbMove.split(":").map(Number);
     const ni = i + d;
     if (ni >= 0 && ni < parsedBlocks.length) {
       [parsedBlocks[i], parsedBlocks[ni]] = [parsedBlocks[ni], parsedBlocks[i]];
-      renderVisualBlocks();
-      syncFromVisualBlocks(ni, `已移動：${BLOCK_META[parsedBlocks[ni].type]?.[0] || "積木"} → #${ni + 1}`);
+      syncFromVisualBlocks(ni, `已移動：${BLOCK_META[parsedBlocks[ni].type]?.[0] || "積木"} → #${ni + 1}`, true);
     }
   } else if (btn.dataset.vbDel !== undefined) {
     const i = Number(btn.dataset.vbDel);
     const lbl = BLOCK_META[parsedBlocks[i]?.type]?.[0] || "積木";
     parsedBlocks.splice(i, 1);
-    renderVisualBlocks();
-    syncFromVisualBlocks(Math.max(0, i - 1), `已刪除：${lbl}`);
+    syncFromVisualBlocks(Math.max(0, i - 1), `已刪除：${lbl}`, true);
   } else if (btn.dataset.vbgAdd !== undefined) {
     const i = Number(btn.dataset.vbgAdd);
     const firstImg = (currentItem && currentItem.media && currentItem.media.find((m) => !m.is_ori))
       ? "./" + currentItem.media.find((m) => !m.is_ori).webp_name : "./image.webp";
     parsedBlocks[i].items.push({ src: firstImg, alt: "", caption: "" });
-    renderVisualBlocks(); syncFromVisualBlocks(i, `已新增圖庫圖片 #${i + 1}`);
+    syncFromVisualBlocks(i, `已新增圖庫圖片 #${i + 1}`, true);
   } else if (btn.dataset.vbgDel) {
     const [i, gi] = btn.dataset.vbgDel.split(":").map(Number);
     parsedBlocks[i].items.splice(gi, 1);
-    renderVisualBlocks(); syncFromVisualBlocks(i, `已移除圖庫圖片 #${i + 1}`);
+    syncFromVisualBlocks(i, `已移除圖庫圖片 #${i + 1}`, true);
   } else if (btn.dataset.vbtAdd !== undefined) {
     const i = Number(btn.dataset.vbtAdd);
     parsedBlocks[i].panels.push({ title: `分頁 ${parsedBlocks[i].panels.length + 1}`, body: "" });
-    renderVisualBlocks(); syncFromVisualBlocks(i, `已新增 Tab 內部分頁 #${i + 1}`);
+    syncFromVisualBlocks(i, `已新增 Tab 內部分頁 #${i + 1}`, true);
   } else if (btn.dataset.vbtDel) {
     const [i, pi] = btn.dataset.vbtDel.split(":").map(Number);
     if (parsedBlocks[i].panels.length > 1) {
       parsedBlocks[i].panels.splice(pi, 1);
-      renderVisualBlocks(); syncFromVisualBlocks(i, `已移除 Tab 分頁 #${i + 1}`);
+      syncFromVisualBlocks(i, `已移除 Tab 分頁 #${i + 1}`, true);
     }
   }
 });
@@ -1494,7 +1728,7 @@ function populateEditor() {
   const hasMd = currentItem.md_text !== null;
   $("mdSection").style.display = hasMd ? "block" : "none";
   if (hasMd) {
-    $("mdFileTitle").textContent = `文章內文（${currentItem.md_name}）`;
+    $("mdFileTitle").textContent = `文章積木編輯區（${currentItem.md_name}）`;
     $("f_md").value = draftMd ?? "";
     setMdMode(mdEditorMode);
   }

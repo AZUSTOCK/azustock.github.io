@@ -464,7 +464,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
 <title>Preview</title>
 <link rel="stylesheet" href="/site-assets/style.css" />
 <style>
-  html, body { margin: 0; padding: 14px 16px 48px; min-height: 100%; overflow-x: hidden; scroll-behavior: smooth; }
+  html, body { margin: 0; padding: 14px 16px 120px; min-height: 100%; overflow-x: hidden; scroll-behavior: smooth; }
   body::before, body::after { pointer-events: none; }
   .pv-card {
     border: 1px solid var(--border, #2a3649);
@@ -561,6 +561,33 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     return raw.split('||').some(orGrp =>
       orGrp.split(/[+&]/).every(k => window._previewUnlockedKeys.has(k.trim()))
     );
+  };
+  window.escapeJsSingleQuote = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+  window.renderPDFIframe = (href, altText = 'PDF', posterUrl = '', ar = '') => {
+    const hMatch = String(href || '').match(/[?&]h=(\d+)/i);
+    const height = hMatch ? Number(hMatch[1]) : 450;
+    const safeHref = window.escapeHtml(href);
+    const safeAlt = window.escapeHtml(altText || 'PDF 文件');
+    return `<div class="pdf-container" style="border:1px solid var(--border,#2b3345);border-radius:10px;overflow:hidden;margin:12px 0;background:var(--card,#161d28);">
+      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border,#2b3345);font-size:12px;font-weight:700;">
+        <span>${(typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.docIcon) ? GLOBAL_SVGS.docIcon : ''} ${safeAlt}</span>
+        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:var(--accent,#38bdf8);text-decoration:none;">開啟 PDF ↗</a>
+      </div>
+      <iframe src="${safeHref}" title="${safeAlt}" style="width:100%;height:${height}px;border:0;display:block;background:#0d1117;"></iframe>
+    </div>`;
+  };
+  window.normalizeGalleryItems = (gallery) => {
+    if (!gallery) return;
+    Array.from(gallery.children).forEach(child => {
+      if (child.tagName === 'P' && child.querySelector('figure, img')) {
+        while (child.firstChild) {
+          const node = child.firstChild;
+          if (node.nodeType === 3 && !node.textContent.trim()) { child.removeChild(node); continue; }
+          gallery.insertBefore(node, child);
+        }
+        child.remove();
+      }
+    });
   };
   window.getLockPromptText = (item) => {
     if (!item) return '';
@@ -693,6 +720,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       const rewritten = rewriteMdMedia(mdSource, relPath);
       try {
         artMount.innerHTML = (typeof marked !== 'undefined' && marked.parse) ? marked.parse(rewritten) : `<pre>${esc(rewritten)}</pre>`;
+        artMount.querySelectorAll('.gallery').forEach(g => window.normalizeGalleryItems(g));
         if (typeof window.initTabSections === 'function') window.initTabSections(artMount);
         if (typeof window.syncSpoilerLayout === 'function') window.syncSpoilerLayout(artMount);
         artMount.querySelectorAll('.vertical-wrapper').forEach(el => {
