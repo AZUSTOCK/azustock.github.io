@@ -20,7 +20,7 @@ from tools.common.build_cache import atomic_write
 from tools.common.cout import cout
 from tools.common.json_utils import read_strict_json
 from tools.common.paths import PROJECTS_DIR, ROOT_DIR
-from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
+from tools.common.web_server import LocalToolHandler, build_local_csp, read_site_version, serve_local_http
 from tools.config import site_config as site_cfg
 
 HERE = Path(__file__).resolve().parent
@@ -153,14 +153,7 @@ def _item_sort_key(node: dict, *, include_pinned: bool = True, desc: bool = Fals
 
 
 def _read_site_version() -> str:
-    vf = ROOT_DIR / 'version.json'
-    if not vf.is_file():
-        return ''
-    try:
-        data = read_strict_json(vf, dict, encoding='utf-8-sig')
-        return str(data.get('version') or '').strip()
-    except ValueError:
-        return ''
+    return read_site_version(ROOT_DIR)
 
 
 def _build_tree_node(kind: str, folder: Path, detail: dict, cover_info: dict, **extra) -> dict:
@@ -229,6 +222,7 @@ def scan_content_tree() -> dict:
     """掃描 projects/ 目錄樹並整合 site_config 狀態標籤與全站金鑰清單。"""
     cfg = site_cfg.load_config()
     status_tags = cfg.get('status', {}).get('tags', {})
+    expirable_tags = list(cfg.get('status', {}).get('expirable_tags', []))
     themes = cfg.get('themes', {})
     sensitive_templates = list((cfg.get('sensitive_templates') or {}).keys())
 
@@ -274,17 +268,25 @@ def scan_content_tree() -> dict:
                             known_keys.add(a_key)
                         a_cover = _resolve_cover_media(art_dir, str(a_detail.get('cover') or ''), f'api/{p_clean}/{a_clean}/cover_thumb.webp', allow_auto=('cover' not in a_detail))
                         p_groups = p_detail.get('groups') if isinstance(p_detail.get('groups'), dict) else {}
-                        a_grp = str(a_detail.get('group') or '').strip()
-                        g_meta = p_groups.get(a_grp) if isinstance(p_groups.get(a_grp), dict) else {}
+                        default_grp = next((gid for gid, ginfo in p_groups.items() if isinstance(ginfo, dict) and ginfo.get('default')), '')
+                        raw_grp = str(a_detail.get('group') or '').strip()
+                        eff_grp = raw_grp or default_grp
+                        g_meta = p_groups.get(eff_grp) if isinstance(p_groups.get(eff_grp), dict) else {}
+                        grp_order_list = list(p_groups.keys())
+                        grp_rank = grp_order_list.index(eff_grp) if eff_grp in grp_order_list else len(grp_order_list)
                         articles.append(_build_tree_node(
                             'article', art_dir, a_detail, a_cover,
                             has_md=_find_md_file(art_dir) is not None,
-                            group=a_grp,
-                            group_title=str(g_meta.get('title') or a_grp),
+                            group=eff_grp,
+                            group_is_default=bool(not raw_grp and default_grp),
+                            group_title=str(g_meta.get('title') or eff_grp),
                             group_color=str(g_meta.get('color') or ''),
+                            _group_rank=grp_rank,
                         ))
                     is_desc = str(p_detail.get('default_sort') or '').strip().lower() == 'desc'
-                    articles.sort(key=lambda x: _item_sort_key(x, desc=is_desc))
+                    articles.sort(key=lambda x: (x.get('_group_rank', 9999), *_item_sort_key(x, desc=is_desc)))
+                    for a_node in articles:
+                        a_node.pop('_group_rank', None)
 
                 p_groups_map = p_detail.get('groups') if isinstance(p_detail.get('groups'), dict) else {}
                 projects.append(_build_tree_node('project', proj_dir, p_detail, p_cover, articles=articles, groups=p_groups_map))
@@ -296,6 +298,7 @@ def scan_content_tree() -> dict:
     return {
         'categories': categories,
         'status_tags': status_tags,
+        'expirable_tags': expirable_tags,
         'known_keys': sorted(known_keys),
         'sensitive_templates': sensitive_templates,
         'tag_expire_days': site_cfg.TAG_EXPIRE_DAYS,
@@ -363,14 +366,17 @@ def load_item(rel_path: str) -> dict:
     parts = Path(rel_norm).parts
     kind = 'category' if len(parts) == 2 else ('article' if 'articles' in parts else 'project')
     available_groups = {}
+    default_group = ''
     if kind == 'article' and 'articles' in parts:
         art_idx = parts.index('articles')
         proj_folder = ROOT_DIR.joinpath(*parts[:art_idx])
         p_det = _read_detail(proj_folder / 'detail.json')
         if isinstance(p_det.get('groups'), dict):
             available_groups = p_det['groups']
+            default_group = next((gid for gid, gi in available_groups.items() if isinstance(gi, dict) and gi.get('default')), '')
     return {
         'available_groups': available_groups,
+        'default_group': default_group,
         'kind': kind,
         'rel_path': rel_norm,
         'folder': folder.name,
@@ -655,15 +661,16 @@ BLOCKS_SCHEMA_PATH = ROOT_DIR / 'tools' / 'config' / 'markdown_blocks.json'
 def load_blocks_schema() -> dict:
     """讀取 tools/config/markdown_blocks.json 自訂積木擴充定義。"""
     if not BLOCKS_SCHEMA_PATH.is_file():
-        return {'custom_blocks': [], 'custom_inline': []}
+        return {'custom_blocks': [], 'custom_inline': [], 'migrations': []}
     try:
         data = read_strict_json(BLOCKS_SCHEMA_PATH, dict, encoding='utf-8-sig')
         return {
             'custom_blocks': list(data.get('custom_blocks') or []),
             'custom_inline': list(data.get('custom_inline') or []),
+            'migrations': list(data.get('migrations') or []),
         }
     except ValueError:
-        return {'custom_blocks': [], 'custom_inline': []}
+        return {'custom_blocks': [], 'custom_inline': [], 'migrations': []}
 
 
 SITE_JS_MODULES = (
@@ -783,6 +790,11 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     );
   };
   window.handleSpaLink = (e) => { if (e && e.preventDefault) e.preventDefault(); return false; };
+  window.getSecretRenderState = (secretId) => {
+    const isUnlocked = window.isSecretUnlocked(secretId);
+    const placeId = window._currentRenderPlace + '_' + secretId;
+    return { placeId, statusClass: isUnlocked ? 'is-unlocked already-unlocked' : 'is-locked' };
+  };
   window.updateSystemModalUrl = () => {};
   window.getActiveScrollContainer = () => document.scrollingElement || document.documentElement;
   window.executeAnchorScroll = (targetHash) => {
@@ -959,6 +971,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
           ${flags ? `<div style="font-size:11px;opacity:.75;">${flags}</div>` : ''}
         </div>
       </div>`;
+    if (typeof window.revealUnlockedSecretNodes === 'function') window.revealUnlockedSecretNodes(cardMount);
     if (typeof window.syncSpoilerLayout === 'function') window.syncSpoilerLayout(cardMount);
 
     const artMount = document.getElementById('pv-article-mount');
@@ -970,6 +983,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
         artMount.innerHTML = (typeof marked !== 'undefined' && marked.parse) ? marked.parse(rewritten) : `<pre>${esc(rewritten)}</pre>`;
         if (typeof window.initArticleGalleries === 'function') window.initArticleGalleries(artMount);
         if (typeof window.initTabSections === 'function') window.initTabSections(artMount);
+        if (typeof window.revealUnlockedSecretNodes === 'function') window.revealUnlockedSecretNodes(artMount);
         if (typeof window.syncSpoilerLayout === 'function') window.syncSpoilerLayout(artMount);
         artMount.querySelectorAll('.vertical-wrapper').forEach(el => {
           if (typeof window.applyIndentToVerticalWrapper === 'function') window.applyIndentToVerticalWrapper(el);
@@ -1049,7 +1063,7 @@ def create_handler():
         "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
         "style-src 'self' 'unsafe-inline'; "
         "img-src 'self' data: https:; "
-        "frame-ancestors 'self';"
+        "frame-ancestors 'self' http://127.0.0.1:* http://localhost:*;"
     )
 
     class ContentStudioHandler(LocalToolHandler):

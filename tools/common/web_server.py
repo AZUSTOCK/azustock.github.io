@@ -26,6 +26,20 @@ def load_site_svgs() -> dict:
         return {}
 
 
+
+
+def read_site_version(root_dir: Path | None = None) -> str:
+    """從根目錄 version.json 讀取目前主站統一版本號。"""
+    vf = (Path(root_dir) if root_dir is not None else ROOT_DIR) / 'version.json'
+    if not vf.is_file():
+        return ''
+    try:
+        data = json.loads(vf.read_text(encoding='utf-8-sig'))
+        return str(data.get('version') or '').strip() if isinstance(data, dict) else ''
+    except (OSError, ValueError):
+        return ''
+
+
 def _build_svgs_script_bytes() -> bytes:
     svgs = load_site_svgs()
     payload = json.dumps(svgs, ensure_ascii=False).replace('</', '<\\/')
@@ -163,18 +177,23 @@ _HEARTBEAT_SNIPPET = (
     'function notifyFrames(){'
     'window.dispatchEvent(new CustomEvent("azu:reconnected"));'
     'document.querySelectorAll("iframe").forEach(function(f){try{f.contentWindow&&f.contentWindow.postMessage({type:"azu-reconnected"},"*");}catch(e){}});}'
-    'function ping(manual){'
+    'var closing=false,hbTimer=null;'
+    'function ping(manual){if(closing)return;'
     'fetch("/__azu_heartbeat",{method:"POST",keepalive:true,cache:"no-store"})'
     '.then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})'
     '.then(function(){fail=0;if(down){down=false;showUp();notifyFrames();}})'
-    '.catch(function(){fail++;if(manual||fail>=2){down=true;showDown();}});}'
-    'ping(false);setInterval(function(){ping(false);},3500);'
-    'document.addEventListener("visibilitychange",function(){if(!document.hidden)ping(false);});'
-    'window.addEventListener("pagehide",function(){try{navigator.sendBeacon("/__azu_bye","{}");}catch(e){}});'
+    '.catch(function(){if(closing)return;fail++;if(manual||fail>=2){down=true;showDown();}});}'
+    'function sendBye(){if(closing)return;closing=true;if(hbTimer)clearInterval(hbTimer);'
+    'try{navigator.sendBeacon("/__azu_bye","{}");}catch(e){}'
+    'try{fetch("/__azu_bye",{method:"POST",body:"{}",keepalive:true,cache:"no-store"}).catch(function(){});}catch(e){}}'
+    'ping(false);hbTimer=setInterval(function(){ping(false);},3500);'
+    'document.addEventListener("visibilitychange",function(){if(!document.hidden&&!closing)ping(false);});'
+    'window.addEventListener("pagehide",sendBye);'
+    'window.addEventListener("beforeunload",sendBye);'
     '})();</script>'
 ).encode('utf-8')
 
-def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float = 4.5, idle_timeout: float = 600.0) -> None:
+def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float = 3.0, idle_timeout: float = 600.0) -> None:
     """附加瀏覽器心跳偵測：分頁切換時不誤關（長 idle_timeout），僅在實際關閉分頁（pagehide）後優雅結束 .bat。"""
     state = {
         'started_at': time.monotonic(),
@@ -188,24 +207,30 @@ def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float =
     base_cls = server.RequestHandlerClass
 
     class _AutoCloseHandler(base_cls):
-        def _touch_auto_close(self):
-            state['last_seen'] = time.monotonic()
+        def _touch_auto_close(self, *, cancel_bye: bool = False):
+            now = time.monotonic()
+            state['last_seen'] = now
             state['connected'] = True
+            if cancel_bye:
+                state['bye_at'] = 0.0
 
         def do_GET(self):
-            self._touch_auto_close()
+            path_only = self.path.split('?', 1)[0]
+            # 僅在真正重新載入主頁面（F5）時取消 bye_at，避免背景輪詢 /api/status 誤取消關閉！
+            self._touch_auto_close(cancel_bye=(path_only in ('/', '/index.html')))
             return super().do_GET()
 
         def do_POST(self):
-            if self.path == '/__azu_heartbeat':
-                self._touch_auto_close()
+            path_only = self.path.split('?', 1)[0]
+            if path_only == '/__azu_heartbeat':
+                self._touch_auto_close(cancel_bye=True)
                 self._send_json(200, {'ok': True})
                 return
-            if self.path == '/__azu_bye':
+            if path_only == '/__azu_bye':
                 state['bye_at'] = time.monotonic()
                 self._send_json(200, {'ok': True})
                 return
-            self._touch_auto_close()
+            self._touch_auto_close(cancel_bye=False)
             return super().do_POST()
 
     server.RequestHandlerClass = _AutoCloseHandler
@@ -221,7 +246,7 @@ def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float =
                 continue
             idle = now - state['last_seen']
             bye_at = state['bye_at']
-            if (bye_at > state['last_seen'] and now - bye_at > bye_grace) or idle > idle_timeout:
+            if (bye_at > 0.0 and now - bye_at >= bye_grace) or idle > idle_timeout:
                 cout.info('偵測到瀏覽器分頁已關閉，自動結束本機服務...', icon_key='clean')
                 server.shutdown()
                 return

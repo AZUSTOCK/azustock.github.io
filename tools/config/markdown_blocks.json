@@ -1,6 +1,6 @@
 {
   "_guide": {
-    "description": "在此註冊新的自訂 Markdown 語法，Content Studio 會自動加入左側可拖曳積木、解析器、參數表單與文字快捷列；預覽端因直接載入 src/js/01~06 模組會自動生效。",
+    "description": "在此宣告新的自訂 Markdown 語法與過時語法版本遷移規則；Content Studio 會自動擴充左側積木、快捷列與版本遷移提示。",
     "block_modes": [
       "container (單一 :::tag[param]...::: 卡片)",
       "wrapper_pair (成對 :::tag[param] 開始＋結束包覆積木)"
@@ -22,8 +22,28 @@
       "pre": "==",
       "suf": "==",
       "ph": "標記文字"
+    },
+    "example_migration": {
+      "id": "old_syntax_to_new",
+      "label": "舊語法說明 → 新語法",
+      "deprecated_in": "U1.8.0",
+      "pattern": "\\|EXPIRED(?=\\])",
+      "flags": "g",
+      "replacement": "|EXPIRE",
+      "note": "當 version.json >= deprecated_in 時自動提示一鍵升級"
     }
   },
   "custom_blocks": [],
-  "custom_inline": []
+  "custom_inline": [],
+  "migrations": [
+    {
+      "id": "expire_alias_to_expire",
+      "label": "高光過期旗標 |EXPIRED → |EXPIRE",
+      "deprecated_in": "U1.7.5",
+      "pattern": "\\|EXPIRED(?=\\])",
+      "flags": "g",
+      "replacement": "|EXPIRE",
+      "note": "統一以 |EXPIRE 作為標準過期隱藏旗標（自 U1.7.5 起）"
+    }
+  ]
 }

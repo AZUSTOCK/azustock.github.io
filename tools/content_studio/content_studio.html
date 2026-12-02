@@ -227,6 +227,13 @@
   }
   .toggle input { accent-color: var(--accent); }
 
+  .topbar { flex-wrap: nowrap; overflow-x: auto; }
+  .brand, .actions { flex-wrap: nowrap; flex-shrink: 0; }
+  #activePathPill { max-width: 240px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dirtyPill { min-width: 82px; text-align: center; }
+  .tag-pill { cursor: pointer; border: 2px solid transparent; transition: border-color .12s, transform .1s; }
+  .tag-pill.selected-pill { border-color: #fff; box-shadow: 0 0 0 2px rgba(56,189,248,0.5); }
+  .fold-hidden { visibility: hidden; pointer-events: none; }
   .pills-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
   .tag-pill {
     display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px;
@@ -465,7 +472,7 @@
     <button class="btn" id="restoreBtn" disabled>還原備份</button>
     <button class="btn" id="refreshBtn"><span class="ico-svg" data-svg="refreshLg"></span>重新整理</button>
     <button class="btn" id="rebuildBtn" title="執行 generate_projects.py --skip-github"><span class="ico-svg" data-svg="retrySm"></span>重建快取</button>
-    <button class="btn danger small" id="discardStageBtn" style="display:none;" title="放棄目前項目的暫存變更">放棄暫存</button>
+    <button class="btn danger small" id="discardStageBtn" disabled title="放棄目前項目的暫存變更">放棄暫存</button>
     <button class="btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span>說明</button>
     <button class="btn primary" id="saveBtn" disabled><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查變更並套用</span></button>
   </div>
@@ -527,11 +534,35 @@
             </h3>
             <div class="sec-body">
               <div class="grid-2">
-                <div class="field"><label>標題 (title)</label><input class="inp" id="f_title" /></div>
-                <div class="field"><label>排序 (order)</label><input class="inp" id="f_order" type="number" /></div>
-                <div class="field" style="grid-column:span 2;"><label>描述 (description)</label><input class="inp" id="f_desc" /></div>
+                <div class="field">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                    <label>標題 (title — 支援行內語法)</label>
+                    <div class="inline-bar" data-field-inline="f_title">
+                      <button type="button" data-fi-pre='??[KEY] "偽裝" ' data-fi-suf=" ??" data-fi-ph="真實">??偽裝</button>
+                      <button type="button" data-fi-pre='!![KEY] "LOCKED" ' data-fi-suf=" !!" data-fi-ph="機密">!!機密</button>
+                      <button type="button" data-fi-pre="||" data-fi-suf="||" data-fi-ph="防雷">||防雷</button>
+                    </div>
+                  </div>
+                  <input class="inp" id="f_title" />
+                </div>
+                <div class="field"><label>排序 (order)</label><input class="inp" id="f_order" type="number" step="any" /></div>
+                <div class="field" style="grid-column:span 2;">
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">
+                    <label>描述 (description — 支援行內語法)</label>
+                    <div class="inline-bar" data-field-inline="f_desc">
+                      <button type="button" data-fi-pre='??[KEY] "偽裝" ' data-fi-suf=" ??" data-fi-ph="真實">??偽裝</button>
+                      <button type="button" data-fi-pre='!![KEY] "LOCKED" ' data-fi-suf=" !!" data-fi-ph="機密">!!機密</button>
+                      <button type="button" data-fi-pre="||" data-fi-suf="||" data-fi-ph="防雷">||防雷</button>
+                      <button type="button" data-fi-pre="^^" data-fi-suf="(かんじ)^^" data-fi-ph="漢字">^^注音</button>
+                    </div>
+                  </div>
+                  <input class="inp" id="f_desc" />
+                </div>
                 <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
                 <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
+                <div class="field"><label>語系覆寫 (lang，選填)</label><input class="inp" id="f_lang" placeholder="如 ja / en / zh" /></div>
+                <div class="field"><label>最低系統版號 (min_sys_version)</label><input class="inp" id="f_min_sys" placeholder="如 U1.7.0" /></div>
+                <div class="field" id="f_default_sort_wrap" style="display:none;grid-column:span 2;"><label>專案文章預設排序 (default_sort)</label><select class="sel" id="f_default_sort"><option value="">預設 (asc 升冪)</option><option value="asc">asc（升冪）</option><option value="desc">desc（降冪）</option></select></div>
                 <div class="field" id="f_group_wrap" style="display:none;grid-column:span 2;"><label>所屬群組 (group — 對應上層專案 groups 設定)</label><select class="sel" id="f_group"><option value="">-- 未指定群組 --</option></select></div>
                 <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
                 <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_cover" placeholder="cover.webp" style="flex:1;" /><button type="button" class="btn small" id="pickCoverBtn">選圖／製圖</button></div></div>
@@ -545,20 +576,29 @@
             </h3>
             <div class="sec-body">
               <div class="pills-wrap" id="tagPills"></div>
-              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+              <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
                 <select class="sel" id="tagSelect"></select>
-                <input class="inp" id="tagDateInput" style="width:130px;" placeholder="到期日 YYYY-MM-DD" />
+                <input class="inp" id="tagCustomInput" style="width:130px;display:none;" placeholder="輸入自訂標籤文字" />
+                <input class="inp" id="tagDateInput" style="width:138px;" placeholder="日期 YYYY-MM-DD" />
                 <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
               </div>
               <div class="grid-2" style="margin-bottom:10px;">
                 <div class="field">
-                  <label>存取金鑰 (required_key)</label>
-                  <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開" />
+                  <label>鎖定條件金鑰 (required_key)</label>
+                  <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開（支援 && / ||）" />
                   <datalist id="knownKeysList"></datalist>
                 </div>
                 <div class="field">
                   <label>鎖定模式 (lock_mode)</label>
-                  <input class="inp" id="f_lock_mode" placeholder="預設 visible（可填 hidden）" />
+                  <select class="sel" id="f_lock_mode">
+                    <option value="">預設 (visible)</option>
+                    <option value="visible">visible（顯示鎖定項目）</option>
+                    <option value="hidden">hidden（解鎖前隱藏）</option>
+                  </select>
+                </div>
+                <div class="field" style="grid-column:span 2;">
+                  <label>進入授予金鑰 (key — 多個以逗號分隔，進入內容時自動獲得)</label>
+                  <input class="inp" id="f_grant_key" list="knownKeysList" placeholder="如 KEY_A, KEY_B#1~3/3|SILENT" />
                 </div>
               </div>
               <div style="margin-bottom:8px;">
@@ -570,9 +610,18 @@
                   <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
                 </div>
               </div>
-              <div class="toggles">
-                <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
-                <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+              <div class="toggles" style="flex-direction:column;align-items:stretch;gap:6px;">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
+                  <input class="inp" id="f_pinned_date" style="width:165px;" placeholder="選填限期 YYYY-MM-DD" disabled />
+                </div>
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                  <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+                  <input class="inp" id="f_hidden_date" style="width:165px;" placeholder="選填定時解封 YYYY-MM-DD" disabled />
+                </div>
+                <div>
+                  <label class="toggle"><input type="checkbox" id="f_skip_exp" /> 跳過建置過期提醒 (skip_expiration_reminders)</label>
+                </div>
               </div>
             </div>
           </section>
@@ -614,6 +663,7 @@
           </div>
         </div>
         <div class="zone-body">
+          <div id="syntaxMigrateBanner" style="display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.5);font-size:12px;color:#fde68a;"><span id="syntaxMigrateText"></span><button type="button" class="btn small primary" id="runSyntaxMigrateBtn">一鍵升級為新語法</button></div>
           <div id="visualBlocksMount" class="visual-blocks-list"></div>
           <textarea class="ta" id="f_md" style="display:none;"></textarea>
         </div>
@@ -800,6 +850,7 @@ let previewPwaMode = false;
 let pendingRestoreScrollY = 0;
 let foldedBlockIndices = new Set();
 let selectedTreePath = "";
+let selectedTagIdx = -1;
 let collapsedPaletteCats = new Set();
 const stagedDrafts = new Map(); // rel_path -> { detail, md, origDetail, origMd, title, autoCoverName }
 let confirmDiffList = [];
@@ -897,7 +948,7 @@ function updateStageButtons() {
   }
   $("saveBtn").disabled = count === 0;
   $("saveBtnLabel").textContent = count > 1 ? `檢查並套用 (${count})` : "檢查變更並套用";
-  $("discardStageBtn").style.display = (currentItem && stagedDrafts.has(currentItem.rel_path)) ? "inline-flex" : "none";
+  $("discardStageBtn").disabled = !(currentItem && stagedDrafts.has(currentItem.rel_path));
 }
 
 function setDirty(flag) {
@@ -922,7 +973,7 @@ function setDirty(flag) {
 }
 
 function markChanged(activeIdx = -1, actionLabel = "") {
-  syncDirtyFromState(); scheduleHistory(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); pushPreview(activeIdx, actionLabel);
+  syncDirtyFromState(); scheduleHistory(); checkDeprecatedSyntax(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); pushPreview(activeIdx, actionLabel);
 }
 
 function resolveMediaPreviewSrc(rawSrc) {
@@ -998,6 +1049,63 @@ document.querySelectorAll("#editorBody .sec > .sec-head").forEach((hdr) => {
 /* ---- Declarative Syntax Extension Registry (tools/config/markdown_blocks.json + JS API) ---- */
 const customBlockDefs = new Map(); // tagLower -> def
 const customBlockList = [];
+const syntaxMigrations = [];
+function parseVerTuple(v) {
+  return String(v || "").replace(/^[^0-9]*/, "").split(".").map((n) => parseInt(n, 10) || 0);
+}
+function isVersionAtLeast(cur, minVer) {
+  if (!minVer) return true;
+  if (!cur) return false;
+  const a = parseVerTuple(cur), b = parseVerTuple(minVer);
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return true;
+}
+function checkDeprecatedSyntax() {
+  const banner = $("syntaxMigrateBanner");
+  if (typeof draftMd !== "string" || !syntaxMigrations.length) { banner.style.display = "none"; return; }
+  const curVer = (treeData && treeData.site_version) || "";
+  const hits = [];
+  for (const r of syntaxMigrations) {
+    if (!r.pattern || !isVersionAtLeast(curVer, r.deprecated_in)) continue;
+    try {
+      const re = new RegExp(r.pattern, r.flags || "g");
+      const m = draftMd.match(re);
+      if (m && m.length) hits.push({ rule: r, count: m.length });
+    } catch {}
+  }
+  if (!hits.length) { banner.style.display = "none"; return; }
+  const total = hits.reduce((s, h) => s + h.count, 0);
+  const labels = hits.map((h) => `${h.rule.label} (${h.count})`).join("、");
+  $("syntaxMigrateText").textContent = `偵測到 ${total} 處過時語法（目前版本 ${curVer}）：${labels}`;
+  banner.style.display = "flex";
+}
+$("runSyntaxMigrateBtn").addEventListener("click", () => {
+  if (typeof draftMd !== "string") return;
+  const curVer = (treeData && treeData.site_version) || "";
+  let nextMd = draftMd;
+  let changed = 0;
+  for (const r of syntaxMigrations) {
+    if (!r.pattern || !isVersionAtLeast(curVer, r.deprecated_in)) continue;
+    try {
+      const re = new RegExp(r.pattern, r.flags || "g");
+      const m = nextMd.match(re);
+      if (m && m.length) {
+        nextMd = nextMd.replace(re, r.replacement ?? "");
+        changed += m.length;
+      }
+    } catch {}
+  }
+  if (!changed) return;
+  draftMd = nextMd;
+  $("f_md").value = draftMd;
+  if (mdEditorMode === "blocks") { parsedBlocks = parseMdToBlocks(draftMd); renderVisualBlocks(); }
+  checkDeprecatedSyntax();
+  markChanged(-1, `已升級 ${changed} 處過時語法`);
+  toast(`已自動升級 ${changed} 處過時語法（可於儲存前檢視 Diff）`);
+});
 const BUILTIN_CONTAINER_TAGS = new Set(["highlight", "secret", "stealth", "details", "lang"]);
 
 function registerCustomBlock(def) {
@@ -1047,7 +1155,10 @@ async function fetchBlocksSchema() {
     const data = await r.json();
     (data.custom_blocks || []).forEach(registerCustomBlock);
     (data.custom_inline || []).forEach(registerCustomInline);
+    syntaxMigrations.length = 0;
+    (data.migrations || []).forEach((m) => syntaxMigrations.push(m));
     renderPalette();
+    checkDeprecatedSyntax();
   } catch {}
 }
 
@@ -1353,7 +1464,8 @@ function renderSensitiveList() {
 function populateMetadataDropdowns() {
   if (treeData && treeData.site_version) $("siteVersionPill").textContent = treeData.site_version;
   const tags = Object.keys((treeData && treeData.status_tags) || {});
-  $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
+  $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("") + '<option value="__CUSTOM__">自訂標籤...</option>';
+  syncTagInputState();
   const keys = (treeData && treeData.known_keys) || [];
   $("knownKeysList").innerHTML = keys.map((k) => `<option value="${esc(k)}"></option>`).join("");
   const sensTpls = (treeData && treeData.sensitive_templates) || ["DEFAULT"];
@@ -1393,17 +1505,60 @@ function renderPreviewKeyCheckboxes() {
   });
 }
 
+function syncTagInputState() {
+  const val = $("tagSelect").value;
+  const isCustom = val === "__CUSTOM__";
+  const expList = (treeData && treeData.expirable_tags) || [];
+  const canDate = !isCustom && expList.includes(val);
+  $("tagCustomInput").style.display = isCustom ? "block" : "none";
+  $("tagDateInput").disabled = !canDate;
+  $("tagDateInput").placeholder = canDate ? "到期日 YYYY-MM-DD" : "此標籤不支援日期";
+  if (!canDate) $("tagDateInput").value = "";
+  $("addTagBtn").textContent = selectedTagIdx >= 0 ? "✓ 更新標籤" : "+ 新增標籤";
+}
+
 function renderTagPills() {
   const tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+  if (selectedTagIdx >= tags.length) selectedTagIdx = -1;
   $("tagPills").innerHTML = tags.map((t, i) => `
-    <span class="tag-pill" style="background:${tagColor(t)}">
+    <span class="tag-pill${i === selectedTagIdx ? " selected-pill" : ""}" style="background:${tagColor(t)}" data-sel-tag="${i}" title="點擊選取並在下方修改">
       ${esc(t)} <button type="button" data-del-tag="${i}">×</button>
     </span>`).join("") || '<span style="font-size:11.5px;color:var(--muted);">尚未設定狀態標籤</span>';
   $("tagPills").querySelectorAll("[data-del-tag]").forEach((b) => {
-    b.addEventListener("click", () => {
-      draftDetail.tags.splice(Number(b.dataset.delTag), 1);
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const di = Number(b.dataset.delTag);
+      draftDetail.tags.splice(di, 1);
       if (!draftDetail.tags.length) delete draftDetail.tags;
-      renderTagPills(); markChanged(-1, "已更新狀態標籤");
+      if (selectedTagIdx === di) selectedTagIdx = -1;
+      else if (selectedTagIdx > di) selectedTagIdx--;
+      renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
+    });
+  });
+  $("tagPills").querySelectorAll("[data-sel-tag]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const idx = Number(pill.dataset.selTag);
+      if (selectedTagIdx === idx) {
+        selectedTagIdx = -1;
+        $("tagCustomInput").value = ""; $("tagDateInput").value = "";
+      } else {
+        selectedTagIdx = idx;
+        const raw = String(tags[idx] || "");
+        const colon = raw.indexOf(":");
+        const base = colon >= 0 ? raw.slice(0, colon) : raw;
+        const dt = colon >= 0 ? raw.slice(colon + 1) : "";
+        const knownTags = Object.keys((treeData && treeData.status_tags) || {});
+        if (knownTags.includes(base)) {
+          $("tagSelect").value = base;
+          $("tagCustomInput").value = "";
+        } else {
+          $("tagSelect").value = "__CUSTOM__";
+          $("tagCustomInput").value = raw;
+        }
+        syncTagInputState();
+        if (!$("tagDateInput").disabled) $("tagDateInput").value = dt;
+      }
+      renderTagPills(); syncTagInputState();
     });
   });
 }
@@ -2247,7 +2402,7 @@ function setMdMode(mode) {
   mdEditorMode = mode;
   $("modeBlocksBtn").classList.toggle("active", mode === "blocks");
   $("modeRawBtn").classList.toggle("active", mode === "raw");
-  $("blockFoldGroup").style.display = mode === "blocks" ? "inline-flex" : "none";
+  $("blockFoldGroup").classList.toggle("fold-hidden", mode !== "blocks");
   if (mode === "blocks") {
     parsedBlocks = parseMdToBlocks(draftMd);
     renderVisualBlocks();
@@ -2308,7 +2463,9 @@ function populateEditor() {
   const grpKeys = Object.keys(availGrps);
   if (currentItem.kind === "article" && (grpKeys.length || draftDetail.group)) {
     grpWrap.style.display = "flex";
-    const opts = ['<option value="">-- 未指定群組 --</option>'];
+    const defG = currentItem.default_group;
+    const defTitle = defG && availGrps[defG] ? (availGrps[defG].title || defG) : "";
+    const opts = [defG ? `<option value="">-- 沿用專案預設 (${esc(defTitle)}) --</option>` : '<option value="">-- 未指定群組 --</option>'];
     grpKeys.forEach((gk) => {
       const g = availGrps[gk] || {};
       opts.push(`<option value="${esc(gk)}">${esc(g.title || gk)} (${esc(gk)})</option>`);
@@ -2324,10 +2481,24 @@ function populateEditor() {
   $("f_link").value = draftDetail.link ?? "";
   $("f_cover").value = draftDetail.cover ?? "";
   $("f_cover").placeholder = currentItem.auto_cover_name ? `自動偵測：${currentItem.auto_cover_name}（留空沿用）` : "cover.webp";
-  $("f_key").value = draftDetail.required_key ?? draftDetail.key ?? "";
+  $("f_lang").value = draftDetail.lang ?? "";
+  $("f_min_sys").value = draftDetail.min_sys_version ?? "";
+  $("f_default_sort_wrap").style.display = currentItem.kind === "project" ? "flex" : "none";
+  $("f_default_sort").value = draftDetail.default_sort ?? "";
+  $("f_key").value = draftDetail.required_key ?? "";
   $("f_lock_mode").value = draftDetail.lock_mode ?? "";
-  $("f_pinned").checked = Boolean(draftDetail.pinned);
-  $("f_hidden").checked = Boolean(draftDetail.hidden);
+  const rawGrant = draftDetail.key;
+  $("f_grant_key").value = Array.isArray(rawGrant) ? rawGrant.join(", ") : (rawGrant ?? "");
+  const pVal = draftDetail.pinned;
+  $("f_pinned").checked = Boolean(pVal);
+  $("f_pinned_date").disabled = !pVal;
+  $("f_pinned_date").value = typeof pVal === "string" ? pVal : "";
+  const hVal = draftDetail.hidden;
+  $("f_hidden").checked = Boolean(hVal);
+  $("f_hidden_date").disabled = !hVal;
+  $("f_hidden_date").value = typeof hVal === "string" ? hVal : "";
+  $("f_skip_exp").checked = Boolean(draftDetail.skip_expiration_reminders);
+  selectedTagIdx = -1;
 
   renderTagPills();
   renderSensitiveList();
@@ -2340,6 +2511,7 @@ function populateEditor() {
     $("mdFileTitle").textContent = `文章積木編輯區（${currentItem.md_name}）`;
     $("f_md").value = draftMd ?? "";
     setMdMode(mdEditorMode);
+    checkDeprecatedSyntax();
   }
 
   const backups = currentItem.backups || [];
@@ -2461,18 +2633,51 @@ function performRedo() {
   ["f_version", "version", false, true, null],
   ["f_link", "link", false, true, null],
   ["f_cover", "cover", false, true, renderMediaGrid],
-  ["f_key", "required_key", false, true, () => { delete draftDetail.key; renderPreviewKeyCheckboxes(); }],
-  ["f_lock_mode", "lock_mode", false, true, null],
+  ["f_lang", "lang", false, true, null],
+  ["f_min_sys", "min_sys_version", false, true, null],
+  ["f_key", "required_key", false, true, renderPreviewKeyCheckboxes],
 ].forEach(([id, key, isNum, doTrim, hook]) => {
   $(id).addEventListener("input", (e) => {
     setFieldVal(key, doTrim ? e.target.value.trim() : e.target.value, isNum);
     if (hook) hook();
   });
 });
-[["f_pinned", "pinned", "置頂"], ["f_hidden", "hidden", "隱藏"]].forEach(([id, key, lbl]) => {
-  $(id).addEventListener("change", (e) => {
-    if (e.target.checked) draftDetail[key] = true; else delete draftDetail[key];
-    markChanged(-1, "已切換" + lbl);
+$("f_lock_mode").addEventListener("change", (e) => setFieldVal("lock_mode", e.target.value));
+$("f_default_sort").addEventListener("change", (e) => setFieldVal("default_sort", e.target.value));
+$("f_grant_key").addEventListener("input", (e) => {
+  const parts = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) delete draftDetail.key;
+  else draftDetail.key = parts.length === 1 ? parts[0] : parts;
+  markChanged(-1, "已更新授予金鑰");
+});
+[["f_pinned", "f_pinned_date", "pinned", "置頂"], ["f_hidden", "f_hidden_date", "hidden", "隱藏"]].forEach(([cbId, dtId, key, lbl]) => {
+  const syncFlag = () => {
+    const on = $(cbId).checked;
+    $(dtId).disabled = !on;
+    if (!on) { $(dtId).value = ""; delete draftDetail[key]; }
+    else { const dt = $(dtId).value.trim(); draftDetail[key] = dt || true; }
+    markChanged(-1, "已更新" + lbl);
+  };
+  $(cbId).addEventListener("change", syncFlag);
+  $(dtId).addEventListener("input", syncFlag);
+});
+$("f_skip_exp").addEventListener("change", (e) => {
+  if (e.target.checked) draftDetail.skip_expiration_reminders = true; else delete draftDetail.skip_expiration_reminders;
+  markChanged(-1, "已切換過期提醒設定");
+});
+document.querySelectorAll("[data-field-inline]").forEach((bar) => {
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-fi-pre]");
+    if (!btn) return;
+    const inp = $(bar.dataset.fieldInline);
+    if (!inp) return;
+    const s = inp.selectionStart ?? inp.value.length;
+    const en = inp.selectionEnd ?? inp.value.length;
+    const sel = inp.value.slice(s, en);
+    const wrapped = btn.dataset.fiPre + (sel || btn.dataset.fiPh) + btn.dataset.fiSuf;
+    inp.value = inp.value.slice(0, s) + wrapped + inp.value.slice(en);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.focus();
   });
 });
 $("f_group").addEventListener("change", (e) => setFieldVal("group", e.target.value));
@@ -2481,13 +2686,27 @@ $("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPre
 $("modeBlocksBtn").addEventListener("click", () => setMdMode("blocks"));
 $("modeRawBtn").addEventListener("click", () => setMdMode("raw"));
 
+$("tagSelect").addEventListener("change", syncTagInputState);
 $("addTagBtn").addEventListener("click", () => {
-  const base = $("tagSelect").value; const dt = $("tagDateInput").value.trim();
-  if (!base) return;
-  const tag = dt ? `${base}:${dt}` : base;
+  const sel = $("tagSelect").value;
+  let tag = "";
+  if (sel === "__CUSTOM__") {
+    tag = $("tagCustomInput").value.trim();
+    if (!tag) { toast("請輸入自訂標籤文字", true); return; }
+  } else {
+    if (!sel) return;
+    const dt = !$("tagDateInput").disabled ? $("tagDateInput").value.trim() : "";
+    tag = dt ? `${sel}:${dt}` : sel;
+  }
   draftDetail.tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
-  if (!draftDetail.tags.includes(tag)) draftDetail.tags.push(tag);
-  $("tagDateInput").value = ""; renderTagPills(); markChanged(-1, "已新增狀態標籤");
+  if (selectedTagIdx >= 0 && selectedTagIdx < draftDetail.tags.length) {
+    draftDetail.tags[selectedTagIdx] = tag;
+    selectedTagIdx = -1;
+  } else if (!draftDetail.tags.includes(tag)) {
+    draftDetail.tags.push(tag);
+  }
+  $("tagCustomInput").value = ""; $("tagDateInput").value = "";
+  renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
 });
 
 $("addSensBtn").addEventListener("click", () => {

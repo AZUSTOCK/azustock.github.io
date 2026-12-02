@@ -69,5 +69,72 @@ class ContentStudioTests(unittest.TestCase):
         self.assertIn('custom_inline', schema)
 
 
+
+    def test_preview_frame_allows_tools_hub_and_key_unlock_override(self):
+        src = (Path(cs.__file__)).read_text(encoding='utf-8')
+        self.assertIn("frame-ancestors 'self' http://127.0.0.1:* http://localhost:*;", src)
+        self.assertIn('window.getSecretRenderState =', cs.PREVIEW_FRAME_HTML)
+        self.assertIn('window.revealUnlockedSecretNodes', cs.PREVIEW_FRAME_HTML)
+
+    def test_scan_applies_default_group_and_group_order_sorting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            proj_dir = tmp_root / 'projects'
+            p1 = proj_dir / '01_cat' / '01_proj'
+            (proj_dir / '01_cat').mkdir(parents=True)
+            (proj_dir / '01_cat' / 'detail.json').write_text('{"title":"Cat"}', encoding='utf-8')
+            (p1 / 'articles' / '01_b').mkdir(parents=True)
+            (p1 / 'articles' / '02_a').mkdir(parents=True)
+            (p1 / 'detail.json').write_text(json.dumps({
+                'title': 'Proj',
+                'groups': {
+                    'first': {'title': '第一組', 'default': True},
+                    'second': {'title': '第二組'},
+                },
+            }), encoding='utf-8')
+            (p1 / 'articles' / '01_b' / 'detail.json').write_text('{"title":"B","order":1,"group":"second"}', encoding='utf-8')
+            (p1 / 'articles' / '02_a' / 'detail.json').write_text('{"title":"A","order":9}', encoding='utf-8')
+            with mock.patch.object(cs, 'ROOT_DIR', tmp_root), mock.patch.object(cs, 'PROJECTS_DIR', proj_dir):
+                tree = cs.scan_content_tree()
+                arts = tree['categories'][0]['projects'][0]['articles']
+                # A inherits default group 'first', so A must appear before B ('second')!
+                self.assertEqual([a['title'] for a in arts], ['A', 'B'])
+                self.assertEqual(arts[0]['group'], 'first')
+                self.assertTrue(arts[0]['group_is_default'])
+                self.assertIn('expirable_tags', tree)
+
+
+
+    def test_auto_close_shuts_down_after_bye_even_with_background_api_poll(self):
+        from http.server import ThreadingHTTPServer
+        import threading, time, urllib.request
+        from tools.common.web_server import LocalToolHandler, attach_auto_close
+
+        class MiniHandler(LocalToolHandler):
+            def do_GET(self):
+                if self.path == '/api/status':
+                    self._send_json(200, {'ok': True})
+                else:
+                    self._send_html(b'<html><body>ok</body></html>')
+
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), MiniHandler)
+        port = srv.server_port
+        attach_auto_close(srv, startup_grace=10.0, bye_grace=0.6, idle_timeout=600.0)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=3).read()
+            req = urllib.request.Request(f'http://127.0.0.1:{port}/__azu_bye', data=b'{}', method='POST')
+            urllib.request.urlopen(req, timeout=3).read()
+            # Simulate a stale in-flight /api/status poll arriving right after pagehide!
+            urllib.request.urlopen(f'http://127.0.0.1:{port}/api/status', timeout=3).read()
+            t.join(timeout=3.0)
+            self.assertFalse(t.is_alive(), '伺服器在收到 /__azu_bye 後未能自動關閉！')
+        finally:
+            if t.is_alive():
+                srv.shutdown()
+            srv.server_close()
+
+
 if __name__ == '__main__':
     unittest.main()
