@@ -255,6 +255,11 @@
       .guide-modal-body { flex-direction: column; }
       .guide-toc { width: 100%; max-height: 150px; border-right: none; border-bottom: 1px solid var(--border); }
     }
+    .loading-dots { display: inline-flex; width: 1.5em; text-align: left; }
+    .loading-dots span { opacity: 0.2; animation: dotWave 1.2s infinite; }
+    .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes dotWave { 0%, 20% { opacity: 0.2; } 50% { opacity: 1; } 100% { opacity: 0.2; } }
   </style>
 </head>
 <body>
@@ -317,7 +322,7 @@
 
   <section id="tool-stage" class="tool-stage">
     <div id="loading-mask" class="loading-mask">
-      <span id="loading-text">正在啟動工具服務...</span>
+      <span id="loading-text">正在啟動工具服務</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
     </div>
     <iframe id="tool-iframe" src="about:blank"></iframe>
   </section>
@@ -622,7 +627,7 @@ async function openTool(toolId) {
 
   const mask = document.getElementById('loading-mask');
   const ltext = document.getElementById('loading-text');
-  ltext.textContent = `正在啟動 ${tool.name}...`;
+  ltext.textContent = `正在啟動 ${tool.name}`;
   mask.classList.add('show');
 
   try {

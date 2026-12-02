@@ -3,7 +3,9 @@ import argparse
 import mimetypes
 import os
 import secrets
+import subprocess
 import sys
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
@@ -12,7 +14,8 @@ ROOT_DIR = HERE.parent.parent
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
-from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
+from tools.common.cout import cout
+from tools.common.web_server import LocalToolHandler, build_local_csp, read_site_version as _read_site_version, serve_local_http
 from tools.content_studio.studio_ops import (
     API_DIR,
     ASSETS_DIR,
@@ -25,6 +28,7 @@ from tools.content_studio.studio_ops import (
     SITE_JS_MODULES,
     _extract_site_lightbox_html,
     _item_sort_key,
+    _resolve_media_with_fallback,
     _safe_rel_path,
     compute_item_diff,
     create_content_item,

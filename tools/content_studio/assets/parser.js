@@ -353,6 +353,15 @@ function findBalancedDivEnd(src, afterOpenIdx) {
     else depth++;
     if (depth === 0) return { innerEnd: m.index, outerEnd: m.index + m[0].length };
   }
+  // 容錯：若使用者誤將結尾 `</div>` 打成單獨一行的 `<div>`，且後方無對應 `</div>`，視為閉合標籤
+  const rest = src.slice(afterOpenIdx);
+  const typoMatch = rest.match(/^[ \t]*<div>[ \t]*$/m);
+  if (typoMatch) {
+    return {
+      innerEnd: afterOpenIdx + typoMatch.index,
+      outerEnd: afterOpenIdx + typoMatch.index + typoMatch[0].length,
+    };
+  }
   return null;
 }
 

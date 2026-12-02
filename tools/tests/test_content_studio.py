@@ -232,5 +232,16 @@ class ContentStudioTests(unittest.TestCase):
             self.assertEqual(resolve_tool_version('ui_studio', root)['version'], 'U1.7.4')
 
 
+
+    def test_content_studio_server_starts_cleanly_without_name_errors(self):
+        from http.server import ThreadingHTTPServer
+
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), cs.create_handler())
+        try:
+            self.assertGreater(srv.server_port, 0)
+        finally:
+            srv.server_close()
+
+
 if __name__ == '__main__':
     unittest.main()
