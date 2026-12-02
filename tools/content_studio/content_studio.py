@@ -160,24 +160,33 @@ def _build_tree_node(kind: str, folder: Path, detail: dict, cover_info: dict, **
 def _list_folder_media(folder: Path) -> list[dict]:
     if not folder.is_dir():
         return []
+    files: list[Path] = []
+    for root_s, dirs, fnames in os.walk(folder):
+        dirs[:] = sorted(d for d in dirs if not d.startswith('.') and d != 'articles')
+        cur = Path(root_s)
+        for fn in sorted(fnames):
+            p = cur / fn
+            if p.suffix.lower() in IMAGE_EXTS:
+                files.append(p)
+    all_rel_lower = {p.relative_to(folder).as_posix().lower() for p in files}
     items = []
-    all_names = {p.name.lower() for p in folder.iterdir() if p.is_file()}
-    for p in sorted(folder.iterdir()):
-        if not p.is_file() or p.suffix.lower() not in IMAGE_EXTS:
-            continue
+    for p in files:
+        rel_in_folder = p.relative_to(folder).as_posix()
+        rel_parent = p.relative_to(folder).parent.as_posix()
         stem = p.stem
         ext = p.suffix.lower()
         is_ori = '_ori' in stem.lower()
-        webp_exists = (stem + '.webp').lower() in all_names
+        webp_rel = f'{stem}.webp' if rel_parent in ('', '.') else f'{rel_parent}/{stem}.webp'
+        webp_exists = webp_rel.lower() in all_rel_lower
         pending_webp = (not is_ori) and (ext in FALLBACK_RASTER_EXTS) and (not webp_exists)
         items.append({
-            'name': p.name,
+            'name': rel_in_folder,
             'stem': stem,
             'ext': ext,
             'size': p.stat().st_size,
             'url': f'/media/{quote(_norm_rel(p), safe="/")}',
             'is_ori': is_ori,
-            'webp_name': p.name if (is_ori or ext == '.svg') else f'{stem}.webp',
+            'webp_name': rel_in_folder if (is_ori or ext == '.svg') else webp_rel,
             'webp_exists': webp_exists or ext == '.webp',
             'pending_webp': pending_webp,
         })
@@ -435,9 +444,11 @@ def upload_media_file(rel_path: str, filename: str, data_b64: str, *, as_ori: bo
 
 def delete_media_file(rel_path: str, filename: str) -> dict:
     folder = _safe_rel_path(rel_path)
-    clean_name = Path(str(filename or '')).name.strip()
+    clean_name = str(filename or '').replace('\\', '/').strip().strip('/')
+    if not clean_name or '..' in Path(clean_name).parts:
+        raise ValueError('無效的圖片路徑。')
     target = (folder / clean_name).resolve()
-    if not clean_name or target.parent != folder.resolve() or not target.is_file():
+    if not target.is_relative_to(folder.resolve()) or not target.is_file():
         raise FileNotFoundError(f'找不到圖片：{clean_name}')
     if target.suffix.lower() not in IMAGE_EXTS:
         raise ValueError('只能刪除圖片檔案。')
@@ -453,7 +464,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
 <title>Preview</title>
 <link rel="stylesheet" href="/site-assets/style.css" />
 <style>
-  html, body { margin: 0; padding: 14px 16px 40px; min-height: 100%; overflow-x: hidden; }
+  html, body { margin: 0; padding: 14px 16px 48px; min-height: 100%; overflow-x: hidden; scroll-behavior: smooth; }
   body::before, body::after { pointer-events: none; }
   .pv-card {
     border: 1px solid var(--border, #2a3649);
@@ -490,14 +501,58 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     background: #0f172a; color: #7dd3fc; border: 1px solid rgba(56,189,248,0.45);
     pointer-events: none;
   }
+  .pv-block-anchor { display: block; height: 0; overflow: hidden; margin: 0; padding: 0; }
+  .pv-active-flash {
+    outline: 2px solid #38bdf8 !important;
+    outline-offset: 4px;
+    border-radius: 6px;
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.18);
+    transition: outline-color .4s, box-shadow .4s;
+  }
+  #pv-hud {
+    position: fixed; top: 10px; right: 12px; z-index: 9999;
+    padding: 5px 11px; border-radius: 999px; font: 700 11.5px/1.3 system-ui, sans-serif;
+    background: rgba(14, 116, 144, 0.92); color: #e0f2fe; border: 1px solid rgba(56, 189, 248, 0.65);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.4); opacity: 0; transform: translateY(-6px);
+    transition: opacity .2s, transform .2s; pointer-events: none;
+  }
+  #pv-hud.show { opacity: 1; transform: translateY(0); }
+  .pv-err-box {
+    padding: 12px 14px; border-radius: 9px; background: rgba(127,29,29,0.28);
+    border: 1px solid rgba(239,68,68,0.5); color: #fecaca; font-size: 12.5px;
+  }
+  .pv-err-box button {
+    margin-top: 8px; padding: 5px 10px; border-radius: 6px; border: 1px solid #fca5a5;
+    background: rgba(239,68,68,0.25); color: #fff; cursor: pointer; font-weight: 700;
+  }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script>
   window._previewKeyMode = 'locked';
   window._previewUnlockedKeys = new Set();
   window._currentRenderPlace = 'content_studio_preview';
-  window.SysStorage = { has: () => true, add: () => {} };
+  window.SysStorage = {
+    has: () => true,
+    add: () => {},
+    getSet: () => window._previewUnlockedKeys,
+  };
+  window.escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   window.stripHtml = (s) => String(s || '').replace(/<[^>]*>/g, '');
+  window.withRetryParam = (url) => String(url || '');
+  window.handleImageError = () => {};
+  window.handleMediaError = () => {};
+  window.handleSpaLink = (e) => { if (e && e.preventDefault) e.preventDefault(); return false; };
+  window.openLightbox = () => {};
+  window.copyCodeBlock = () => {};
+  window.zoomMermaid = () => {};
+  window.reloadMermaid = () => {};
+  window.fullscreenMermaid = () => {};
+  window.downloadMermaidPNG = () => {};
+  window.toggleWebFullscreen = () => {};
+  window.updateSystemModalUrl = () => {};
+  window.processMermaidCssVars = (s) => s;
+  window.getActiveScrollContainer = () => document.scrollingElement || document.documentElement;
+  window.getRelativeOffsetTop = (el) => el ? el.offsetTop : 0;
   window.isSecretUnlocked = (secretId) => {
     if (!secretId || !String(secretId).trim()) return true;
     if (window._previewKeyMode === 'unlocked') return true;
@@ -507,15 +562,36 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       orGrp.split(/[+&]/).every(k => window._previewUnlockedKeys.has(k.trim()))
     );
   };
+  window.getLockPromptText = (item) => {
+    if (!item) return '';
+    if (typeof item === 'string') return `需要金鑰 [${item}]`;
+    if (item.lock_prompt) return item.lock_prompt;
+    const req = item.required_key || item.key || '';
+    if (!req) return '';
+    const isComplex = Array.isArray(req) || (typeof req === 'string' && (req.includes('||') || req.includes('&&') || req.includes('+')));
+    if (isComplex) return '需要多重金鑰';
+    return `需要金鑰 [${String(req).trim()}]`;
+  };
 </script>
 <script src="/site-assets/js/01_config.js"></script>
 <script src="/site-assets/js/06_markdown_tabs.js"></script>
 </head>
 <body>
+  <div id="pv-hud"></div>
   <div id="pv-card-mount"></div>
   <div id="pv-article-mount" class="markdown-body"></div>
 <script>
-  function esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  let _lastMsg = null;
+  let _hudTimer = null;
+  function esc(s) { return window.escapeHtml(s); }
+  function showHud(text) {
+    if (!text) return;
+    const el = document.getElementById('pv-hud');
+    el.textContent = text;
+    el.classList.add('show');
+    clearTimeout(_hudTimer);
+    _hudTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
   function resolveMediaUrl(raw, relPath) {
     const s = String(raw || '').trim();
     if (!s || /^(https?:|data:|#|\/media\/)/i.test(s)) return s;
@@ -547,10 +623,8 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       return `<span class="md-stealth-secret ${ok ? 'is-unlocked already-unlocked' : 'is-locked'}"><span class="stealth-cover">${cover || '***'}</span><span class="stealth-real">${real}</span></span>`;
     });
   }
-  window.addEventListener('message', (ev) => {
-    if (ev.origin !== window.location.origin) return;
-    const msg = ev.data || {};
-    if (msg.type !== 'render-preview') return;
+  function renderPreviewMsg(msg) {
+    _lastMsg = msg;
     document.documentElement.dataset.theme = msg.theme || 'dark';
     window._previewKeyMode = msg.keyMode || 'locked';
     window._previewUnlockedKeys = new Set(msg.unlockedKeys || []);
@@ -614,8 +688,9 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     if (typeof window.syncSpoilerLayout === 'function') window.syncSpoilerLayout(cardMount);
 
     const artMount = document.getElementById('pv-article-mount');
-    if (typeof msg.mdText === 'string') {
-      const rewritten = rewriteMdMedia(msg.mdText, relPath);
+    const mdSource = typeof msg.previewMdText === 'string' ? msg.previewMdText : msg.mdText;
+    if (typeof mdSource === 'string') {
+      const rewritten = rewriteMdMedia(mdSource, relPath);
       try {
         artMount.innerHTML = (typeof marked !== 'undefined' && marked.parse) ? marked.parse(rewritten) : `<pre>${esc(rewritten)}</pre>`;
         if (typeof window.initTabSections === 'function') window.initTabSections(artMount);
@@ -624,18 +699,36 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
           if (typeof window.applyIndentToVerticalWrapper === 'function') window.applyIndentToVerticalWrapper(el);
         });
       } catch (err) {
-        artMount.innerHTML = `<pre style="color:#f87171;">預覽渲染錯誤：${esc(err.message || err)}</pre>`;
+        artMount.innerHTML = `<div class="pv-err-box"><div>預覽渲染錯誤：${esc(err.message || err)}</div><button type="button" id="pvRetryBtn">重新渲染預覽</button></div>`;
+        const rb = document.getElementById('pvRetryBtn');
+        if (rb) rb.onclick = () => { if (_lastMsg) renderPreviewMsg(_lastMsg); };
+        return;
       }
     } else {
       artMount.innerHTML = '';
     }
+
+    if (msg.activeActionLabel) showHud(msg.activeActionLabel);
+    if (typeof msg.activeBlockIdx === 'number' && msg.activeBlockIdx >= 0) {
+      const anchor = artMount.querySelector(`.pv-block-anchor[data-block-idx="${msg.activeBlockIdx}"]`);
+      const target = anchor ? (anchor.nextElementSibling || anchor.parentElement) : null;
+      if (target) {
+        try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+        target.classList.add('pv-active-flash');
+        setTimeout(() => target.classList.remove('pv-active-flash'), 1600);
+      }
+    }
+  }
+  window.addEventListener('message', (ev) => {
+    if (ev.origin !== window.location.origin) return;
+    const msg = ev.data || {};
+    if (msg.type === 'render-preview') renderPreviewMsg(msg);
   });
   window.parent.postMessage({ type: 'preview-ready' }, window.location.origin);
 </script>
 </body>
 </html>
 """
-
 
 def create_handler():
     csrf_token = secrets.token_urlsafe(24)

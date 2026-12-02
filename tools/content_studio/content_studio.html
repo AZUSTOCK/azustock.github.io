@@ -11,6 +11,7 @@
     --text: #eef2f7; --muted: #94a3b8; --accent: #38bdf8;
     --ok: #10b981; --warn: #f59e0b; --err: #ef4444;
     --scroll-track: #131720; --scroll-thumb: #384359; --scroll-thumb-hover: #52617f;
+    --left-w: 280px; --preview-w: 440px;
   }
   * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
   *::-webkit-scrollbar { width: 8px; height: 8px; }
@@ -23,13 +24,15 @@
     font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
     height: 100vh; overflow: hidden; display: flex; flex-direction: column;
   }
+  .ico-svg { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; vertical-align: middle; }
+  .ico-svg svg { width: 100%; height: 100%; display: block; }
 
   .topbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-    padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
   }
-  .brand { display: flex; align-items: center; gap: 8px; }
-  .brand h1 { margin: 0; font-size: 15px; font-weight: 700; }
+  .brand { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .brand h1 { margin: 0; font-size: 14.5px; font-weight: 700; }
   .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 
   .pill {
@@ -39,15 +42,12 @@
   .pill.dirty { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
   .pill.saved { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.4); }
 
-  .ico-svg { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; vertical-align: middle; }
-  .ico-svg svg { width: 100%; height: 100%; display: block; }
-  .btn { display: inline-flex; align-items: center; gap: 5px; }
-
   .btn, .sel {
-    font: 600 12px/1 inherit; padding: 7px 11px; border-radius: 7px;
+    font: 600 12px/1 inherit; padding: 6px 10px; border-radius: 7px;
     border: 1px solid var(--border); background: var(--field); color: var(--text);
     cursor: pointer; transition: border-color .15s, background .15s;
   }
+  .btn { display: inline-flex; align-items: center; gap: 5px; }
   .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
   .btn.primary { background: var(--accent); border-color: var(--accent); color: #06131f; }
   .btn.primary:hover:not(:disabled) { opacity: .9; color: #06131f; }
@@ -56,25 +56,54 @@
   .btn.active-mode { background: rgba(56,189,248,0.22); border-color: var(--accent); color: #7dd3fc; }
   .btn:disabled { opacity: .4; cursor: not-allowed; }
 
+  /* Resizable & Collapsible 3-Pane Workspace */
   .workspace {
-    flex: 1; min-height: 0;
-    display: grid; grid-template-columns: 280px minmax(420px, 1.08fr) minmax(360px, 1fr);
-    overflow: hidden;
+    flex: 1; min-height: 0; display: flex; overflow: hidden; width: 100%;
   }
-  @media (max-width: 1120px) {
-    .workspace { grid-template-columns: 240px 1fr; }
-    .col-preview { display: none; }
+  .col-left {
+    width: var(--left-w); flex-shrink: 0; height: 100%; overflow-y: auto;
+    border-right: 1px solid var(--border); padding: 10px; background: #12161f;
+    display: flex; flex-direction: column; gap: 8px; transition: width .16s ease, padding .16s ease;
   }
-  .col { min-width: 0; height: 100%; overflow-y: auto; border-right: 1px solid var(--border); padding: 12px; }
-  .col:last-child { border-right: 0; }
-  .col-preview { display: flex; flex-direction: column; overflow: hidden; padding: 10px 12px; gap: 8px; }
+  .col-left.collapsed { width: 0; padding: 0; border-right: 0; overflow: hidden; }
+  .col-main {
+    flex: 1; min-width: 320px; height: 100%; overflow-y: auto; padding: 12px;
+  }
+  .col-resizer {
+    width: 6px; flex-shrink: 0; cursor: col-resize; background: var(--border);
+    transition: background .15s; position: relative;
+  }
+  .col-resizer:hover, .col-resizer.dragging { background: var(--accent); }
+  .col-preview {
+    width: var(--preview-w); min-width: 260px; max-width: 68vw; flex-shrink: 0; height: 100%;
+    display: flex; flex-direction: column; overflow: hidden; padding: 10px 12px; gap: 8px;
+    background: #12161f;
+  }
+  body.resizing-col iframe#previewFrame { pointer-events: none; }
+
+  /* Left Sidebar Mode Bar & Draggable Palette */
+  .left-mode-bar {
+    display: flex; align-items: center; gap: 5px; flex-shrink: 0;
+    padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+  .palette-list { display: flex; flex-direction: column; gap: 6px; }
+  .palette-item {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px;
+    background: var(--panel); border: 1px solid var(--border); cursor: grab; user-select: none;
+    transition: border-color .15s, transform .12s, background .15s;
+  }
+  .palette-item:hover { border-color: var(--accent); background: rgba(56,189,248,0.1); transform: translateX(2px); }
+  .palette-item:active { cursor: grabbing; }
+  .palette-item .p-title { font-size: 12px; font-weight: 700; color: var(--text); }
+  .palette-item .p-desc { font-size: 10.5px; color: var(--muted); }
+  .palette-cat { font-size: 10.5px; font-weight: 700; color: var(--accent); letter-spacing: .04em; margin: 6px 0 2px; text-transform: uppercase; }
 
   /* Left Collapsible Tree */
   .search {
-    width: 100%; padding: 7px 10px; border-radius: 7px; margin-bottom: 8px;
+    width: 100%; padding: 7px 10px; border-radius: 7px;
     background: var(--field); color: var(--text); border: 1px solid var(--border); font: inherit; font-size: 12.5px;
   }
-  .filter-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; align-items: center; }
+  .filter-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .chip {
     padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
     border: 1px solid var(--border); background: var(--field); color: var(--muted); cursor: pointer;
@@ -104,11 +133,22 @@
   .tree-meta { flex: 1; min-width: 0; }
   .tree-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .tree-badges { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 2px; }
-  .mini { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--field); color: var(--muted); border: 1px solid var(--border); }
+  .mini { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--field); color: var(--muted); border: 1px solid var(--border); }
 
-  /* Middle Editor */
-  .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 13px 14px; margin-bottom: 12px; }
-  .sec h3 { margin: 0 0 10px; font-size: 13px; color: var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  /* Collapsible Editor Sections */
+  .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 12px; overflow: hidden; }
+  .sec-head {
+    margin: 0; padding: 11px 14px; font-size: 13px; color: var(--accent);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    cursor: pointer; user-select: none; background: rgba(255,255,255,0.015);
+  }
+  .sec-head:hover { background: rgba(56,189,248,0.06); }
+  .sec-head-left { display: inline-flex; align-items: center; gap: 7px; font-weight: 700; }
+  .sec-chev { display: inline-flex; width: 13px; height: 13px; transition: transform .18s; transform: rotate(90deg); }
+  .sec.collapsed .sec-chev { transform: rotate(0deg); }
+  .sec-body { padding: 12px 14px; border-top: 1px solid rgba(148,163,184,0.1); }
+  .sec.collapsed .sec-body { display: none; }
+
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
   .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
   .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -118,7 +158,7 @@
     background: var(--field); color: var(--text); border: 1px solid var(--border);
   }
   .ta { resize: vertical; min-height: 240px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.55; }
-  .ta.compact { min-height: 78px; font-size: 12px; }
+  .ta.compact { min-height: 76px; font-size: 12px; }
   .inp:focus, .ta:focus { outline: none; border-color: var(--accent); }
 
   .toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -134,7 +174,6 @@
     font-size: 11.5px; font-weight: 700; color: #fff; background: #334155;
   }
   .tag-pill button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 2px; font-weight: 800; }
-
   .sens-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
   .sens-row {
     display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px;
@@ -169,32 +208,54 @@
   }
   .media-del:hover { background: #ef4444; color: #fff; }
 
-  /* Block Builder & Visual Block Cards */
-  .builder-box {
-    background: var(--field); border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px 12px; margin-bottom: 10px;
-  }
-  .builder-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-  .builder-params { display: flex; flex-direction: column; gap: 8px; }
-  .fig-row { display: grid; grid-template-columns: 1.2fr 0.85fr 1fr auto; gap: 6px; align-items: center; }
-
-  .visual-blocks-list { display: flex; flex-direction: column; gap: 9px; }
+  /* Visual Block Cards + Highlight Wrapper Brackets + Drag Drop Indicator */
+  .visual-blocks-list { display: flex; flex-direction: column; gap: 8px; min-height: 80px; }
+  .visual-blocks-list.drag-over-empty { outline: 2px dashed var(--accent); border-radius: 10px; background: rgba(56,189,248,0.06); }
   .vblock {
     background: #141923; border: 1px solid var(--border); border-radius: 9px; padding: 10px 11px;
-    display: flex; flex-direction: column; gap: 8px;
+    display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, box-shadow .15s;
+  }
+  .vblock.drop-before { border-top: 3px solid var(--accent); }
+  .vblock.drop-after { border-bottom: 3px solid var(--accent); }
+  .vblock.in-highlight {
+    margin-left: 16px; border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, 0.045);
+  }
+  .vblock.hl-start {
+    border: 1.5px solid rgba(245, 158, 11, 0.65); border-bottom-style: dashed;
+    background: linear-gradient(180deg, rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.04));
+    border-radius: 10px 10px 4px 4px;
+  }
+  .vblock.hl-end {
+    border: 1.5px solid rgba(245, 158, 11, 0.65); border-top-style: dashed;
+    background: linear-gradient(0deg, rgba(245, 158, 11, 0.14), rgba(245, 158, 11, 0.04));
+    border-radius: 4px 4px 10px 10px; padding: 7px 11px;
   }
   .vblock-head {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     padding-bottom: 6px; border-bottom: 1px solid rgba(148,163,184,0.12);
   }
+  .vblock.hl-end .vblock-head { padding-bottom: 0; border-bottom: 0; }
   .vblock-badge {
-    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 700;
+    padding: 3px 9px; border-radius: 999px; white-space: nowrap;
     background: rgba(56,189,248,0.15); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35);
   }
   .vblock-badge.media { background: rgba(16,185,129,0.16); color: #6ee7b7; border-color: rgba(16,185,129,0.35); }
   .vblock-badge.secret { background: rgba(245,158,11,0.16); color: #fcd34d; border-color: rgba(245,158,11,0.35); }
   .vblock-badge.tabs { background: rgba(168,85,247,0.16); color: #d8b4fe; border-color: rgba(168,85,247,0.35); }
+  .vblock-badge.hl { background: rgba(245,158,11,0.22); color: #fde68a; border-color: rgba(245,158,11,0.55); }
   .vblock-actions { display: flex; gap: 4px; }
+
+  /* Gallery & Figure Row with Live Thumbnail + Folder Dropdown */
+  .gal-row {
+    display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: center;
+    padding: 6px 8px; border-radius: 7px; background: rgba(255,255,255,0.02); border: 1px solid var(--border);
+  }
+  .gal-thumb {
+    width: 44px; height: 44px; border-radius: 6px; object-fit: cover;
+    background: #0c1017; border: 1px solid var(--border); display: block;
+  }
+  .gal-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; min-width: 0; }
 
   /* Right Preview Iframe + Key Simulator */
   .pv-toolbar {
@@ -236,6 +297,12 @@
 <body>
 <header class="topbar">
   <div class="brand">
+    <button class="btn small" id="toggleSidebarBtn" title="展開／收合左側欄">
+      <span class="ico-svg" data-svg="chevronLeft"></span><span id="toggleSidebarLabel">收合側欄</span>
+    </button>
+    <button class="btn small" id="switchSidebarModeBtn" title="切換文章目錄與積木面板">
+      <span class="ico-svg" data-svg="sysControl"></span><span id="switchSidebarModeLabel">積木面板</span>
+    </button>
     <h1>Azustock Content Studio</h1>
     <span class="pill" id="activePathPill">請從左側選擇專案或文章</span>
     <span class="pill saved" id="dirtyPill">已同步</span>
@@ -252,146 +319,150 @@
 </header>
 
 <div class="workspace">
-  <!-- Left: Collapsible Tree -->
-  <aside class="col">
-    <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
-    <div class="filter-bar" id="filterBar">
-      <button class="chip active" data-filter="all">全部</button>
-      <button class="chip" data-filter="pinned">置頂</button>
-      <button class="chip" data-filter="hidden">隱藏</button>
-      <button class="chip" data-filter="locked">金鑰</button>
-      <button class="chip" data-filter="sensitive">敏感</button>
-      <span style="flex:1"></span>
-      <button class="btn small" id="expandTreeBtn" title="全部展開">+</button>
-      <button class="btn small" id="collapseTreeBtn" title="全部收合">−</button>
+  <!-- Left Sidebar: Dual Mode (Article Tree <-> Draggable Block Palette) -->
+  <aside class="col-left" id="leftSidebar">
+    <div class="left-mode-bar">
+      <button type="button" class="btn small active-mode" id="tabTreeBtn" style="flex:1;justify-content:center;">
+        <span class="ico-svg" data-svg="folderOpen"></span>文章目錄
+      </button>
+      <button type="button" class="btn small" id="tabPaletteBtn" style="flex:1;justify-content:center;">
+        <span class="ico-svg" data-svg="sysControl"></span>積木面板
+      </button>
     </div>
-    <div id="treeContainer">載入中...</div>
+
+    <!-- Mode 1: Article Tree -->
+    <div id="sidebarTreeView" style="display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;">
+      <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
+      <div class="filter-bar" id="filterBar">
+        <button class="chip active" data-filter="all">全部</button>
+        <button class="chip" data-filter="pinned">置頂</button>
+        <button class="chip" data-filter="hidden">隱藏</button>
+        <button class="chip" data-filter="locked">金鑰</button>
+        <button class="chip" data-filter="sensitive">敏感</button>
+        <span style="flex:1"></span>
+        <button class="btn small" id="expandTreeBtn" title="全部展開">+</button>
+        <button class="btn small" id="collapseTreeBtn" title="全部收合">−</button>
+      </div>
+      <div id="treeContainer">載入中...</div>
+    </div>
+
+    <!-- Mode 2: Draggable Block Palette -->
+    <div id="sidebarPaletteView" style="display:none;flex-direction:column;gap:6px;flex:1;min-height:0;">
+      <div style="font-size:11px;color:var(--muted);line-height:1.45;">
+        拖曳任一積木到中間文章區即可插入至指定位置，或直接點擊加入至文末。
+      </div>
+      <div class="palette-list" id="paletteList"></div>
+    </div>
   </aside>
 
-  <!-- Middle: Editor + Visual Block Builder -->
-  <main class="col">
+  <!-- Middle: Collapsible Editor Sections -->
+  <main class="col-main">
     <div id="editorEmpty" style="color:var(--muted);padding:32px;text-align:center;">
-      請從左側點選任一分類、專案或文章開始檢視與編輯。
+      請從左側「文章目錄」點選任一分類、專案或文章開始編輯。
     </div>
     <div id="editorBody" style="display:none;">
-      <section class="sec">
-        <h3><span>基本資訊（detail.json）</span><span class="pill" id="kindPill">project</span></h3>
-        <div class="grid-2">
-          <div class="field"><label>標題 (title)</label><input class="inp" id="f_title" /></div>
-          <div class="field"><label>排序 (order)</label><input class="inp" id="f_order" type="number" /></div>
-          <div class="field" style="grid-column:span 2;"><label>描述 (description)</label><input class="inp" id="f_desc" /></div>
-          <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
-          <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
-          <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
-          <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><input class="inp" id="f_cover" placeholder="cover.webp" /></div>
+      <section class="sec" data-sec-id="basic">
+        <h3 class="sec-head">
+          <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>基本資訊（detail.json）</span>
+          <span class="pill" id="kindPill">project</span>
+        </h3>
+        <div class="sec-body">
+          <div class="grid-2">
+            <div class="field"><label>標題 (title)</label><input class="inp" id="f_title" /></div>
+            <div class="field"><label>排序 (order)</label><input class="inp" id="f_order" type="number" /></div>
+            <div class="field" style="grid-column:span 2;"><label>描述 (description)</label><input class="inp" id="f_desc" /></div>
+            <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
+            <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
+            <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
+            <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><input class="inp" id="f_cover" placeholder="cover.webp" /></div>
+          </div>
         </div>
       </section>
 
-      <section class="sec">
-        <h3><span>Key、Tag 與多重敏感警告（整合 Tracker）</span></h3>
-        <div class="pills-wrap" id="tagPills"></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          <select class="sel" id="tagSelect"></select>
-          <input class="inp" id="tagDateInput" style="width:130px;" placeholder="到期日 YYYY-MM-DD" />
-          <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
-        </div>
-
-        <div class="grid-2" style="margin-bottom:10px;">
-          <div class="field">
-            <label>存取金鑰 (required_key)</label>
-            <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開" />
-            <datalist id="knownKeysList"></datalist>
+      <section class="sec" data-sec-id="meta">
+        <h3 class="sec-head">
+          <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>Key、Tag 與多重敏感警告（整合 Tracker）</span>
+        </h3>
+        <div class="sec-body">
+          <div class="pills-wrap" id="tagPills"></div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
+            <select class="sel" id="tagSelect"></select>
+            <input class="inp" id="tagDateInput" style="width:130px;" placeholder="到期日 YYYY-MM-DD" />
+            <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
           </div>
-          <div class="field">
-            <label>鎖定模式 (lock_mode)</label>
-            <input class="inp" id="f_lock_mode" placeholder="如 visible / hidden" />
+          <div class="grid-2" style="margin-bottom:10px;">
+            <div class="field">
+              <label>存取金鑰 (required_key)</label>
+              <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開" />
+              <datalist id="knownKeysList"></datalist>
+            </div>
+            <div class="field">
+              <label>鎖定模式 (lock_mode)</label>
+              <input class="inp" id="f_lock_mode" placeholder="如 visible / hidden" />
+            </div>
           </div>
-        </div>
-
-        <div style="margin-bottom:8px;">
-          <label style="font-size:11.5px;color:var(--muted);font-weight:600;display:block;margin-bottom:6px;">多重敏感頁面警告（sensitive，對齊 site_config.json）</label>
-          <div class="sens-list" id="sensList"></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <select class="sel" id="sensSelect"></select>
-            <input class="inp" id="sensBypassInput" style="flex:1;min-width:140px;" placeholder="選填略過條件 bypass（留空=一律警告）" />
-            <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
+          <div style="margin-bottom:8px;">
+            <label style="font-size:11.5px;color:var(--muted);font-weight:600;display:block;margin-bottom:6px;">多重敏感頁面警告（sensitive，對齊 site_config.json）</label>
+            <div class="sens-list" id="sensList"></div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <select class="sel" id="sensSelect"></select>
+              <input class="inp" id="sensBypassInput" style="flex:1;min-width:140px;" placeholder="選填略過條件 bypass（留空=一律警告）" />
+              <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
+            </div>
           </div>
-        </div>
-
-        <div class="toggles">
-          <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
-          <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+          <div class="toggles">
+            <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
+            <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+          </div>
         </div>
       </section>
 
-      <section class="sec">
-        <h3><span>資料夾媒體管理（加圖／刪圖／設為封面）</span><span class="pill" id="mediaCountPill">0 張</span></h3>
-        <div class="dropzone" id="mediaDropzone">
-          <span>拖曳圖片到此，或點擊上傳至目前資料夾</span>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <label class="toggle" style="padding:3px 8px;font-size:11px;"><input type="checkbox" id="uploadAsOri" /> 存為 _ori_ 原圖</label>
-            <input type="file" id="mediaFileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.svg" multiple style="display:none;" />
-            <button type="button" class="btn small primary" id="uploadMediaBtn">+ 加圖</button>
+      <section class="sec" data-sec-id="media">
+        <h3 class="sec-head">
+          <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>資料夾媒體管理（加圖／刪圖／設為封面）</span>
+          <span class="pill" id="mediaCountPill">0 張</span>
+        </h3>
+        <div class="sec-body">
+          <div class="dropzone" id="mediaDropzone">
+            <span>拖曳圖片到此，或點擊上傳至目前資料夾</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <label class="toggle" style="padding:3px 8px;font-size:11px;"><input type="checkbox" id="uploadAsOri" /> 存為 _ori_ 原圖</label>
+              <input type="file" id="mediaFileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.svg" multiple style="display:none;" />
+              <button type="button" class="btn small primary" id="uploadMediaBtn">+ 加圖</button>
+            </div>
           </div>
+          <div class="media-grid" id="mediaGrid"></div>
         </div>
-        <div class="media-grid" id="mediaGrid"></div>
       </section>
 
-      <section class="sec" id="mdSection" style="display:none;">
-        <h3>
-          <span id="mdFileTitle">文章內文（Markdown）</span>
-          <div style="display:flex;gap:6px;">
+      <section class="sec" id="mdSection" data-sec-id="md" style="display:none;">
+        <h3 class="sec-head">
+          <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span><span id="mdFileTitle">文章內文（Markdown）</span></span>
+          <div style="display:flex;gap:6px;" onclick="event.stopPropagation()">
             <button type="button" class="btn small active-mode" id="modeBlocksBtn"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
             <button type="button" class="btn small" id="modeRawBtn"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
           </div>
         </h3>
-
-        <!-- Modular Block Builder -->
-        <div class="builder-box">
-          <div class="builder-bar">
-            <strong style="font-size:12px;color:var(--accent);"><span class="ico-svg" data-svg="sysControl" style="margin-right:4px;"></span>新增／插入積木</strong>
-            <select class="sel" id="blockTypeSelect">
-              <option value="figure">圖片區塊 &lt;figure&gt;（含 float-right / float-left / 圖說）</option>
-              <option value="image">Markdown 圖片 ![]()（float-right / icon / badge）</option>
-              <option value="gallery">Gallery 圖庫（--g-width / --g-rows / --g-ratio）</option>
-              <option value="tabs">Tab 分頁區塊（自動含 .md-tab-end 區分內外部）</option>
-              <option value="tab_panel_inner">↳ 追加 Tab 內部分頁面板</option>
-              <option value="text">文字段落區塊</option>
-              <option value="spoiler">劇透防雷 ||...||</option>
-              <option value="secret_block">區塊機密 :::secret[KEY]</option>
-              <option value="secret_inline">行內機密 !![KEY] ...!!</option>
-              <option value="stealth_inline">行內無痕偽裝 ??[KEY] ... ??</option>
-              <option value="stealth_block">區塊無痕偽裝 :::stealth[KEY]</option>
-              <option value="key_trigger">金鑰解鎖觸發 ++[KEY:ID]++</option>
-              <option value="highlight_inline">行內高光 ++[STATUS:DATE]++</option>
-              <option value="highlight_block">區塊高光 :::highlight[STATUS:DATE]</option>
-              <option value="details">摺疊區塊 :::details[標題]</option>
-              <option value="ruby">注音標記 ^^漢字(かんじ)^^</option>
-              <option value="lang">語系區塊 :::lang[ja]</option>
-              <option value="vertical">直書容器 vertical-wrapper</option>
-              <option value="mermaid">Mermaid 圖表區塊</option>
-            </select>
-            <button type="button" class="btn small primary" id="insertBlockBtn">+ 加入積木</button>
-          </div>
-          <div class="builder-params" id="blockParamsMount"></div>
+        <div class="sec-body">
+          <div id="visualBlocksMount" class="visual-blocks-list"></div>
+          <textarea class="ta" id="f_md" style="display:none;"></textarea>
         </div>
-
-        <datalist id="folderMediaList"></datalist>
-        <div id="visualBlocksMount" class="visual-blocks-list"></div>
-        <textarea class="ta" id="f_md" style="display:none;"></textarea>
       </section>
     </div>
   </main>
 
-  <!-- Right: Isolated Real-Parser Preview Iframe + Key Unlock Simulator -->
-  <section class="col col-preview">
+  <!-- Resizable Splitter -->
+  <div class="col-resizer" id="previewResizer" title="拖曳調整預覽區寬度"></div>
+
+  <!-- Right: Fixed & Resizable Real-Parser Preview Iframe -->
+  <section class="col-preview" id="previewCol">
     <div class="pv-toolbar">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
         <strong style="font-size:12.5px;color:var(--accent);">真實主站即時預覽</strong>
         <select class="sel" id="pvKeyMode">
-          <option value="locked">🔑 全部鎖定</option>
-          <option value="unlocked">🔓 全部解鎖</option>
-          <option value="custom">🎛️ 自訂解鎖金鑰</option>
+          <option value="locked">全部鎖定</option>
+          <option value="unlocked">全部解鎖</option>
+          <option value="custom">自訂解鎖金鑰</option>
         </select>
         <button class="btn small" id="pvThemeBtn">深／淺主題</button>
       </div>
@@ -425,12 +496,14 @@ let treeData = null;
 let currentItem = null;
 let draftDetail = null;
 let draftMd = null;
-let mdEditorMode = "blocks"; // "blocks" | "raw"
+let mdEditorMode = "blocks";
 let parsedBlocks = [];
 let activeFilter = "all";
 let isDirty = false;
 let previewReady = false;
 let previewTheme = "dark";
+let sidebarMode = "tree"; // "tree" | "palette"
+let sidebarCollapsed = false;
 let collapsedPaths = new Set();
 let unlockedCustomKeys = new Set();
 
@@ -439,21 +512,14 @@ let redoStack = [];
 let lastSnapshot = null;
 let histTimer = null;
 const MAX_HISTORY = 50;
-let galleryItems = [{ src: "./image.webp", alt: "img", caption: "圖說" }];
 
 /* ---- Unified Helpers ---- */
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
 }
-function toast(msg, isErr = false) {
-  const el = $("toast"); el.textContent = msg; el.className = "toast show" + (isErr ? " err" : "");
-  clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = "toast"; }, 2800);
-}
 function svgIcon(key, fallback = "") {
   const raw = window.AZU_SVGS && window.AZU_SVGS[key];
-  if (typeof raw === "string" && raw.trim().startsWith("<svg")) {
-    return `<span class="ico-svg">${raw}</span>`;
-  }
+  if (typeof raw === "string" && raw.trim().startsWith("<svg")) return `<span class="ico-svg">${raw}</span>`;
   return fallback;
 }
 function hydrateUserSvgs(root = document) {
@@ -462,6 +528,10 @@ function hydrateUserSvgs(root = document) {
     const raw = map[el.dataset.svg];
     if (typeof raw === "string" && raw.trim().startsWith("<svg")) el.innerHTML = raw;
   });
+}
+function toast(msg, isErr = false) {
+  const el = $("toast"); el.textContent = msg; el.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = "toast"; }, 2800);
 }
 async function refreshSessionToken() {
   try {
@@ -472,28 +542,24 @@ async function refreshSessionToken() {
   } catch {}
   return false;
 }
-function draftStoreKey(relPath) { return "azu_cs_draft:" + String(relPath || ""); }
-function saveLocalDraft() {
-  if (!currentItem || !isDirty) return;
-  try {
-    sessionStorage.setItem(draftStoreKey(currentItem.rel_path), JSON.stringify({ detail: draftDetail, md: draftMd, ts: Date.now() }));
-  } catch {}
-}
-function clearLocalDraft(relPath) {
-  try { sessionStorage.removeItem(draftStoreKey(relPath || (currentItem && currentItem.rel_path))); } catch {}
-}
 async function apiPost(path, payload = {}, _retried = false) {
   const res = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
     body: JSON.stringify(payload),
   });
-  if (res.status === 403 && !_retried && await refreshSessionToken()) {
-    return apiPost(path, payload, true);
-  }
+  if (res.status === 403 && !_retried && await refreshSessionToken()) return apiPost(path, payload, true);
   const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
   if (!res.ok) throw new Error(data.error || `請求失敗 (${res.status})`);
   return data;
+}
+function draftStoreKey(relPath) { return "azu_cs_draft:" + String(relPath || ""); }
+function saveLocalDraft() {
+  if (!currentItem || !isDirty) return;
+  try { sessionStorage.setItem(draftStoreKey(currentItem.rel_path), JSON.stringify({ detail: draftDetail, md: draftMd, ts: Date.now() })); } catch {}
+}
+function clearLocalDraft(relPath) {
+  try { sessionStorage.removeItem(draftStoreKey(relPath || (currentItem && currentItem.rel_path))); } catch {}
 }
 function snapshotStr() { return JSON.stringify({ detail: draftDetail, md: draftMd }); }
 function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
@@ -518,35 +584,195 @@ function setDirty(flag) {
   pill.className = "pill " + (flag ? "dirty" : "saved");
   $("saveBtn").disabled = !flag || !currentItem;
 }
-function markChanged() { setDirty(true); scheduleHistory(); saveLocalDraft(); pushPreview(); }
-
-function applyLoadedItem(item, newTree = null) {
-  if (newTree) treeData = newTree;
-  currentItem = item;
-  draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
-  draftMd = item.md_text;
-  resetHistory();
-  setDirty(false);
-  if (newTree) populateMetadataDropdowns();
-  populateEditor();
-  renderTree();
-  pushPreview();
+function markChanged(activeIdx = -1, actionLabel = "") {
+  setDirty(true); scheduleHistory(); saveLocalDraft(); pushPreview(activeIdx, actionLabel);
 }
 
-function performUndo() {
-  commitHistory();
-  if (!undoStack.length) return;
-  const prev = undoStack.pop(); redoStack.push(lastSnapshot); lastSnapshot = prev;
-  const parsed = JSON.parse(prev); draftDetail = parsed.detail; draftMd = parsed.md;
-  populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(); toast("已復原上一步");
-}
-function performRedo() {
-  if (!redoStack.length) return;
-  const next = redoStack.pop(); undoStack.push(lastSnapshot); lastSnapshot = next;
-  const parsed = JSON.parse(next); draftDetail = parsed.detail; draftMd = parsed.md;
-  populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(); toast("已重做");
+function resolveMediaPreviewSrc(rawSrc) {
+  const s = String(rawSrc || "").trim();
+  if (!s) return "";
+  if (/^(https?:|data:|\/media\/)/i.test(s)) return s;
+  const clean = s.split("#")[0].replace(/^\.\//, "");
+  if (clean.startsWith("projects/") || clean.startsWith("assets/")) return "/media/" + encodeURI(clean);
+  const rel = currentItem ? currentItem.rel_path : "";
+  return "/media/" + encodeURI((rel ? rel + "/" : "") + clean);
 }
 
+function folderImageSelectOptions(currentSrc) {
+  const media = ((currentItem && currentItem.media) || []).filter((m) => !m.is_ori);
+  const norm = String(currentSrc || "").trim();
+  const seen = new Set();
+  const opts = ['<option value="">-- 選擇資料夾圖檔 --</option>'];
+  for (const m of media) {
+    const val = "./" + m.webp_name;
+    if (seen.has(val)) continue;
+    seen.add(val);
+    opts.push(`<option value="${esc(val)}" ${norm === val ? "selected" : ""}>${esc(m.webp_name)}${m.pending_webp ? " (待轉)" : ""}</option>`);
+  }
+  if (norm && !seen.has(norm)) {
+    opts.push(`<option value="${esc(norm)}" selected>${esc(norm)} (自訂)</option>`);
+  }
+  return opts.join("");
+}
+
+/* ---- Sidebar Collapse & Mode Switch (Tree <-> Block Palette) ---- */
+function setSidebarMode(mode) {
+  sidebarMode = mode === "palette" ? "palette" : "tree";
+  $("tabTreeBtn").classList.toggle("active-mode", sidebarMode === "tree");
+  $("tabPaletteBtn").classList.toggle("active-mode", sidebarMode === "palette");
+  $("sidebarTreeView").style.display = sidebarMode === "tree" ? "flex" : "none";
+  $("sidebarPaletteView").style.display = sidebarMode === "palette" ? "flex" : "none";
+  $("switchSidebarModeLabel").textContent = sidebarMode === "tree" ? "積木面板" : "文章目錄";
+}
+
+function setSidebarCollapsed(flag) {
+  sidebarCollapsed = Boolean(flag);
+  $("leftSidebar").classList.toggle("collapsed", sidebarCollapsed);
+  $("toggleSidebarLabel").textContent = sidebarCollapsed ? "展開側欄" : "收合側欄";
+  const ico = $("toggleSidebarBtn").querySelector(".ico-svg");
+  if (ico) ico.style.transform = sidebarCollapsed ? "rotate(180deg)" : "";
+}
+
+$("toggleSidebarBtn").addEventListener("click", () => setSidebarCollapsed(!sidebarCollapsed));
+$("switchSidebarModeBtn").addEventListener("click", () => {
+  if (sidebarCollapsed) setSidebarCollapsed(false);
+  setSidebarMode(sidebarMode === "tree" ? "palette" : "tree");
+});
+$("tabTreeBtn").addEventListener("click", () => setSidebarMode("tree"));
+$("tabPaletteBtn").addEventListener("click", () => setSidebarMode("palette"));
+
+/* ---- Resizable Preview Column ---- */
+(() => {
+  try {
+    const savedW = Number(localStorage.getItem("azu_cs_preview_w"));
+    if (savedW >= 260 && savedW <= 1200) document.documentElement.style.setProperty("--preview-w", savedW + "px");
+  } catch {}
+  const resizer = $("previewResizer");
+  let dragging = false;
+  resizer.addEventListener("mousedown", (e) => {
+    e.preventDefault();
+    dragging = true;
+    resizer.classList.add("dragging");
+    document.body.classList.add("resizing-col");
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const w = Math.max(260, Math.min(window.innerWidth * 0.68, window.innerWidth - e.clientX));
+    document.documentElement.style.setProperty("--preview-w", Math.round(w) + "px");
+  });
+  window.addEventListener("mouseup", () => {
+    if (!dragging) return;
+    dragging = false;
+    resizer.classList.remove("dragging");
+    document.body.classList.remove("resizing-col");
+    try {
+      const w = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--preview-w"), 10);
+      if (w) localStorage.setItem("azu_cs_preview_w", String(w));
+    } catch {}
+  });
+})();
+
+/* ---- Collapsible Editor Sections ---- */
+document.querySelectorAll("#editorBody .sec > .sec-head").forEach((hdr) => {
+  hdr.addEventListener("click", () => {
+    const sec = hdr.closest(".sec");
+    if (sec) sec.classList.toggle("collapsed");
+  });
+});
+
+/* ---- Left Draggable Block Palette ---- */
+const PALETTE_GROUPS = [
+  {
+    cat: "文字與媒體",
+    items: [
+      { type: "text", icon: "docIcon", title: "文字段落區塊", desc: "標題、正文、劇透 ||...||、引言" },
+      { type: "figure", icon: "zoomIcon", title: "圖片區塊 (figure)", desc: "支援 float-right / float-left 與圖說" },
+      { type: "gallery", icon: "folderOpen", title: "Gallery 圖庫", desc: "可調寬度、列數、比例與縮圖挑選" },
+      { type: "image", icon: "zoomIcon", title: "Markdown 圖片", desc: "![attr](src) 行內圖片語法" },
+    ],
+  },
+  {
+    cat: "容器與排版",
+    items: [
+      { type: "highlight_pair", icon: "pinSmall", title: "高光包覆（開始＋結束）", desc: "以開始/結束積木包覆任意區塊" },
+      { type: "tabs", icon: "sysControl", title: "Tab 分頁區塊", desc: "自動補齊 .md-tab-end 區分內外部" },
+      { type: "details", icon: "detailsArrow", title: "摺疊區塊 :::details", desc: "可展開收合的說明區塊" },
+      { type: "lang", icon: "textScale", title: "語系區塊 :::lang", desc: "日文／外語專屬排版容器" },
+      { type: "vertical", icon: "textScale", title: "直書容器", desc: "vertical-wrapper 直排文字" },
+      { type: "mermaid", icon: "sysControl", title: "Mermaid 圖表", desc: "流程圖與結構圖" },
+    ],
+  },
+  {
+    cat: "金鑰與機密",
+    items: [
+      { type: "secret", icon: "lockSm", title: "區塊機密 :::secret", desc: "需指定金鑰解鎖顯示" },
+      { type: "stealth", icon: "secretPinSmall", title: "無痕偽裝 :::stealth", desc: "未解鎖前顯示表面偽裝文字" },
+    ],
+  },
+];
+
+function createDefaultBlocksForType(type) {
+  const firstImg = (currentItem && currentItem.media && currentItem.media.find((m) => !m.is_ori))
+    ? "./" + currentItem.media.find((m) => !m.is_ori).webp_name : "./image.webp";
+  if (type === "text") return [{ type: "text", text: "在此輸入文章內容..." }];
+  if (type === "figure") return [{ type: "figure", cls: "float-right", src: firstImg, alt: "主視覺", caption: "圖片說明" }];
+  if (type === "image") return [{ type: "image", attr: "", src: firstImg, caption: "" }];
+  if (type === "gallery") return [{ type: "gallery", width: "200px", rows: "1", ratio: "9/16", items: [{ src: firstImg, alt: "img", caption: "圖說" }] }];
+  if (type === "highlight_pair") return [
+    { type: "highlight_start", badge: "UPDATED:" + new Date().toISOString().slice(0, 10) },
+    { type: "text", text: "高光區內容..." },
+    { type: "highlight_end" },
+  ];
+  if (type === "tabs") return [{ type: "tabs", group: "tab-group-1", panels: [{ title: "分頁一", body: "分頁一內容..." }, { title: "分頁二", body: "分頁二內容..." }] }];
+  if (type === "details") return [{ type: "details", title: "點擊展開詳細說明", body: "詳細內容..." }];
+  if (type === "lang") return [{ type: "lang", spec: "ja", body: "日本語テキスト" }];
+  if (type === "vertical") return [{ type: "vertical", indent: true, body: "直書內容..." }];
+  if (type === "mermaid") return [{ type: "mermaid", code: "graph TD\n  A[Start] --> B[End]" }];
+  if (type === "secret") return [{ type: "secret", key: "KEY_01", cover: "ENCRYPTED DATA", body: "機密內容..." }];
+  if (type === "stealth") return [{ type: "stealth", key: "KEY_01", cover: "表面偽裝文字", body: "真實內容..." }];
+  return [{ type: "text", text: "" }];
+}
+
+function renderPalette() {
+  $("paletteList").innerHTML = PALETTE_GROUPS.map((g) => `
+    <div class="palette-cat">${esc(g.cat)}</div>
+    ${g.items.map((it) => `
+      <div class="palette-item" draggable="true" data-palette-type="${esc(it.type)}">
+        ${svgIcon(it.icon, "+")}
+        <div style="min-width:0;">
+          <div class="p-title">${esc(it.title)}</div>
+          <div class="p-desc">${esc(it.desc)}</div>
+        </div>
+      </div>`).join("")}
+  `).join("");
+}
+
+function insertPaletteTypeAt(type, insertIdx = -1) {
+  if (!currentItem || currentItem.md_text === null) {
+    toast("請先選擇含有 Markdown 內文的文章", true);
+    return;
+  }
+  const newBlocks = createDefaultBlocksForType(type);
+  if (mdEditorMode !== "blocks") setMdMode("blocks");
+  const pos = (insertIdx >= 0 && insertIdx <= parsedBlocks.length) ? insertIdx : parsedBlocks.length;
+  parsedBlocks.splice(pos, 0, ...newBlocks);
+  renderVisualBlocks();
+  syncFromVisualBlocks(pos, `已新增：${BLOCK_META[newBlocks[0].type]?.[0] || "積木"} #${pos + 1}`);
+  toast("已插入積木區塊");
+}
+
+$("paletteList").addEventListener("dragstart", (e) => {
+  const item = e.target.closest("[data-palette-type]");
+  if (!item) return;
+  e.dataTransfer.setData("text/azu-block-type", item.dataset.paletteType);
+  e.dataTransfer.effectAllowed = "copy";
+});
+$("paletteList").addEventListener("click", (e) => {
+  const item = e.target.closest("[data-palette-type]");
+  if (item) insertPaletteTypeAt(item.dataset.paletteType, parsedBlocks.length);
+});
+
+/* ---- Tree & Metadata ---- */
 function tagColor(rawTag) {
   const base = String(rawTag || "").split(":")[0].toUpperCase();
   const entry = ((treeData && treeData.status_tags) || {})[base];
@@ -555,7 +781,6 @@ function tagColor(rawTag) {
   return "#334155";
 }
 
-/* ---- Collapsible Left Tree (Single Delegated Click Listener) ---- */
 function matchesFilter(node) {
   const q = $("treeSearch").value.trim().toLowerCase();
   if (activeFilter === "pinned" && !node.pinned) return false;
@@ -563,8 +788,7 @@ function matchesFilter(node) {
   if (activeFilter === "locked" && !node.required_key) return false;
   if (activeFilter === "sensitive" && !node.sensitive) return false;
   if (!q) return true;
-  const hay = [node.title, node.folder, node.description, ...(node.tags || [])].join(" ").toLowerCase();
-  return hay.includes(q);
+  return [node.title, node.folder, node.description, ...(node.tags || [])].join(" ").toLowerCase().includes(q);
 }
 
 function renderRowHtml(node, indentCls, hasChildren) {
@@ -578,7 +802,7 @@ function renderRowHtml(node, indentCls, hasChildren) {
     : `<div class="tree-thumb" style="display:grid;place-items:center;font-size:10px;color:#64748b;">${node.kind === "article" ? "MD" : "DIR"}</div>`;
   const badges = [];
   if (node.pinned) badges.push(`<span class="mini">${svgIcon("pinSmall", "📌")}</span>`);
-  if (node.hidden) badges.push('<span class="mini">🙈</span>');
+  if (node.hidden) badges.push('<span class="mini">隱藏</span>');
   if (node.required_key) badges.push(`<span class="mini">${svgIcon("lockSm", "🔑")} ${esc(node.required_key)}</span>`);
   if (node.sensitive) badges.push(`<span class="mini">${svgIcon("warning", "⚠")}</span>`);
   if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
@@ -631,19 +855,15 @@ $("treeContainer").addEventListener("click", (e) => {
     return;
   }
   const row = e.target.closest("[data-open-path]");
-  if (row && row.dataset.openPath) {
-    selectItem(row.dataset.openPath);
-  }
+  if (row && row.dataset.openPath) selectItem(row.dataset.openPath);
 });
 
-/* ---- Multi-Sensitive Rules Editor ---- */
+/* ---- Sensitive, Tags, Keys, Media ---- */
 function normalizeSensitiveMap(raw) {
   if (!raw) return {};
   if (typeof raw === "object" && !Array.isArray(raw)) {
     const out = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (v !== false) out[k.trim().toUpperCase()] = v;
-    }
+    for (const [k, v] of Object.entries(raw)) if (v !== false) out[k.trim().toUpperCase()] = v;
     return out;
   }
   if (Array.isArray(raw)) {
@@ -656,19 +876,16 @@ function normalizeSensitiveMap(raw) {
   String(raw).split(/[,+&]|\|\|/).forEach((v) => { if (v.trim()) out[v.trim().toUpperCase()] = true; });
   return out;
 }
-
 function writeSensitiveMap(mapObj) {
   if (!Object.keys(mapObj).length) delete draftDetail.sensitive;
   else draftDetail.sensitive = mapObj;
-  renderSensitiveList();
-  markChanged();
+  renderSensitiveList(); markChanged(-1, "已更新敏感規則");
 }
-
 function renderSensitiveList() {
   const entries = Object.entries(normalizeSensitiveMap(draftDetail.sensitive));
   $("sensList").innerHTML = entries.map(([k, v]) => `
     <div class="sens-row">
-      <strong style="color:#fbbf24;">⚠ ${esc(k)}</strong>
+      <strong style="color:#fbbf24;">${svgIcon("warning", "⚠")} ${esc(k)}</strong>
       <span style="flex:1;color:var(--muted);">${v === true ? "一律顯示警告" : "bypass: " + esc(JSON.stringify(v))}</span>
       <button type="button" class="btn small danger" data-del-sens="${esc(k)}">刪除</button>
     </div>`).join("") || '<div style="font-size:11.5px;color:var(--muted);">未設定敏感頁面警告</div>';
@@ -681,7 +898,6 @@ function renderSensitiveList() {
   });
 }
 
-/* ---- Metadata, Keys, Tags & Media ---- */
 function populateMetadataDropdowns() {
   const tags = Object.keys((treeData && treeData.status_tags) || {});
   $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
@@ -713,13 +929,13 @@ function collectKnownKeys() {
 function renderPreviewKeyCheckboxes() {
   const arr = collectKnownKeys();
   $("pvKeyChecks").innerHTML = arr.map((k) =>
-    `<label class="toggle" style="padding:2px 7px;font-size:11px;"><input type="checkbox" data-pv-key="${esc(k)}" ${unlockedCustomKeys.has(k) ? "checked" : ""}/> 🔑 ${esc(k)}</label>`
+    `<label class="toggle" style="padding:2px 7px;font-size:11px;"><input type="checkbox" data-pv-key="${esc(k)}" ${unlockedCustomKeys.has(k) ? "checked" : ""}/> ${svgIcon("lockSm", "🔑")} ${esc(k)}</label>`
   ).join("") || '<span style="font-size:11px;color:var(--muted);">目前無偵測到金鑰</span>';
   $("pvKeyChecks").querySelectorAll("[data-pv-key]").forEach((cb) => {
     cb.addEventListener("change", () => {
       if (cb.checked) unlockedCustomKeys.add(cb.dataset.pvKey);
       else unlockedCustomKeys.delete(cb.dataset.pvKey);
-      pushPreview();
+      pushPreview(-1, `金鑰預覽：${cb.dataset.pvKey}`);
     });
   });
 }
@@ -734,21 +950,14 @@ function renderTagPills() {
     b.addEventListener("click", () => {
       draftDetail.tags.splice(Number(b.dataset.delTag), 1);
       if (!draftDetail.tags.length) delete draftDetail.tags;
-      renderTagPills(); markChanged();
+      renderTagPills(); markChanged(-1, "已更新狀態標籤");
     });
   });
-}
-
-function mediaOptionsHtml() {
-  const media = ((currentItem && currentItem.media) || []).filter((m) => !m.is_ori);
-  if (!media.length) return '<option value="./image.webp">./image.webp</option>';
-  return media.map((m) => `<option value="./${esc(m.webp_name)}">./${esc(m.webp_name)}</option>`).join("");
 }
 
 function renderMediaGrid() {
   const media = (currentItem && currentItem.media) || [];
   $("mediaCountPill").textContent = `${media.length} 張`;
-  $("folderMediaList").innerHTML = mediaOptionsHtml();
   $("mediaGrid").innerHTML = media.map((m) => {
     const isSel = (draftDetail.cover || "") === m.webp_name || (draftDetail.cover || "") === m.name;
     const badge = m.is_ori
@@ -768,7 +977,7 @@ function renderMediaGrid() {
       if (card.dataset.mediaOri === "1") { toast("含 _ori 的原圖受保護，不可設為公開封面", true); return; }
       draftDetail.cover = card.dataset.mediaWebp;
       $("f_cover").value = card.dataset.mediaWebp;
-      renderMediaGrid(); markChanged();
+      renderMediaGrid(); markChanged(-1, "已更換封面圖片");
     });
   });
   $("mediaGrid").querySelectorAll("[data-del-media]").forEach((btn) => {
@@ -780,7 +989,7 @@ function renderMediaGrid() {
       try {
         const data = await apiPost("/api/media/delete", { rel_path: currentItem.rel_path, filename: fname });
         currentItem.media = data.item.media; treeData = data.tree;
-        renderMediaGrid(); renderTree(); renderBlockParams(); pushPreview();
+        renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已刪除圖片");
         toast("已刪除 " + fname);
       } catch (err) { toast(err.message, true); }
     });
@@ -805,10 +1014,10 @@ async function handleUploadFiles(fileList) {
       toast("已加入圖片：" + data.filename);
     } catch (err) { toast(err.message, true); }
   }
-  renderMediaGrid(); renderTree(); renderBlockParams(); pushPreview();
+  renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已上傳新圖片");
 }
 
-/* ---- Auto Markdown <-> Visual Blocks Parser & Serializer ---- */
+/* ---- Auto Markdown <-> Visual Blocks Parser & Serializer (with Paired Highlight Start/End) ---- */
 function parseAttrs(tagStr) {
   const attrs = {};
   for (const m of tagStr.matchAll(/([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
@@ -822,20 +1031,19 @@ function parseMdToBlocks(mdText) {
   if (!src.trim()) return [];
   const blocks = [];
   const patterns = [
+    { type: "highlight", re: /^:::highlight(?:\[([^\]]*)\])?[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
     { type: "gallery", re: /<div\b[^>]*class=["'][^"']*\bgallery\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi },
     { type: "tabs", re: /<div\b[^>]*class=["'][^"']*\btab-buttons\b[^"']*["'][^>]*>[\s\S]*?<div\b[^>]*class=["'][^"']*\bmd-tab-end\b[^"']*["'][^>]*><\/div>/gi },
     { type: "figure", re: /<figure\b[^>]*>[\s\S]*?<\/figure>/gi },
     { type: "vertical", re: /<div\b[^>]*class=["'][^"']*\bvertical-wrapper\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi },
     { type: "secret", re: /^:::secret\[([^\]]*)\](?:[ \t]*"([^"]*)")?[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
     { type: "stealth", re: /^:::stealth\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
-    { type: "highlight", re: /^:::highlight(?:\[([^\]]*)\])?[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
     { type: "details", re: /^:::details\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
     { type: "lang", re: /^:::lang\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
     { type: "mermaid", re: /^```mermaid[ \t]*\n([\s\S]*?)^```[ \t]*$/gm },
     { type: "image", re: /^!\[([^\]]*)\]\(([^)\n]+)\)[ \t]*$/gm },
   ];
 
-  // Find non-overlapping earliest matches across all patterns
   let pos = 0;
   const pushText = (chunk) => {
     const cleaned = chunk.replace(/^\n+|\n+$/g, "");
@@ -847,24 +1055,22 @@ function parseMdToBlocks(mdText) {
     for (const p of patterns) {
       p.re.lastIndex = pos;
       const m = p.re.exec(src);
-      if (m && (!best || m.index < best.m.index)) {
-        best = { type: p.type, m };
-      }
+      if (m && (!best || m.index < best.m.index)) best = { type: p.type, m };
     }
-    if (!best) {
-      pushText(src.slice(pos));
-      break;
-    }
+    if (!best) { pushText(src.slice(pos)); break; }
     if (best.m.index > pos) pushText(src.slice(pos, best.m.index));
     const raw = best.m[0];
     const t = best.type;
 
-    if (t === "figure") {
-      const figOpen = raw.match(/<figure\b([^>]*)>/i)?.[1] || "";
-      const imgTag = raw.match(/<img\b([^>]*)>/i)?.[1] || "";
+    if (t === "highlight") {
+      blocks.push({ type: "highlight_start", badge: (best.m[1] || "").trim() });
+      const innerBlocks = parseMdToBlocks(best.m[2]);
+      blocks.push(...innerBlocks);
+      blocks.push({ type: "highlight_end" });
+    } else if (t === "figure") {
+      const fa = parseAttrs(raw.match(/<figure\b([^>]*)>/i)?.[1] || "");
+      const ia = parseAttrs(raw.match(/<img\b([^>]*)>/i)?.[1] || "");
       const cap = raw.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1]?.trim() || "";
-      const fa = parseAttrs(figOpen);
-      const ia = parseAttrs(imgTag);
       blocks.push({ type: "figure", cls: fa.class || "", src: ia.src || "./image.webp", alt: ia.alt || "", caption: cap });
     } else if (t === "gallery") {
       const style = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "").style || "";
@@ -888,17 +1094,13 @@ function parseMdToBlocks(mdText) {
       const panelBodies = Array.from(raw.matchAll(/<div\b[^>]*class=["'][^"']*tab-panel[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)).map((x) => x[1].trim());
       const count = Math.max(btnTitles.length, panelBodies.length, 1);
       const panels = [];
-      for (let i = 0; i < count; i++) {
-        panels.push({ title: btnTitles[i] || `分頁 ${i + 1}`, body: panelBodies[i] || "" });
-      }
+      for (let i = 0; i < count; i++) panels.push({ title: btnTitles[i] || `分頁 ${i + 1}`, body: panelBodies[i] || "" });
       blocks.push({ type: "tabs", group: grp, panels });
     } else if (t === "secret") {
       blocks.push({ type: "secret", key: best.m[1].trim(), cover: best.m[2] || "ENCRYPTED DATA", body: best.m[3].replace(/\n$/, "") });
     } else if (t === "stealth") {
       const parts = best.m[2].split(/\n---\n/);
       blocks.push({ type: "stealth", key: best.m[1].trim(), cover: (parts[0] || "").trim(), body: (parts.slice(1).join("\n---\n") || "").replace(/\n$/, "") });
-    } else if (t === "highlight") {
-      blocks.push({ type: "highlight", badge: (best.m[1] || "").trim(), body: best.m[2].replace(/\n$/, "") });
     } else if (t === "details") {
       blocks.push({ type: "details", title: best.m[1].trim(), body: best.m[2].replace(/\n$/, "") });
     } else if (t === "lang") {
@@ -916,15 +1118,15 @@ function parseMdToBlocks(mdText) {
 }
 
 function serializeBlock(b) {
+  if (b.type === "highlight_start") return `:::highlight${b.badge ? `[${b.badge}]` : ""}`;
+  if (b.type === "highlight_end") return `:::`;
   if (b.type === "text") return b.text || "";
   if (b.type === "figure") {
     const clsAttr = b.cls ? ` class="${b.cls}"` : "";
     const capLine = b.caption ? `\n  <figcaption>${b.caption}</figcaption>` : "";
     return `<figure${clsAttr}>\n  <img src="${b.src || "./image.webp"}" alt="${b.alt || ""}" loading="lazy" decoding="async">${capLine}\n</figure>`;
   }
-  if (b.type === "image") {
-    return `![${b.attr || ""}](${b.src || "./image.webp"}${b.caption ? ` "${b.caption}"` : ""})`;
-  }
+  if (b.type === "image") return `![${b.attr || ""}](${b.src || "./image.webp"}${b.caption ? ` "${b.caption}"` : ""})`;
   if (b.type === "gallery") {
     const figs = (b.items || []).map((it) =>
       `<figure><img src="${it.src}" alt="${it.alt}" loading="lazy" decoding="async">\n\n<figcaption>${it.caption}</figcaption></figure>`
@@ -934,17 +1136,12 @@ function serializeBlock(b) {
   if (b.type === "tabs") {
     const grp = b.group || "tab-group-1";
     const panels = b.panels || [{ title: "分頁一", body: "" }];
-    const btns = panels.map((p, i) =>
-      `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${p.title}</button>`
-    ).join("\n");
-    const divs = panels.map((p, i) =>
-      `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${i > 0 ? ' style="display:none;"' : ""}>\n\n${p.body}\n\n</div>`
-    ).join("\n\n");
+    const btns = panels.map((p, i) => `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${p.title}</button>`).join("\n");
+    const divs = panels.map((p, i) => `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${i > 0 ? ' style="display:none;"' : ""}>\n\n${p.body}\n\n</div>`).join("\n\n");
     return `<div class="tab-buttons">\n${btns}\n</div>\n\n${divs}\n\n<div class="md-tab-end"></div>`;
   }
   if (b.type === "secret") return `:::secret[${b.key || "KEY_01"}] "${b.cover || "ENCRYPTED DATA"}"\n${b.body || ""}\n:::`;
   if (b.type === "stealth") return `:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n---\n${b.body || ""}\n:::`;
-  if (b.type === "highlight") return `:::highlight${b.badge ? `[${b.badge}]` : ""}\n${b.body || ""}\n:::`;
   if (b.type === "details") return `:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n:::`;
   if (b.type === "lang") return `:::lang[${b.spec || "ja"}]\n${b.body || ""}\n:::`;
   if (b.type === "vertical") return `<div class="vertical-wrapper" data-indent="${b.indent ? "true" : "false"}">\n\n${b.body || ""}\n\n</div>`;
@@ -952,48 +1149,78 @@ function serializeBlock(b) {
   return "";
 }
 
-function serializeBlocksToMd(blocks) {
-  return blocks.map(serializeBlock).filter((s) => s !== "").join("\n\n") + "\n";
+function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
+  const out = [];
+  for (let i = 0; i < blocks.length; i++) {
+    const b = blocks[i];
+    const s = serializeBlock(b);
+    if (!s) continue;
+    if (withPreviewAnchors && b.type !== "highlight_end") {
+      out.push(`<span class="pv-block-anchor" data-block-idx="${i}"></span>\n` + s);
+    } else {
+      out.push(s);
+    }
+  }
+  return out.join("\n\n") + "\n";
 }
 
-function syncFromVisualBlocks() {
-  draftMd = serializeBlocksToMd(parsedBlocks);
+function syncFromVisualBlocks(activeIdx = -1, actionLabel = "") {
+  draftMd = serializeBlocksToMd(parsedBlocks, false);
   $("f_md").value = draftMd;
   renderPreviewKeyCheckboxes();
-  markChanged();
+  markChanged(activeIdx, actionLabel);
 }
 
 const BLOCK_META = {
-  text: ["📝 文字區塊", ""],
-  figure: ["🖼️ 圖片區塊 (<figure>)", "media"],
-  image: ["🖼️ Markdown 圖片", "media"],
-  gallery: ["🗂️ Gallery 圖庫", "media"],
-  tabs: ["📑 Tab 分頁（含 .md-tab-end）", "tabs"],
-  secret: ["🔒 機密區塊", "secret"],
-  stealth: ["🎭 無痕偽裝區塊", "secret"],
-  highlight: ["✨ 高光區塊", ""],
-  details: ["📂 摺疊區塊", ""],
-  lang: ["🌐 語系區塊", ""],
-  vertical: ["📜 直書容器", ""],
-  mermaid: ["📊 Mermaid 圖表", ""],
+  text: ["文字區塊", "", "docIcon"],
+  figure: ["圖片區塊 (figure)", "media", "zoomIcon"],
+  image: ["Markdown 圖片", "media", "zoomIcon"],
+  gallery: ["Gallery 圖庫", "media", "folderOpen"],
+  tabs: ["Tab 分頁（含 .md-tab-end）", "tabs", "sysControl"],
+  highlight_start: ["高光區塊・開始", "hl", "pinSmall"],
+  highlight_end: ["高光區塊・結束 (:::)", "hl", "endMarker"],
+  secret: ["機密區塊", "secret", "lockSm"],
+  stealth: ["無痕偽裝區塊", "secret", "secretPinSmall"],
+  details: ["摺疊區塊", "", "detailsArrow"],
+  lang: ["語系區塊", "", "textScale"],
+  vertical: ["直書容器", "", "textScale"],
+  mermaid: ["Mermaid 圖表", "", "sysControl"],
 };
 
 function renderVisualBlocks() {
   const mount = $("visualBlocksMount");
   if (!parsedBlocks.length) {
-    mount.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;text-align:center;">目前尚無內容區塊，請從上方「新增／插入積木」加入。</div>';
+    mount.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:18px;text-align:center;">目前尚無內容區塊，請從左側「積木面板」拖曳或點擊加入。</div>';
     return;
   }
+  let hlDepth = 0;
   mount.innerHTML = parsedBlocks.map((b, i) => {
-    const [label, bCls] = BLOCK_META[b.type] || ["區塊", ""];
+    const [label, bCls, icoKey] = BLOCK_META[b.type] || ["區塊", "", "docIcon"];
+    let wrapCls = "";
+    if (b.type === "highlight_start") {
+      wrapCls = " hl-start";
+      hlDepth++;
+    } else if (b.type === "highlight_end") {
+      hlDepth = Math.max(0, hlDepth - 1);
+      wrapCls = " hl-end";
+    } else if (hlDepth > 0) {
+      wrapCls = " in-highlight";
+    }
+
     let bodyHtml = "";
-    if (b.type === "text") {
+    if (b.type === "highlight_start") {
+      bodyHtml = `<div class="field"><label>高光標籤與到期（如 UPDATED:2026-11-28 或 NEW:2026-12-31|HIDE）</label><input class="inp" data-vb-i="${i}" data-vb-k="badge" value="${esc(b.badge)}" /></div>`;
+    } else if (b.type === "highlight_end") {
+      bodyHtml = "";
+    } else if (b.type === "text") {
       bodyHtml = `<textarea class="ta compact" data-vb-i="${i}" data-vb-k="text">${esc(b.text)}</textarea>`;
     } else if (b.type === "figure") {
       bodyHtml = `
-        <div class="grid-2">
-          <div class="field"><label>圖片路徑</label><input class="inp" list="folderMediaList" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" /></div>
-          <div class="field"><label>樣式類別 (class)</label>
+        <div class="gal-row">
+          <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(b.src))}" alt="" />
+          <div class="gal-fields">
+            <select class="sel" data-vb-i="${i}" data-vb-k="src">${folderImageSelectOptions(b.src)}</select>
+            <input class="inp" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" placeholder="./basic.webp" />
             <select class="sel" data-vb-i="${i}" data-vb-k="cls">
               <option value="" ${!b.cls ? "selected" : ""}>一般置中</option>
               <option value="float-right" ${b.cls === "float-right" ? "selected" : ""}>float-right（右浮動）</option>
@@ -1001,15 +1228,18 @@ function renderVisualBlocks() {
               <option value="icon" ${b.cls === "icon" ? "selected" : ""}>icon</option>
               <option value="badge" ${b.cls === "badge" ? "selected" : ""}>badge</option>
             </select>
+            <input class="inp" data-vb-i="${i}" data-vb-k="caption" value="${esc(b.caption)}" placeholder="圖說 (figcaption)" />
+            <input class="inp" style="grid-column:span 2;" data-vb-i="${i}" data-vb-k="alt" value="${esc(b.alt)}" placeholder="替代文字 (alt)" />
           </div>
-          <div class="field"><label>替代文字 (alt)</label><input class="inp" data-vb-i="${i}" data-vb-k="alt" value="${esc(b.alt)}" /></div>
-          <div class="field"><label>圖說 (figcaption)</label><input class="inp" data-vb-i="${i}" data-vb-k="caption" value="${esc(b.caption)}" /></div>
+          <span></span>
         </div>`;
     } else if (b.type === "image") {
       bodyHtml = `
-        <div class="grid-3">
-          <div class="field"><label>圖片路徑</label><input class="inp" list="folderMediaList" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" /></div>
-          <div class="field"><label>屬性 (alt)</label>
+        <div class="gal-row">
+          <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(b.src))}" alt="" />
+          <div class="gal-fields">
+            <select class="sel" data-vb-i="${i}" data-vb-k="src">${folderImageSelectOptions(b.src)}</select>
+            <input class="inp" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" placeholder="./image.webp" />
             <select class="sel" data-vb-i="${i}" data-vb-k="attr">
               <option value="" ${!b.attr ? "selected" : ""}>一般置中</option>
               <option value="float-right" ${b.attr === "float-right" ? "selected" : ""}>float-right</option>
@@ -1017,15 +1247,20 @@ function renderVisualBlocks() {
               <option value="icon" ${b.attr === "icon" ? "selected" : ""}>icon</option>
               <option value="badge" ${b.attr === "badge" ? "selected" : ""}>badge</option>
             </select>
+            <input class="inp" data-vb-i="${i}" data-vb-k="caption" value="${esc(b.caption)}" placeholder="圖說" />
           </div>
-          <div class="field"><label>圖說</label><input class="inp" data-vb-i="${i}" data-vb-k="caption" value="${esc(b.caption)}" /></div>
+          <span></span>
         </div>`;
     } else if (b.type === "gallery") {
       const rows = (b.items || []).map((it, gi) => `
-        <div class="fig-row">
-          <input class="inp" list="folderMediaList" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="src" value="${esc(it.src)}" placeholder="./pic.webp" />
-          <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="alt" value="${esc(it.alt)}" placeholder="alt" />
-          <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="caption" value="${esc(it.caption)}" placeholder="figcaption" />
+        <div class="gal-row">
+          <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(it.src))}" alt="" />
+          <div class="gal-fields">
+            <select class="sel" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="src">${folderImageSelectOptions(it.src)}</select>
+            <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="src" value="${esc(it.src)}" placeholder="./clothing/normal.webp" />
+            <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="alt" value="${esc(it.alt)}" placeholder="alt" />
+            <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="caption" value="${esc(it.caption)}" placeholder="figcaption" />
+          </div>
           <button type="button" class="btn small danger" data-vbg-del="${i}:${gi}">×</button>
         </div>`).join("");
       bodyHtml = `
@@ -1057,10 +1292,6 @@ function renderVisualBlocks() {
           <div class="field"><label>${b.type === "stealth" ? "偽裝文字" : "封鎖覆蓋文字"}</label><input class="inp" data-vb-i="${i}" data-vb-k="cover" value="${esc(b.cover)}" /></div>
         </div>
         <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
-    } else if (b.type === "highlight") {
-      bodyHtml = `
-        <div class="field"><label>高光標籤與到期（如 NEW:2026-12-31|HIDE）</label><input class="inp" data-vb-i="${i}" data-vb-k="badge" value="${esc(b.badge)}" /></div>
-        <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
     } else if (b.type === "details") {
       bodyHtml = `
         <div class="field"><label>摺疊標題</label><input class="inp" data-vb-i="${i}" data-vb-k="title" value="${esc(b.title)}" /></div>
@@ -1078,9 +1309,9 @@ function renderVisualBlocks() {
     }
 
     return `
-      <div class="vblock">
+      <div class="vblock${wrapCls}" data-block-card="${i}">
         <div class="vblock-head">
-          <span class="vblock-badge ${bCls}">${label} #${i + 1}</span>
+          <span class="vblock-badge ${bCls}">${svgIcon(icoKey)}<span>${esc(label)} #${i + 1}</span></span>
           <div class="vblock-actions">
             <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
             <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
@@ -1092,33 +1323,77 @@ function renderVisualBlocks() {
   }).join("");
 }
 
-// Delegated listeners for visual block editor
-$("visualBlocksMount").addEventListener("input", (e) => {
-  const el = e.target;
+// Drag-and-Drop from Left Palette into #visualBlocksMount
+const vbMount = $("visualBlocksMount");
+function clearDropIndicators() {
+  vbMount.classList.remove("drag-over-empty");
+  vbMount.querySelectorAll(".drop-before, .drop-after").forEach((el) => el.classList.remove("drop-before", "drop-after"));
+}
+vbMount.addEventListener("dragover", (e) => {
+  if (!e.dataTransfer.types.includes("text/azu-block-type")) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+  clearDropIndicators();
+  const card = e.target.closest("[data-block-card]");
+  if (card) {
+    const rect = card.getBoundingClientRect();
+    card.classList.add((e.clientY - rect.top) < rect.height / 2 ? "drop-before" : "drop-after");
+  } else {
+    vbMount.classList.add("drag-over-empty");
+  }
+});
+vbMount.addEventListener("dragleave", (e) => { if (!vbMount.contains(e.relatedTarget)) clearDropIndicators(); });
+vbMount.addEventListener("drop", (e) => {
+  const bType = e.dataTransfer.getData("text/azu-block-type");
+  clearDropIndicators();
+  if (!bType) return;
+  e.preventDefault();
+  const card = e.target.closest("[data-block-card]");
+  let idx = parsedBlocks.length;
+  if (card) {
+    const ci = Number(card.dataset.blockCard);
+    const rect = card.getBoundingClientRect();
+    idx = (e.clientY - rect.top) < rect.height / 2 ? ci : ci + 1;
+  }
+  insertPaletteTypeAt(bType, idx);
+});
+
+// Delegated edit listeners for Visual Blocks (with live thumbnail sync & preview jump!)
+function handleVisualBlockEdit(el, isSelectOrCheck) {
   const idx = Number(el.dataset.vbI);
   if (Number.isNaN(idx) || !parsedBlocks[idx]) return;
+  const label = BLOCK_META[parsedBlocks[idx].type]?.[0] || "積木";
   if (el.dataset.vbgK) {
-    parsedBlocks[idx].items[Number(el.dataset.vbgI)][el.dataset.vbgK] = el.value;
-    syncFromVisualBlocks();
+    const gi = Number(el.dataset.vbgI);
+    parsedBlocks[idx].items[gi][el.dataset.vbgK] = el.value;
+    if (el.dataset.vbgK === "src") {
+      const row = el.closest(".gal-row");
+      if (row) {
+        const img = row.querySelector(".gal-thumb");
+        if (img) img.src = resolveMediaPreviewSrc(el.value);
+        row.querySelectorAll(`[data-vbg-i="${gi}"][data-vbg-k="src"]`).forEach((sib) => { if (sib !== el) sib.value = el.value; });
+      }
+    }
+    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`);
   } else if (el.dataset.vbtK) {
     parsedBlocks[idx].panels[Number(el.dataset.vbtI)][el.dataset.vbtK] = el.value;
-    syncFromVisualBlocks();
+    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`);
   } else if (el.dataset.vbK) {
     parsedBlocks[idx][el.dataset.vbK] = el.type === "checkbox" ? el.checked : el.value;
-    syncFromVisualBlocks();
-  }
-});
-$("visualBlocksMount").addEventListener("change", (e) => {
-  const el = e.target;
-  if (el.tagName === "SELECT" || el.type === "checkbox") {
-    const idx = Number(el.dataset.vbI);
-    if (!Number.isNaN(idx) && parsedBlocks[idx] && el.dataset.vbK) {
-      parsedBlocks[idx][el.dataset.vbK] = el.type === "checkbox" ? el.checked : el.value;
-      syncFromVisualBlocks();
+    if (el.dataset.vbK === "src") {
+      const row = el.closest(".gal-row");
+      if (row) {
+        const img = row.querySelector(".gal-thumb");
+        if (img) img.src = resolveMediaPreviewSrc(el.value);
+        row.querySelectorAll(`[data-vb-i="${idx}"][data-vb-k="src"]`).forEach((sib) => { if (sib !== el) sib.value = el.value; });
+      }
     }
+    syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`);
   }
-});
-$("visualBlocksMount").addEventListener("click", (e) => {
+}
+vbMount.addEventListener("input", (e) => { if (e.target.tagName !== "SELECT") handleVisualBlockEdit(e.target, false); });
+vbMount.addEventListener("change", (e) => { if (e.target.tagName === "SELECT" || e.target.type === "checkbox") handleVisualBlockEdit(e.target, true); });
+vbMount.addEventListener("click", (e) => {
   const btn = e.target.closest("button");
   if (!btn) return;
   if (btn.dataset.vbMove) {
@@ -1126,27 +1401,34 @@ $("visualBlocksMount").addEventListener("click", (e) => {
     const ni = i + d;
     if (ni >= 0 && ni < parsedBlocks.length) {
       [parsedBlocks[i], parsedBlocks[ni]] = [parsedBlocks[ni], parsedBlocks[i]];
-      renderVisualBlocks(); syncFromVisualBlocks();
+      renderVisualBlocks();
+      syncFromVisualBlocks(ni, `已移動：${BLOCK_META[parsedBlocks[ni].type]?.[0] || "積木"} → #${ni + 1}`);
     }
   } else if (btn.dataset.vbDel !== undefined) {
-    parsedBlocks.splice(Number(btn.dataset.vbDel), 1);
-    renderVisualBlocks(); syncFromVisualBlocks();
+    const i = Number(btn.dataset.vbDel);
+    const lbl = BLOCK_META[parsedBlocks[i]?.type]?.[0] || "積木";
+    parsedBlocks.splice(i, 1);
+    renderVisualBlocks();
+    syncFromVisualBlocks(Math.max(0, i - 1), `已刪除：${lbl}`);
   } else if (btn.dataset.vbgAdd !== undefined) {
-    parsedBlocks[Number(btn.dataset.vbgAdd)].items.push({ src: "./image.webp", alt: "", caption: "" });
-    renderVisualBlocks(); syncFromVisualBlocks();
+    const i = Number(btn.dataset.vbgAdd);
+    const firstImg = (currentItem && currentItem.media && currentItem.media.find((m) => !m.is_ori))
+      ? "./" + currentItem.media.find((m) => !m.is_ori).webp_name : "./image.webp";
+    parsedBlocks[i].items.push({ src: firstImg, alt: "", caption: "" });
+    renderVisualBlocks(); syncFromVisualBlocks(i, `已新增圖庫圖片 #${i + 1}`);
   } else if (btn.dataset.vbgDel) {
     const [i, gi] = btn.dataset.vbgDel.split(":").map(Number);
     parsedBlocks[i].items.splice(gi, 1);
-    renderVisualBlocks(); syncFromVisualBlocks();
+    renderVisualBlocks(); syncFromVisualBlocks(i, `已移除圖庫圖片 #${i + 1}`);
   } else if (btn.dataset.vbtAdd !== undefined) {
-    const p = parsedBlocks[Number(btn.dataset.vbtAdd)].panels;
-    p.push({ title: `分頁 ${p.length + 1}`, body: "" });
-    renderVisualBlocks(); syncFromVisualBlocks();
+    const i = Number(btn.dataset.vbtAdd);
+    parsedBlocks[i].panels.push({ title: `分頁 ${parsedBlocks[i].panels.length + 1}`, body: "" });
+    renderVisualBlocks(); syncFromVisualBlocks(i, `已新增 Tab 內部分頁 #${i + 1}`);
   } else if (btn.dataset.vbtDel) {
     const [i, pi] = btn.dataset.vbtDel.split(":").map(Number);
     if (parsedBlocks[i].panels.length > 1) {
       parsedBlocks[i].panels.splice(pi, 1);
-      renderVisualBlocks(); syncFromVisualBlocks();
+      renderVisualBlocks(); syncFromVisualBlocks(i, `已移除 Tab 分頁 #${i + 1}`);
     }
   }
 });
@@ -1155,7 +1437,6 @@ function setMdMode(mode) {
   mdEditorMode = mode;
   $("modeBlocksBtn").classList.toggle("active-mode", mode === "blocks");
   $("modeRawBtn").classList.toggle("active-mode", mode === "raw");
-  $("insertBlockBtn").textContent = mode === "blocks" ? "+ 加入積木" : "插入至游標";
   if (mode === "blocks") {
     parsedBlocks = parseMdToBlocks(draftMd);
     renderVisualBlocks();
@@ -1168,163 +1449,24 @@ function setMdMode(mode) {
   }
 }
 
-/* ---- Block Builder Toolbox ---- */
-function renderGalleryRows() {
-  const m = $("galRowsMount");
-  if (!m) return;
-  m.innerHTML = galleryItems.map((it, idx) => `
-    <div class="fig-row">
-      <input class="inp" data-gal-k="src" data-gal-i="${idx}" value="${esc(it.src)}" list="folderMediaList" placeholder="./clothing/normal.webp" />
-      <input class="inp" data-gal-k="alt" data-gal-i="${idx}" value="${esc(it.alt)}" placeholder="alt" />
-      <input class="inp" data-gal-k="caption" data-gal-i="${idx}" value="${esc(it.caption)}" placeholder="figcaption" />
-      <button type="button" class="btn small danger" data-gal-del="${idx}">×</button>
-    </div>`).join("");
-  m.querySelectorAll("[data-gal-k]").forEach((inp) => {
-    inp.addEventListener("input", () => { galleryItems[Number(inp.dataset.galI)][inp.dataset.galK] = inp.value; });
-  });
-  m.querySelectorAll("[data-gal-del]").forEach((b) => {
-    b.addEventListener("click", () => { galleryItems.splice(Number(b.dataset.galDel), 1); renderGalleryRows(); });
-  });
-}
-
-function renderBlockParams() {
-  const type = $("blockTypeSelect").value;
-  const mount = $("blockParamsMount");
-  const firstImg = (currentItem && currentItem.media && currentItem.media.find((m) => !m.is_ori))
-    ? "./" + currentItem.media.find((m) => !m.is_ori).webp_name : "./image.webp";
-  const tagOpts = Object.keys((treeData && treeData.status_tags) || {}).map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
-
-  if (type === "figure" || type === "image") {
-    mount.innerHTML = `
-      <div class="grid-3">
-        <div class="field"><label>圖片路徑 (.webp)</label><input class="inp" id="bp_src" list="folderMediaList" value="${esc(firstImg)}" /></div>
-        <div class="field"><label>樣式屬性</label>
-          <select class="sel" id="bp_attr">
-            <option value="">一般置中</option>
-            <option value="float-right">float-right（右浮動）</option>
-            <option value="float-left">float-left（左浮動）</option>
-            <option value="icon">icon</option>
-            <option value="badge">badge</option>
-          </select>
-        </div>
-        <div class="field"><label>圖說 (選填)</label><input class="inp" id="bp_cap" placeholder="圖片說明" /></div>
-      </div>`;
-  } else if (type === "gallery") {
-    mount.innerHTML = `
-      <div class="grid-3">
-        <div class="field"><label>--g-width</label><input class="inp" id="bp_gw" value="200px" /></div>
-        <div class="field"><label>--g-rows</label><input class="inp" id="bp_gr" value="1" /></div>
-        <div class="field"><label>--g-ratio</label><input class="inp" id="bp_grat" value="9/16" /></div>
-      </div>
-      <div id="galRowsMount" style="display:flex;flex-direction:column;gap:6px;"></div>
-      <div><button type="button" class="btn small" id="addGalRowBtn">+ 新增圖庫圖片</button></div>`;
-    renderGalleryRows();
-    $("addGalRowBtn").addEventListener("click", () => { galleryItems.push({ src: firstImg, alt: "img", caption: "" }); renderGalleryRows(); });
-  } else if (type === "tabs") {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>群組名稱 (data-group)</label><input class="inp" id="bp_tgroup" value="tab-group-1" /></div>
-        <div class="field"><label>分頁標題（逗號分隔）</label><input class="inp" id="bp_ttitles" value="分頁一, 分頁二" /></div>
-      </div>
-      <div style="font-size:11px;color:#7dd3fc;">※ 自動補齊 <code>&lt;div class="md-tab-end"&gt;&lt;/div&gt;</code> 區分分頁內外邊界。</div>`;
-  } else if (type === "tab_panel_inner") {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>對應群組 (data-group)</label><input class="inp" id="bp_tgroup" value="tab-group-1" /></div>
-        <div class="field"><label>面板 ID</label><input class="inp" id="bp_tid" value="panel-3" /></div>
-      </div>`;
-  } else if (["secret_block", "secret_inline", "stealth_inline", "stealth_block"].includes(type)) {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>金鑰 ID</label><input class="inp" id="bp_key" list="knownKeysList" value="KEY_01" /></div>
-        <div class="field"><label>封鎖／偽裝文字</label><input class="inp" id="bp_cover" value="${type.includes("stealth") ? "表面偽裝文字" : "ENCRYPTED DATA"}" /></div>
-      </div>`;
-  } else if (type === "key_trigger") {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>解鎖金鑰 ID</label><input class="inp" id="bp_key" list="knownKeysList" value="KEY_01" /></div>
-        <div class="field"><label>觸發模式</label><select class="sel" id="bp_silent"><option value="">顯示高光文字</option><option value="|SILENT">隱形靜默解鎖 (|SILENT)</option></select></div>
-      </div>`;
-  } else if (type === "highlight_inline" || type === "highlight_block") {
-    mount.innerHTML = `
-      <div class="grid-3">
-        <div class="field"><label>狀態標籤</label><select class="sel" id="bp_hstat">${tagOpts}<option value="">無標籤</option></select></div>
-        <div class="field"><label>到期日 (選填)</label><input class="inp" id="bp_hdate" placeholder="YYYY-MM-DD" /></div>
-        <div class="field"><label>到期行為</label><select class="sel" id="bp_hhide"><option value="">退回普通文字</option><option value="|HIDE">到期隱藏 (|HIDE)</option></select></div>
-      </div>`;
-  } else if (type === "details") {
-    mount.innerHTML = `<div class="field"><label>摺疊標題</label><input class="inp" id="bp_dtitle" value="點擊展開詳細說明" /></div>`;
-  } else if (type === "ruby") {
-    mount.innerHTML = `
-      <div class="grid-3">
-        <div class="field"><label>主文字</label><input class="inp" id="bp_rkanji" value="漢字" /></div>
-        <div class="field"><label>注音</label><input class="inp" id="bp_rfuri" value="かんじ" /></div>
-        <div class="field"><label>語系 (選填)</label><input class="inp" id="bp_rlang" placeholder="預設 ja" /></div>
-      </div>`;
-  } else if (type === "lang") {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>語系代碼</label><input class="inp" id="bp_lang" value="ja" /></div>
-        <div class="field"><label>排版模式</label><select class="sel" id="bp_lnofmt"><option value="">預設</option><option value="|no-format">|no-format</option></select></div>
-      </div>`;
-  } else if (type === "vertical") {
-    mount.innerHTML = `<label class="toggle"><input type="checkbox" id="bp_vindent" checked /> 啟用首行縮排 (data-indent="true")</label>`;
-  } else {
-    mount.innerHTML = `<div style="font-size:11.5px;color:var(--muted);">點擊上方按鈕即可加入區塊或插入至游標。</div>`;
+/* ---- Editor Population & Preview Sync ---- */
+function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
+  if (newTree) treeData = newTree;
+  currentItem = item;
+  draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
+  draftMd = item.md_text;
+  resetHistory();
+  setDirty(false);
+  if (newTree) populateMetadataDropdowns();
+  populateEditor();
+  renderTree();
+  pushPreview();
+  if (autoOpenPalette && item.md_text !== null) {
+    if (sidebarCollapsed) setSidebarCollapsed(false);
+    setSidebarMode("palette");
   }
 }
 
-function buildBlockSnippet(selText) {
-  const type = $("blockTypeSelect").value;
-  const body = selText || "內容文字";
-  if (type === "text") return body;
-  if (type === "figure") {
-    const src = $("bp_src").value.trim() || "./image.webp";
-    const cls = $("bp_attr").value.trim();
-    const cap = $("bp_cap").value.trim();
-    return serializeBlock({ type: "figure", cls, src, alt: cap || "圖片", caption: cap });
-  }
-  if (type === "image") {
-    return serializeBlock({ type: "image", src: $("bp_src").value.trim() || "./image.webp", attr: $("bp_attr").value.trim(), caption: $("bp_cap").value.trim() });
-  }
-  if (type === "gallery") {
-    return "\n" + serializeBlock({ type: "gallery", width: $("bp_gw").value.trim(), rows: $("bp_gr").value.trim(), ratio: $("bp_grat").value.trim(), items: galleryItems }) + "\n";
-  }
-  if (type === "tabs") {
-    const grp = $("bp_tgroup").value.trim() || "tab-group-1";
-    const titles = ($("bp_ttitles").value || "分頁一, 分頁二").split(",").map((s) => s.trim()).filter(Boolean);
-    return "\n" + serializeBlock({ type: "tabs", group: grp, panels: titles.map((t) => ({ title: t, body: `${t} 內容...` })) }) + "\n";
-  }
-  if (type === "tab_panel_inner") {
-    const grp = $("bp_tgroup").value.trim() || "tab-group-1";
-    const id = $("bp_tid").value.trim() || `${grp}-new`;
-    return `\n<div id="${id}" class="tab-panel" data-group="${grp}" style="display:none;">\n\n${body}\n\n</div>\n`;
-  }
-  if (type === "spoiler") return `||${body}||`;
-  if (type === "secret_block") return `\n:::secret[${$("bp_key").value.trim()}] "${$("bp_cover").value.trim()}"\n${body}\n:::\n`;
-  if (type === "secret_inline") return `!![${$("bp_key").value.trim()}] "${$("bp_cover").value.trim()}" ${body}!!`;
-  if (type === "stealth_inline") return `??[${$("bp_key").value.trim()}] "${$("bp_cover").value.trim()}" ${body} ??`;
-  if (type === "stealth_block") return `\n:::stealth[${$("bp_key").value.trim()}]\n${$("bp_cover").value.trim()}\n---\n${body}\n:::\n`;
-  if (type === "key_trigger") {
-    const sil = $("bp_silent").value;
-    return sil ? `++[KEY:${$("bp_key").value.trim()}${sil}]++` : `++[KEY:${$("bp_key").value.trim()}]${body}++`;
-  }
-  if (type === "highlight_inline" || type === "highlight_block") {
-    const badge = ($("bp_hstat").value + ($("bp_hdate").value.trim() ? ":" + $("bp_hdate").value.trim() : "") + $("bp_hhide").value).replace(/^:/, "");
-    return type === "highlight_inline" ? `++${badge ? `[${badge}]` : ""}${body}++` : `\n:::highlight${badge ? `[${badge}]` : ""}\n${body}\n:::\n`;
-  }
-  if (type === "details") return `\n:::details[${$("bp_dtitle").value.trim()}]\n${body}\n:::\n`;
-  if (type === "ruby") {
-    const l = $("bp_rlang").value.trim();
-    return `^^${$("bp_rkanji").value.trim()}(${$("bp_rfuri").value.trim()})${l ? `[${l}]` : ""}^^`;
-  }
-  if (type === "lang") return `\n:::lang[${$("bp_lang").value.trim()}${$("bp_lnofmt").value}]\n${body}\n:::\n`;
-  if (type === "vertical") return `\n<div class="vertical-wrapper" data-indent="${$("bp_vindent").checked}">\n\n${body}\n\n</div>\n`;
-  if (type === "mermaid") return "\n```mermaid\ngraph TD\n  A[Start] --> B[End]\n```\n";
-  return body;
-}
-
-/* ---- Populate Editor & Push Preview to Iframe ---- */
 function populateEditor() {
   if (!currentItem || !draftDetail) return;
   $("editorEmpty").style.display = "none";
@@ -1354,21 +1496,22 @@ function populateEditor() {
   if (hasMd) {
     $("mdFileTitle").textContent = `文章內文（${currentItem.md_name}）`;
     $("f_md").value = draftMd ?? "";
-    renderBlockParams();
     setMdMode(mdEditorMode);
   }
 
-  const bSel = $("backupSelect");
   const backups = currentItem.backups || [];
-  bSel.innerHTML = `<option value="">備份 (${backups.length})</option>` +
+  $("backupSelect").innerHTML = `<option value="">備份 (${backups.length})</option>` +
     backups.map((b) => `<option value="${esc(b.name)}">${esc(b.modified)}</option>`).join("");
   $("restoreBtn").disabled = backups.length === 0;
 }
 
-function pushPreview() {
+function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
   if (!previewReady || !currentItem || !draftDetail) return;
   const frame = $("previewFrame");
   if (!frame || !frame.contentWindow) return;
+  const previewMdText = (typeof draftMd === "string" && mdEditorMode === "blocks")
+    ? serializeBlocksToMd(parsedBlocks, true)
+    : draftMd;
   frame.contentWindow.postMessage({
     type: "render-preview",
     theme: previewTheme,
@@ -1378,15 +1521,22 @@ function pushPreview() {
     folder: currentItem.folder,
     detail: draftDetail,
     mdText: draftMd,
+    previewMdText,
+    activeBlockIdx,
+    activeActionLabel,
     statusTags: (treeData && treeData.status_tags) || {},
   }, window.location.origin);
 }
 
-window.addEventListener("message", (ev) => {
+window.addEventListener("message", async (ev) => {
   if (ev.origin === window.location.origin && ev.data && ev.data.type === "preview-ready") {
-    previewReady = true;
-    pushPreview();
+    previewReady = true; pushPreview();
+  } else if (ev.data && ev.data.type === "azu-reconnected") {
+    await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
   }
+});
+window.addEventListener("azu:reconnected", async () => {
+  await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
 });
 
 async function fetchTree() {
@@ -1408,16 +1558,14 @@ async function selectItem(relPath) {
     const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
     const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
     if (!res.ok) throw new Error(data.error || "載入失敗");
-    applyLoadedItem(data);
-  } catch (err) {
-    toast(err.message, true);
-  }
+    applyLoadedItem(data, null, true);
+  } catch (err) { toast(err.message, true); }
 }
 
 function setFieldVal(key, val, isNum = false) {
   if (val === "" || val === null || val === undefined) delete draftDetail[key];
   else draftDetail[key] = isNum ? Number(val) : val;
-  markChanged();
+  markChanged(-1, `已更新：${key}`);
 }
 
 function renderColorDiff(diffText) {
@@ -1431,6 +1579,20 @@ function renderColorDiff(diffText) {
   return `<pre class="diff-pre">${html}</pre>`;
 }
 
+function performUndo() {
+  commitHistory();
+  if (!undoStack.length) return;
+  const prev = undoStack.pop(); redoStack.push(lastSnapshot); lastSnapshot = prev;
+  const parsed = JSON.parse(prev); draftDetail = parsed.detail; draftMd = parsed.md;
+  populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(-1, "已復原上一步"); toast("已復原上一步");
+}
+function performRedo() {
+  if (!redoStack.length) return;
+  const next = redoStack.pop(); undoStack.push(lastSnapshot); lastSnapshot = next;
+  const parsed = JSON.parse(next); draftDetail = parsed.detail; draftMd = parsed.md;
+  populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(-1, "已重做"); toast("已重做");
+}
+
 /* ---- Event Bindings ---- */
 $("f_title").addEventListener("input", (e) => { setFieldVal("title", e.target.value); renderPreviewKeyCheckboxes(); });
 $("f_order").addEventListener("input", (e) => setFieldVal("order", e.target.value, true));
@@ -1441,9 +1603,9 @@ $("f_link").addEventListener("input", (e) => setFieldVal("link", e.target.value.
 $("f_cover").addEventListener("input", (e) => { setFieldVal("cover", e.target.value.trim()); renderMediaGrid(); });
 $("f_key").addEventListener("input", (e) => { delete draftDetail.key; setFieldVal("required_key", e.target.value.trim()); renderPreviewKeyCheckboxes(); });
 $("f_lock_mode").addEventListener("input", (e) => setFieldVal("lock_mode", e.target.value.trim()));
-$("f_pinned").addEventListener("change", (e) => { if (e.target.checked) draftDetail.pinned = true; else delete draftDetail.pinned; markChanged(); });
-$("f_hidden").addEventListener("change", (e) => { if (e.target.checked) draftDetail.hidden = true; else delete draftDetail.hidden; markChanged(); });
-$("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPreviewKeyCheckboxes(); markChanged(); });
+$("f_pinned").addEventListener("change", (e) => { if (e.target.checked) draftDetail.pinned = true; else delete draftDetail.pinned; markChanged(-1, "已切換置頂"); });
+$("f_hidden").addEventListener("change", (e) => { if (e.target.checked) draftDetail.hidden = true; else delete draftDetail.hidden; markChanged(-1, "已切換隱藏"); });
+$("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPreviewKeyCheckboxes(); markChanged(-1, "已編輯 Markdown"); });
 
 $("modeBlocksBtn").addEventListener("click", () => setMdMode("blocks"));
 $("modeRawBtn").addEventListener("click", () => setMdMode("raw"));
@@ -1454,7 +1616,7 @@ $("addTagBtn").addEventListener("click", () => {
   const tag = dt ? `${base}:${dt}` : base;
   draftDetail.tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
   if (!draftDetail.tags.includes(tag)) draftDetail.tags.push(tag);
-  $("tagDateInput").value = ""; renderTagPills(); markChanged();
+  $("tagDateInput").value = ""; renderTagPills(); markChanged(-1, "已新增狀態標籤");
 });
 
 $("addSensBtn").addEventListener("click", () => {
@@ -1474,37 +1636,11 @@ dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("d
 dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
 dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); handleUploadFiles(e.dataTransfer.files); });
 
-$("blockTypeSelect").addEventListener("change", renderBlockParams);
-$("insertBlockBtn").addEventListener("click", () => {
-  if (mdEditorMode === "blocks") {
-    const snippet = buildBlockSnippet("");
-    const added = parseMdToBlocks(snippet);
-    parsedBlocks.push(...(added.length ? added : [{ type: "text", text: snippet.trim() }]));
-    renderVisualBlocks();
-    syncFromVisualBlocks();
-    toast("已加入積木區塊");
-    return;
-  }
-  const ta = $("f_md");
-  const start = ta.selectionStart ?? ta.value.length;
-  const end = ta.selectionEnd ?? ta.value.length;
-  const snippet = buildBlockSnippet(ta.value.slice(start, end));
-  ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
-  ta.focus();
-  ta.selectionStart = ta.selectionEnd = start + snippet.length;
-  draftMd = ta.value;
-  renderPreviewKeyCheckboxes();
-  markChanged();
-});
-
 $("pvKeyMode").addEventListener("change", () => {
   $("pvKeyChecks").style.display = $("pvKeyMode").value === "custom" ? "flex" : "none";
-  pushPreview();
+  pushPreview(-1, "切換金鑰預覽模式");
 });
-$("pvThemeBtn").addEventListener("click", () => {
-  previewTheme = previewTheme === "dark" ? "light" : "dark";
-  pushPreview();
-});
+$("pvThemeBtn").addEventListener("click", () => { previewTheme = previewTheme === "dark" ? "light" : "dark"; pushPreview(-1, "切換預覽主題"); });
 
 $("expandTreeBtn").addEventListener("click", () => { collapsedPaths.clear(); renderTree(); });
 $("collapseTreeBtn").addEventListener("click", () => {
@@ -1538,7 +1674,7 @@ $("applyConfirmBtn").addEventListener("click", async () => {
   try {
     const data = await apiPost("/api/save", { rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd });
     clearLocalDraft(data.item.rel_path);
-    applyLoadedItem(data.item, data.tree);
+    applyLoadedItem(data.item, data.tree, false);
     toast(`已套用並自動更新（備份：${data.backup_name}）`);
   } catch (err) { toast(err.message, true); }
 });
@@ -1549,7 +1685,7 @@ $("restoreBtn").addEventListener("click", async () => {
   try {
     const data = await apiPost("/api/restore", { rel_path: currentItem.rel_path, backup_name: bname });
     clearLocalDraft(data.item.rel_path);
-    applyLoadedItem(data.item, data.tree);
+    applyLoadedItem(data.item, data.tree, false);
     toast("已還原備份並重新整理");
   } catch (err) { toast(err.message, true); }
 });
@@ -1593,19 +1729,8 @@ $("filterBar").querySelectorAll("[data-filter]").forEach((btn) => {
   });
 });
 
-window.addEventListener("azu:reconnected", async () => {
-  await refreshSessionToken();
-  toast("已重新連線至本機服務，原有編輯進度已保留");
-});
-window.addEventListener("message", async (ev) => {
-  if (ev.data && ev.data.type === "azu-reconnected") {
-    await refreshSessionToken();
-    toast("已重新連線至本機服務，原有編輯進度已保留");
-  }
-});
-
 hydrateUserSvgs();
-renderBlockParams();
+renderPalette();
 fetchTree();
 </script>
 </body>
