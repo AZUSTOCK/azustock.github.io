@@ -39,6 +39,10 @@
   .pill.dirty { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
   .pill.saved { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.4); }
 
+  .ico-svg { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; vertical-align: middle; }
+  .ico-svg svg { width: 100%; height: 100%; display: block; }
+  .btn { display: inline-flex; align-items: center; gap: 5px; }
+
   .btn, .sel {
     font: 600 12px/1 inherit; padding: 7px 11px; border-radius: 7px;
     border: 1px solid var(--border); background: var(--field); color: var(--text);
@@ -49,11 +53,12 @@
   .btn.primary:hover:not(:disabled) { opacity: .9; color: #06131f; }
   .btn.danger { color: #fca5a5; border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); }
   .btn.small { padding: 4px 8px; font-size: 11.5px; }
+  .btn.active-mode { background: rgba(56,189,248,0.22); border-color: var(--accent); color: #7dd3fc; }
   .btn:disabled { opacity: .4; cursor: not-allowed; }
 
   .workspace {
     flex: 1; min-height: 0;
-    display: grid; grid-template-columns: 280px minmax(400px, 1.05fr) minmax(380px, 1fr);
+    display: grid; grid-template-columns: 280px minmax(420px, 1.08fr) minmax(360px, 1fr);
     overflow: hidden;
   }
   @media (max-width: 1120px) {
@@ -78,17 +83,18 @@
   .tree-group { margin-bottom: 6px; }
   .tree-row {
     display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 7px;
-    cursor: pointer; border: 1px solid transparent; font-size: 12.5px;
+    cursor: pointer; border: 1px solid transparent; font-size: 12.5px; user-select: none;
   }
-  .tree-row:hover { background: rgba(255,255,255,0.04); }
+  .tree-row:hover { background: rgba(255,255,255,0.05); }
   .tree-row.active { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.55); color: #fff; }
   .tree-row.indent-1 { margin-left: 14px; }
   .tree-row.indent-2 { margin-left: 30px; font-size: 12px; }
   .tree-chev {
-    width: 16px; height: 16px; display: grid; place-items: center; flex-shrink: 0;
+    width: 18px; height: 18px; display: grid; place-items: center; flex-shrink: 0;
     border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0; font-size: 11px;
-    transition: transform .15s;
+    transition: transform .15s; border-radius: 4px;
   }
+  .tree-chev:hover { background: rgba(255,255,255,0.08); color: #fff; }
   .tree-chev.collapsed { transform: rotate(-90deg); }
   .tree-children.collapsed { display: none; }
   .tree-thumb {
@@ -105,13 +111,14 @@
   .sec h3 { margin: 0 0 10px; font-size: 13px; color: var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
   .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .field label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
   .inp, .ta {
     width: 100%; padding: 6px 9px; border-radius: 7px; font: inherit; font-size: 12.5px;
     background: var(--field); color: var(--text); border: 1px solid var(--border);
   }
   .ta { resize: vertical; min-height: 240px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.55; }
+  .ta.compact { min-height: 78px; font-size: 12px; }
   .inp:focus, .ta:focus { outline: none; border-color: var(--accent); }
 
   .toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -162,16 +169,32 @@
   }
   .media-del:hover { background: #ef4444; color: #fff; }
 
-  /* Block Builder */
+  /* Block Builder & Visual Block Cards */
   .builder-box {
     background: var(--field); border: 1px solid var(--border); border-radius: 8px;
     padding: 10px 12px; margin-bottom: 10px;
   }
   .builder-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
   .builder-params { display: flex; flex-direction: column; gap: 8px; }
-  .fig-row {
-    display: grid; grid-template-columns: 1.2fr 0.9fr 1fr auto; gap: 6px; align-items: center;
+  .fig-row { display: grid; grid-template-columns: 1.2fr 0.85fr 1fr auto; gap: 6px; align-items: center; }
+
+  .visual-blocks-list { display: flex; flex-direction: column; gap: 9px; }
+  .vblock {
+    background: #141923; border: 1px solid var(--border); border-radius: 9px; padding: 10px 11px;
+    display: flex; flex-direction: column; gap: 8px;
   }
+  .vblock-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+    padding-bottom: 6px; border-bottom: 1px solid rgba(148,163,184,0.12);
+  }
+  .vblock-badge {
+    font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    background: rgba(56,189,248,0.15); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.35);
+  }
+  .vblock-badge.media { background: rgba(16,185,129,0.16); color: #6ee7b7; border-color: rgba(16,185,129,0.35); }
+  .vblock-badge.secret { background: rgba(245,158,11,0.16); color: #fcd34d; border-color: rgba(245,158,11,0.35); }
+  .vblock-badge.tabs { background: rgba(168,85,247,0.16); color: #d8b4fe; border-color: rgba(168,85,247,0.35); }
+  .vblock-actions { display: flex; gap: 4px; }
 
   /* Right Preview Iframe + Key Simulator */
   .pv-toolbar {
@@ -218,13 +241,13 @@
     <span class="pill saved" id="dirtyPill">已同步</span>
   </div>
   <div class="actions">
-    <button class="btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled>↶ 復原</button>
-    <button class="btn" id="redoBtn" title="重做 (Ctrl+Y)" disabled>↷ 重做</button>
+    <button class="btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled><span class="ico-svg" data-svg="historyBack"></span>復原</button>
+    <button class="btn" id="redoBtn" title="重做 (Ctrl+Y)" disabled><span class="ico-svg" data-svg="historyBack" style="transform:scaleX(-1);"></span>重做</button>
     <select class="sel" id="backupSelect"><option value="">備份 (0)</option></select>
     <button class="btn" id="restoreBtn" disabled>還原備份</button>
-    <button class="btn" id="refreshBtn">↻ 重新整理</button>
-    <button class="btn" id="rebuildBtn" title="執行 generate_projects.py --skip-github">⚡ 重建快取</button>
-    <button class="btn primary" id="saveBtn" disabled>💾 檢查變更並套用</button>
+    <button class="btn" id="refreshBtn"><span class="ico-svg" data-svg="refreshLg"></span>重新整理</button>
+    <button class="btn" id="rebuildBtn" title="執行 generate_projects.py --skip-github"><span class="ico-svg" data-svg="retrySm"></span>重建快取</button>
+    <button class="btn primary" id="saveBtn" disabled><span class="ico-svg" data-svg="checkBold14"></span>檢查變更並套用</button>
   </div>
 </header>
 
@@ -245,7 +268,7 @@
     <div id="treeContainer">載入中...</div>
   </aside>
 
-  <!-- Middle: Editor + Block Builder -->
+  <!-- Middle: Editor + Visual Block Builder -->
   <main class="col">
     <div id="editorEmpty" style="color:var(--muted);padding:32px;text-align:center;">
       請從左側點選任一分類、專案或文章開始檢視與編輯。
@@ -281,7 +304,7 @@
           </div>
           <div class="field">
             <label>鎖定模式 (lock_mode)</label>
-            <input class="inp" id="f_lock_mode" placeholder="如 strict / soft" />
+            <input class="inp" id="f_lock_mode" placeholder="如 visible / hidden" />
           </div>
         </div>
 
@@ -315,16 +338,25 @@
       </section>
 
       <section class="sec" id="mdSection" style="display:none;">
-        <h3><span id="mdFileTitle">文章內文（Markdown）</span></h3>
+        <h3>
+          <span id="mdFileTitle">文章內文（Markdown）</span>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn small active-mode" id="modeBlocksBtn"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
+            <button type="button" class="btn small" id="modeRawBtn"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
+          </div>
+        </h3>
+
         <!-- Modular Block Builder -->
         <div class="builder-box">
           <div class="builder-bar">
-            <strong style="font-size:12px;color:var(--accent);">🧩 積木工具箱</strong>
+            <strong style="font-size:12px;color:var(--accent);"><span class="ico-svg" data-svg="sysControl" style="margin-right:4px;"></span>新增／插入積木</strong>
             <select class="sel" id="blockTypeSelect">
-              <option value="image">圖片（支援 float-right / float-left / icon / badge）</option>
+              <option value="figure">圖片區塊 &lt;figure&gt;（含 float-right / float-left / 圖說）</option>
+              <option value="image">Markdown 圖片 ![]()（float-right / icon / badge）</option>
               <option value="gallery">Gallery 圖庫（--g-width / --g-rows / --g-ratio）</option>
               <option value="tabs">Tab 分頁區塊（自動含 .md-tab-end 區分內外部）</option>
               <option value="tab_panel_inner">↳ 追加 Tab 內部分頁面板</option>
+              <option value="text">文字段落區塊</option>
               <option value="spoiler">劇透防雷 ||...||</option>
               <option value="secret_block">區塊機密 :::secret[KEY]</option>
               <option value="secret_inline">行內機密 !![KEY] ...!!</option>
@@ -339,11 +371,14 @@
               <option value="vertical">直書容器 vertical-wrapper</option>
               <option value="mermaid">Mermaid 圖表區塊</option>
             </select>
-            <button type="button" class="btn small primary" id="insertBlockBtn">插入至游標</button>
+            <button type="button" class="btn small primary" id="insertBlockBtn">+ 加入積木</button>
           </div>
           <div class="builder-params" id="blockParamsMount"></div>
         </div>
-        <textarea class="ta" id="f_md"></textarea>
+
+        <datalist id="folderMediaList"></datalist>
+        <div id="visualBlocksMount" class="visual-blocks-list"></div>
+        <textarea class="ta" id="f_md" style="display:none;"></textarea>
       </section>
     </div>
   </main>
@@ -383,13 +418,15 @@
 <div class="toast" id="toast"></div>
 
 <script>
-const CSRF = "__CSRF_TOKEN__";
+let CSRF = "__CSRF_TOKEN__";
 const $ = (id) => document.getElementById(id);
 
 let treeData = null;
 let currentItem = null;
 let draftDetail = null;
 let draftMd = null;
+let mdEditorMode = "blocks"; // "blocks" | "raw"
+let parsedBlocks = [];
 let activeFilter = "all";
 let isDirty = false;
 let previewReady = false;
@@ -402,13 +439,61 @@ let redoStack = [];
 let lastSnapshot = null;
 let histTimer = null;
 const MAX_HISTORY = 50;
-
 let galleryItems = [{ src: "./image.webp", alt: "img", caption: "圖說" }];
 
-function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
+/* ---- Unified Helpers ---- */
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
 function toast(msg, isErr = false) {
   const el = $("toast"); el.textContent = msg; el.className = "toast show" + (isErr ? " err" : "");
   clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = "toast"; }, 2800);
+}
+function svgIcon(key, fallback = "") {
+  const raw = window.AZU_SVGS && window.AZU_SVGS[key];
+  if (typeof raw === "string" && raw.trim().startsWith("<svg")) {
+    return `<span class="ico-svg">${raw}</span>`;
+  }
+  return fallback;
+}
+function hydrateUserSvgs(root = document) {
+  const map = window.AZU_SVGS || {};
+  root.querySelectorAll("[data-svg]").forEach((el) => {
+    const raw = map[el.dataset.svg];
+    if (typeof raw === "string" && raw.trim().startsWith("<svg")) el.innerHTML = raw;
+  });
+}
+async function refreshSessionToken() {
+  try {
+    const r = await fetch("/api/session", { cache: "no-store" });
+    if (!r.ok) return false;
+    const d = await r.json();
+    if (d && d.csrf_token) { CSRF = d.csrf_token; return true; }
+  } catch {}
+  return false;
+}
+function draftStoreKey(relPath) { return "azu_cs_draft:" + String(relPath || ""); }
+function saveLocalDraft() {
+  if (!currentItem || !isDirty) return;
+  try {
+    sessionStorage.setItem(draftStoreKey(currentItem.rel_path), JSON.stringify({ detail: draftDetail, md: draftMd, ts: Date.now() }));
+  } catch {}
+}
+function clearLocalDraft(relPath) {
+  try { sessionStorage.removeItem(draftStoreKey(relPath || (currentItem && currentItem.rel_path))); } catch {}
+}
+async function apiPost(path, payload = {}, _retried = false) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 403 && !_retried && await refreshSessionToken()) {
+    return apiPost(path, payload, true);
+  }
+  const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) throw new Error(data.error || `請求失敗 (${res.status})`);
+  return data;
 }
 function snapshotStr() { return JSON.stringify({ detail: draftDetail, md: draftMd }); }
 function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
@@ -433,7 +518,20 @@ function setDirty(flag) {
   pill.className = "pill " + (flag ? "dirty" : "saved");
   $("saveBtn").disabled = !flag || !currentItem;
 }
-function markChanged() { setDirty(true); scheduleHistory(); pushPreview(); }
+function markChanged() { setDirty(true); scheduleHistory(); saveLocalDraft(); pushPreview(); }
+
+function applyLoadedItem(item, newTree = null) {
+  if (newTree) treeData = newTree;
+  currentItem = item;
+  draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
+  draftMd = item.md_text;
+  resetHistory();
+  setDirty(false);
+  if (newTree) populateMetadataDropdowns();
+  populateEditor();
+  renderTree();
+  pushPreview();
+}
 
 function performUndo() {
   commitHistory();
@@ -451,14 +549,13 @@ function performRedo() {
 
 function tagColor(rawTag) {
   const base = String(rawTag || "").split(":")[0].toUpperCase();
-  const map = (treeData && treeData.status_tags) || {};
-  const entry = map[base];
+  const entry = ((treeData && treeData.status_tags) || {})[base];
   if (typeof entry === "string" && entry.startsWith("#")) return entry;
   if (entry && typeof entry.color === "string" && entry.color.startsWith("#")) return entry.color;
   return "#334155";
 }
 
-/* ---- Collapsible Left Tree ---- */
+/* ---- Collapsible Left Tree (Single Delegated Click Listener) ---- */
 function matchesFilter(node) {
   const q = $("treeSearch").value.trim().toLowerCase();
   if (activeFilter === "pinned" && !node.pinned) return false;
@@ -474,19 +571,19 @@ function renderRowHtml(node, indentCls, hasChildren) {
   const active = currentItem && currentItem.rel_path === node.rel_path ? " active" : "";
   const isCol = collapsedPaths.has(node.rel_path);
   const chev = hasChildren
-    ? `<button type="button" class="tree-chev${isCol ? " collapsed" : ""}" data-chev-path="${esc(node.rel_path)}">▾</button>`
-    : `<span style="width:16px;flex-shrink:0;"></span>`;
+    ? `<button type="button" class="tree-chev${isCol ? " collapsed" : ""}" data-chev-path="${esc(node.rel_path)}" title="展開／收合">▾</button>`
+    : `<span style="width:18px;flex-shrink:0;"></span>`;
   const thumb = node.cover_url
     ? `<img class="tree-thumb" src="${esc(node.cover_url)}" alt="" />`
     : `<div class="tree-thumb" style="display:grid;place-items:center;font-size:10px;color:#64748b;">${node.kind === "article" ? "MD" : "DIR"}</div>`;
   const badges = [];
-  if (node.pinned) badges.push('<span class="mini">📌</span>');
+  if (node.pinned) badges.push(`<span class="mini">${svgIcon("pinSmall", "📌")}</span>`);
   if (node.hidden) badges.push('<span class="mini">🙈</span>');
-  if (node.required_key) badges.push(`<span class="mini">🔑 ${esc(node.required_key)}</span>`);
-  if (node.sensitive) badges.push('<span class="mini">⚠</span>');
+  if (node.required_key) badges.push(`<span class="mini">${svgIcon("lockSm", "🔑")} ${esc(node.required_key)}</span>`);
+  if (node.sensitive) badges.push(`<span class="mini">${svgIcon("warning", "⚠")}</span>`);
   if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
   return `
-    <div class="tree-row ${indentCls}${active}" data-open-path="${esc(node.rel_path)}">
+    <div class="tree-row ${indentCls}${active}" data-open-path="${esc(node.rel_path)}" role="button" tabindex="0">
       ${chev}${thumb}
       <div class="tree-meta">
         <div class="tree-title">${esc(node.title)}</div>
@@ -522,18 +619,22 @@ function renderTree() {
     }
   }
   $("treeContainer").innerHTML = chunks.join("") || '<div style="color:var(--muted);font-size:12px;">找不到符合條件的項目。</div>';
-  $("treeContainer").querySelectorAll("[data-chev-path]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const p = btn.dataset.chevPath;
-      if (collapsedPaths.has(p)) collapsedPaths.delete(p); else collapsedPaths.add(p);
-      renderTree();
-    });
-  });
-  $("treeContainer").querySelectorAll("[data-open-path]").forEach((el) => {
-    el.addEventListener("click", () => selectItem(el.dataset.openPath));
-  });
 }
+
+$("treeContainer").addEventListener("click", (e) => {
+  const chev = e.target.closest("[data-chev-path]");
+  if (chev) {
+    e.stopPropagation();
+    const p = chev.dataset.chevPath;
+    if (collapsedPaths.has(p)) collapsedPaths.delete(p); else collapsedPaths.add(p);
+    renderTree();
+    return;
+  }
+  const row = e.target.closest("[data-open-path]");
+  if (row && row.dataset.openPath) {
+    selectItem(row.dataset.openPath);
+  }
+});
 
 /* ---- Multi-Sensitive Rules Editor ---- */
 function normalizeSensitiveMap(raw) {
@@ -557,16 +658,14 @@ function normalizeSensitiveMap(raw) {
 }
 
 function writeSensitiveMap(mapObj) {
-  const keys = Object.keys(mapObj);
-  if (!keys.length) delete draftDetail.sensitive;
+  if (!Object.keys(mapObj).length) delete draftDetail.sensitive;
   else draftDetail.sensitive = mapObj;
   renderSensitiveList();
   markChanged();
 }
 
 function renderSensitiveList() {
-  const mapObj = normalizeSensitiveMap(draftDetail.sensitive);
-  const entries = Object.entries(mapObj);
+  const entries = Object.entries(normalizeSensitiveMap(draftDetail.sensitive));
   $("sensList").innerHTML = entries.map(([k, v]) => `
     <div class="sens-row">
       <strong style="color:#fbbf24;">⚠ ${esc(k)}</strong>
@@ -582,7 +681,7 @@ function renderSensitiveList() {
   });
 }
 
-/* ---- Controls, Tags & Media Upload/Delete ---- */
+/* ---- Metadata, Keys, Tags & Media ---- */
 function populateMetadataDropdowns() {
   const tags = Object.keys((treeData && treeData.status_tags) || {});
   $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
@@ -593,15 +692,26 @@ function populateMetadataDropdowns() {
   renderPreviewKeyCheckboxes();
 }
 
-function renderPreviewKeyCheckboxes() {
+function collectKnownKeys() {
   const keys = new Set((treeData && treeData.known_keys) || []);
-  if (draftDetail && (draftDetail.required_key || draftDetail.key)) keys.add(draftDetail.required_key || draftDetail.key);
-  if (typeof draftMd === "string") {
-    for (const m of draftMd.matchAll(/(?:::secret|::stealth|!!|\?\?)\[([^\]]+)\]/gi)) {
+  const scanText = (txt) => {
+    if (typeof txt !== "string") return;
+    for (const m of txt.matchAll(/(?:::secret|::stealth|!!|\?\?)\[([^\]]+)\]/gi)) {
       if (m[1].trim()) keys.add(m[1].trim());
     }
+  };
+  if (draftDetail) {
+    const rk = draftDetail.required_key || draftDetail.key;
+    if (rk) String(rk).split(/\|\||[+&]/).forEach((k) => { if (k.trim()) keys.add(k.trim()); });
+    scanText(draftDetail.title);
+    scanText(draftDetail.description);
   }
-  const arr = Array.from(keys).sort();
+  scanText(draftMd);
+  return Array.from(keys).sort();
+}
+
+function renderPreviewKeyCheckboxes() {
+  const arr = collectKnownKeys();
   $("pvKeyChecks").innerHTML = arr.map((k) =>
     `<label class="toggle" style="padding:2px 7px;font-size:11px;"><input type="checkbox" data-pv-key="${esc(k)}" ${unlockedCustomKeys.has(k) ? "checked" : ""}/> 🔑 ${esc(k)}</label>`
   ).join("") || '<span style="font-size:11px;color:var(--muted);">目前無偵測到金鑰</span>';
@@ -629,9 +739,16 @@ function renderTagPills() {
   });
 }
 
+function mediaOptionsHtml() {
+  const media = ((currentItem && currentItem.media) || []).filter((m) => !m.is_ori);
+  if (!media.length) return '<option value="./image.webp">./image.webp</option>';
+  return media.map((m) => `<option value="./${esc(m.webp_name)}">./${esc(m.webp_name)}</option>`).join("");
+}
+
 function renderMediaGrid() {
   const media = (currentItem && currentItem.media) || [];
   $("mediaCountPill").textContent = `${media.length} 張`;
+  $("folderMediaList").innerHTML = mediaOptionsHtml();
   $("mediaGrid").innerHTML = media.map((m) => {
     const isSel = (draftDetail.cover || "") === m.webp_name || (draftDetail.cover || "") === m.name;
     const badge = m.is_ori
@@ -660,16 +777,12 @@ function renderMediaGrid() {
       const fname = btn.dataset.delMedia;
       const warn = btn.dataset.delOri === "1" ? "⚠️ 警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
       if (!confirm(warn + fname + " 嗎？")) return;
-      const res = await fetch("/api/media/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-        body: JSON.stringify({ rel_path: currentItem.rel_path, filename: fname }),
-      });
-      const data = await res.json();
-      if (!res.ok) { toast(data.error || "刪除失敗", true); return; }
-      currentItem.media = data.item.media; treeData = data.tree;
-      renderMediaGrid(); renderTree(); renderBlockParams(); pushPreview();
-      toast("已刪除 " + fname);
+      try {
+        const data = await apiPost("/api/media/delete", { rel_path: currentItem.rel_path, filename: fname });
+        currentItem.media = data.item.media; treeData = data.tree;
+        renderMediaGrid(); renderTree(); renderBlockParams(); pushPreview();
+        toast("已刪除 " + fname);
+      } catch (err) { toast(err.message, true); }
     });
   });
 }
@@ -678,43 +791,394 @@ async function handleUploadFiles(fileList) {
   if (!currentItem || !fileList || !fileList.length) return;
   const asOri = $("uploadAsOri").checked;
   for (const file of Array.from(fileList)) {
-    const b64 = await new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(fr.result);
-      fr.onerror = reject;
-      fr.readAsDataURL(file);
-    });
-    const res = await fetch("/api/media/upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-      body: JSON.stringify({ rel_path: currentItem.rel_path, filename: file.name, data_b64: b64, as_ori: asOri }),
-    });
-    const data = await res.json();
-    if (!res.ok) { toast(data.error || "上傳失敗", true); continue; }
-    currentItem.media = data.item.media; treeData = data.tree;
-    toast("已加入圖片：" + data.filename);
+    try {
+      const b64 = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = reject;
+        fr.readAsDataURL(file);
+      });
+      const data = await apiPost("/api/media/upload", {
+        rel_path: currentItem.rel_path, filename: file.name, data_b64: b64, as_ori: asOri,
+      });
+      currentItem.media = data.item.media; treeData = data.tree;
+      toast("已加入圖片：" + data.filename);
+    } catch (err) { toast(err.message, true); }
   }
   renderMediaGrid(); renderTree(); renderBlockParams(); pushPreview();
 }
 
-/* ---- Modular Block Builder (All 17+ Site Blocks) ---- */
-function mediaOptionsHtml() {
-  const media = ((currentItem && currentItem.media) || []).filter((m) => !m.is_ori);
-  if (!media.length) return '<option value="./image.webp">./image.webp</option>';
-  return media.map((m) => `<option value="./${esc(m.webp_name)}">./${esc(m.webp_name)}</option>`).join("");
+/* ---- Auto Markdown <-> Visual Blocks Parser & Serializer ---- */
+function parseAttrs(tagStr) {
+  const attrs = {};
+  for (const m of tagStr.matchAll(/([a-zA-Z0-9_-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)) {
+    attrs[m[1].toLowerCase()] = m[2] ?? m[3] ?? "";
+  }
+  return attrs;
 }
 
+function parseMdToBlocks(mdText) {
+  const src = String(mdText || "").replace(/\r\n/g, "\n");
+  if (!src.trim()) return [];
+  const blocks = [];
+  const patterns = [
+    { type: "gallery", re: /<div\b[^>]*class=["'][^"']*\bgallery\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi },
+    { type: "tabs", re: /<div\b[^>]*class=["'][^"']*\btab-buttons\b[^"']*["'][^>]*>[\s\S]*?<div\b[^>]*class=["'][^"']*\bmd-tab-end\b[^"']*["'][^>]*><\/div>/gi },
+    { type: "figure", re: /<figure\b[^>]*>[\s\S]*?<\/figure>/gi },
+    { type: "vertical", re: /<div\b[^>]*class=["'][^"']*\bvertical-wrapper\b[^"']*["'][^>]*>[\s\S]*?<\/div>/gi },
+    { type: "secret", re: /^:::secret\[([^\]]*)\](?:[ \t]*"([^"]*)")?[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
+    { type: "stealth", re: /^:::stealth\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
+    { type: "highlight", re: /^:::highlight(?:\[([^\]]*)\])?[ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
+    { type: "details", re: /^:::details\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
+    { type: "lang", re: /^:::lang\[([^\]]*)\][ \t]*\n([\s\S]*?)^:::[ \t]*$/gm },
+    { type: "mermaid", re: /^```mermaid[ \t]*\n([\s\S]*?)^```[ \t]*$/gm },
+    { type: "image", re: /^!\[([^\]]*)\]\(([^)\n]+)\)[ \t]*$/gm },
+  ];
+
+  // Find non-overlapping earliest matches across all patterns
+  let pos = 0;
+  const pushText = (chunk) => {
+    const cleaned = chunk.replace(/^\n+|\n+$/g, "");
+    if (cleaned) blocks.push({ type: "text", text: cleaned });
+  };
+
+  while (pos < src.length) {
+    let best = null;
+    for (const p of patterns) {
+      p.re.lastIndex = pos;
+      const m = p.re.exec(src);
+      if (m && (!best || m.index < best.m.index)) {
+        best = { type: p.type, m };
+      }
+    }
+    if (!best) {
+      pushText(src.slice(pos));
+      break;
+    }
+    if (best.m.index > pos) pushText(src.slice(pos, best.m.index));
+    const raw = best.m[0];
+    const t = best.type;
+
+    if (t === "figure") {
+      const figOpen = raw.match(/<figure\b([^>]*)>/i)?.[1] || "";
+      const imgTag = raw.match(/<img\b([^>]*)>/i)?.[1] || "";
+      const cap = raw.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1]?.trim() || "";
+      const fa = parseAttrs(figOpen);
+      const ia = parseAttrs(imgTag);
+      blocks.push({ type: "figure", cls: fa.class || "", src: ia.src || "./image.webp", alt: ia.alt || "", caption: cap });
+    } else if (t === "gallery") {
+      const style = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "").style || "";
+      const gw = style.match(/--g-width:\s*([^;]+)/i)?.[1]?.trim() || "200px";
+      const gr = style.match(/--g-rows:\s*([^;]+)/i)?.[1]?.trim() || "1";
+      const grat = style.match(/--g-ratio:\s*([^;]+)/i)?.[1]?.trim() || "9/16";
+      const items = [];
+      for (const fm of raw.matchAll(/<figure\b[^>]*>[\s\S]*?<\/figure>/gi)) {
+        const ia = parseAttrs(fm[0].match(/<img\b([^>]*)>/i)?.[1] || "");
+        const cap = fm[0].match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/i)?.[1]?.trim() || "";
+        items.push({ src: ia.src || "./image.webp", alt: ia.alt || "", caption: cap });
+      }
+      blocks.push({ type: "gallery", width: gw, rows: gr, ratio: grat, items: items.length ? items : [{ src: "./image.webp", alt: "", caption: "" }] });
+    } else if (t === "image") {
+      const inner = best.m[2].trim();
+      const mt = inner.match(/^(.*?)\s+["']([^"']*)["']$/);
+      blocks.push({ type: "image", attr: best.m[1].trim(), src: mt ? mt[1].trim() : inner, caption: mt ? mt[2] : "" });
+    } else if (t === "tabs") {
+      const grp = raw.match(/data-group=["']([^"']+)["']/i)?.[1] || "tab-group-1";
+      const btnTitles = Array.from(raw.matchAll(/<button\b[^>]*class=["'][^"']*tab-btn[^"']*["'][^>]*>([\s\S]*?)<\/button>/gi)).map((x) => x[1].trim());
+      const panelBodies = Array.from(raw.matchAll(/<div\b[^>]*class=["'][^"']*tab-panel[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)).map((x) => x[1].trim());
+      const count = Math.max(btnTitles.length, panelBodies.length, 1);
+      const panels = [];
+      for (let i = 0; i < count; i++) {
+        panels.push({ title: btnTitles[i] || `分頁 ${i + 1}`, body: panelBodies[i] || "" });
+      }
+      blocks.push({ type: "tabs", group: grp, panels });
+    } else if (t === "secret") {
+      blocks.push({ type: "secret", key: best.m[1].trim(), cover: best.m[2] || "ENCRYPTED DATA", body: best.m[3].replace(/\n$/, "") });
+    } else if (t === "stealth") {
+      const parts = best.m[2].split(/\n---\n/);
+      blocks.push({ type: "stealth", key: best.m[1].trim(), cover: (parts[0] || "").trim(), body: (parts.slice(1).join("\n---\n") || "").replace(/\n$/, "") });
+    } else if (t === "highlight") {
+      blocks.push({ type: "highlight", badge: (best.m[1] || "").trim(), body: best.m[2].replace(/\n$/, "") });
+    } else if (t === "details") {
+      blocks.push({ type: "details", title: best.m[1].trim(), body: best.m[2].replace(/\n$/, "") });
+    } else if (t === "lang") {
+      blocks.push({ type: "lang", spec: best.m[1].trim(), body: best.m[2].replace(/\n$/, "") });
+    } else if (t === "vertical") {
+      const openAttrs = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "");
+      const body = raw.replace(/^<div\b[^>]*>/i, "").replace(/<\/div>$/i, "").trim();
+      blocks.push({ type: "vertical", indent: openAttrs["data-indent"] !== "false", body });
+    } else if (t === "mermaid") {
+      blocks.push({ type: "mermaid", code: best.m[1].replace(/\n$/, "") });
+    }
+    pos = best.m.index + raw.length;
+  }
+  return blocks;
+}
+
+function serializeBlock(b) {
+  if (b.type === "text") return b.text || "";
+  if (b.type === "figure") {
+    const clsAttr = b.cls ? ` class="${b.cls}"` : "";
+    const capLine = b.caption ? `\n  <figcaption>${b.caption}</figcaption>` : "";
+    return `<figure${clsAttr}>\n  <img src="${b.src || "./image.webp"}" alt="${b.alt || ""}" loading="lazy" decoding="async">${capLine}\n</figure>`;
+  }
+  if (b.type === "image") {
+    return `![${b.attr || ""}](${b.src || "./image.webp"}${b.caption ? ` "${b.caption}"` : ""})`;
+  }
+  if (b.type === "gallery") {
+    const figs = (b.items || []).map((it) =>
+      `<figure><img src="${it.src}" alt="${it.alt}" loading="lazy" decoding="async">\n\n<figcaption>${it.caption}</figcaption></figure>`
+    ).join("\n\n");
+    return `<div class="gallery" style="--g-width: ${b.width || "200px"}; --g-rows: ${b.rows || "1"}; --g-ratio: ${b.ratio || "9/16"}">\n\n${figs}\n\n</div>`;
+  }
+  if (b.type === "tabs") {
+    const grp = b.group || "tab-group-1";
+    const panels = b.panels || [{ title: "分頁一", body: "" }];
+    const btns = panels.map((p, i) =>
+      `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${p.title}</button>`
+    ).join("\n");
+    const divs = panels.map((p, i) =>
+      `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${i > 0 ? ' style="display:none;"' : ""}>\n\n${p.body}\n\n</div>`
+    ).join("\n\n");
+    return `<div class="tab-buttons">\n${btns}\n</div>\n\n${divs}\n\n<div class="md-tab-end"></div>`;
+  }
+  if (b.type === "secret") return `:::secret[${b.key || "KEY_01"}] "${b.cover || "ENCRYPTED DATA"}"\n${b.body || ""}\n:::`;
+  if (b.type === "stealth") return `:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n---\n${b.body || ""}\n:::`;
+  if (b.type === "highlight") return `:::highlight${b.badge ? `[${b.badge}]` : ""}\n${b.body || ""}\n:::`;
+  if (b.type === "details") return `:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n:::`;
+  if (b.type === "lang") return `:::lang[${b.spec || "ja"}]\n${b.body || ""}\n:::`;
+  if (b.type === "vertical") return `<div class="vertical-wrapper" data-indent="${b.indent ? "true" : "false"}">\n\n${b.body || ""}\n\n</div>`;
+  if (b.type === "mermaid") return "```mermaid\n" + (b.code || "") + "\n```";
+  return "";
+}
+
+function serializeBlocksToMd(blocks) {
+  return blocks.map(serializeBlock).filter((s) => s !== "").join("\n\n") + "\n";
+}
+
+function syncFromVisualBlocks() {
+  draftMd = serializeBlocksToMd(parsedBlocks);
+  $("f_md").value = draftMd;
+  renderPreviewKeyCheckboxes();
+  markChanged();
+}
+
+const BLOCK_META = {
+  text: ["📝 文字區塊", ""],
+  figure: ["🖼️ 圖片區塊 (<figure>)", "media"],
+  image: ["🖼️ Markdown 圖片", "media"],
+  gallery: ["🗂️ Gallery 圖庫", "media"],
+  tabs: ["📑 Tab 分頁（含 .md-tab-end）", "tabs"],
+  secret: ["🔒 機密區塊", "secret"],
+  stealth: ["🎭 無痕偽裝區塊", "secret"],
+  highlight: ["✨ 高光區塊", ""],
+  details: ["📂 摺疊區塊", ""],
+  lang: ["🌐 語系區塊", ""],
+  vertical: ["📜 直書容器", ""],
+  mermaid: ["📊 Mermaid 圖表", ""],
+};
+
+function renderVisualBlocks() {
+  const mount = $("visualBlocksMount");
+  if (!parsedBlocks.length) {
+    mount.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;text-align:center;">目前尚無內容區塊，請從上方「新增／插入積木」加入。</div>';
+    return;
+  }
+  mount.innerHTML = parsedBlocks.map((b, i) => {
+    const [label, bCls] = BLOCK_META[b.type] || ["區塊", ""];
+    let bodyHtml = "";
+    if (b.type === "text") {
+      bodyHtml = `<textarea class="ta compact" data-vb-i="${i}" data-vb-k="text">${esc(b.text)}</textarea>`;
+    } else if (b.type === "figure") {
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="field"><label>圖片路徑</label><input class="inp" list="folderMediaList" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" /></div>
+          <div class="field"><label>樣式類別 (class)</label>
+            <select class="sel" data-vb-i="${i}" data-vb-k="cls">
+              <option value="" ${!b.cls ? "selected" : ""}>一般置中</option>
+              <option value="float-right" ${b.cls === "float-right" ? "selected" : ""}>float-right（右浮動）</option>
+              <option value="float-left" ${b.cls === "float-left" ? "selected" : ""}>float-left（左浮動）</option>
+              <option value="icon" ${b.cls === "icon" ? "selected" : ""}>icon</option>
+              <option value="badge" ${b.cls === "badge" ? "selected" : ""}>badge</option>
+            </select>
+          </div>
+          <div class="field"><label>替代文字 (alt)</label><input class="inp" data-vb-i="${i}" data-vb-k="alt" value="${esc(b.alt)}" /></div>
+          <div class="field"><label>圖說 (figcaption)</label><input class="inp" data-vb-i="${i}" data-vb-k="caption" value="${esc(b.caption)}" /></div>
+        </div>`;
+    } else if (b.type === "image") {
+      bodyHtml = `
+        <div class="grid-3">
+          <div class="field"><label>圖片路徑</label><input class="inp" list="folderMediaList" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" /></div>
+          <div class="field"><label>屬性 (alt)</label>
+            <select class="sel" data-vb-i="${i}" data-vb-k="attr">
+              <option value="" ${!b.attr ? "selected" : ""}>一般置中</option>
+              <option value="float-right" ${b.attr === "float-right" ? "selected" : ""}>float-right</option>
+              <option value="float-left" ${b.attr === "float-left" ? "selected" : ""}>float-left</option>
+              <option value="icon" ${b.attr === "icon" ? "selected" : ""}>icon</option>
+              <option value="badge" ${b.attr === "badge" ? "selected" : ""}>badge</option>
+            </select>
+          </div>
+          <div class="field"><label>圖說</label><input class="inp" data-vb-i="${i}" data-vb-k="caption" value="${esc(b.caption)}" /></div>
+        </div>`;
+    } else if (b.type === "gallery") {
+      const rows = (b.items || []).map((it, gi) => `
+        <div class="fig-row">
+          <input class="inp" list="folderMediaList" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="src" value="${esc(it.src)}" placeholder="./pic.webp" />
+          <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="alt" value="${esc(it.alt)}" placeholder="alt" />
+          <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="caption" value="${esc(it.caption)}" placeholder="figcaption" />
+          <button type="button" class="btn small danger" data-vbg-del="${i}:${gi}">×</button>
+        </div>`).join("");
+      bodyHtml = `
+        <div class="grid-3">
+          <div class="field"><label>--g-width</label><input class="inp" data-vb-i="${i}" data-vb-k="width" value="${esc(b.width)}" /></div>
+          <div class="field"><label>--g-rows</label><input class="inp" data-vb-i="${i}" data-vb-k="rows" value="${esc(b.rows)}" /></div>
+          <div class="field"><label>--g-ratio</label><input class="inp" data-vb-i="${i}" data-vb-k="ratio" value="${esc(b.ratio)}" /></div>
+        </div>
+        ${rows}
+        <div><button type="button" class="btn small" data-vbg-add="${i}">+ 新增圖庫項目</button></div>`;
+    } else if (b.type === "tabs") {
+      const panelsHtml = (b.panels || []).map((p, pi) => `
+        <div style="border:1px solid var(--border);border-radius:7px;padding:7px;display:flex;flex-direction:column;gap:5px;">
+          <div style="display:flex;gap:6px;align-items:center;">
+            <span class="mini">內部分頁 ${pi + 1}</span>
+            <input class="inp" style="flex:1;" data-vb-i="${i}" data-vbt-i="${pi}" data-vbt-k="title" value="${esc(p.title)}" placeholder="分頁標題" />
+            <button type="button" class="btn small danger" data-vbt-del="${i}:${pi}">×</button>
+          </div>
+          <textarea class="ta compact" data-vb-i="${i}" data-vbt-i="${pi}" data-vbt-k="body">${esc(p.body)}</textarea>
+        </div>`).join("");
+      bodyHtml = `
+        <div class="field"><label>群組名稱 (data-group)</label><input class="inp" data-vb-i="${i}" data-vb-k="group" value="${esc(b.group)}" /></div>
+        ${panelsHtml}
+        <div><button type="button" class="btn small" data-vbt-add="${i}">+ 新增內部分頁</button></div>`;
+    } else if (b.type === "secret" || b.type === "stealth") {
+      bodyHtml = `
+        <div class="grid-2">
+          <div class="field"><label>金鑰 ID</label><input class="inp" list="knownKeysList" data-vb-i="${i}" data-vb-k="key" value="${esc(b.key)}" /></div>
+          <div class="field"><label>${b.type === "stealth" ? "偽裝文字" : "封鎖覆蓋文字"}</label><input class="inp" data-vb-i="${i}" data-vb-k="cover" value="${esc(b.cover)}" /></div>
+        </div>
+        <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
+    } else if (b.type === "highlight") {
+      bodyHtml = `
+        <div class="field"><label>高光標籤與到期（如 NEW:2026-12-31|HIDE）</label><input class="inp" data-vb-i="${i}" data-vb-k="badge" value="${esc(b.badge)}" /></div>
+        <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
+    } else if (b.type === "details") {
+      bodyHtml = `
+        <div class="field"><label>摺疊標題</label><input class="inp" data-vb-i="${i}" data-vb-k="title" value="${esc(b.title)}" /></div>
+        <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
+    } else if (b.type === "lang") {
+      bodyHtml = `
+        <div class="field"><label>語系設定（如 ja 或 ja|no-format）</label><input class="inp" data-vb-i="${i}" data-vb-k="spec" value="${esc(b.spec)}" /></div>
+        <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
+    } else if (b.type === "vertical") {
+      bodyHtml = `
+        <label class="toggle"><input type="checkbox" data-vb-i="${i}" data-vb-k="indent" ${b.indent ? "checked" : ""} /> 首行縮排 (data-indent)</label>
+        <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
+    } else if (b.type === "mermaid") {
+      bodyHtml = `<textarea class="ta compact" data-vb-i="${i}" data-vb-k="code">${esc(b.code)}</textarea>`;
+    }
+
+    return `
+      <div class="vblock">
+        <div class="vblock-head">
+          <span class="vblock-badge ${bCls}">${label} #${i + 1}</span>
+          <div class="vblock-actions">
+            <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
+            <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
+            <button type="button" class="btn small danger" data-vb-del="${i}" title="刪除區塊">${svgIcon("trashLg", "🗑")}</button>
+          </div>
+        </div>
+        ${bodyHtml}
+      </div>`;
+  }).join("");
+}
+
+// Delegated listeners for visual block editor
+$("visualBlocksMount").addEventListener("input", (e) => {
+  const el = e.target;
+  const idx = Number(el.dataset.vbI);
+  if (Number.isNaN(idx) || !parsedBlocks[idx]) return;
+  if (el.dataset.vbgK) {
+    parsedBlocks[idx].items[Number(el.dataset.vbgI)][el.dataset.vbgK] = el.value;
+    syncFromVisualBlocks();
+  } else if (el.dataset.vbtK) {
+    parsedBlocks[idx].panels[Number(el.dataset.vbtI)][el.dataset.vbtK] = el.value;
+    syncFromVisualBlocks();
+  } else if (el.dataset.vbK) {
+    parsedBlocks[idx][el.dataset.vbK] = el.type === "checkbox" ? el.checked : el.value;
+    syncFromVisualBlocks();
+  }
+});
+$("visualBlocksMount").addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.tagName === "SELECT" || el.type === "checkbox") {
+    const idx = Number(el.dataset.vbI);
+    if (!Number.isNaN(idx) && parsedBlocks[idx] && el.dataset.vbK) {
+      parsedBlocks[idx][el.dataset.vbK] = el.type === "checkbox" ? el.checked : el.value;
+      syncFromVisualBlocks();
+    }
+  }
+});
+$("visualBlocksMount").addEventListener("click", (e) => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  if (btn.dataset.vbMove) {
+    const [i, d] = btn.dataset.vbMove.split(":").map(Number);
+    const ni = i + d;
+    if (ni >= 0 && ni < parsedBlocks.length) {
+      [parsedBlocks[i], parsedBlocks[ni]] = [parsedBlocks[ni], parsedBlocks[i]];
+      renderVisualBlocks(); syncFromVisualBlocks();
+    }
+  } else if (btn.dataset.vbDel !== undefined) {
+    parsedBlocks.splice(Number(btn.dataset.vbDel), 1);
+    renderVisualBlocks(); syncFromVisualBlocks();
+  } else if (btn.dataset.vbgAdd !== undefined) {
+    parsedBlocks[Number(btn.dataset.vbgAdd)].items.push({ src: "./image.webp", alt: "", caption: "" });
+    renderVisualBlocks(); syncFromVisualBlocks();
+  } else if (btn.dataset.vbgDel) {
+    const [i, gi] = btn.dataset.vbgDel.split(":").map(Number);
+    parsedBlocks[i].items.splice(gi, 1);
+    renderVisualBlocks(); syncFromVisualBlocks();
+  } else if (btn.dataset.vbtAdd !== undefined) {
+    const p = parsedBlocks[Number(btn.dataset.vbtAdd)].panels;
+    p.push({ title: `分頁 ${p.length + 1}`, body: "" });
+    renderVisualBlocks(); syncFromVisualBlocks();
+  } else if (btn.dataset.vbtDel) {
+    const [i, pi] = btn.dataset.vbtDel.split(":").map(Number);
+    if (parsedBlocks[i].panels.length > 1) {
+      parsedBlocks[i].panels.splice(pi, 1);
+      renderVisualBlocks(); syncFromVisualBlocks();
+    }
+  }
+});
+
+function setMdMode(mode) {
+  mdEditorMode = mode;
+  $("modeBlocksBtn").classList.toggle("active-mode", mode === "blocks");
+  $("modeRawBtn").classList.toggle("active-mode", mode === "raw");
+  $("insertBlockBtn").textContent = mode === "blocks" ? "+ 加入積木" : "插入至游標";
+  if (mode === "blocks") {
+    parsedBlocks = parseMdToBlocks(draftMd);
+    renderVisualBlocks();
+    $("visualBlocksMount").style.display = "flex";
+    $("f_md").style.display = "none";
+  } else {
+    $("f_md").value = draftMd ?? "";
+    $("visualBlocksMount").style.display = "none";
+    $("f_md").style.display = "block";
+  }
+}
+
+/* ---- Block Builder Toolbox ---- */
 function renderGalleryRows() {
   const m = $("galRowsMount");
   if (!m) return;
-  const opts = mediaOptionsHtml();
   m.innerHTML = galleryItems.map((it, idx) => `
     <div class="fig-row">
-      <input class="inp" data-gal-k="src" data-gal-i="${idx}" value="${esc(it.src)}" list="galMediaList" placeholder="./clothing/normal.webp" />
+      <input class="inp" data-gal-k="src" data-gal-i="${idx}" value="${esc(it.src)}" list="folderMediaList" placeholder="./clothing/normal.webp" />
       <input class="inp" data-gal-k="alt" data-gal-i="${idx}" value="${esc(it.alt)}" placeholder="alt" />
       <input class="inp" data-gal-k="caption" data-gal-i="${idx}" value="${esc(it.caption)}" placeholder="figcaption" />
       <button type="button" class="btn small danger" data-gal-del="${idx}">×</button>
-    </div>`).join("") + `<datalist id="galMediaList">${opts}</datalist>`;
+    </div>`).join("");
   m.querySelectorAll("[data-gal-k]").forEach((inp) => {
     inp.addEventListener("input", () => { galleryItems[Number(inp.dataset.galI)][inp.dataset.galK] = inp.value; });
   });
@@ -726,20 +1190,21 @@ function renderGalleryRows() {
 function renderBlockParams() {
   const type = $("blockTypeSelect").value;
   const mount = $("blockParamsMount");
-  const mOpts = mediaOptionsHtml();
+  const firstImg = (currentItem && currentItem.media && currentItem.media.find((m) => !m.is_ori))
+    ? "./" + currentItem.media.find((m) => !m.is_ori).webp_name : "./image.webp";
   const tagOpts = Object.keys((treeData && treeData.status_tags) || {}).map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
 
-  if (type === "image") {
+  if (type === "figure" || type === "image") {
     mount.innerHTML = `
       <div class="grid-3">
-        <div class="field"><label>圖片路徑 (.webp)</label><input class="inp" id="bp_src" list="bpImgList" value="${((currentItem && currentItem.media && currentItem.media.find(m=>!m.is_ori)) ? './' + currentItem.media.find(m=>!m.is_ori).webp_name : './image.webp')}" /><datalist id="bpImgList">${mOpts}</datalist></div>
-        <div class="field"><label>圖片屬性 (alt)</label>
+        <div class="field"><label>圖片路徑 (.webp)</label><input class="inp" id="bp_src" list="folderMediaList" value="${esc(firstImg)}" /></div>
+        <div class="field"><label>樣式屬性</label>
           <select class="sel" id="bp_attr">
             <option value="">一般置中</option>
-            <option value="float-right">float-right（右浮動文繞圖）</option>
-            <option value="float-left">float-left（左浮動文繞圖）</option>
-            <option value="icon">icon（行內小圖示）</option>
-            <option value="badge">badge（徽章）</option>
+            <option value="float-right">float-right（右浮動）</option>
+            <option value="float-left">float-left（左浮動）</option>
+            <option value="icon">icon</option>
+            <option value="badge">badge</option>
           </select>
         </div>
         <div class="field"><label>圖說 (選填)</label><input class="inp" id="bp_cap" placeholder="圖片說明" /></div>
@@ -754,14 +1219,14 @@ function renderBlockParams() {
       <div id="galRowsMount" style="display:flex;flex-direction:column;gap:6px;"></div>
       <div><button type="button" class="btn small" id="addGalRowBtn">+ 新增圖庫圖片</button></div>`;
     renderGalleryRows();
-    $("addGalRowBtn").addEventListener("click", () => { galleryItems.push({ src: "./image.webp", alt: "img", caption: "" }); renderGalleryRows(); });
+    $("addGalRowBtn").addEventListener("click", () => { galleryItems.push({ src: firstImg, alt: "img", caption: "" }); renderGalleryRows(); });
   } else if (type === "tabs") {
     mount.innerHTML = `
       <div class="grid-2">
         <div class="field"><label>群組名稱 (data-group)</label><input class="inp" id="bp_tgroup" value="tab-group-1" /></div>
         <div class="field"><label>分頁標題（逗號分隔）</label><input class="inp" id="bp_ttitles" value="分頁一, 分頁二" /></div>
       </div>
-      <div style="font-size:11px;color:#7dd3fc;">※ 會自動補齊結尾 <code>&lt;div class="md-tab-end"&gt;&lt;/div&gt;</code>，確保分頁外的正文不被誤包入內部。</div>`;
+      <div style="font-size:11px;color:#7dd3fc;">※ 自動補齊 <code>&lt;div class="md-tab-end"&gt;&lt;/div&gt;</code> 區分分頁內外邊界。</div>`;
   } else if (type === "tab_panel_inner") {
     mount.innerHTML = `
       <div class="grid-2">
@@ -772,7 +1237,7 @@ function renderBlockParams() {
     mount.innerHTML = `
       <div class="grid-2">
         <div class="field"><label>金鑰 ID</label><input class="inp" id="bp_key" list="knownKeysList" value="KEY_01" /></div>
-        <div class="field"><label>封鎖／偽裝文字</label><input class="inp" id="bp_cover" value="${type.includes('stealth') ? '表面偽裝文字' : 'ENCRYPTED DATA'}" /></div>
+        <div class="field"><label>封鎖／偽裝文字</label><input class="inp" id="bp_cover" value="${type.includes("stealth") ? "表面偽裝文字" : "ENCRYPTED DATA"}" /></div>
       </div>`;
   } else if (type === "key_trigger") {
     mount.innerHTML = `
@@ -805,38 +1270,30 @@ function renderBlockParams() {
   } else if (type === "vertical") {
     mount.innerHTML = `<label class="toggle"><input type="checkbox" id="bp_vindent" checked /> 啟用首行縮排 (data-indent="true")</label>`;
   } else {
-    mount.innerHTML = `<div style="font-size:11.5px;color:var(--muted);">選取文字後點擊「插入至游標」即可包覆或插入積木。</div>`;
+    mount.innerHTML = `<div style="font-size:11.5px;color:var(--muted);">點擊上方按鈕即可加入區塊或插入至游標。</div>`;
   }
 }
 
 function buildBlockSnippet(selText) {
   const type = $("blockTypeSelect").value;
   const body = selText || "內容文字";
-  if (type === "image") {
+  if (type === "text") return body;
+  if (type === "figure") {
     const src = $("bp_src").value.trim() || "./image.webp";
-    const attr = $("bp_attr").value.trim();
+    const cls = $("bp_attr").value.trim();
     const cap = $("bp_cap").value.trim();
-    return `![${attr}](${src}${cap ? ` "${cap}"` : ""})`;
+    return serializeBlock({ type: "figure", cls, src, alt: cap || "圖片", caption: cap });
+  }
+  if (type === "image") {
+    return serializeBlock({ type: "image", src: $("bp_src").value.trim() || "./image.webp", attr: $("bp_attr").value.trim(), caption: $("bp_cap").value.trim() });
   }
   if (type === "gallery") {
-    const w = $("bp_gw").value.trim() || "200px";
-    const r = $("bp_gr").value.trim() || "1";
-    const ratio = $("bp_grat").value.trim() || "9/16";
-    const figs = galleryItems.map((it) =>
-      `<figure><img src="${it.src}" alt="${it.alt}" loading="lazy" decoding="async">\n\n<figcaption>${it.caption}</figcaption></figure>`
-    ).join("\n\n");
-    return `\n<div class="gallery" style="--g-width: ${w}; --g-rows: ${r}; --g-ratio: ${ratio}">\n\n${figs}\n\n</div>\n`;
+    return "\n" + serializeBlock({ type: "gallery", width: $("bp_gw").value.trim(), rows: $("bp_gr").value.trim(), ratio: $("bp_grat").value.trim(), items: galleryItems }) + "\n";
   }
   if (type === "tabs") {
     const grp = $("bp_tgroup").value.trim() || "tab-group-1";
     const titles = ($("bp_ttitles").value || "分頁一, 分頁二").split(",").map((s) => s.trim()).filter(Boolean);
-    const btns = titles.map((t, i) =>
-      `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${t}</button>`
-    ).join("\n");
-    const panels = titles.map((t, i) =>
-      `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${i > 0 ? ' style="display:none;"' : ""}>\n\n${t} 內容...\n\n</div>`
-    ).join("\n\n");
-    return `\n<div class="tab-buttons">\n${btns}\n</div>\n\n${panels}\n\n<div class="md-tab-end"></div>\n\n<!-- 外部正文請寫在 .md-tab-end 下方 -->\n`;
+    return "\n" + serializeBlock({ type: "tabs", group: grp, panels: titles.map((t) => ({ title: t, body: `${t} 內容...` })) }) + "\n";
   }
   if (type === "tab_panel_inner") {
     const grp = $("bp_tgroup").value.trim() || "tab-group-1";
@@ -853,12 +1310,8 @@ function buildBlockSnippet(selText) {
     return sil ? `++[KEY:${$("bp_key").value.trim()}${sil}]++` : `++[KEY:${$("bp_key").value.trim()}]${body}++`;
   }
   if (type === "highlight_inline" || type === "highlight_block") {
-    const st = $("bp_hstat").value;
-    const dt = $("bp_hdate").value.trim();
-    const hd = $("bp_hhide").value;
-    const badge = (st + (dt ? ":" + dt : "") + hd).replace(/^:/, "");
-    if (type === "highlight_inline") return `++${badge ? `[${badge}]` : ""}${body}++`;
-    return `\n:::highlight${badge ? `[${badge}]` : ""}\n${body}\n:::\n`;
+    const badge = ($("bp_hstat").value + ($("bp_hdate").value.trim() ? ":" + $("bp_hdate").value.trim() : "") + $("bp_hhide").value).replace(/^:/, "");
+    return type === "highlight_inline" ? `++${badge ? `[${badge}]` : ""}${body}++` : `\n:::highlight${badge ? `[${badge}]` : ""}\n${body}\n:::\n`;
   }
   if (type === "details") return `\n:::details[${$("bp_dtitle").value.trim()}]\n${body}\n:::\n`;
   if (type === "ruby") {
@@ -867,7 +1320,7 @@ function buildBlockSnippet(selText) {
   }
   if (type === "lang") return `\n:::lang[${$("bp_lang").value.trim()}${$("bp_lnofmt").value}]\n${body}\n:::\n`;
   if (type === "vertical") return `\n<div class="vertical-wrapper" data-indent="${$("bp_vindent").checked}">\n\n${body}\n\n</div>\n`;
-  if (type === "mermaid") return `\n\`\`\`mermaid\ngraph TD\n  A[Start] --> B[End]\n\`\`\`\n`;
+  if (type === "mermaid") return "\n```mermaid\ngraph TD\n  A[Start] --> B[End]\n```\n";
   return body;
 }
 
@@ -902,6 +1355,7 @@ function populateEditor() {
     $("mdFileTitle").textContent = `文章內文（${currentItem.md_name}）`;
     $("f_md").value = draftMd ?? "";
     renderBlockParams();
+    setMdMode(mdEditorMode);
   }
 
   const bSel = $("backupSelect");
@@ -936,21 +1390,28 @@ window.addEventListener("message", (ev) => {
 });
 
 async function fetchTree() {
-  const res = await fetch("/api/tree", { cache: "no-store" });
-  treeData = await res.json();
-  populateMetadataDropdowns();
-  renderTree();
+  try {
+    const res = await fetch("/api/tree", { cache: "no-store" });
+    if (!res.ok) throw new Error(`載入目錄失敗 (HTTP ${res.status})`);
+    treeData = await res.json();
+    populateMetadataDropdowns();
+    renderTree();
+  } catch (err) {
+    $("treeContainer").innerHTML = `<div style="color:#f87171;font-size:12px;">目錄載入錯誤：${esc(err.message)}</div>`;
+    toast(err.message, true);
+  }
 }
 
 async function selectItem(relPath) {
   if (isDirty && !confirm("目前項目有未儲存的修改，確定要切換嗎？")) return;
-  const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
-  const data = await res.json();
-  if (!res.ok) { toast(data.error || "載入失敗", true); return; }
-  currentItem = data;
-  draftDetail = JSON.parse(JSON.stringify(data.detail || {}));
-  draftMd = data.md_text;
-  resetHistory(); setDirty(false); populateEditor(); renderTree(); pushPreview();
+  try {
+    const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
+    const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+    if (!res.ok) throw new Error(data.error || "載入失敗");
+    applyLoadedItem(data);
+  } catch (err) {
+    toast(err.message, true);
+  }
 }
 
 function setFieldVal(key, val, isNum = false) {
@@ -971,9 +1432,9 @@ function renderColorDiff(diffText) {
 }
 
 /* ---- Event Bindings ---- */
-$("f_title").addEventListener("input", (e) => setFieldVal("title", e.target.value));
+$("f_title").addEventListener("input", (e) => { setFieldVal("title", e.target.value); renderPreviewKeyCheckboxes(); });
 $("f_order").addEventListener("input", (e) => setFieldVal("order", e.target.value, true));
-$("f_desc").addEventListener("input", (e) => setFieldVal("description", e.target.value));
+$("f_desc").addEventListener("input", (e) => { setFieldVal("description", e.target.value); renderPreviewKeyCheckboxes(); });
 $("f_date").addEventListener("input", (e) => setFieldVal("date", e.target.value.trim()));
 $("f_version").addEventListener("input", (e) => setFieldVal("version", e.target.value.trim()));
 $("f_link").addEventListener("input", (e) => setFieldVal("link", e.target.value.trim()));
@@ -983,6 +1444,9 @@ $("f_lock_mode").addEventListener("input", (e) => setFieldVal("lock_mode", e.tar
 $("f_pinned").addEventListener("change", (e) => { if (e.target.checked) draftDetail.pinned = true; else delete draftDetail.pinned; markChanged(); });
 $("f_hidden").addEventListener("change", (e) => { if (e.target.checked) draftDetail.hidden = true; else delete draftDetail.hidden; markChanged(); });
 $("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPreviewKeyCheckboxes(); markChanged(); });
+
+$("modeBlocksBtn").addEventListener("click", () => setMdMode("blocks"));
+$("modeRawBtn").addEventListener("click", () => setMdMode("raw"));
 
 $("addTagBtn").addEventListener("click", () => {
   const base = $("tagSelect").value; const dt = $("tagDateInput").value.trim();
@@ -1012,11 +1476,19 @@ dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dr
 
 $("blockTypeSelect").addEventListener("change", renderBlockParams);
 $("insertBlockBtn").addEventListener("click", () => {
+  if (mdEditorMode === "blocks") {
+    const snippet = buildBlockSnippet("");
+    const added = parseMdToBlocks(snippet);
+    parsedBlocks.push(...(added.length ? added : [{ type: "text", text: snippet.trim() }]));
+    renderVisualBlocks();
+    syncFromVisualBlocks();
+    toast("已加入積木區塊");
+    return;
+  }
   const ta = $("f_md");
   const start = ta.selectionStart ?? ta.value.length;
   const end = ta.selectionEnd ?? ta.value.length;
-  const sel = ta.value.slice(start, end);
-  const snippet = buildBlockSnippet(sel);
+  const snippet = buildBlockSnippet(ta.value.slice(start, end));
   ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
   ta.focus();
   ta.selectionStart = ta.selectionEnd = start + snippet.length;
@@ -1046,70 +1518,52 @@ $("collapseTreeBtn").addEventListener("click", () => {
 
 $("saveBtn").addEventListener("click", async () => {
   commitHistory();
-  const res = await fetch("/api/diff", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-    body: JSON.stringify({ rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd }),
-  });
-  const diff = await res.json();
-  if (!res.ok) { toast(diff.error || "差異檢查失敗", true); return; }
-  if (!diff.has_changes) { setDirty(false); toast("檔案與磁碟內容相同"); return; }
-  $("diffSummary").innerHTML = `將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
-    (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "");
-  $("diffFieldsMount").innerHTML = (diff.field_changes && diff.field_changes.length)
-    ? `<table class="diff-table"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
-      diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
-    : "";
-  $("diffRawMount").innerHTML = renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
-  $("confirmModal").classList.add("open");
+  try {
+    const diff = await apiPost("/api/diff", { rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd });
+    if (!diff.has_changes) { setDirty(false); toast("檔案與磁碟內容相同"); return; }
+    $("diffSummary").innerHTML = `將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
+      (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "");
+    $("diffFieldsMount").innerHTML = (diff.field_changes && diff.field_changes.length)
+      ? `<table class="diff-table"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
+        diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
+      : "";
+    $("diffRawMount").innerHTML = renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
+    $("confirmModal").classList.add("open");
+  } catch (err) { toast(err.message, true); }
 });
 
 $("cancelConfirmBtn").addEventListener("click", () => $("confirmModal").classList.remove("open"));
 $("applyConfirmBtn").addEventListener("click", async () => {
   $("confirmModal").classList.remove("open");
-  const res = await fetch("/api/save", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-    body: JSON.stringify({ rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd }),
-  });
-  const data = await res.json();
-  if (!res.ok) { toast(data.error || "套用失敗", true); return; }
-  treeData = data.tree; currentItem = data.item;
-  draftDetail = JSON.parse(JSON.stringify(data.item.detail || {}));
-  draftMd = data.item.md_text;
-  resetHistory(); setDirty(false); populateMetadataDropdowns(); populateEditor(); renderTree(); pushPreview();
-  toast(`已套用並自動更新（備份：${data.backup_name}）`);
+  try {
+    const data = await apiPost("/api/save", { rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd });
+    clearLocalDraft(data.item.rel_path);
+    applyLoadedItem(data.item, data.tree);
+    toast(`已套用並自動更新（備份：${data.backup_name}）`);
+  } catch (err) { toast(err.message, true); }
 });
 
 $("restoreBtn").addEventListener("click", async () => {
   const bname = $("backupSelect").value;
   if (!bname || !confirm(`確定要還原備份 ${bname} 嗎？`)) return;
-  const res = await fetch("/api/restore", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-    body: JSON.stringify({ rel_path: currentItem.rel_path, backup_name: bname }),
-  });
-  const data = await res.json();
-  if (!res.ok) { toast(data.error || "還原失敗", true); return; }
-  treeData = data.tree; currentItem = data.item;
-  draftDetail = JSON.parse(JSON.stringify(data.item.detail || {}));
-  draftMd = data.item.md_text;
-  resetHistory(); setDirty(false); populateEditor(); renderTree(); pushPreview();
-  toast("已還原備份並重新整理");
+  try {
+    const data = await apiPost("/api/restore", { rel_path: currentItem.rel_path, backup_name: bname });
+    clearLocalDraft(data.item.rel_path);
+    applyLoadedItem(data.item, data.tree);
+    toast("已還原備份並重新整理");
+  } catch (err) { toast(err.message, true); }
 });
 
 $("rebuildBtn").addEventListener("click", async () => {
   $("rebuildBtn").disabled = true;
   toast("正在執行 generate_projects.py --skip-github...");
   try {
-    const res = await fetch("/api/rebuild", {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF }, body: "{}",
-    });
-    const data = await res.json();
+    const data = await apiPost("/api/rebuild", {});
     if (data.tree) { treeData = data.tree; renderTree(); }
     if (currentItem) await selectItem(currentItem.rel_path);
     toast(data.ok ? "快取與縮圖重建完成並已重新整理！" : "重建失敗", !data.ok);
-  } finally { $("rebuildBtn").disabled = false; }
+  } catch (err) { toast(err.message, true); }
+  finally { $("rebuildBtn").disabled = false; }
 });
 
 $("refreshBtn").addEventListener("click", async () => {
@@ -1139,6 +1593,18 @@ $("filterBar").querySelectorAll("[data-filter]").forEach((btn) => {
   });
 });
 
+window.addEventListener("azu:reconnected", async () => {
+  await refreshSessionToken();
+  toast("已重新連線至本機服務，原有編輯進度已保留");
+});
+window.addEventListener("message", async (ev) => {
+  if (ev.data && ev.data.type === "azu-reconnected") {
+    await refreshSessionToken();
+    toast("已重新連線至本機服務，原有編輯進度已保留");
+  }
+});
+
+hydrateUserSvgs();
 renderBlockParams();
 fetchTree();
 </script>

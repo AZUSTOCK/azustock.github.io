@@ -1,7 +1,8 @@
-"""本機管理工具共用的 HTTP Server、安全標頭與 JSON 讀寫基礎設施。"""
+"""本機管理工具共用的 HTTP Server、安全標頭、SVG 圖示注入與斷線重連心跳基礎設施。"""
 from http.server import BaseHTTPRequestHandler
 import json
 import os
+from pathlib import Path
 import secrets
 import threading
 import time
@@ -9,6 +10,26 @@ import webbrowser
 
 from tools.common.cout import cout
 from tools.common.json_utils import strict_json
+from tools.common.paths import ROOT_DIR
+
+SVGS_JSON_PATH = ROOT_DIR / 'tools' / 'config' / 'svgs.json'
+
+
+def load_site_svgs() -> dict:
+    """從 tools/config/svgs.json 讀取站點統一 SVG 圖示庫（單一真實來源）。"""
+    if not SVGS_JSON_PATH.is_file():
+        return {}
+    try:
+        data = json.loads(SVGS_JSON_PATH.read_text(encoding='utf-8-sig'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _build_svgs_script_bytes() -> bytes:
+    svgs = load_site_svgs()
+    payload = json.dumps(svgs, ensure_ascii=False).replace('</', '<\\/')
+    return f'<script>window.AZU_SVGS={payload};</script>'.encode('utf-8')
 
 
 def build_local_csp(*, allow_local_frame: bool = True, svg_sandbox: bool = False) -> str:
@@ -65,6 +86,12 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         )
 
     def _send_html(self, html_bytes: bytes, *, code: int = 200, extra_headers: dict | None = None):
+        if b'window.AZU_SVGS=' not in html_bytes:
+            svg_script = _build_svgs_script_bytes()
+            if b'</head>' in html_bytes:
+                html_bytes = html_bytes.replace(b'</head>', svg_script + b'</head>', 1)
+            else:
+                html_bytes = svg_script + html_bytes
         if getattr(self.server, '_auto_close_enabled', False) and b'/__azu_heartbeat' not in html_bytes:
             if b'</body>' in html_bytes:
                 html_bytes = html_bytes.replace(b'</body>', _HEARTBEAT_SNIPPET + b'</body>', 1)
@@ -115,18 +142,40 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         return strict_json(raw) if strict else json.loads(raw)
 
 
-
 _HEARTBEAT_SNIPPET = (
-    b'<script>(function(){if(window.top!==window)return;'
-    b'var p=function(){fetch("/__azu_heartbeat",{method:"POST",keepalive:true}).catch(function(){});};'
-    b'p();setInterval(p,2000);'
-    b'window.addEventListener("pagehide",function(){try{navigator.sendBeacon("/__azu_bye","{}");}catch(e){}});'
-    b'})();</script>'
-)
+    '<script>(function(){if(window.top!==window)return;'
+    'var fail=0,down=false,bar=null,hideT=null;'
+    'function ico(k){var s=(window.AZU_SVGS&&window.AZU_SVGS[k])||"";'
+    'return s?"<span style=\\"display:inline-flex;width:15px;height:15px;align-items:center;justify-content:center;flex-shrink:0\\">"+s+"</span>":"";}'
+    'function ensureBar(){if(bar)return bar;'
+    'bar=document.createElement("div");bar.id="azu-conn-banner";'
+    'bar.style.cssText="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;display:none;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;font:600 12.5px/1.4 system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.45);border:1px solid rgba(239,68,68,.55);background:#2a1215;color:#fecaca;max-width:92vw;";'
+    'document.body.appendChild(bar);return bar;}'
+    'function showDown(){var b=ensureBar();clearTimeout(hideT);'
+    'b.style.background="#2a1215";b.style.borderColor="rgba(239,68,68,.6)";b.style.color="#fecaca";b.style.display="flex";'
+    'b.innerHTML=ico("errorAlert")+"<span>與本機服務斷線（.bat 已關閉），目前編輯進度仍保留，正在等待重新連線...</span>"'
+    '+"<button type=\\"button\\" id=\\"azu-retry-btn\\" style=\\"display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;border:1px solid rgba(254,202,202,.4);background:rgba(239,68,68,.22);color:#fff;cursor:pointer;font:600 11.5px inherit;\\">"+ico("retrySm")+"立即重試</button>";'
+    'var btn=document.getElementById("azu-retry-btn");if(btn)btn.onclick=function(){ping(true);};}'
+    'function showUp(){var b=ensureBar();'
+    'b.style.background="#0d281f";b.style.borderColor="rgba(16,185,129,.6)";b.style.color="#a7f3d0";b.style.display="flex";'
+    'b.innerHTML=ico("checkBold14")+"<span>已重新連線至本機服務，原有進度已保留！</span>";'
+    'clearTimeout(hideT);hideT=setTimeout(function(){if(bar)bar.style.display="none";},3200);}'
+    'function notifyFrames(){'
+    'window.dispatchEvent(new CustomEvent("azu:reconnected"));'
+    'document.querySelectorAll("iframe").forEach(function(f){try{f.contentWindow&&f.contentWindow.postMessage({type:"azu-reconnected"},"*");}catch(e){}});}'
+    'function ping(manual){'
+    'fetch("/__azu_heartbeat",{method:"POST",keepalive:true,cache:"no-store"})'
+    '.then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})'
+    '.then(function(){fail=0;if(down){down=false;showUp();notifyFrames();}})'
+    '.catch(function(){fail++;if(manual||fail>=2){down=true;showDown();}});}'
+    'ping(false);setInterval(function(){ping(false);},3500);'
+    'document.addEventListener("visibilitychange",function(){if(!document.hidden)ping(false);});'
+    'window.addEventListener("pagehide",function(){try{navigator.sendBeacon("/__azu_bye","{}");}catch(e){}});'
+    '})();</script>'
+).encode('utf-8')
 
-
-def attach_auto_close(server, *, startup_grace: float = 30.0, bye_grace: float = 2.2, idle_timeout: float = 5.5) -> None:
-    """附加瀏覽器心跳偵測：當獨立分頁關閉後自動優雅結束本機伺服器與 .bat 視窗。"""
+def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float = 4.5, idle_timeout: float = 600.0) -> None:
+    """附加瀏覽器心跳偵測：分頁切換時不誤關（長 idle_timeout），僅在實際關閉分頁（pagehide）後優雅結束 .bat。"""
     state = {
         'started_at': time.monotonic(),
         'last_seen': time.monotonic(),

@@ -86,6 +86,37 @@
     .hub-container { max-width: 1060px; margin: 0 auto; }
     .hub-title { margin: 0 0 6px; font-size: 22px; color: #fff; }
     .hub-sub { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
+    /* Hub Section Tabs */
+    .ico-svg { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; }
+    .ico-svg svg { width: 100%; height: 100%; display: block; }
+    .hub-tab-chev { display: inline-flex; width: 13px; height: 13px; transition: transform .18s ease; opacity: .75; }
+    .hub-tab-chev svg { width: 100%; height: 100%; display: block; }
+    .hub-tab.active .hub-tab-chev { transform: rotate(90deg); opacity: 1; }
+
+    .hub-tabs {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      margin: 0 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px;
+    }
+    .hub-tab {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 9px; font-size: 13px; font-weight: 700;
+      background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .hub-tab:hover { border-color: var(--accent); color: #fff; }
+    .hub-tab.active {
+      background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #fff;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+    .hub-tab-count {
+      font-size: 11px; padding: 1px 7px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16); color: var(--muted);
+    }
+    .hub-tab.active .hub-tab-count { background: rgba(56, 189, 248, 0.28); color: #7dd3fc; }
+    .hub-tab-panel { display: none; animation: fadeIn 0.16s ease; }
+    .hub-tab-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
     .sec-label {
       font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em;
       color: var(--accent-2); margin: 22px 0 10px; font-weight: 700;
@@ -231,42 +262,56 @@
   <header class="nav-bar">
     <div class="nav-group">
       <span class="brand" id="home-brand-btn" title="返回工具選單 (Esc)">AZUSTOCK TOOLS HUB</span>
-      <button id="back-menu-btn" class="btn" style="display:none;">← 返回選單</button>
+      <button id="back-menu-btn" class="btn" style="display:none;"><span class="ico-svg" data-svg="arrowLeft"></span>返回選單</button>
       <div id="quick-switch-bar" class="nav-group"></div>
     </div>
     <div class="nav-group" id="active-tool-actions" style="display:none;">
-      <button id="open-newtab-btn" class="btn">↗ 新分頁開啟</button>
-      <button id="stop-tool-btn" class="btn danger">■ 停止此工具</button>
+      <button id="open-newtab-btn" class="btn"><span class="ico-svg" data-svg="newTab"></span>新分頁開啟</button>
+      <button id="stop-tool-btn" class="btn danger"><span class="ico-svg" data-svg="closeX"></span>停止此工具</button>
     </div>
   </header>
 
   <main id="hub-home" class="hub-home">
     <div class="hub-container">
       <h1 class="hub-title">Azustock 本機工具中心</h1>
-      <p class="hub-sub">點擊任一網頁工具卡片即可啟動並直接切換（<code>1–4</code> 開啟、<code>Esc</code> 返回）；下方指令卡片點擊可切換檢視上次輸出（<code>5–8</code>），按 <strong>▶ 執行</strong> 才正式執行。</p>
+      <p class="hub-sub">點選下方分頁標籤展開對應區塊；點擊工具卡片可即時啟動互切（數字鍵快捷開啟、<code>Esc</code> 返回），指令卡片按 <strong>▶ 執行</strong> 才正式執行。</p>
 
-      <div class="sec-label">網頁互動工具（可即時互切）</div>
-      <div id="tools-grid" class="grid"></div>
-
-      <div class="sec-label">建置與驗證指令（點擊卡片切換保留輸出，按 ▶ 執行）</div>
-      <div id="tasks-grid" class="grid"></div>
-
-      <div id="console-card" class="console-card">
-        <div class="console-head">
-          <strong id="console-title">指令輸出</strong>
-          <div class="console-actions">
-            <button id="console-run-btn" class="btn run-btn" style="padding:3px 10px;font-size:11.5px;">▶ 執行</button>
-            <button id="console-stop-btn" class="btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">■ 停止</button>
-            <button id="console-copy-btn" class="btn" style="padding:3px 8px;font-size:11px;">複製</button>
-            <button id="console-clear-btn" class="btn" style="padding:3px 8px;font-size:11px;">清除</button>
-            <button id="console-close-btn" class="btn" style="padding:3px 8px;font-size:11px;">隱藏</button>
-          </div>
-        </div>
-        <pre id="console-pre" class="console-pre"></pre>
+      <div class="hub-tabs" id="hub-tabs" role="tablist">
+        <button type="button" class="hub-tab active" data-hub-tab="tools" role="tab" aria-selected="true">
+          <span class="ico-svg" data-svg="sysControl"></span><span>網頁互動工具</span><span class="hub-tab-count" id="tab-count-tools">0</span><span class="hub-tab-chev" data-svg="detailsArrow"></span>
+        </button>
+        <button type="button" class="hub-tab" data-hub-tab="tasks" role="tab" aria-selected="false">
+          <span class="dot" id="tab-dot-tasks" style="display:none;"></span><span class="ico-svg" data-svg="retrySm"></span><span>建置與驗證指令</span><span class="hub-tab-count" id="tab-count-tasks">0</span><span class="hub-tab-chev" data-svg="detailsArrow"></span>
+        </button>
+        <button type="button" class="hub-tab" data-hub-tab="guides" role="tab" aria-selected="false">
+          <span class="ico-svg" data-svg="docIcon"></span><span>開發與維護指南</span><span class="hub-tab-count" id="tab-count-guides">0</span><span class="hub-tab-chev" data-svg="detailsArrow"></span>
+        </button>
       </div>
 
-      <div class="sec-label">開發與維護指南（點擊開啟彈窗閱讀，支援目錄跳轉）</div>
-      <div id="guides-grid" class="grid"></div>
+      <div class="hub-tab-panel active" id="tab-panel-tools" role="tabpanel">
+        <div id="tools-grid" class="grid"></div>
+      </div>
+
+      <div class="hub-tab-panel" id="tab-panel-tasks" role="tabpanel">
+        <div id="tasks-grid" class="grid"></div>
+        <div id="console-card" class="console-card">
+          <div class="console-head">
+            <strong id="console-title">指令輸出</strong>
+            <div class="console-actions">
+              <button id="console-run-btn" class="btn run-btn" style="padding:3px 10px;font-size:11.5px;">▶ 執行</button>
+              <button id="console-stop-btn" class="btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">■ 停止</button>
+              <button id="console-copy-btn" class="btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="copy"></span>複製</button>
+              <button id="console-clear-btn" class="btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="trashLg"></span>清除</button>
+              <button id="console-close-btn" class="btn" style="padding:3px 8px;font-size:11px;">隱藏</button>
+            </div>
+          </div>
+          <pre id="console-pre" class="console-pre"></pre>
+        </div>
+      </div>
+
+      <div class="hub-tab-panel" id="tab-panel-guides" role="tabpanel">
+        <div id="guides-grid" class="grid"></div>
+      </div>
     </div>
   </main>
 
@@ -282,11 +327,11 @@
   <div class="guide-modal">
     <div class="guide-modal-head">
       <div class="guide-modal-title-wrap">
-        <span style="font-size:15px;">📖</span>
+        <span class="ico-svg" data-svg="docIconLg" style="width:18px;height:18px;color:var(--accent);"></span>
         <select id="guide-select" class="guide-select" aria-label="切換指南文件"></select>
         <span id="guide-file-pill" class="guide-file-pill"></span>
       </div>
-      <button id="guide-modal-close" class="btn">✕ 關閉 (Esc)</button>
+      <button id="guide-modal-close" class="btn"><span class="ico-svg" data-svg="closeX"></span>關閉 (Esc)</button>
     </div>
     <div class="guide-modal-body">
       <aside class="guide-toc" aria-label="文件目錄">
@@ -501,6 +546,7 @@ function ensurePolling() {
       }));
       renderHomeGrids();
       renderConsole();
+      updateHubTabBadges();
       ensurePolling();
     } catch {
       // Ignore transient poll errors
@@ -509,6 +555,7 @@ function ensurePolling() {
 }
 
 async function selectTask(taskId, { scroll = true } = {}) {
+  switchHubTab('tasks');
   hub.selectedTaskId = taskId;
   renderHomeGrids();
   try {
@@ -527,6 +574,7 @@ async function selectTask(taskId, { scroll = true } = {}) {
 }
 
 async function runTask(taskId) {
+  switchHubTab('tasks');
   hub.selectedTaskId = taskId;
   renderHomeGrids();
   try {
@@ -595,6 +643,7 @@ async function refreshStatus() {
   renderQuickBar();
   renderHomeGrids();
   renderGuidesGrid();
+  updateHubTabBadges();
   if (hub.selectedTaskId) renderConsole();
   ensurePolling();
 }
@@ -873,6 +922,56 @@ document.getElementById('guide-select').onchange = (e) => {
   const initialTool = new URLSearchParams(window.location.search).get('tool');
   if (initialTool) openTool(initialTool);
 })();
+
+function hydrateUserSvgs(root = document) {
+  const map = window.AZU_SVGS || {};
+  root.querySelectorAll('[data-svg]').forEach((el) => {
+    const raw = map[el.dataset.svg];
+    if (typeof raw === 'string' && raw.trim().startsWith('<svg')) el.innerHTML = raw;
+  });
+}
+
+function switchHubTab(tabId, { toggle = false } = {}) {
+  const valid = ['tools', 'tasks', 'guides'];
+  let next = valid.includes(tabId) ? tabId : '';
+  if (toggle && hub.activeHubTab === next) next = '';
+  hub.activeHubTab = next;
+  try { sessionStorage.setItem('azu_hub_tab', next); } catch {}
+  document.querySelectorAll('#hub-tabs [data-hub-tab]').forEach((btn) => {
+    const on = btn.dataset.hubTab === next;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  valid.forEach((id) => {
+    const panel = document.getElementById('tab-panel-' + id);
+    if (panel) panel.classList.toggle('active', id === next);
+  });
+}
+
+function updateHubTabBadges() {
+  const ct = document.getElementById('tab-count-tools');
+  const ck = document.getElementById('tab-count-tasks');
+  const cg = document.getElementById('tab-count-guides');
+  if (ct) ct.textContent = String((hub.tools || []).length);
+  if (ck) ck.textContent = String((hub.tasks || []).length);
+  if (cg) cg.textContent = String((hub.guides || []).length);
+  const dot = document.getElementById('tab-dot-tasks');
+  if (dot) {
+    const running = Object.values(hub.taskCache || {}).some(t => t && t.status === 'running')
+      || (hub.tasks || []).some(t => t.status === 'running');
+    dot.style.display = running ? 'inline-block' : 'none';
+    dot.className = running ? 'dot run' : 'dot';
+  }
+}
+
+document.getElementById('hub-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-hub-tab]');
+  if (btn) switchHubTab(btn.dataset.hubTab, { toggle: true });
+});
+hydrateUserSvgs();
+try { const saved = sessionStorage.getItem('azu_hub_tab'); switchHubTab(saved === null ? 'tools' : saved); } catch { switchHubTab('tools'); }
+window.addEventListener('azu:reconnected', () => { refreshStatus(); });
+
 </script>
 </body>
 </html>

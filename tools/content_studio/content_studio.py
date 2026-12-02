@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, quote, unquote, urlsplit
 from tools.common.backup_store import build_unified_diff
 from tools.common.build_cache import atomic_write
 from tools.common.cout import cout
+from tools.common.json_utils import read_strict_json
 from tools.common.paths import PROJECTS_DIR, ROOT_DIR
 from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
 from tools.config import site_config as site_cfg
@@ -32,9 +33,15 @@ FALLBACK_RASTER_EXTS = ('.png', '.jpg', '.jpeg', '.gif', '.bmp')
 RE_FOLDER_META = re.compile(r'^(-?\d+)_+(.*)$')
 
 
+# ---- 統一輔助函式（路徑、媒體 fallback、排序與節點建構） ----
+
 def parse_folder_meta(name: str) -> tuple[int, str]:
     m = RE_FOLDER_META.match(name)
     return (int(m.group(1)), m.group(2)) if m else (999, name)
+
+
+def _norm_rel(path: Path) -> str:
+    return path.resolve().relative_to(ROOT_DIR.resolve()).as_posix()
 
 
 def _safe_rel_path(raw_rel: str) -> Path:
@@ -48,6 +55,22 @@ def _safe_rel_path(raw_rel: str) -> Path:
     return target
 
 
+def _resolve_media_with_fallback(candidate: Path) -> tuple[Path | None, bool]:
+    """解析媒體檔案路徑；若為缺少的 .webp，自動回退同名點陣圖（回傳 (檔案路徑, 是否為待轉檔 fallback)）。"""
+    root_res = ROOT_DIR.resolve()
+    res = candidate.resolve()
+    if not res.is_relative_to(root_res):
+        return None, False
+    if res.is_file():
+        return res, False
+    if res.suffix.lower() == '.webp':
+        for ext in FALLBACK_RASTER_EXTS:
+            alt = res.with_suffix(ext)
+            if alt.is_file() and alt.is_relative_to(root_res):
+                return alt, True
+    return None, False
+
+
 def _resolve_cover_media(folder: Path, cover_name: str, api_thumb_rel: str = '') -> dict:
     """解析封面縮圖路徑，支援 XXX.webp → XXX.png 自動 fallback 與待轉檔狀態標記。"""
     if not cover_name:
@@ -58,33 +81,19 @@ def _resolve_cover_media(folder: Path, cover_name: str, api_thumb_rel: str = '')
         return {'cover_url': raw_cover, 'pending_webp': False, 'missing': False, 'has_api_thumb': False}
 
     has_api_thumb = bool(api_thumb_rel and (ROOT_DIR / api_thumb_rel).is_file())
-    if raw_cover.startswith(('projects/', './projects/', 'assets/', './assets/')):
-        candidate = (ROOT_DIR / raw_cover.lstrip('./')).resolve()
-    else:
-        candidate = (folder / raw_cover).resolve()
-
-    if candidate.is_file() and candidate.is_relative_to(ROOT_DIR.resolve()):
-        rel = candidate.relative_to(ROOT_DIR.resolve()).as_posix()
+    candidate = (
+        ROOT_DIR / raw_cover.lstrip('./')
+        if raw_cover.startswith(('projects/', './projects/', 'assets/', './assets/'))
+        else folder / raw_cover
+    )
+    resolved, pending = _resolve_media_with_fallback(candidate)
+    if resolved is not None:
         return {
-            'cover_url': f'/media/{quote(rel, safe="/")}',
-            'pending_webp': False,
+            'cover_url': f'/media/{quote(_norm_rel(resolved), safe="/")}',
+            'pending_webp': pending,
             'missing': False,
             'has_api_thumb': has_api_thumb,
         }
-
-    # 若指定為 XXX.webp 但尚未打包轉檔，自動尋找同名 .png/.jpg 預覽
-    if candidate.suffix.lower() == '.webp':
-        for ext in FALLBACK_RASTER_EXTS:
-            alt = candidate.with_suffix(ext)
-            if alt.is_file() and alt.is_relative_to(ROOT_DIR.resolve()):
-                rel = alt.relative_to(ROOT_DIR.resolve()).as_posix()
-                return {
-                    'cover_url': f'/media/{quote(rel, safe="/")}',
-                    'pending_webp': True,
-                    'missing': False,
-                    'has_api_thumb': has_api_thumb,
-                }
-
     return {'cover_url': '', 'pending_webp': False, 'missing': True, 'has_api_thumb': has_api_thumb}
 
 
@@ -97,10 +106,60 @@ def _find_md_file(folder: Path) -> Path | None:
     return None
 
 
+def _read_detail(path: Path) -> dict:
+    if not path.is_file():
+        return {}
+    try:
+        return read_strict_json(path, dict, encoding='utf-8-sig')
+    except ValueError:
+        return {}
+
+
+def _extract_key(detail: dict) -> str:
+    for kfield in ('required_key', 'key'):
+        kv = detail.get(kfield)
+        if isinstance(kv, str) and kv.strip():
+            return kv.strip()
+    return ''
+
+
+def _item_sort_key(node: dict, *, include_pinned: bool = True) -> tuple:
+    raw_order = str(node.get('order', 999))
+    order_num = int(raw_order) if raw_order.lstrip('-').isdigit() else 999
+    if include_pinned:
+        return (-1 if node.get('pinned') else 0, order_num, node.get('folder', ''))
+    return (order_num, node.get('folder', ''))
+
+
+def _build_tree_node(kind: str, folder: Path, detail: dict, cover_info: dict, **extra) -> dict:
+    order_fallback, clean_id = parse_folder_meta(folder.name)
+    raw_tags = detail.get('tags')
+    tags = list(raw_tags) if isinstance(raw_tags, list) else []
+    node = {
+        'kind': kind,
+        'id': clean_id,
+        'folder': folder.name,
+        'rel_path': _norm_rel(folder),
+        'title': str(detail.get('title') or clean_id),
+        'description': str(detail.get('description') or ''),
+        'order': detail.get('order', order_fallback),
+        **cover_info,
+        **extra,
+    }
+    if kind != 'category':
+        node.update({
+            'pinned': bool(detail.get('pinned')),
+            'hidden': bool(detail.get('hidden')),
+            'sensitive': bool(detail.get('sensitive')),
+            'required_key': _extract_key(detail),
+            'tags': tags,
+        })
+    return node
+
+
 def _list_folder_media(folder: Path) -> list[dict]:
     if not folder.is_dir():
         return []
-    root_res = ROOT_DIR.resolve()
     items = []
     all_names = {p.name.lower() for p in folder.iterdir() if p.is_file()}
     for p in sorted(folder.iterdir()):
@@ -111,29 +170,18 @@ def _list_folder_media(folder: Path) -> list[dict]:
         is_ori = '_ori' in stem.lower()
         webp_exists = (stem + '.webp').lower() in all_names
         pending_webp = (not is_ori) and (ext in FALLBACK_RASTER_EXTS) and (not webp_exists)
-        rel = p.resolve().relative_to(root_res).as_posix()
         items.append({
             'name': p.name,
             'stem': stem,
             'ext': ext,
             'size': p.stat().st_size,
-            'url': f'/media/{quote(rel, safe="/")}',
+            'url': f'/media/{quote(_norm_rel(p), safe="/")}',
             'is_ori': is_ori,
             'webp_name': p.name if (is_ori or ext == '.svg') else f'{stem}.webp',
             'webp_exists': webp_exists or ext == '.webp',
             'pending_webp': pending_webp,
         })
     return items
-
-
-def _read_detail(path: Path) -> dict:
-    if not path.is_file():
-        return {}
-    try:
-        data = json.loads(path.read_text(encoding='utf-8-sig'))
-        return data if isinstance(data, dict) else {}
-    except (OSError, ValueError):
-        return {}
 
 
 def scan_content_tree() -> dict:
@@ -150,9 +198,7 @@ def scan_content_tree() -> dict:
         for cat_dir in sorted(PROJECTS_DIR.iterdir()):
             if not cat_dir.is_dir() or cat_dir.name.startswith('.'):
                 continue
-            cat_order, cat_clean = parse_folder_meta(cat_dir.name)
             cat_detail = _read_detail(cat_dir / 'detail.json')
-            cat_rel = cat_dir.relative_to(ROOT_DIR).as_posix()
             cat_cover = _resolve_cover_media(cat_dir, str(cat_detail.get('cover') or ''))
 
             projects = []
@@ -166,18 +212,11 @@ def scan_content_tree() -> dict:
                     proj_dirs.append(cur)
 
             for proj_dir in sorted(proj_dirs):
-                p_order, p_clean = parse_folder_meta(proj_dir.name)
+                _, p_clean = parse_folder_meta(proj_dir.name)
                 p_detail = _read_detail(proj_dir / 'detail.json')
-                p_rel = proj_dir.relative_to(ROOT_DIR).as_posix()
-                for kfield in ('required_key', 'key'):
-                    kv = p_detail.get(kfield)
-                    if isinstance(kv, str) and kv.strip():
-                        known_keys.add(kv.strip())
-                p_cover = _resolve_cover_media(
-                    proj_dir,
-                    str(p_detail.get('cover') or ''),
-                    f'api/{p_clean}/cover_thumb.webp',
-                )
+                if p_key := _extract_key(p_detail):
+                    known_keys.add(p_key)
+                p_cover = _resolve_cover_media(proj_dir, str(p_detail.get('cover') or ''), f'api/{p_clean}/cover_thumb.webp')
 
                 articles = []
                 art_root = proj_dir / 'articles'
@@ -188,66 +227,22 @@ def scan_content_tree() -> dict:
                         if 'detail.json' in a_files:
                             art_dirs.append(Path(a_root_s))
                     for art_dir in sorted(art_dirs):
-                        a_order, a_clean = parse_folder_meta(art_dir.name)
+                        _, a_clean = parse_folder_meta(art_dir.name)
                         a_detail = _read_detail(art_dir / 'detail.json')
-                        a_rel = art_dir.relative_to(ROOT_DIR).as_posix()
-                        for kfield in ('required_key', 'key'):
-                            kv = a_detail.get(kfield)
-                            if isinstance(kv, str) and kv.strip():
-                                known_keys.add(kv.strip())
-                        a_cover = _resolve_cover_media(
-                            art_dir,
-                            str(a_detail.get('cover') or ''),
-                            f'api/{p_clean}/{a_clean}/cover_thumb.webp',
-                        )
-                        articles.append({
-                            'kind': 'article',
-                            'id': a_clean,
-                            'folder': art_dir.name,
-                            'rel_path': a_rel,
-                            'title': str(a_detail.get('title') or a_clean),
-                            'description': str(a_detail.get('description') or ''),
-                            'order': a_detail.get('order', a_order),
-                            'pinned': bool(a_detail.get('pinned')),
-                            'hidden': bool(a_detail.get('hidden')),
-                            'sensitive': bool(a_detail.get('sensitive')),
-                            'required_key': str(a_detail.get('required_key') or a_detail.get('key') or ''),
-                            'tags': list(a_detail.get('tags') or []),
-                            'has_md': _find_md_file(art_dir) is not None,
-                            **a_cover,
-                        })
-                    articles.sort(key=lambda x: (-1 if x['pinned'] else 0, int(x['order']) if str(x['order']).lstrip('-').isdigit() else 999, x['folder']))
+                        if a_key := _extract_key(a_detail):
+                            known_keys.add(a_key)
+                        a_cover = _resolve_cover_media(art_dir, str(a_detail.get('cover') or ''), f'api/{p_clean}/{a_clean}/cover_thumb.webp')
+                        articles.append(_build_tree_node(
+                            'article', art_dir, a_detail, a_cover,
+                            has_md=_find_md_file(art_dir) is not None,
+                        ))
+                    articles.sort(key=_item_sort_key)
 
-                projects.append({
-                    'kind': 'project',
-                    'id': p_clean,
-                    'folder': proj_dir.name,
-                    'rel_path': p_rel,
-                    'title': str(p_detail.get('title') or p_clean),
-                    'description': str(p_detail.get('description') or ''),
-                    'order': p_detail.get('order', p_order),
-                    'pinned': bool(p_detail.get('pinned')),
-                    'hidden': bool(p_detail.get('hidden')),
-                    'sensitive': bool(p_detail.get('sensitive')),
-                    'required_key': str(p_detail.get('required_key') or p_detail.get('key') or ''),
-                    'tags': list(p_detail.get('tags') or []),
-                    'articles': articles,
-                    **p_cover,
-                })
-            projects.sort(key=lambda x: (-1 if x['pinned'] else 0, int(x['order']) if str(x['order']).lstrip('-').isdigit() else 999, x['folder']))
+                projects.append(_build_tree_node('project', proj_dir, p_detail, p_cover, articles=articles))
+            projects.sort(key=_item_sort_key)
 
-            categories.append({
-                'kind': 'category',
-                'id': cat_clean,
-                'folder': cat_dir.name,
-                'rel_path': cat_rel,
-                'title': str(cat_detail.get('title') or cat_clean),
-                'description': str(cat_detail.get('description') or ''),
-                'order': cat_detail.get('order', cat_order),
-                'projects': projects,
-                **cat_cover,
-            })
-        categories.sort(key=lambda x: (int(x['order']) if str(x['order']).lstrip('-').isdigit() else 999, x['folder']))
+            categories.append(_build_tree_node('category', cat_dir, cat_detail, cat_cover, projects=projects))
+        categories.sort(key=lambda x: _item_sort_key(x, include_pinned=False))
 
     return {
         'categories': categories,
@@ -268,14 +263,14 @@ def list_item_backups(rel_path: str) -> list[dict]:
         return []
     prefix = _backup_slug(rel_path) + '__'
     files = sorted(BACKUP_DIR.glob(f'{prefix}*.json'), key=lambda p: p.stat().st_mtime, reverse=True)
-    out = []
-    for p in files[:MAX_BACKUPS]:
-        out.append({
+    return [
+        {
             'name': p.name,
             'size': p.stat().st_size,
             'modified': datetime.fromtimestamp(p.stat().st_mtime).strftime('%Y-%m-%d %H:%M:%S'),
-        })
-    return out
+        }
+        for p in files[:MAX_BACKUPS]
+    ]
 
 
 def write_item_backup(rel_path: str, detail_text: str, md_name: str, md_text: str | None) -> str:
@@ -297,25 +292,26 @@ def write_item_backup(rel_path: str, detail_text: str, md_name: str, md_text: st
     return path.name
 
 
+def _snapshot_current_item(folder: Path, rel_norm: str) -> str:
+    detail_path = folder / 'detail.json'
+    md_path = _find_md_file(folder)
+    cur_detail = detail_path.read_text(encoding='utf-8-sig') if detail_path.is_file() else '{}\n'
+    cur_md = md_path.read_text(encoding='utf-8-sig') if md_path else None
+    return write_item_backup(rel_norm, cur_detail, md_path.name if md_path else '', cur_md)
+
+
 def load_item(rel_path: str) -> dict:
     folder = _safe_rel_path(rel_path)
     if not folder.is_dir():
         raise FileNotFoundError(f'找不到目錄：{rel_path}')
-    rel_norm = folder.relative_to(ROOT_DIR.resolve()).as_posix()
+    rel_norm = _norm_rel(folder)
     detail_path = folder / 'detail.json'
     detail = _read_detail(detail_path)
     md_path = _find_md_file(folder)
     md_text = md_path.read_text(encoding='utf-8-sig') if md_path else None
 
     parts = Path(rel_norm).parts
-    if len(parts) == 2:
-        kind = 'category'
-    elif 'articles' in parts:
-        kind = 'article'
-    else:
-        kind = 'project'
-
-    cover_info = _resolve_cover_media(folder, str(detail.get('cover') or ''))
+    kind = 'category' if len(parts) == 2 else ('article' if 'articles' in parts else 'project')
     return {
         'kind': kind,
         'rel_path': rel_norm,
@@ -326,33 +322,31 @@ def load_item(rel_path: str) -> dict:
         'md_text': md_text,
         'media': _list_folder_media(folder),
         'backups': list_item_backups(rel_norm),
-        **cover_info,
+        **_resolve_cover_media(folder, str(detail.get('cover') or '')),
     }
+
+
+def _item_state_response(rel_norm: str, **extra) -> dict:
+    return {'ok': True, 'item': load_item(rel_norm), 'tree': scan_content_tree(), **extra}
 
 
 def compute_item_diff(rel_path: str, new_detail: dict, new_md: str | None) -> dict:
     folder = _safe_rel_path(rel_path)
-    rel_norm = folder.relative_to(ROOT_DIR.resolve()).as_posix()
+    rel_norm = _norm_rel(folder)
     detail_path = folder / 'detail.json'
     old_detail = _read_detail(detail_path)
     old_detail_text = detail_path.read_text(encoding='utf-8-sig') if detail_path.is_file() else '{}\n'
     new_detail_text = json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n'
 
-    field_changes = []
-    all_keys = sorted(set(old_detail.keys()) | set(new_detail.keys()))
-    for k in all_keys:
-        b = old_detail.get(k)
-        a = new_detail.get(k)
-        if b != a:
-            field_changes.append({'field': k, 'before': b, 'after': a})
-
+    field_changes = [
+        {'field': k, 'before': old_detail.get(k), 'after': new_detail.get(k)}
+        for k in sorted(set(old_detail.keys()) | set(new_detail.keys()))
+        if old_detail.get(k) != new_detail.get(k)
+    ]
     detail_diff = build_unified_diff(old_detail_text, new_detail_text, f'{rel_norm}/detail.json')
 
     md_path = _find_md_file(folder)
-    md_diff = ''
-    md_changed = False
-    md_added = 0
-    md_removed = 0
+    md_diff, md_changed, md_added, md_removed = '', False, 0, 0
     if new_md is not None and md_path is not None:
         old_md = md_path.read_text(encoding='utf-8-sig').replace('\r\n', '\n')
         norm_new_md = str(new_md).replace('\r\n', '\n')
@@ -366,7 +360,7 @@ def compute_item_diff(rel_path: str, new_detail: dict, new_md: str | None) -> di
                     md_removed += 1
 
     changed_files = []
-    if bool(field_changes) or (old_detail_text.strip() != new_detail_text.strip()):
+    if field_changes or (old_detail_text.strip() != new_detail_text.strip()):
         changed_files.append(f'{rel_norm}/detail.json')
     if md_changed and md_path is not None:
         changed_files.append(f'{rel_norm}/{md_path.name}')
@@ -388,30 +382,19 @@ def save_item(rel_path: str, new_detail: dict, new_md: str | None) -> dict:
     folder = _safe_rel_path(rel_path)
     if not folder.is_dir():
         raise FileNotFoundError(f'找不到目錄：{rel_path}')
-    rel_norm = folder.relative_to(ROOT_DIR.resolve()).as_posix()
-    detail_path = folder / 'detail.json'
+    rel_norm = _norm_rel(folder)
+    backup_name = _snapshot_current_item(folder, rel_norm)
+
+    atomic_write(folder / 'detail.json', json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n')
     md_path = _find_md_file(folder)
-
-    old_detail_text = detail_path.read_text(encoding='utf-8-sig') if detail_path.is_file() else '{}\n'
-    old_md_text = md_path.read_text(encoding='utf-8-sig') if md_path else None
-    backup_name = write_item_backup(rel_norm, old_detail_text, md_path.name if md_path else '', old_md_text)
-
-    new_detail_text = json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n'
-    atomic_write(detail_path, new_detail_text)
     if new_md is not None and md_path is not None:
         atomic_write(md_path, str(new_md).replace('\r\n', '\n'))
-
-    return {
-        'ok': True,
-        'backup_name': backup_name,
-        'item': load_item(rel_norm),
-        'tree': scan_content_tree(),
-    }
+    return _item_state_response(rel_norm, backup_name=backup_name)
 
 
 def restore_item_backup(rel_path: str, backup_name: str) -> dict:
     folder = _safe_rel_path(rel_path)
-    rel_norm = folder.relative_to(ROOT_DIR.resolve()).as_posix()
+    rel_norm = _norm_rel(folder)
     clean = Path(str(backup_name or '')).name
     target = (BACKUP_DIR / clean).resolve()
     if not clean or target.parent != BACKUP_DIR.resolve() or not target.is_file():
@@ -420,23 +403,46 @@ def restore_item_backup(rel_path: str, backup_name: str) -> dict:
     if snap.get('rel_path') != rel_norm:
         raise ValueError('此備份不屬於目前的專案／文章。')
 
-    # Save current state before restoring so restore itself can be undone
-    detail_path = folder / 'detail.json'
-    md_path = _find_md_file(folder)
-    cur_detail = detail_path.read_text(encoding='utf-8-sig') if detail_path.is_file() else '{}\n'
-    cur_md = md_path.read_text(encoding='utf-8-sig') if md_path else None
-    write_item_backup(rel_norm, cur_detail, md_path.name if md_path else '', cur_md)
-
-    atomic_write(detail_path, snap.get('detail_text') or '{}\n')
+    _snapshot_current_item(folder, rel_norm)
+    atomic_write(folder / 'detail.json', snap.get('detail_text') or '{}\n')
     if snap.get('md_name') and snap.get('md_text') is not None:
         atomic_write(folder / snap['md_name'], snap['md_text'])
+    return _item_state_response(rel_norm)
 
-    return {
-        'ok': True,
-        'item': load_item(rel_norm),
-        'tree': scan_content_tree(),
-    }
 
+def upload_media_file(rel_path: str, filename: str, data_b64: str, *, as_ori: bool = False) -> dict:
+    folder = _safe_rel_path(rel_path)
+    if not folder.is_dir():
+        raise FileNotFoundError(f'找不到目錄：{rel_path}')
+    clean_name = Path(str(filename or '')).name.strip()
+    if not clean_name or clean_name.startswith('.'):
+        raise ValueError('檔名無效。')
+    ext = Path(clean_name).suffix.lower()
+    if ext not in IMAGE_EXTS:
+        raise ValueError(f'不支援的圖片格式：{ext}')
+    if as_ori and '_ori' not in Path(clean_name).stem.lower():
+        clean_name = f'_ori_{clean_name}'
+    raw_b64 = str(data_b64 or '').split(',', 1)[-1]
+    raw_bytes = base64.b64decode(raw_b64, validate=True)
+    if len(raw_bytes) > 15 * 1024 * 1024:
+        raise ValueError('圖片檔案超過 15MB 上限。')
+    dest = (folder / clean_name).resolve()
+    if dest.parent != folder.resolve():
+        raise ValueError('無效的目標檔名。')
+    dest.write_bytes(raw_bytes)
+    return _item_state_response(_norm_rel(folder), filename=clean_name)
+
+
+def delete_media_file(rel_path: str, filename: str) -> dict:
+    folder = _safe_rel_path(rel_path)
+    clean_name = Path(str(filename or '')).name.strip()
+    target = (folder / clean_name).resolve()
+    if not clean_name or target.parent != folder.resolve() or not target.is_file():
+        raise FileNotFoundError(f'找不到圖片：{clean_name}')
+    if target.suffix.lower() not in IMAGE_EXTS:
+        raise ValueError('只能刪除圖片檔案。')
+    target.unlink()
+    return _item_state_response(_norm_rel(folder), deleted=clean_name)
 
 
 PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
@@ -453,12 +459,23 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     border: 1px solid var(--border, #2a3649);
     border-radius: 12px; overflow: hidden;
     background: var(--card, #161d28);
-    max-width: 420px; margin: 0 auto 18px;
+    max-width: 440px; margin: 0 auto 18px;
+    transition: opacity .2s, border-color .2s;
   }
+  .pv-card.is-card-locked { border-color: rgba(245, 158, 11, 0.55); }
+  .pv-card.is-card-hidden-locked { opacity: 0.45; border-style: dashed; }
   .pv-card-img { width: 100%; height: 190px; object-fit: cover; display: block; background: #121722; }
   .pv-card-body { padding: 12px 14px; }
   .pv-tags { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 6px; }
   .pv-tag { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; color: #fff; }
+  .pv-lock-banner {
+    display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700;
+    padding: 2px 8px; border-radius: 6px; margin-bottom: 8px;
+    background: rgba(245, 158, 11, 0.16); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.45);
+  }
+  .pv-lock-banner.unlocked {
+    background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: rgba(16, 185, 129, 0.45);
+  }
   .tab-section-wrapper {
     position: relative;
     outline: 1px dashed rgba(56, 189, 248, 0.45);
@@ -479,15 +496,16 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
   window._previewKeyMode = 'locked';
   window._previewUnlockedKeys = new Set();
   window._currentRenderPlace = 'content_studio_preview';
-  window.SysStorage = {
-    has: () => true,
-    add: () => {},
-  };
+  window.SysStorage = { has: () => true, add: () => {} };
   window.stripHtml = (s) => String(s || '').replace(/<[^>]*>/g, '');
   window.isSecretUnlocked = (secretId) => {
+    if (!secretId || !String(secretId).trim()) return true;
     if (window._previewKeyMode === 'unlocked') return true;
     if (window._previewKeyMode === 'locked') return false;
-    return window._previewUnlockedKeys.has(String(secretId || '').trim());
+    const raw = String(secretId).trim();
+    return raw.split('||').some(orGrp =>
+      orGrp.split(/[+&]/).every(k => window._previewUnlockedKeys.has(k.trim()))
+    );
   };
 </script>
 <script src="/site-assets/js/01_config.js"></script>
@@ -518,6 +536,17 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     out = out.replace(/(<img\b[^>]*\bsrc=["'])([^"']+)(["'])/gi, (m, pre, src, post) => pre + resolveMediaUrl(src, relPath) + post);
     return out;
   }
+  function renderCardInline(raw) {
+    const text = String(raw ?? '');
+    if (!text) return '';
+    if (typeof marked !== 'undefined' && typeof marked.parseInline === 'function') {
+      try { return marked.parseInline(text); } catch {}
+    }
+    return esc(text).replace(/\?\?\[(.*?)\](?:[ \t]*&quot;([^&]+)&quot;)?\s*([\s\S]*?)\s*\?\?/g, (_, key, cover, real) => {
+      const ok = window.isSecretUnlocked(key);
+      return `<span class="md-stealth-secret ${ok ? 'is-unlocked already-unlocked' : 'is-locked'}"><span class="stealth-cover">${cover || '***'}</span><span class="stealth-real">${real}</span></span>`;
+    });
+  }
   window.addEventListener('message', (ev) => {
     if (ev.origin !== window.location.origin) return;
     const msg = ev.data || {};
@@ -538,6 +567,15 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       return `<span class="pv-tag" style="background:${col}">${esc(t)}</span>`;
     }).join('');
 
+    const reqKey = String(detail.required_key || detail.key || '').trim();
+    const cardUnlocked = !reqKey || window.isSecretUnlocked(reqKey);
+    const lockMode = String(detail.lock_mode || 'visible').trim();
+    const cardCls = ['pv-card'];
+    if (reqKey && !cardUnlocked) {
+      cardCls.push('is-card-locked');
+      if (lockMode === 'hidden') cardCls.push('is-card-hidden-locked');
+    }
+
     const sens = detail.sensitive;
     let sensLabel = '';
     if (sens && typeof sens === 'object' && !Array.isArray(sens)) {
@@ -552,20 +590,28 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     const flags = [
       detail.pinned ? '📌 置頂' : '',
       detail.hidden ? '🙈 隱藏' : '',
-      (detail.required_key || detail.key) ? ('🔑 ' + esc(detail.required_key || detail.key)) : '',
       sensLabel ? esc(sensLabel) : '',
     ].filter(Boolean).join(' · ');
 
-    document.getElementById('pv-card-mount').innerHTML = `
-      <div class="pv-card">
+    const lockBanner = reqKey
+      ? (cardUnlocked
+          ? `<div class="pv-lock-banner unlocked">🔓 已解鎖金鑰：${esc(reqKey)}</div>`
+          : `<div class="pv-lock-banner">🔒 需金鑰解鎖：${esc(reqKey)}（${esc(lockMode)}）</div>`)
+      : '';
+
+    const cardMount = document.getElementById('pv-card-mount');
+    cardMount.innerHTML = `
+      <div class="${cardCls.join(' ')}">
         ${coverUrl ? `<img class="pv-card-img" src="${esc(coverUrl)}" alt="" />` : ''}
         <div class="pv-card-body">
+          ${lockBanner}
           ${tagsHtml ? `<div class="pv-tags">${tagsHtml}</div>` : ''}
-          <div style="font-size:16px;font-weight:800;margin-bottom:4px;">${esc(detail.title || msg.folder || '')}</div>
-          <div style="font-size:12.5px;opacity:.78;margin-bottom:6px;">${esc(detail.description || '')}</div>
+          <div style="font-size:16px;font-weight:800;margin-bottom:4px;">${renderCardInline(detail.title || msg.folder || '')}</div>
+          <div style="font-size:12.5px;opacity:.82;margin-bottom:6px;">${renderCardInline(detail.description || '')}</div>
           ${flags ? `<div style="font-size:11px;opacity:.75;">${flags}</div>` : ''}
         </div>
       </div>`;
+    if (typeof window.syncSpoilerLayout === 'function') window.syncSpoilerLayout(cardMount);
 
     const artMount = document.getElementById('pv-article-mount');
     if (typeof msg.mdText === 'string') {
@@ -591,46 +637,16 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
 """
 
 
-def upload_media_file(rel_path: str, filename: str, data_b64: str, *, as_ori: bool = False) -> dict:
-    folder = _safe_rel_path(rel_path)
-    if not folder.is_dir():
-        raise FileNotFoundError(f'找不到目錄：{rel_path}')
-    clean_name = Path(str(filename or '')).name.strip()
-    if not clean_name or clean_name.startswith('.'):
-        raise ValueError('檔名無效。')
-    ext = Path(clean_name).suffix.lower()
-    if ext not in IMAGE_EXTS:
-        raise ValueError(f'不支援的圖片格式：{ext}')
-    if as_ori and '_ori' not in Path(clean_name).stem.lower():
-        clean_name = f'_ori_{clean_name}'
-    raw_b64 = str(data_b64 or '').split(',', 1)[-1]
-    raw_bytes = base64.b64decode(raw_b64, validate=True)
-    if len(raw_bytes) > 15 * 1024 * 1024:
-        raise ValueError('圖片檔案超過 15MB 上限。')
-    dest = (folder / clean_name).resolve()
-    if dest.parent != folder.resolve():
-        raise ValueError('無效的目標檔名。')
-    dest.write_bytes(raw_bytes)
-    rel_norm = folder.relative_to(ROOT_DIR.resolve()).as_posix()
-    return {'ok': True, 'filename': clean_name, 'item': load_item(rel_norm), 'tree': scan_content_tree()}
-
-
-def delete_media_file(rel_path: str, filename: str) -> dict:
-    folder = _safe_rel_path(rel_path)
-    clean_name = Path(str(filename or '')).name.strip()
-    target = (folder / clean_name).resolve()
-    if not clean_name or target.parent != folder.resolve() or not target.is_file():
-        raise FileNotFoundError(f'找不到圖片：{clean_name}')
-    if target.suffix.lower() not in IMAGE_EXTS:
-        raise ValueError('只能刪除圖片檔案。')
-    target.unlink()
-    rel_norm = folder.relative_to(ROOT_DIR.resolve()).as_posix()
-    return {'ok': True, 'deleted': clean_name, 'item': load_item(rel_norm), 'tree': scan_content_tree()}
-
-
 def create_handler():
     csrf_token = secrets.token_urlsafe(24)
     csp_header = build_local_csp(allow_local_frame=True)
+    pv_csp = (
+        "default-src 'self'; "
+        "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "style-src 'self' 'unsafe-inline'; "
+        "img-src 'self' data: https:; "
+        "frame-ancestors 'self';"
+    )
 
     class ContentStudioHandler(LocalToolHandler):
         def _common_headers(self):
@@ -647,47 +663,34 @@ def create_handler():
                 return
 
             if path == '/preview-frame':
-                pv_csp = (
-                    "default-src 'self'; "
-                    "script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-                    "style-src 'self' 'unsafe-inline'; "
-                    "img-src 'self' data: https:; "
-                    "frame-ancestors 'self';"
-                )
                 self._send_bytes(200, 'text/html; charset=utf-8', PREVIEW_FRAME_HTML.encode('utf-8'), extra_headers={'Content-Security-Policy': pv_csp})
                 return
 
             if path in ('/site-assets/js/01_config.js', '/site-assets/js/06_markdown_tabs.js'):
-                fname = Path(path).name
-                js_file = ROOT_DIR / 'src' / 'js' / fname
-                data = js_file.read_bytes() if js_file.is_file() else b''
-                self._send_bytes(200, 'application/javascript; charset=utf-8', data, extra_headers=self._common_headers())
+                js_file = ROOT_DIR / 'src' / 'js' / Path(path).name
+                self._send_bytes(200, 'application/javascript; charset=utf-8', js_file.read_bytes() if js_file.is_file() else b'', extra_headers=self._common_headers())
                 return
 
             if path == '/site-assets/style.css':
                 css_file = ROOT_DIR / 'style.css'
-                data = css_file.read_bytes() if css_file.is_file() else b''
-                self._send_bytes(200, 'text/css; charset=utf-8', data, extra_headers=self._common_headers())
+                self._send_bytes(200, 'text/css; charset=utf-8', css_file.read_bytes() if css_file.is_file() else b'', extra_headers=self._common_headers())
                 return
 
             if path.startswith('/media/'):
                 rel = unquote(path[len('/media/'):]).lstrip('/')
-                target = (ROOT_DIR / rel).resolve()
-                root_res = ROOT_DIR.resolve()
-                if not target.is_relative_to(root_res):
-                    self.send_error(403)
-                    return
-                if not target.is_file() and target.suffix.lower() == '.webp':
-                    for ext in FALLBACK_RASTER_EXTS:
-                        alt = target.with_suffix(ext)
-                        if alt.is_file() and alt.is_relative_to(root_res):
-                            target = alt
-                            break
-                if not target.is_file():
+                target, _ = _resolve_media_with_fallback(ROOT_DIR / rel)
+                if target is None:
                     self.send_error(404)
                     return
                 ctype = mimetypes.guess_type(target.name)[0] or 'application/octet-stream'
                 self._send_bytes(200, ctype, target.read_bytes(), extra_headers=self._common_headers())
+                return
+
+            if path == '/api/session':
+                if not self._is_local_request():
+                    self._send_json(403, {'error': 'Forbidden origin'})
+                    return
+                self._send_json(200, {'ok': True, 'csrf_token': csrf_token}, extra_headers=self._common_headers())
                 return
 
             if path == '/api/tree':
@@ -695,9 +698,8 @@ def create_handler():
                 return
 
             if path == '/api/item':
-                rel = (qs.get('path') or [''])[0]
                 try:
-                    self._send_json(200, load_item(rel), extra_headers=self._common_headers())
+                    self._send_json(200, load_item((qs.get('path') or [''])[0]), extra_headers=self._common_headers())
                 except Exception as exc:
                     self._send_json(400, {'error': str(exc)}, extra_headers=self._common_headers())
                 return
@@ -725,39 +727,23 @@ def create_handler():
 
             try:
                 if parsed.path == '/api/diff':
-                    res = compute_item_diff(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text'))
-                    self._send_json(200, res)
-                    return
-                if parsed.path == '/api/save':
-                    res = save_item(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text'))
-                    self._send_json(200, res)
-                    return
-                if parsed.path == '/api/restore':
-                    res = restore_item_backup(body.get('rel_path', ''), body.get('backup_name', ''))
-                    self._send_json(200, res)
-                    return
-                if parsed.path == '/api/media/upload':
-                    res = upload_media_file(
-                        body.get('rel_path', ''),
-                        body.get('filename', ''),
-                        body.get('data_b64', ''),
+                    self._send_json(200, compute_item_diff(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))
+                elif parsed.path == '/api/save':
+                    self._send_json(200, save_item(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))
+                elif parsed.path == '/api/restore':
+                    self._send_json(200, restore_item_backup(body.get('rel_path', ''), body.get('backup_name', '')))
+                elif parsed.path == '/api/media/upload':
+                    self._send_json(200, upload_media_file(
+                        body.get('rel_path', ''), body.get('filename', ''), body.get('data_b64', ''),
                         as_ori=bool(body.get('as_ori', False)),
-                    )
-                    self._send_json(200, res)
-                    return
-                if parsed.path == '/api/media/delete':
-                    res = delete_media_file(body.get('rel_path', ''), body.get('filename', ''))
-                    self._send_json(200, res)
-                    return
-                if parsed.path == '/api/rebuild':
+                    ))
+                elif parsed.path == '/api/media/delete':
+                    self._send_json(200, delete_media_file(body.get('rel_path', ''), body.get('filename', '')))
+                elif parsed.path == '/api/rebuild':
                     proc = subprocess.run(
                         [sys.executable, '-u', 'generate_projects.py', '--skip-github'],
-                        cwd=str(ROOT_DIR),
-                        capture_output=True,
-                        text=True,
-                        encoding='utf-8',
-                        errors='replace',
-                        timeout=120,
+                        cwd=str(ROOT_DIR), capture_output=True, text=True,
+                        encoding='utf-8', errors='replace', timeout=120,
                     )
                     self._send_json(200, {
                         'ok': proc.returncode == 0,
@@ -765,8 +751,8 @@ def create_handler():
                         'output': (proc.stdout or '') + (('\n' + proc.stderr) if proc.stderr else ''),
                         'tree': scan_content_tree(),
                     })
-                    return
-                self._send_json(404, {'error': 'Not Found'})
+                else:
+                    self._send_json(404, {'error': 'Not Found'})
             except Exception as exc:
                 self._send_json(400, {'error': str(exc)})
 
