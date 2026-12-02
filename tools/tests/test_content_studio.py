@@ -14,12 +14,17 @@ class ContentStudioTests(unittest.TestCase):
         html = cs.HTML_PATH.read_text(encoding='utf-8')
         script_start = html.index('<script>')
         markup = html[:script_start]
-        script = html[script_start:]
+        scripts = [html[script_start:]]
+        for js_file in sorted(cs.ASSETS_DIR.glob('*.js')):
+            scripts.append(js_file.read_text(encoding='utf-8'))
+        all_js = '\n'.join(scripts)
 
         defined_ids = set(re.findall(r'id=["\']([^"\']+)["\']', markup))
-        used_ids = set(re.findall(r'\$\(["\']([^"\']+)["\']\)', script))
+        used_ids = set(re.findall(r'\$\(["\']([^"\']+)["\']\)', all_js))
         missing = sorted(used_ids - defined_ids)
         self.assertEqual(missing, [], f'HTML 缺少腳本參照的 DOM ID：{missing}')
+        self.assertTrue((cs.ASSETS_DIR / 'studio.css').is_file())
+        self.assertTrue(cs.PREVIEW_HTML_PATH.is_file())
 
     def test_preview_frame_reuses_site_modules_hides_lightbox_and_fixes_toc_scroll(self):
         pv = cs.PREVIEW_FRAME_HTML
@@ -163,6 +168,25 @@ class ContentStudioTests(unittest.TestCase):
                 srv.server_close()
             except Exception:
                 pass
+
+
+
+    def test_split_assets_and_preview_frame_served_over_http(self):
+        import threading, urllib.request
+        from http.server import ThreadingHTTPServer
+
+        srv = ThreadingHTTPServer(('127.0.0.1', 0), cs.create_handler())
+        port = srv.server_address[1]
+        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th.start()
+        try:
+            for ep in ('/', '/preview-frame', '/assets/studio.css', '/assets/app.js', '/assets/parser.js', '/assets/blocks.js', '/assets/media_crop.js'):
+                with urllib.request.urlopen(f'http://127.0.0.1:{port}{ep}', timeout=3) as resp:
+                    self.assertEqual(resp.status, 200, f'Failed to fetch {ep}')
+                    self.assertTrue(len(resp.read()) > 100)
+        finally:
+            srv.shutdown()
+            srv.server_close()
 
 
 if __name__ == '__main__':
