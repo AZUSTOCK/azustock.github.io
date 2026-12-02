@@ -522,6 +522,49 @@ def delete_media_file(rel_path: str, filename: str) -> dict:
     return _item_state_response(_norm_rel(folder), deleted=clean_name)
 
 
+
+BLOCKS_SCHEMA_PATH = ROOT_DIR / 'tools' / 'config' / 'markdown_blocks.json'
+
+
+def load_blocks_schema() -> dict:
+    """讀取 tools/config/markdown_blocks.json 自訂積木擴充定義。"""
+    if not BLOCKS_SCHEMA_PATH.is_file():
+        return {'custom_blocks': [], 'custom_inline': []}
+    try:
+        data = read_strict_json(BLOCKS_SCHEMA_PATH, dict, encoding='utf-8-sig')
+        return {
+            'custom_blocks': list(data.get('custom_blocks') or []),
+            'custom_inline': list(data.get('custom_inline') or []),
+        }
+    except ValueError:
+        return {'custom_blocks': [], 'custom_inline': []}
+
+
+SITE_JS_MODULES = (
+    '01_config.js',
+    '02_core_utils.js',
+    '03_keys_sensitive.js',
+    '04_ui_controls.js',
+    '05_media_engines.js',
+    '06_markdown_tabs.js',
+)
+
+
+def _extract_site_lightbox_html() -> str:
+    """從主站 index_local.html 直接複用原生 #lightbox-modal 結構，避免重複維護。"""
+    idx = ROOT_DIR / 'index_local.html'
+    if not idx.is_file():
+        return ''
+    text = idx.read_text(encoding='utf-8', errors='ignore')
+    m = re.search(r'(<div id="lightbox-modal"[\s\S]*?<!-- ={5,}|<div id="lightbox-modal"[\s\S]*?</div>\s*\n\s*<!--)', text)
+    if not m:
+        return ''
+    chunk = m.group(1)
+    # Trim trailing comment marker
+    chunk = re.sub(r'\s*<!--[\s\S]*$', '', chunk).strip()
+    return chunk
+
+
 PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
 <html lang="zh-Hant" data-theme="dark">
 <head>
@@ -532,11 +575,14 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
 <style>
   html, body { margin: 0; padding: 14px 16px 120px; min-height: 100%; overflow-x: hidden; scroll-behavior: smooth; }
   body::before, body::after { pointer-events: none; }
+  #lightbox-modal:not(.active):not(.show) { display: none !important; }
+  #pv-toc-bar {
+    position: fixed; top: 10px; right: 12px; z-index: 900;
+    display: flex; align-items: center; gap: 8px;
+  }
   .pv-card {
-    border: 1px solid var(--border, #2a3649);
-    border-radius: 12px; overflow: hidden;
-    background: var(--card, #161d28);
-    max-width: 440px; margin: 0 auto 18px;
+    border: 1px solid var(--border, #2a3649); border-radius: 12px; overflow: hidden;
+    background: var(--card, #161d28); max-width: 440px; margin: 0 auto 18px;
     transition: opacity .2s, border-color .2s;
   }
   .pv-card.is-card-locked { border-color: rgba(245, 158, 11, 0.55); }
@@ -554,44 +600,25 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     background: rgba(16, 185, 129, 0.16); color: #34d399; border-color: rgba(16, 185, 129, 0.45);
   }
   .tab-section-wrapper {
-    position: relative;
-    outline: 1px dashed rgba(56, 189, 248, 0.45);
-    outline-offset: 6px;
-    border-radius: 8px;
-    margin: 22px 0 16px;
-    padding-top: 14px;
+    position: relative; outline: 1px dashed rgba(56, 189, 248, 0.45);
+    outline-offset: 6px; border-radius: 8px; margin: 22px 0 16px; padding-top: 14px;
   }
   .tab-section-wrapper::before {
     content: "Tab 內部範圍（結束於 .md-tab-end）";
     position: absolute; top: -10px; right: 10px; z-index: 60;
     font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 4px;
     background: #0f172a; color: #7dd3fc; border: 1px solid rgba(56,189,248,0.55);
-    box-shadow: 0 2px 8px rgba(0,0,0,0.45);
-    pointer-events: none;
-  }
-  #pv-lightbox {
-    position: fixed; inset: 0; z-index: 99998; display: none; align-items: center; justify-content: center;
-    flex-direction: column; gap: 10px; padding: 20px; background: rgba(5, 8, 15, 0.88); backdrop-filter: blur(4px);
-  }
-  #pv-lightbox.open { display: flex; }
-  #pv-lightbox img { max-width: 92vw; max-height: 80vh; border-radius: 8px; box-shadow: 0 12px 36px rgba(0,0,0,0.6); }
-  #pv-lightbox .lb-bar { display: flex; gap: 8px; align-items: center; font: 600 12px system-ui, sans-serif; color: #e2e8f0; }
-  #pv-lightbox .lb-bar a, #pv-lightbox .lb-bar button {
-    padding: 5px 11px; border-radius: 7px; border: 1px solid #334155; background: #1e293b; color: #fff;
-    text-decoration: none; cursor: pointer; font: inherit;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.45); pointer-events: none;
   }
   .pv-block-anchor { display: block; height: 0; overflow: hidden; margin: 0; padding: 0; }
   body.pv-inspect-on, body.pv-inspect-on * { cursor: crosshair !important; }
   .pv-inspect-hover { outline: 2px dashed #38bdf8 !important; outline-offset: 3px; background: rgba(56,189,248,0.08) !important; }
   .pv-active-flash {
-    outline: 2px solid #38bdf8 !important;
-    outline-offset: 4px;
-    border-radius: 6px;
-    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.18);
-    transition: outline-color .4s, box-shadow .4s;
+    outline: 2px solid #38bdf8 !important; outline-offset: 4px; border-radius: 6px;
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.18); transition: outline-color .4s, box-shadow .4s;
   }
   #pv-hud {
-    position: fixed; top: 10px; right: 12px; z-index: 9999;
+    position: fixed; top: 10px; left: 12px; z-index: 9999;
     padding: 5px 11px; border-radius: 999px; font: 700 11.5px/1.3 system-ui, sans-serif;
     background: rgba(14, 116, 144, 0.92); color: #e0f2fe; border: 1px solid rgba(56, 189, 248, 0.65);
     box-shadow: 0 8px 20px rgba(0,0,0,0.4); opacity: 0; transform: translateY(-6px);
@@ -609,44 +636,17 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
 </style>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+<script src="/site-assets/js/01_config.js"></script>
+<script src="/site-assets/js/02_core_utils.js"></script>
+<script src="/site-assets/js/03_keys_sensitive.js"></script>
+<script src="/site-assets/js/04_ui_controls.js"></script>
+<script src="/site-assets/js/05_media_engines.js"></script>
+<script src="/site-assets/js/06_markdown_tabs.js"></script>
 <script>
+  // 僅覆寫金鑰解鎖判定，使其受 Content Studio 右上角模擬器控制；其餘解析、Mermaid、PDF、燈箱、畫廊、TOC 全面復用主站原生 01~06 模組！
   window._previewKeyMode = 'locked';
   window._previewUnlockedKeys = new Set();
   window._currentRenderPlace = 'content_studio_preview';
-  window.SysStorage = {
-    has: () => true,
-    add: () => {},
-    getSet: () => window._previewUnlockedKeys,
-  };
-  window.escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  window.stripHtml = (s) => String(s || '').replace(/<[^>]*>/g, '');
-  window.withRetryParam = (url) => String(url || '');
-  window.handleImageError = () => {};
-  window.handleMediaError = () => {};
-  window.handleSpaLink = (e) => { if (e && e.preventDefault) e.preventDefault(); return false; };
-  window.openLightbox = (btn, ev) => {
-    if (ev && ev.stopPropagation) ev.stopPropagation();
-    const fig = btn && btn.closest ? btn.closest('figure') : null;
-    const img = fig ? fig.querySelector('img') : (btn && btn.tagName === 'IMG' ? btn : null);
-    if (!img) return;
-    const url = img.getAttribute('data-full') || img.getAttribute('src') || '';
-    if (!url) return;
-    const lb = document.getElementById('pv-lightbox');
-    if (!lb) return;
-    lb.querySelector('img').src = url;
-    lb.querySelector('a').href = url;
-    lb.classList.add('open');
-  };
-  window.copyCodeBlock = () => {};
-  window.zoomMermaid = () => {};
-  window.reloadMermaid = () => {};
-  window.fullscreenMermaid = () => {};
-  window.downloadMermaidPNG = () => {};
-  window.toggleWebFullscreen = () => {};
-  window.updateSystemModalUrl = () => {};
-  window.processMermaidCssVars = (s) => s;
-  window.getActiveScrollContainer = () => document.scrollingElement || document.documentElement;
-  window.getRelativeOffsetTop = (el) => el ? el.offsetTop : 0;
   window.isSecretUnlocked = (secretId) => {
     if (!secretId || !String(secretId).trim()) return true;
     if (window._previewKeyMode === 'unlocked') return true;
@@ -656,63 +656,28 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       orGrp.split(/[+&]/).every(k => window._previewUnlockedKeys.has(k.trim()))
     );
   };
-  window.escapeJsSingleQuote = (s) => String(s ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
-  window.renderPDFIframe = (href, altText = 'PDF', posterUrl = '', ar = '') => {
-    const hMatch = String(href || '').match(/[?&]h=(\d+)/i);
-    const height = hMatch ? Number(hMatch[1]) : 450;
-    const safeHref = window.escapeHtml(href);
-    const safeAlt = window.escapeHtml(altText || 'PDF 文件');
-    const posterHtml = posterUrl
-      ? `<div style="padding:8px 12px;border-bottom:1px solid var(--border,#2b3345);display:flex;align-items:center;gap:10px;font-size:11.5px;opacity:.88;"><img src="${window.escapeHtml(posterUrl)}" alt="PDF 封面" style="height:56px;border-radius:5px;object-fit:cover;border:1px solid var(--border,#2b3345);" /><span>已偵測 PDF 封面縮圖</span></div>`
-      : '';
-    const bodyHtml = window.DEBUG_FORCE_PWA
-      ? `<div style="padding:14px;text-align:center;font-size:12px;opacity:.85;">📱 PWA 行動模式：點擊右上角連結開啟原生 PDF 檢視器</div>`
-      : `<iframe src="${safeHref}" title="${safeAlt}" style="width:100%;height:${height}px;border:0;display:block;background:#0d1117;"></iframe>`;
-    return `<div class="pdf-container" style="border:1px solid var(--border,#2b3345);border-radius:10px;overflow:hidden;margin:12px 0;background:var(--card,#161d28);">
-      <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border,#2b3345);font-size:12px;font-weight:700;">
-        <span>${(typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.docIcon) ? GLOBAL_SVGS.docIcon : ''} ${safeAlt}</span>
-        <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:var(--accent,#38bdf8);text-decoration:none;">新分頁開啟 PDF ↗</a>
-      </div>
-      ${posterHtml}
-      ${bodyHtml}
-    </div>`;
-  };
-  window.normalizeGalleryItems = (gallery) => {
-    if (!gallery) return;
-    Array.from(gallery.children).forEach(child => {
-      if (child.tagName === 'P' && child.querySelector('figure, img')) {
-        while (child.firstChild) {
-          const node = child.firstChild;
-          if (node.nodeType === 3 && !node.textContent.trim()) { child.removeChild(node); continue; }
-          gallery.insertBefore(node, child);
-        }
-        child.remove();
-      }
-    });
-  };
-  window.getLockPromptText = (item) => {
-    if (!item) return '';
-    if (typeof item === 'string') return `需要金鑰 [${item}]`;
-    if (item.lock_prompt) return item.lock_prompt;
-    const req = item.required_key || item.key || '';
-    if (!req) return '';
-    const isComplex = Array.isArray(req) || (typeof req === 'string' && (req.includes('||') || req.includes('&&') || req.includes('+')));
-    if (isComplex) return '需要多重金鑰';
-    return `需要金鑰 [${String(req).trim()}]`;
-  };
+  window.handleSpaLink = (e) => { if (e && e.preventDefault) e.preventDefault(); return false; };
+  window.updateSystemModalUrl = () => {};
 </script>
-<script src="/site-assets/js/01_config.js"></script>
-<script src="/site-assets/js/06_markdown_tabs.js"></script>
 </head>
 <body>
   <div id="pv-hud"></div>
+  <div id="pv-toc-bar"><div id="toc-mount-point"></div></div>
   <div id="pv-card-mount"></div>
   <div id="pv-article-mount" class="markdown-body"></div>
-  <div id="pv-lightbox" onclick="if(event.target===this)this.classList.remove('open')"><img src="" alt="" /><div class="lb-bar"><a href="#" target="_blank" rel="noopener noreferrer">新分頁開啟原圖 ↗</a><button type="button" onclick="document.getElementById('pv-lightbox').classList.remove('open')">關閉</button></div></div>
+  __SITE_LIGHTBOX_HTML__
 <script>
   let _lastMsg = null;
   let _hudTimer = null;
-  function esc(s) { return window.escapeHtml(s); }
+  let _inspectOn = false;
+  let _hoverEl = null;
+
+  fetch('/site-assets/mermaid_styles.txt').then(r => r.ok ? r.text() : '').then(t => {
+    window.cachedMermaidStyles = t || '';
+    if (_lastMsg) renderPreviewMsg(_lastMsg);
+  }).catch(() => {});
+
+  function esc(s) { return window.escapeHtml ? window.escapeHtml(s) : String(s ?? ''); }
   function showHud(text) {
     if (!text) return;
     const el = document.getElementById('pv-hud');
@@ -760,16 +725,8 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     if (typeof marked !== 'undefined' && typeof marked.parseInline === 'function') {
       try { return marked.parseInline(text); } catch {}
     }
-    return esc(text).replace(/\?\?\[(.*?)\](?:[ \t]*&quot;([^&]+)&quot;)?\s*([\s\S]*?)\s*\?\?/g, (_, key, cover, real) => {
-      const ok = window.isSecretUnlocked(key);
-      return `<span class="md-stealth-secret ${ok ? 'is-unlocked already-unlocked' : 'is-locked'}"><span class="stealth-cover">${cover || '***'}</span><span class="stealth-real">${real}</span></span>`;
-    });
+    return typeof window.parseDynamicText === 'function' ? window.parseDynamicText(esc(text)) : esc(text);
   }
-  fetch('/site-assets/mermaid_styles.txt').then(r => r.ok ? r.text() : '').then(t => {
-    window.cachedMermaidStyles = t || '';
-    if (_lastMsg) renderPreviewMsg(_lastMsg);
-  }).catch(() => {});
-
   function scrollToBlockAnchor(idx, label) {
     const artMount = document.getElementById('pv-article-mount');
     if (!artMount || typeof idx !== 'number' || idx < 0) return;
@@ -784,6 +741,20 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       target.classList.add('pv-active-flash');
       setTimeout(() => target.classList.remove('pv-active-flash'), 1600);
     }
+  }
+  function findAnchorIdxForNode(node) {
+    const artMount = document.getElementById('pv-article-mount');
+    if (!artMount || !node || !artMount.contains(node)) return -1;
+    let topEl = node;
+    while (topEl && topEl.parentElement && topEl.parentElement !== artMount) topEl = topEl.parentElement;
+    let cur = topEl;
+    while (cur) {
+      if (cur.classList && cur.classList.contains('pv-block-anchor') && cur.dataset.blockIdx !== undefined) {
+        return Number(cur.dataset.blockIdx);
+      }
+      cur = cur.previousElementSibling;
+    }
+    return -1;
   }
 
   function renderPreviewMsg(msg) {
@@ -828,12 +799,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       sensLabel = '⚠ 敏感: ' + String(sens);
     }
 
-    const flags = [
-      detail.pinned ? '📌 置頂' : '',
-      detail.hidden ? '🙈 隱藏' : '',
-      sensLabel ? esc(sensLabel) : '',
-    ].filter(Boolean).join(' · ');
-
+    const flags = [detail.pinned ? '📌 置頂' : '', detail.hidden ? '🙈 隱藏' : '', sensLabel ? esc(sensLabel) : ''].filter(Boolean).join(' · ');
     const lockBanner = reqKey
       ? (cardUnlocked
           ? `<div class="pv-lock-banner unlocked">🔓 已解鎖金鑰：${esc(reqKey)}</div>`
@@ -859,21 +825,16 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     if (typeof mdSource === 'string') {
       const rewritten = rewriteMdMedia(mdSource, relPath);
       try {
+        window._lastMarkdownHeadings = [];
         artMount.innerHTML = (typeof marked !== 'undefined' && marked.parse) ? marked.parse(rewritten) : `<pre>${esc(rewritten)}</pre>`;
-        artMount.querySelectorAll('.gallery').forEach(g => {
-          window.normalizeGalleryItems(g);
-          g.querySelectorAll('figure').forEach(fig => {
-            fig.addEventListener('click', (e) => {
-              if (e.target.closest('button, a')) return;
-              window.openLightbox(fig.querySelector('img'), e);
-            });
-          });
-        });
+        if (typeof window.initArticleGalleries === 'function') window.initArticleGalleries(artMount);
         if (typeof window.initTabSections === 'function') window.initTabSections(artMount);
         if (typeof window.syncSpoilerLayout === 'function') window.syncSpoilerLayout(artMount);
         artMount.querySelectorAll('.vertical-wrapper').forEach(el => {
           if (typeof window.applyIndentToVerticalWrapper === 'function') window.applyIndentToVerticalWrapper(el);
         });
+        if (typeof window.initMermaidWithTheme === 'function') window.initMermaidWithTheme(theme);
+        if (typeof window.renderAllMermaidCharts === 'function') window.renderAllMermaidCharts(artMount);
       } catch (err) {
         artMount.innerHTML = `<div class="pv-err-box"><div>預覽渲染錯誤：${esc(err.message || err)}</div><button type="button" id="pvRetryBtn">重新渲染預覽</button></div>`;
         const rb = document.getElementById('pvRetryBtn');
@@ -884,51 +845,25 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       artMount.innerHTML = '';
     }
 
-    // Render Mermaid diagrams cleanly
-    const mermaidNodes = Array.from(artMount.querySelectorAll('.mermaid'));
-    if (mermaidNodes.length && typeof window.mermaid !== 'undefined') {
-      try {
-        window.mermaid.initialize({ startOnLoad: false, theme: theme === 'light' ? 'default' : 'dark', securityLevel: 'loose' });
-        mermaidNodes.forEach((n) => n.removeAttribute('data-processed'));
-        const p = window.mermaid.run({ nodes: mermaidNodes });
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      } catch {}
+    // 直接復用主站原生 04_ui_controls.js 的 renderTocMenu！
+    if (typeof window.renderTocMenu === 'function') {
+      const tocItems = Array.from(artMount.querySelectorAll('h1, h2, h3, h4')).map((h, hi) => {
+        if (!h.id) h.id = 'pv-h-' + hi;
+        return { label: h.innerHTML, targetHash: '#' + h.id, className: `toc-${h.tagName.toLowerCase()}` };
+      });
+      window.renderTocMenu(tocItems, '文章目錄');
     }
-
-    // Collect TOC headings & notify parent
-    const headings = Array.from(artMount.querySelectorAll('h1, h2, h3, h4')).map((h, hi) => {
-      if (!h.id) h.id = 'pv-h-' + hi;
-      return { id: h.id, level: Number(h.tagName.slice(1)), text: (h.textContent || '').trim(), blockIdx: findAnchorIdxForNode(h) };
-    });
-    window.parent.postMessage({ type: 'toc-update', headings }, window.location.origin);
 
     if (typeof msg.restoreScrollY === 'number' && msg.restoreScrollY > 0) {
       requestAnimationFrame(() => { window.scrollTo({ top: msg.restoreScrollY, behavior: 'instant' }); });
-      setTimeout(() => { window.scrollTo({ top: msg.restoreScrollY, behavior: 'instant' }); }, 220);
+      setTimeout(() => { window.scrollTo({ top: msg.restoreScrollY, behavior: 'instant' }); }, 250);
     } else if (typeof msg.activeBlockIdx === 'number' && msg.activeBlockIdx >= 0) {
       scrollToBlockAnchor(msg.activeBlockIdx, msg.activeActionLabel || '');
     } else if (msg.activeActionLabel) {
       showHud(msg.activeActionLabel);
     }
   }
-  let _inspectOn = false;
-  let _hoverEl = null;
-  function findAnchorIdxForNode(node) {
-    const artMount = document.getElementById('pv-article-mount');
-    if (!artMount || !node || !artMount.contains(node)) return -1;
-    let topEl = node;
-    while (topEl && topEl.parentElement && topEl.parentElement !== artMount) {
-      topEl = topEl.parentElement;
-    }
-    let cur = topEl;
-    while (cur) {
-      if (cur.classList && cur.classList.contains('pv-block-anchor') && cur.dataset.blockIdx !== undefined) {
-        return Number(cur.dataset.blockIdx);
-      }
-      cur = cur.previousElementSibling;
-    }
-    return -1;
-  }
+
   document.addEventListener('mouseover', (e) => {
     if (!_inspectOn) return;
     const artMount = document.getElementById('pv-article-mount');
@@ -943,8 +878,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     if (!_inspectOn) return;
     const idx = findAnchorIdxForNode(e.target);
     if (idx >= 0) {
-      e.preventDefault();
-      e.stopPropagation();
+      e.preventDefault(); e.stopPropagation();
       window.parent.postMessage({ type: 'select-block', blockIdx: idx }, window.location.origin);
     }
   }, true);
@@ -953,15 +887,6 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     const msg = ev.data || {};
     if (msg.type === 'render-preview') renderPreviewMsg(msg);
     else if (msg.type === 'scroll-to-block') scrollToBlockAnchor(Number(msg.blockIdx), msg.label || '');
-    else if (msg.type === 'scroll-to-heading' && msg.headingId) {
-      const el = document.getElementById(msg.headingId);
-      if (el) {
-        const y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 20);
-        window.scrollTo({ top: y, behavior: 'smooth' });
-        el.classList.add('pv-active-flash');
-        setTimeout(() => el.classList.remove('pv-active-flash'), 1400);
-      }
-    }
     else if (msg.type === 'set-inspect-mode') {
       _inspectOn = Boolean(msg.enabled);
       document.body.classList.toggle('pv-inspect-on', _inspectOn);
@@ -1001,10 +926,11 @@ def create_handler():
                 return
 
             if path == '/preview-frame':
-                self._send_bytes(200, 'text/html; charset=utf-8', PREVIEW_FRAME_HTML.encode('utf-8'), extra_headers={'Content-Security-Policy': pv_csp})
+                rendered_pv = PREVIEW_FRAME_HTML.replace('__SITE_LIGHTBOX_HTML__', _extract_site_lightbox_html())
+                self._send_bytes(200, 'text/html; charset=utf-8', rendered_pv.encode('utf-8'), extra_headers={'Content-Security-Policy': pv_csp})
                 return
 
-            if path in ('/site-assets/js/01_config.js', '/site-assets/js/06_markdown_tabs.js'):
+            if path.startswith('/site-assets/js/') and Path(path).name in SITE_JS_MODULES:
                 js_file = ROOT_DIR / 'src' / 'js' / Path(path).name
                 self._send_bytes(200, 'application/javascript; charset=utf-8', js_file.read_bytes() if js_file.is_file() else b'', extra_headers=self._common_headers())
                 return
@@ -1034,6 +960,10 @@ def create_handler():
                     self._send_json(403, {'error': 'Forbidden origin'})
                     return
                 self._send_json(200, {'ok': True, 'csrf_token': csrf_token}, extra_headers=self._common_headers())
+                return
+
+            if path == '/api/blocks-schema':
+                self._send_json(200, load_blocks_schema(), extra_headers=self._common_headers())
                 return
 
             if path == '/api/tree':

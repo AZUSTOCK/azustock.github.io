@@ -315,16 +315,6 @@
     width: 412px; max-width: 100%; border-radius: 26px; border: 6px solid #2b3345;
     box-shadow: 0 14px 36px rgba(0,0,0,0.65);
   }
-  .pv-toc-panel {
-    display: none; flex-direction: column; gap: 3px; max-height: 210px; overflow-y: auto;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; flex-shrink: 0;
-  }
-  .pv-toc-panel.open { display: flex; }
-  .pv-toc-item {
-    font-size: 11.5px; color: var(--muted); padding: 3px 7px; border-radius: 5px; cursor: pointer;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 0; background: transparent; text-align: left;
-  }
-  .pv-toc-item:hover { background: rgba(56,189,248,0.14); color: #fff; }
 
   .drag-grip {
     display: inline-flex; align-items: center; justify-content: center; padding: 2px 5px;
@@ -577,14 +567,12 @@
           <option value="custom">自訂解鎖金鑰</option>
         </select>
         <button class="btn small" id="pvInspectBtn" title="點擊預覽區塊跳轉至對應積木"><span class="ico-svg" data-svg="crosshair"></span>選取積木</button>
-        <button class="btn small" id="pvTocBtn" title="展開／收合文章目錄 (TOC)"><span class="ico-svg" data-svg="docIcon"></span>目錄</button>
         <button class="btn small" id="pvPwaBtn" title="切換 PWA 行動視窗測試模式">PWA 測試</button>
         <button class="btn small" id="pvReloadBtn" title="重新載入預覽並保持捲動位置"><span class="ico-svg" data-svg="refreshLg"></span>重整</button>
         <button class="btn small" id="pvThemeBtn">深／淺主題</button>
       </div>
       <div class="pv-key-checks" id="pvKeyChecks" style="display:none;"></div>
     </div>
-    <div class="pv-toc-panel" id="pvTocPanel"></div>
     <div class="pv-frame-stage" id="pvFrameStage">
       <iframe id="previewFrame" src="/preview-frame" title="Live Site Preview"></iframe>
     </div>
@@ -694,6 +682,7 @@ let unlockedCustomKeys = new Set();
 let undoStack = [];
 let redoStack = [];
 let lastSnapshot = null;
+let savedSnapshot = null;
 let histTimer = null;
 const MAX_HISTORY = 50;
 
@@ -747,7 +736,8 @@ function clearLocalDraft(relPath) {
 }
 function snapshotStr() { return JSON.stringify({ detail: draftDetail, md: draftMd }); }
 function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
-function resetHistory() { undoStack = []; redoStack = []; lastSnapshot = snapshotStr(); updateUndoButtons(); }
+function resetHistory() { undoStack = []; redoStack = []; lastSnapshot = snapshotStr(); savedSnapshot = lastSnapshot; updateUndoButtons(); }
+function syncDirtyFromState() { setDirty(Boolean(currentItem && savedSnapshot !== null && snapshotStr() !== savedSnapshot)); }
 function commitHistory() {
   clearTimeout(histTimer);
   if (!draftDetail) return;
@@ -769,7 +759,7 @@ function setDirty(flag) {
   $("saveBtn").disabled = !flag || !currentItem;
 }
 function markChanged(activeIdx = -1, actionLabel = "") {
-  setDirty(true); scheduleHistory(); saveLocalDraft(); pushPreview(activeIdx, actionLabel);
+  syncDirtyFromState(); scheduleHistory(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); pushPreview(activeIdx, actionLabel);
 }
 
 function resolveMediaPreviewSrc(rawSrc) {
@@ -841,6 +831,63 @@ document.querySelectorAll("#editorBody .sec > .sec-head").forEach((hdr) => {
   hdr.addEventListener("click", () => { const s = hdr.closest(".sec"); if (s) s.classList.toggle("collapsed"); });
 });
 
+
+/* ---- Declarative Syntax Extension Registry (tools/config/markdown_blocks.json + JS API) ---- */
+const customBlockDefs = new Map(); // tagLower -> def
+const customBlockList = [];
+const BUILTIN_CONTAINER_TAGS = new Set(["highlight", "secret", "stealth", "details", "lang"]);
+
+function registerCustomBlock(def) {
+  if (!def || !def.tag) return;
+  const tag = String(def.tag).trim();
+  const tagLower = tag.toLowerCase();
+  if (!tag || BUILTIN_CONTAINER_TAGS.has(tagLower)) return;
+  const norm = {
+    id: String(def.id || ("custom_" + tagLower)),
+    tag,
+    mode: def.mode === "wrapper_pair" ? "wrapper_pair" : "container",
+    label: String(def.label || `自訂區塊 :::${tag}`),
+    desc: String(def.desc || `自訂 :::${tag} 語法`),
+    icon: String(def.icon || "sysControl"),
+    badge_class: String(def.badge_class || "tabs"),
+    param_label: String(def.param_label || "參數 [param]（選填）"),
+    default_param: String(def.default_param ?? ""),
+    default_body: String(def.default_body ?? "內容..."),
+  };
+  customBlockDefs.set(tagLower, norm);
+  const idx = customBlockList.findIndex((x) => x.tag.toLowerCase() === tagLower);
+  if (idx >= 0) customBlockList[idx] = norm; else customBlockList.push(norm);
+}
+
+function registerCustomInline(def) {
+  if (!def || !def.label || !def.pre) return;
+  if (INLINE_TOOLS.some((t) => t.label === def.label)) return;
+  INLINE_TOOLS.push({
+    label: String(def.label),
+    pre: String(def.pre),
+    suf: String(def.suf ?? ""),
+    ph: String(def.ph ?? ""),
+    insertOnly: Boolean(def.insertOnly),
+  });
+}
+
+window.ContentStudioBlocks = {
+  registerBlock(def) { registerCustomBlock(def); renderPalette(); },
+  registerInline(def) { registerCustomInline(def); if (mdEditorMode === "blocks") renderVisualBlocks(); },
+  getSchema() { return { custom_blocks: [...customBlockList], inline_tools: [...INLINE_TOOLS] }; },
+};
+
+async function fetchBlocksSchema() {
+  try {
+    const r = await fetch("/api/blocks-schema", { cache: "no-store" });
+    if (!r.ok) return;
+    const data = await r.json();
+    (data.custom_blocks || []).forEach(registerCustomBlock);
+    (data.custom_inline || []).forEach(registerCustomInline);
+    renderPalette();
+  } catch {}
+}
+
 /* ---- Left Draggable Block Palette (Full Site Syntax Coverage) ---- */
 const PALETTE_GROUPS = [
   {
@@ -904,11 +951,30 @@ function createDefaultBlocksForType(type) {
   if (type === "vertical") return [{ type: "vertical", indent: true, body: "直書內容..." }];
   if (type === "secret") return [{ type: "secret", key: "KEY_01", cover: "ENCRYPTED DATA", body: "機密內容...", indent: "" }];
   if (type === "stealth") return [{ type: "stealth_start", key: "KEY_01" }, { type: "text", text: "表面偽裝文字" }, { type: "stealth_mid" }, { type: "text", text: "真實內容..." }, { type: "stealth_end" }];
+  if (String(type).startsWith("custom:")) {
+    const def = customBlockDefs.get(String(type).slice(7));
+    if (def) {
+      if (def.mode === "wrapper_pair") {
+        return [
+          { type: "custom_start", tag: def.tag, param: def.default_param },
+          { type: "text", text: def.default_body },
+          { type: "custom_end", tag: def.tag },
+        ];
+      }
+      return [{ type: "custom_container", tag: def.tag, param: def.default_param, body: def.default_body }];
+    }
+  }
   return [{ type: "text", text: "" }];
 }
 
 function renderPalette() {
-  $("paletteList").innerHTML = PALETTE_GROUPS.map((g) => `
+  const groups = customBlockList.length
+    ? [...PALETTE_GROUPS, {
+        cat: "自訂擴充積木",
+        items: customBlockList.map((d) => ({ type: "custom:" + d.tag.toLowerCase(), icon: d.icon, title: d.label, desc: d.desc })),
+      }]
+    : PALETTE_GROUPS;
+  $("paletteList").innerHTML = groups.map((g) => `
     <div class="palette-cat">${esc(g.cat)}</div>
     ${g.items.map((it) => `
       <div class="palette-item" draggable="true" data-palette-type="${esc(it.type)}">
@@ -1222,6 +1288,7 @@ function parseMdToBlocks(mdText) {
     { type: "stealth", re: /^([ \t]*):::stealth\[([^\]]*)\][ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
     { type: "details", re: /^([ \t]*):::details\[([^\]]*)\][ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
     { type: "lang", re: /^([ \t]*):::lang\[([^\]]*)\][ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
+    { type: "custom_any", re: /^([ \t]*):::([a-zA-Z0-9_-]+)(?:\[([^\]]*)\])?[ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
     { type: "button", re: /^\[([^\]]+)\]\(([^)\s]+)\s+"(btn[^"]*)"\)[ \t]*$/gm },
     { type: "image", re: /^!\[([^\]]*)\]\(([^)\n]+)\)[ \t]*$/gm },
   ];
@@ -1347,6 +1414,20 @@ function parseMdToBlocks(mdText) {
         blocks.push(...parseMdToBlocks(bodyStr));
         blocks.push({ type: "lang_end" });
       }
+    } else if (t === "custom_any") {
+      const ind = best.m[1] || "";
+      const tag = best.m[2].trim();
+      const param = (best.m[3] || "").trim();
+      const ded = (s) => ind ? s.split("\n").map((l) => l.startsWith(ind) ? l.slice(ind.length) : l).join("\n") : s;
+      const bodyStr = ded(best.m[4].replace(/\n$/, "")).trim();
+      const def = customBlockDefs.get(tag.toLowerCase());
+      if (def && def.mode === "wrapper_pair") {
+        blocks.push({ type: "custom_start", tag, param });
+        blocks.push(...parseMdToBlocks(bodyStr));
+        blocks.push({ type: "custom_end", tag });
+      } else {
+        blocks.push({ type: "custom_container", tag, param, body: bodyStr });
+      }
     } else if (t === "vertical") {
       const openAttrs = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "");
       const body = raw.replace(/^<div\b[^>]*>/i, "").replace(/<\/div>$/i, "").trim();
@@ -1363,7 +1444,9 @@ function serializeBlock(b) {
   if (b.type === "lang_start") return `:::lang[${b.spec || "ja"}]`;
   if (b.type === "stealth_start") return `:::stealth[${b.key || "KEY_01"}]`;
   if (b.type === "stealth_mid") return `---`;
-  if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end") return `:::`;
+  if (b.type === "custom_start") return `:::${b.tag || "custom"}${b.param ? `[${b.param}]` : ""}`;
+  if (b.type === "custom_container") return `:::${b.tag || "custom"}${b.param ? `[${b.param}]` : ""}\n${b.body || ""}\n:::`;
+  if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end" || b.type === "custom_end") return `:::`;
   if (b.type === "text") return b.text || "";
   if (b.type === "figure") {
     const clsAttr = b.cls ? ` class="${b.cls}"` : "";
@@ -1412,8 +1495,8 @@ function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
     const b = blocks[i];
     const s = serializeBlock(b);
     if (!s) continue;
-    const isStart = b.type === "highlight_start" || b.type === "lang_start" || b.type === "stealth_start";
-    const isEnd = b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end";
+    const isStart = b.type === "highlight_start" || b.type === "lang_start" || b.type === "stealth_start" || b.type === "custom_start";
+    const isEnd = b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end" || b.type === "custom_end";
     if (isEnd) wrapDepth = Math.max(0, wrapDepth - 1);
     if (withPreviewAnchors && wrapDepth === 0 && !isEnd && b.type !== "stealth_mid") {
       out.push(`<div class="pv-block-anchor" data-block-idx="${i}"></div>`);
@@ -1458,6 +1541,9 @@ const BLOCK_META = {
   details: ["摺疊區塊", "", "detailsArrow"],
   lang: ["語系區塊", "", "textScale"],
   vertical: ["直書容器", "", "textScale"],
+  custom_container: ["自訂容器區塊", "tabs", "sysControl"],
+  custom_start: ["自訂包覆・開始", "tabs", "sysControl"],
+  custom_end: ["自訂包覆・結束 (:::)", "tabs", "endMarker"],
 };
 
 const INLINE_TOOLS = [
@@ -1491,10 +1577,12 @@ function renderVisualBlocks() {
     if (b.type === "highlight_start") { wrapCls = " hl-start"; wrapStack.push("hl"); }
     else if (b.type === "lang_start") { wrapCls = " lang-start"; wrapStack.push("lang"); }
     else if (b.type === "stealth_start") { wrapCls = " st-start"; wrapStack.push("st"); }
+    else if (b.type === "custom_start") { wrapCls = " lang-start"; wrapStack.push("lang"); }
     else if (b.type === "stealth_mid") { wrapCls = " st-mid"; }
     else if (b.type === "highlight_end") { if (wrapStack[wrapStack.length - 1] === "hl") wrapStack.pop(); wrapCls = " hl-end"; }
     else if (b.type === "lang_end") { if (wrapStack[wrapStack.length - 1] === "lang") wrapStack.pop(); wrapCls = " lang-end"; }
     else if (b.type === "stealth_end") { if (wrapStack[wrapStack.length - 1] === "st") wrapStack.pop(); wrapCls = " st-end"; }
+    else if (b.type === "custom_end") { if (wrapStack[wrapStack.length - 1] === "lang") wrapStack.pop(); wrapCls = " lang-end"; }
     else if (wrapStack.length) {
       const top = wrapStack[wrapStack.length - 1];
       wrapCls = top === "hl" ? " in-highlight" : (top === "lang" ? " in-lang" : " in-stealth");
@@ -1507,7 +1595,13 @@ function renderVisualBlocks() {
       bodyHtml = `<div class="field"><label>語系設定（如 ja、en、zh|no-format）</label><input class="inp" data-vb-i="${i}" data-vb-k="spec" value="${esc(b.spec)}" /></div>`;
     } else if (b.type === "stealth_start") {
       bodyHtml = `<div class="field"><label>解鎖金鑰 ID</label><input class="inp" list="knownKeysList" data-vb-i="${i}" data-vb-k="key" value="${esc(b.key)}" /></div>`;
-    } else if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_mid" || b.type === "stealth_end") {
+    } else if (b.type === "custom_start") {
+      const def = customBlockDefs.get(String(b.tag || "").toLowerCase());
+      bodyHtml = `<div class="grid-2"><div class="field"><label>語法標籤 (:::tag)</label><input class="inp" data-vb-i="${i}" data-vb-k="tag" value="${esc(b.tag)}" /></div><div class="field"><label>${esc(def ? def.param_label : "參數 [param]")}</label><input class="inp" data-vb-i="${i}" data-vb-k="param" value="${esc(b.param)}" /></div></div>`;
+    } else if (b.type === "custom_container") {
+      const def = customBlockDefs.get(String(b.tag || "").toLowerCase());
+      bodyHtml = `<div class="grid-2"><div class="field"><label>語法標籤 (:::tag)</label><input class="inp" data-vb-i="${i}" data-vb-k="tag" value="${esc(b.tag)}" /></div><div class="field"><label>${esc(def ? def.param_label : "參數 [param]")}</label><input class="inp" data-vb-i="${i}" data-vb-k="param" value="${esc(b.param)}" /></div></div><textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
+    } else if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_mid" || b.type === "stealth_end" || b.type === "custom_end") {
       bodyHtml = "";
     } else if (b.type === "text") {
       const quickBtns = INLINE_TOOLS.map((t, ti) => `<button type="button" data-inline-i="${i}" data-inline-ti="${ti}">${esc(t.label)}</button>`).join("");
@@ -1614,6 +1708,8 @@ function renderVisualBlocks() {
           <div style="display:flex;gap:6px;align-items:center;">
             <span class="mini">內部分頁 ${pi + 1}</span>
             <input class="inp" style="flex:1;" data-vb-i="${i}" data-vbt-i="${pi}" data-vbt-k="title" value="${esc(p.title)}" placeholder="分頁標題" />
+            <button type="button" class="btn small" data-vbt-move="${i}:${pi}:-1" ${pi === 0 ? "disabled" : ""} title="分頁上移">${svgIcon("jumpUp", "↑")}</button>
+            <button type="button" class="btn small" data-vbt-move="${i}:${pi}:1" ${pi === (b.panels.length - 1) ? "disabled" : ""} title="分頁下移">${svgIcon("jumpDown", "↓")}</button>
             <button type="button" class="btn small danger" data-vbt-del="${i}:${pi}">×</button>
           </div>
           <textarea class="ta compact" data-vb-i="${i}" data-vbt-i="${pi}" data-vbt-k="body">${esc(p.body)}</textarea>
@@ -1904,6 +2000,14 @@ vbMount.addEventListener("click", (e) => {
     const i = Number(btn.dataset.vbtAdd);
     parsedBlocks[i].panels.push({ title: `分頁 ${parsedBlocks[i].panels.length + 1}`, body: "" });
     syncFromVisualBlocks(i, `已新增 Tab 內部分頁 #${i + 1}`, true);
+  } else if (btn.dataset.vbtMove) {
+    const [i, pi, d] = btn.dataset.vbtMove.split(":").map(Number);
+    const np = pi + d;
+    const panels = parsedBlocks[i] && parsedBlocks[i].panels;
+    if (panels && np >= 0 && np < panels.length) {
+      [panels[pi], panels[np]] = [panels[np], panels[pi]];
+      syncFromVisualBlocks(i, `已調整內部分頁順序 #${i + 1}`, true);
+    }
   } else if (btn.dataset.vbtDel) {
     const [i, pi] = btn.dataset.vbtDel.split(":").map(Number);
     if (parsedBlocks[i].panels.length > 1) {
@@ -2028,16 +2132,6 @@ window.addEventListener("message", async (ev) => {
       selectVisualBlock(idx, true, false);
       toast(`已跳轉並選取積木 #${idx + 1}`);
     }
-  } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "toc-update") {
-    const headings = ev.data.headings || [];
-    const panel = $("pvTocPanel");
-    if (!headings.length) {
-      panel.innerHTML = '<div style="font-size:11.5px;color:var(--muted);">目前文章尚無標題</div>';
-    } else {
-      panel.innerHTML = headings.map((h) =>
-        `<button type="button" class="pv-toc-item" style="padding-left:${6 + (h.level - 1) * 12}px;" data-toc-id="${esc(h.id)}" data-toc-bidx="${h.blockIdx}">${esc(h.text)}</button>`
-      ).join("");
-    }
   } else if (ev.data && ev.data.type === "azu-reconnected") {
     await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
   }
@@ -2091,13 +2185,13 @@ function performUndo() {
   if (!undoStack.length) return;
   const prev = undoStack.pop(); redoStack.push(lastSnapshot); lastSnapshot = prev;
   const parsed = JSON.parse(prev); draftDetail = parsed.detail; draftMd = parsed.md;
-  populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(-1, "已復原上一步"); toast("已復原上一步");
+  populateEditor(); syncDirtyFromState(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); updateUndoButtons(); pushPreview(-1, "已復原上一步"); toast("已復原上一步");
 }
 function performRedo() {
   if (!redoStack.length) return;
   const next = redoStack.pop(); undoStack.push(lastSnapshot); lastSnapshot = next;
   const parsed = JSON.parse(next); draftDetail = parsed.detail; draftMd = parsed.md;
-  populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(-1, "已重做"); toast("已重做");
+  populateEditor(); syncDirtyFromState(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); updateUndoButtons(); pushPreview(-1, "已重做"); toast("已重做");
 }
 
 /* ---- Unified Detail Field Bindings ---- */
@@ -2169,23 +2263,6 @@ $("pvPwaBtn").addEventListener("click", () => {
   $("pvPwaBtn").classList.toggle("active-mode", previewPwaMode);
   $("pvFrameStage").classList.toggle("pwa-sim", previewPwaMode);
   pushPreview(-1, previewPwaMode ? "已切換為 PWA 行動測試模式" : "已切回桌面預覽模式");
-});
-$("pvTocBtn").addEventListener("click", () => {
-  const open = $("pvTocPanel").classList.toggle("open");
-  $("pvTocBtn").classList.toggle("active-mode", open);
-});
-$("pvTocPanel").addEventListener("click", (e) => {
-  const btn = e.target.closest("[data-toc-id]");
-  if (!btn) return;
-  const frame = $("previewFrame");
-  if (frame && frame.contentWindow) {
-    frame.contentWindow.postMessage({ type: "scroll-to-heading", headingId: btn.dataset.tocId }, window.location.origin);
-  }
-  const bidx = Number(btn.dataset.tocBidx);
-  if (!Number.isNaN(bidx) && bidx >= 0) {
-    if (mdEditorMode !== "blocks") setMdMode("blocks");
-    selectVisualBlock(bidx, true, false);
-  }
 });
 $("pvThemeBtn").addEventListener("click", () => { previewTheme = previewTheme === "dark" ? "light" : "dark"; pushPreview(-1, "切換預覽主題"); });
 
@@ -2494,6 +2571,7 @@ $("cropApplyBtn").addEventListener("click", async () => {
 
 hydrateUserSvgs();
 renderPalette();
+fetchBlocksSchema();
 fetchTree();
 </script>
 </body>
