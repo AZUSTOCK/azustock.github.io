@@ -20,7 +20,7 @@ if not __package__:
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
-from tools.common.web_server import LocalToolHandler, attach_auto_close, get_cached_tool_version, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version
+from tools.common.web_server import CLI_TASK_WATCH_PATHS, LocalToolHandler, attach_auto_close, get_cached_tool_version, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -204,12 +204,7 @@ class LauncherManager:
         entry = self.procs.get(tool_id)
         return bool(entry and entry['proc'].poll() is None)
 
-    _TASK_WATCH_PATHS = {
-        'site_config': ('tools/config/site_config.py', 'tools/config/site_config.json', 'tools/config/svgs.json'),
-        'build': ('generate_projects.py', 'tools/build'),
-        'test': ('tools/tests',),
-        'prepare': ('tools/deployment',),
-    }
+    _TASK_WATCH_PATHS = CLI_TASK_WATCH_PATHS
 
     def _serialize_task(self, task_id: str, *, include_output: bool = False, include_versions: bool = True) -> dict:
         st = self.task_states[task_id]

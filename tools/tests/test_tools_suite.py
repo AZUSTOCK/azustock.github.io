@@ -123,6 +123,85 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
         self.assertTrue(callable(runner_mod.main))
 
 
+    def test_version_snapshot_write_and_fallback_without_git(self):
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            def git(*args):
+                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
+
+            git('init')
+            git('config', 'user.email', 'test@example.com')
+            git('config', 'user.name', 'Tester')
+            (r / 'guide').mkdir()
+            (r / 'guide' / 'old.md').write_text('# Old\n', encoding='utf-8')
+            (r / 'guide' / 'new.md').write_text('# New\n', encoding='utf-8')
+            (r / 'version.json').write_text('{"version": "U1.0.0"}', encoding='utf-8')
+            git('add', '.')
+            git('commit', '-m', 'v1')
+            git('tag', 'U1.0.0')
+
+            (r / 'guide' / 'new.md').write_text('# New v2\n', encoding='utf-8')
+            git('add', 'guide/new.md')
+            git('commit', '-m', 'update new')
+
+            snap_path = web_server.write_version_snapshot(r, release_tag='U1.1.0')
+            self.assertTrue(snap_path.is_file())
+
+            # Simulate GitHub Download ZIP by removing .git completely
+            shutil.rmtree(r / '.git')
+            web_server._REPO_META_CACHE.clear()
+            web_server._TOOL_VER_CACHE.clear()
+
+            v_old = web_server.resolve_tool_version('guide:old.md', r, watch_paths=('guide/old.md',))
+            v_new = web_server.resolve_tool_version('guide:new.md', r, watch_paths=('guide/new.md',))
+            self.assertEqual(v_old['status'], 'snapshot')
+            self.assertEqual(v_old['version'], 'U1.0.0')
+            self.assertEqual(v_new['status'], 'snapshot')
+            self.assertEqual(v_new['version'], 'U1.1.0')
+
+
+    def test_sync_snapshot_handles_log_folder_rename_and_four_part_semver(self):
+        self.assertLess(web_server._semver_tuple('U1.7.5'), web_server._semver_tuple('U1.7.5.1'))
+        self.assertLess(web_server._semver_tuple('U1.7.5.1'), web_server._semver_tuple('U1.7.6'))
+        with tempfile.TemporaryDirectory() as td:
+            r = Path(td)
+            def git(*args):
+                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
+
+            git('init')
+            git('config', 'user.email', 'test@example.com')
+            git('config', 'user.name', 'Tester')
+            (r / 'guide').mkdir()
+            (r / 'guide' / 'old.md').write_text('# Old\n', encoding='utf-8')
+            (r / 'guide' / 'new.md').write_text('# New\n', encoding='utf-8')
+            (r / 'version.json').write_text('{"version": "U1.7.5"}', encoding='utf-8')
+            git('add', '.')
+            git('commit', '-m', 'release 1.7.5')
+            git('tag', 'U1.7.5')
+
+            # Before creating a newer log folder, sync should NOT stamp dev changes as U1.7.5
+            (r / 'guide' / 'new.md').write_text('# New dev\n', encoding='utf-8')
+            changed0, path0 = web_server.sync_version_snapshot_for_build(r, target_version='U1.7.5')
+            self.assertFalse(changed0)
+            self.assertIsNone(path0)
+
+            # Step 2: create logs/U1.7.6 -> snapshot stamps modified item as U1.7.6
+            (r / 'logs' / 'U1.7.6').mkdir(parents=True)
+            changed1, path1 = web_server.sync_version_snapshot_for_build(r, target_version='U1.7.6')
+            self.assertTrue(changed1)
+            snap1 = json.loads(path1.read_text(encoding='utf-8'))
+            self.assertEqual(snap1['versions']['guide:old.md'], 'U1.7.5')
+            self.assertEqual(snap1['versions']['guide:new.md'], 'U1.7.6')
+
+            # Step 3: rename logs/U1.7.6 -> logs/U1.8.0 and re-run build -> updates cleanly to U1.8.0
+            (r / 'logs' / 'U1.7.6').rename(r / 'logs' / 'U1.8.0')
+            changed2, path2 = web_server.sync_version_snapshot_for_build(r, target_version='U1.8.0')
+            self.assertTrue(changed2)
+            snap2 = json.loads(path2.read_text(encoding='utf-8'))
+            self.assertEqual(snap2['versions']['guide:old.md'], 'U1.7.5')
+            self.assertEqual(snap2['versions']['guide:new.md'], 'U1.8.0')
+
+
 class LauncherAndAllToolsE2ETests(unittest.TestCase):
     def _fetch_from_server(self, srv, tool_id: str) -> str:
         srv._azu_tool_id = tool_id

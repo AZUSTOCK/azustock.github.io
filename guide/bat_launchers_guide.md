@@ -67,3 +67,15 @@ python -m tools.common.web_server --versions
 | `[` / `]` 或 `Shift + ←` / `→` | 在「網頁互動工具」、「建置與驗證指令」、「開發與維護指南」三個分頁之間切換 |
 | `V` | 開啟「版本總覽」彈窗（可一鍵複製全套 Markdown 版本清單） |
 | `Esc` | 依序關閉彈窗 → 從子工具返回 Hub 主畫面 → 取消目前選取的卡片 |
+| `Shift + Esc` | 在子工具 `iframe` 畫面內操作時，直接一鍵返回 Hub 主畫面 |
+
+## 發版前產生靜態版本快照（支援 Download ZIP / 無 `.git` 環境）
+
+本機開發與完整 `git clone` 會即時從 `.git` 歷史計算各工具／指令／指南版本；但若使用者透過 GitHub **Download ZIP** 或 **Release Source Archive**（不含 `.git`）下載，執行 `generate_projects.py`（當 `logs/` 已有比最新 Tag 還新的版號資料夾時）會**自動同步** `tools/tool_versions.json`，無需額外操作；若只想單獨手動更新快照，也可執行：
+
+```bash
+python -m tools.common.web_server --write-snapshot --release-tag U1.7.6
+```
+
+- 會自動產出 `tools/tool_versions.json`（已位於公開站點排除清單內，不會影響網站部署）。
+- 未修改的舊工具會保留各自原本的歷史 Tag，本次有異動的項目則會定版為 `--release-tag` 指定的版本；無 `.git` 環境啟動工具時將自動讀取此快照還原精準版號。

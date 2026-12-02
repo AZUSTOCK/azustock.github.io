@@ -31,7 +31,7 @@ def load_site_svgs() -> dict:
 
 
 
-_RE_SEMVER = re.compile(r'^(?P<prefix>[A-Za-z]*)?(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)$')
+_RE_SEMVER = re.compile(r'^[A-Za-z]?(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)(?:\.(?P<rev>\d+))?$')
 _VER_CACHE_TTL = 60.0
 _REPO_META_CACHE: dict[str, tuple[float, dict]] = {}
 _TOOL_VER_CACHE: dict[tuple[str, str, tuple[str, ...]], tuple[float, dict]] = {}
@@ -40,6 +40,29 @@ _TOOL_VER_CACHE: dict[tuple[str, str, tuple[str, ...]], tuple[float, dict]] = {}
 def clear_version_cache() -> None:
     _REPO_META_CACHE.clear()
     _TOOL_VER_CACHE.clear()
+
+
+CLI_TASK_WATCH_PATHS: dict[str, tuple[str, ...]] = {
+    'site_config': ('tools/config/site_config.py', 'tools/config/site_config.json', 'tools/config/svgs.json'),
+    'build': ('generate_projects.py', 'tools/build'),
+    'test': ('tools/tests',),
+    'prepare': ('tools/deployment',),
+}
+
+VERSION_SNAPSHOT_REL = 'tools/tool_versions.json'
+
+
+def _load_version_snapshot(root_dir: Path) -> dict:
+    snap_path = root_dir / VERSION_SNAPSHOT_REL
+    if not snap_path.is_file():
+        return {}
+    try:
+        data = json.loads(snap_path.read_text(encoding='utf-8-sig'))
+        if isinstance(data, dict) and isinstance(data.get('versions'), dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
 
 
 def _get_repo_meta(root: Path) -> dict:
@@ -85,11 +108,11 @@ TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
 }
 
 
-def _semver_tuple(ver: str) -> tuple[int, int, int] | None:
+def _semver_tuple(ver: str) -> tuple[int, int, int, int] | None:
     m = _RE_SEMVER.match(str(ver or '').strip())
     if not m:
         return None
-    return (int(m.group('maj')), int(m.group('min')), int(m.group('pat')))
+    return (int(m.group('maj')), int(m.group('min')), int(m.group('pat')), int(m.group('rev') or 0))
 
 
 def _run_git(root_dir: Path, args: list[str]) -> str | None:
@@ -245,16 +268,35 @@ def resolve_tool_version(
     meta = _get_repo_meta(root)
     log_ver = meta['log_ver']
     site_ver = meta['site_ver']
-    if not meta['in_git'] or not paths:
-        res = {
-            'tool_id': tool_id,
-            'version': site_ver,
-            'site_version': site_ver,
-            'latest_tag': '',
-            'status': 'fallback',
-        }
-        _TOOL_VER_CACHE[ckey] = (now, res)
-        return dict(res)
+    if not meta['in_git'] or not paths or not meta['latest_tag']:
+        snap = meta.get('snapshot')
+        if snap is None:
+            snap = _load_version_snapshot(root)
+            meta['snapshot'] = snap
+        snap_versions = snap.get('versions') if isinstance(snap, dict) else None
+        if isinstance(snap_versions, dict) and tool_id in snap_versions:
+            sv = snap_versions[tool_id]
+            ver_str = sv.get('version') if isinstance(sv, dict) else str(sv)
+            if ver_str:
+                res = {
+                    'tool_id': tool_id,
+                    'version': ver_str,
+                    'site_version': site_ver or str(snap.get('site_version') or ''),
+                    'latest_tag': str(snap.get('release_tag') or snap.get('site_version') or ''),
+                    'status': 'snapshot',
+                }
+                _TOOL_VER_CACHE[ckey] = (now, res)
+                return dict(res)
+        if not meta['in_git'] or not paths:
+            res = {
+                'tool_id': tool_id,
+                'version': site_ver,
+                'site_version': site_ver,
+                'latest_tag': '',
+                'status': 'fallback',
+            }
+            _TOOL_VER_CACHE[ckey] = (now, res)
+            return dict(res)
 
     latest_tag = meta['latest_tag']
     norm_paths = [p.rstrip('/') for p in paths]
@@ -308,6 +350,74 @@ def resolve_tool_version(
 def resolve_all_tool_versions(root_dir: Path | str | None = None) -> dict[str, dict]:
     """一次計算所有已登錄本機工具的動態版本資訊。"""
     return {tid: resolve_tool_version(tid, root_dir) for tid in TOOL_VERSION_WATCH_PATHS}
+
+def write_version_snapshot(root_dir: Path | str | None = None, *, release_tag: str = '') -> Path:
+    """產生 tools/tool_versions.json 靜態版本快照，供 Download ZIP / 淺層 clone 還原各工具獨立版本。
+
+    若指定 release_tag（例如 U1.7.6），所有目前處於 dev / pending_release 的項目會寫入該發版號，
+    未修改的舊工具則保留各自最後發版的歷史 Tag。
+    """
+    root = Path(root_dir).resolve() if root_dir is not None else ROOT_DIR
+    rel_tag = str(release_tag or '').strip()
+    _REPO_META_CACHE.pop(str(root), None)
+    for k in [ck for ck in list(_TOOL_VER_CACHE) if ck[0] == str(root)]:
+        _TOOL_VER_CACHE.pop(k, None)
+
+    entries: dict[str, str] = {}
+
+    def _pick_ver(info: dict) -> str:
+        st = info.get('status') or ''
+        if rel_tag and st in ('dev', 'pending_release', 'fallback'):
+            return rel_tag
+        return str(info.get('version') or rel_tag or '')
+
+    for tid in sorted(TOOL_VERSION_WATCH_PATHS):
+        entries[tid] = _pick_ver(resolve_tool_version(tid, root))
+    for task_id, wpaths in sorted(CLI_TASK_WATCH_PATHS.items()):
+        entries[task_id] = _pick_ver(resolve_tool_version(task_id, root, watch_paths=wpaths))
+    guide_dir = root / 'guide'
+    if guide_dir.is_dir():
+        for p in sorted(guide_dir.iterdir(), key=lambda x: x.name.lower()):
+            if p.is_file() and p.suffix.lower() == '.md':
+                gid = f'guide:{p.name}'
+                entries[gid] = _pick_ver(resolve_tool_version(gid, root, watch_paths=(f'guide/{p.name}',)))
+
+    site_ver = rel_tag or read_site_version(root)
+    payload = {
+        'schema_version': 1,
+        'site_version': site_ver,
+        'release_tag': rel_tag or _read_latest_git_tag(root) or site_ver,
+        'versions': entries,
+    }
+    out_path = root / VERSION_SNAPSHOT_REL
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    rendered = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
+    if not (out_path.is_file() and out_path.read_text(encoding='utf-8') == rendered):
+        out_path.write_text(rendered, encoding='utf-8')
+    return out_path
+
+
+def sync_version_snapshot_for_build(root_dir: Path | str | None = None, *, target_version: str = '') -> tuple[bool, Path | None]:
+    """供 generate_projects.py 在本機建置時自動同步版本快照。
+
+    僅當 target_version（來自 logs/）大於目前最新 Git Tag 時，才會以該版號寫入 tools/tool_versions.json，
+    確保平時開發中不會誤將未發版異動覆蓋為舊 Tag，且改名 logs/U1.7.6 -> logs/U1.8.0 後重跑建置會自動更新為 U1.8.0。
+    """
+    root = Path(root_dir).resolve() if root_dir is not None else ROOT_DIR
+    if not _run_git(root, ['rev-parse', '--is-inside-work-tree']):
+        return False, None
+    ver = str(target_version or read_latest_log_version(root) or '').strip()
+    latest_tag = _read_latest_git_tag(root)
+    ver_tup = _semver_tuple(ver)
+    tag_tup = _semver_tuple(latest_tag)
+    if not ver_tup or (tag_tup is not None and ver_tup <= tag_tup):
+        return False, None
+    out_path = root / VERSION_SNAPSHOT_REL
+    before = out_path.read_text(encoding='utf-8') if out_path.is_file() else ''
+    written = write_version_snapshot(root, release_tag=ver)
+    after = written.read_text(encoding='utf-8') if written.is_file() else ''
+    return (after != before), written
+
 
 
 _SHARED_CORE_CACHE = {'mtime': None, 'bytes': b''}
@@ -768,8 +878,13 @@ if __name__ == '__main__':
 
     _parser = argparse.ArgumentParser(description='Azustock 本機工具版本檢查器')
     _parser.add_argument('--versions', action='store_true', help='列出全站 6 支工具目前的動態版本與狀態')
+    _parser.add_argument('--write-snapshot', action='store_true', help='產出 tools/tool_versions.json 版本快照（供 Download ZIP / Release 壓縮包使用）')
+    _parser.add_argument('--release-tag', default='', help='搭配 --write-snapshot：將本次異動中的項目預先定版為指定 Tag（如 U1.7.6）')
     _parser.add_argument('--root', type=Path, default=ROOT_DIR, help='網站根目錄')
     _args = _parser.parse_args()
+    if _args.write_snapshot:
+        _out = write_version_snapshot(_args.root, release_tag=_args.release_tag)
+        print(f'已寫入版本快照：{_out}')
     if _args.versions:
         _all = resolve_all_tool_versions(_args.root)
         _site = read_site_version(_args.root)

@@ -329,7 +329,7 @@ function splitSlotBlocks(slotHtml) {
   return Array.from(tpl.content.children).map(el => el.outerHTML);
 }
 function escapeHtml(s) {
-  return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return typeof window.azuEscapeHtml === 'function' ? window.azuEscapeHtml(s) : String(s || '');
 }
 function renderSlotPanel() {
   const sel = document.getElementById('slot-select');
@@ -587,7 +587,7 @@ async function loadGuideFile(fileName = '') {
   if (guideCacheMap[cacheKey]) {
     const cached = guideCacheMap[cacheKey];
     cachedGuideMarkdown = cached.markdown || '';
-    if (badge && cached.filename) badge.textContent = cached.filename;
+    if (badge && cached.filename) badge.textContent = cached.filename + (cached.version_info && cached.version_info.version ? ` · ${cached.version_info.version}` : '');
     if (sel && cached.active) sel.value = cached.active;
     body.innerHTML = renderSimpleMarkdown(cachedGuideMarkdown);
     body.scrollTop = 0;
@@ -600,7 +600,7 @@ async function loadGuideFile(fileName = '') {
     guideCacheMap[cacheKey] = res;
     if (res.active) guideCacheMap[res.active] = res;
     cachedGuideMarkdown = res.markdown || '';
-    if (badge && res.filename) badge.textContent = res.filename;
+    if (badge && res.filename) badge.textContent = res.filename + (res.version_info && res.version_info.version ? ` · ${res.version_info.version}` : '');
     if (sel && Array.isArray(res.guides)) {
       sel.innerHTML = res.guides.map(g => `<option value="${escapeHtml(g.name)}" ${g.name === res.active ? 'selected' : ''}>${escapeHtml(g.title || g.name)}</option>`).join('');
     }

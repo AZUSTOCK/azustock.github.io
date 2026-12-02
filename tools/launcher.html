@@ -1279,6 +1279,7 @@ document.getElementById('hub-tabs').addEventListener('click', (e) => {
 hydrateUserSvgs();
 try { const saved = sessionStorage.getItem('azu_hub_tab'); switchHubTab(saved === null ? 'tools' : saved); } catch { switchHubTab('tools'); }
 window.addEventListener('azu:reconnected', () => { refreshStatus(); });
+window.addEventListener('message', (e) => { if (e.data && e.data.type === 'azu-hub-home' && hub.activeToolId) showHome(); });
 
 
 function buildVersionSummaryMarkdown() {

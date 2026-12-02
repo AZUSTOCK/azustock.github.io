@@ -1,7 +1,7 @@
 """Site Config 本機網頁編輯器：視覺化檢視、驗證、Diff 預覽、備份還原並一鍵注入 main.js / style.css。"""
 import argparse
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets

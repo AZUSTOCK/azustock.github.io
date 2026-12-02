@@ -57,6 +57,7 @@ except Exception as _cfg_err:
     cout.error(f"讀取或驗證 tools/config/site_config.json 失敗：{_cfg_err}")
     raise
 from tools.common.paths import ROOT_DIR
+from tools.common.web_server import sync_version_snapshot_for_build
 from tools.deployment.release_validation import (
     HASH_HEX_LENGTH, DATA_VERSION_FILES, collect_log_entries,
     is_public_log, public_log_record, load_log_groups, validate_version, replace_config_version,
@@ -1454,6 +1455,10 @@ if __name__ == "__main__":
 
         cleanup_old_api_files()
         generate_version_json(latest_ver, is_github_actions=is_github_actions)
+        if not is_github_actions:
+            _snap_changed, _snap_path = sync_version_snapshot_for_build(ROOT_DIR, target_version=latest_ver)
+            if _snap_changed and _snap_path:
+                cout.action('版本快照已同步', f'{_snap_path.name} -> {latest_ver}', icon_key='config', color='cyan', tree=False)
 
         applied_debug, _ = apply_local_debug_overrides(
             JS_SOURCE_PATH,

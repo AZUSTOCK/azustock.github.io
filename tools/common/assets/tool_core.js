@@ -31,6 +31,33 @@
     }, 2800);
   }
 
+
+  function azuBindThemeBtn(btnOrId, onApply) {
+    const btn = typeof btnOrId === 'string' ? document.getElementById(btnOrId) : btnOrId;
+    if (!btn) return;
+    const sync = function (t) {
+      const mode = (t === 'light' || t === 'dark') ? t : (global.azuToolsTheme ? global.azuToolsTheme.get() : 'dark');
+      if (typeof onApply === 'function') onApply(mode, btn);
+    };
+    btn.addEventListener('click', function () {
+      if (global.azuToolsTheme) global.azuToolsTheme.toggle();
+    });
+    global.addEventListener('azu:theme-change', function (e) { sync(e && e.detail); });
+    sync();
+  }
+
+  // 在 Tools Hub 子工具 iframe 內按 Shift+Esc，直接通知外層返回 Hub 主畫面
+  if (global.parent && global.parent !== global) {
+    global.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        try { global.parent.postMessage({ type: 'azu-hub-home' }, '*'); } catch (err) {}
+      }
+    });
+  }
+
+  global.azuBindThemeBtn = azuBindThemeBtn;
+
   global.azuEscapeHtml = azuEscapeHtml;
   global.azuToast = azuToast;
 })(window);
