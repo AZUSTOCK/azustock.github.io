@@ -608,6 +608,7 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
   }
 </style>
 <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
 <script>
   window._previewKeyMode = 'locked';
   window._previewUnlockedKeys = new Set();
@@ -664,13 +665,16 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     const posterHtml = posterUrl
       ? `<div style="padding:8px 12px;border-bottom:1px solid var(--border,#2b3345);display:flex;align-items:center;gap:10px;font-size:11.5px;opacity:.88;"><img src="${window.escapeHtml(posterUrl)}" alt="PDF 封面" style="height:56px;border-radius:5px;object-fit:cover;border:1px solid var(--border,#2b3345);" /><span>已偵測 PDF 封面縮圖</span></div>`
       : '';
+    const bodyHtml = window.DEBUG_FORCE_PWA
+      ? `<div style="padding:14px;text-align:center;font-size:12px;opacity:.85;">📱 PWA 行動模式：點擊右上角連結開啟原生 PDF 檢視器</div>`
+      : `<iframe src="${safeHref}" title="${safeAlt}" style="width:100%;height:${height}px;border:0;display:block;background:#0d1117;"></iframe>`;
     return `<div class="pdf-container" style="border:1px solid var(--border,#2b3345);border-radius:10px;overflow:hidden;margin:12px 0;background:var(--card,#161d28);">
       <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 12px;border-bottom:1px solid var(--border,#2b3345);font-size:12px;font-weight:700;">
         <span>${(typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.docIcon) ? GLOBAL_SVGS.docIcon : ''} ${safeAlt}</span>
         <a href="${safeHref}" target="_blank" rel="noopener noreferrer" style="color:var(--accent,#38bdf8);text-decoration:none;">新分頁開啟 PDF ↗</a>
       </div>
       ${posterHtml}
-      <iframe src="${safeHref}" title="${safeAlt}" style="width:100%;height:${height}px;border:0;display:block;background:#0d1117;"></iframe>
+      ${bodyHtml}
     </div>`;
   };
   window.normalizeGalleryItems = (gallery) => {
@@ -761,9 +765,33 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       return `<span class="md-stealth-secret ${ok ? 'is-unlocked already-unlocked' : 'is-locked'}"><span class="stealth-cover">${cover || '***'}</span><span class="stealth-real">${real}</span></span>`;
     });
   }
+  fetch('/site-assets/mermaid_styles.txt').then(r => r.ok ? r.text() : '').then(t => {
+    window.cachedMermaidStyles = t || '';
+    if (_lastMsg) renderPreviewMsg(_lastMsg);
+  }).catch(() => {});
+
+  function scrollToBlockAnchor(idx, label) {
+    const artMount = document.getElementById('pv-article-mount');
+    if (!artMount || typeof idx !== 'number' || idx < 0) return;
+    if (label) showHud(label);
+    const anchor = artMount.querySelector(`.pv-block-anchor[data-block-idx="${idx}"]`);
+    const target = anchor ? (anchor.nextElementSibling || anchor.parentElement) : null;
+    if (target) {
+      try {
+        const y = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 20);
+        window.scrollTo({ top: y, behavior: 'smooth' });
+      } catch {}
+      target.classList.add('pv-active-flash');
+      setTimeout(() => target.classList.remove('pv-active-flash'), 1600);
+    }
+  }
+
   function renderPreviewMsg(msg) {
     _lastMsg = msg;
-    document.documentElement.dataset.theme = msg.theme || 'dark';
+    const theme = msg.theme || 'dark';
+    document.documentElement.dataset.theme = theme;
+    window.DEBUG_FORCE_PWA = Boolean(msg.pwaMode);
+    document.documentElement.classList.toggle('is-debug-pwa', window.DEBUG_FORCE_PWA);
     window._previewKeyMode = msg.keyMode || 'locked';
     window._previewUnlockedKeys = new Set(msg.unlockedKeys || []);
 
@@ -856,18 +884,31 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       artMount.innerHTML = '';
     }
 
-    if (msg.activeActionLabel) showHud(msg.activeActionLabel);
-    if (typeof msg.activeBlockIdx === 'number' && msg.activeBlockIdx >= 0) {
-      const anchor = artMount.querySelector(`.pv-block-anchor[data-block-idx="${msg.activeBlockIdx}"]`);
-      const target = anchor ? (anchor.nextElementSibling || anchor.parentElement) : null;
-      if (target) {
-        try {
-          const y = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 20);
-          window.scrollTo({ top: y, behavior: 'smooth' });
-        } catch {}
-        target.classList.add('pv-active-flash');
-        setTimeout(() => target.classList.remove('pv-active-flash'), 1600);
-      }
+    // Render Mermaid diagrams cleanly
+    const mermaidNodes = Array.from(artMount.querySelectorAll('.mermaid'));
+    if (mermaidNodes.length && typeof window.mermaid !== 'undefined') {
+      try {
+        window.mermaid.initialize({ startOnLoad: false, theme: theme === 'light' ? 'default' : 'dark', securityLevel: 'loose' });
+        mermaidNodes.forEach((n) => n.removeAttribute('data-processed'));
+        const p = window.mermaid.run({ nodes: mermaidNodes });
+        if (p && typeof p.catch === 'function') p.catch(() => {});
+      } catch {}
+    }
+
+    // Collect TOC headings & notify parent
+    const headings = Array.from(artMount.querySelectorAll('h1, h2, h3, h4')).map((h, hi) => {
+      if (!h.id) h.id = 'pv-h-' + hi;
+      return { id: h.id, level: Number(h.tagName.slice(1)), text: (h.textContent || '').trim(), blockIdx: findAnchorIdxForNode(h) };
+    });
+    window.parent.postMessage({ type: 'toc-update', headings }, window.location.origin);
+
+    if (typeof msg.restoreScrollY === 'number' && msg.restoreScrollY > 0) {
+      requestAnimationFrame(() => { window.scrollTo({ top: msg.restoreScrollY, behavior: 'instant' }); });
+      setTimeout(() => { window.scrollTo({ top: msg.restoreScrollY, behavior: 'instant' }); }, 220);
+    } else if (typeof msg.activeBlockIdx === 'number' && msg.activeBlockIdx >= 0) {
+      scrollToBlockAnchor(msg.activeBlockIdx, msg.activeActionLabel || '');
+    } else if (msg.activeActionLabel) {
+      showHud(msg.activeActionLabel);
     }
   }
   let _inspectOn = false;
@@ -911,6 +952,16 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     if (ev.origin !== window.location.origin) return;
     const msg = ev.data || {};
     if (msg.type === 'render-preview') renderPreviewMsg(msg);
+    else if (msg.type === 'scroll-to-block') scrollToBlockAnchor(Number(msg.blockIdx), msg.label || '');
+    else if (msg.type === 'scroll-to-heading' && msg.headingId) {
+      const el = document.getElementById(msg.headingId);
+      if (el) {
+        const y = Math.max(0, el.getBoundingClientRect().top + window.scrollY - 20);
+        window.scrollTo({ top: y, behavior: 'smooth' });
+        el.classList.add('pv-active-flash');
+        setTimeout(() => el.classList.remove('pv-active-flash'), 1400);
+      }
+    }
     else if (msg.type === 'set-inspect-mode') {
       _inspectOn = Boolean(msg.enabled);
       document.body.classList.toggle('pv-inspect-on', _inspectOn);
@@ -961,6 +1012,11 @@ def create_handler():
             if path == '/site-assets/style.css':
                 css_file = ROOT_DIR / 'style.css'
                 self._send_bytes(200, 'text/css; charset=utf-8', css_file.read_bytes() if css_file.is_file() else b'', extra_headers=self._common_headers())
+                return
+
+            if path == '/site-assets/mermaid_styles.txt':
+                mf = ROOT_DIR / 'config' / 'mermaid_styles.txt'
+                self._send_bytes(200, 'text/plain; charset=utf-8', mf.read_bytes() if mf.is_file() else b'', extra_headers=self._common_headers())
                 return
 
             if path.startswith('/media/'):

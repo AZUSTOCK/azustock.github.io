@@ -282,6 +282,50 @@
     padding-bottom: 6px; border-bottom: 1px solid rgba(148,163,184,0.12);
   }
   .vblock.hl-end .vblock-head { padding-bottom: 0; border-bottom: 0; }
+  .vblock.in-lang { margin-left: 16px; border-left: 3px solid #6366f1; background: rgba(99, 102, 241, 0.05); }
+  .vblock.lang-start {
+    border: 1.5px solid rgba(99, 102, 241, 0.65); border-bottom-style: dashed;
+    background: linear-gradient(180deg, rgba(99, 102, 241, 0.16), rgba(99, 102, 241, 0.04));
+    border-radius: 10px 10px 4px 4px;
+  }
+  .vblock.lang-end {
+    border: 1.5px solid rgba(99, 102, 241, 0.65); border-top-style: dashed;
+    background: linear-gradient(0deg, rgba(99, 102, 241, 0.16), rgba(99, 102, 241, 0.04));
+    border-radius: 4px 4px 10px 10px; padding: 7px 11px;
+  }
+  .vblock.in-stealth { margin-left: 16px; border-left: 3px solid #a855f7; background: rgba(168, 85, 247, 0.05); }
+  .vblock.st-start {
+    border: 1.5px solid rgba(168, 85, 247, 0.65); border-bottom-style: dashed;
+    background: linear-gradient(180deg, rgba(168, 85, 247, 0.16), rgba(168, 85, 247, 0.04));
+    border-radius: 10px 10px 4px 4px;
+  }
+  .vblock.st-mid {
+    border: 1.5px dashed rgba(168, 85, 247, 0.7); background: rgba(168, 85, 247, 0.12);
+    border-radius: 6px; padding: 6px 11px; margin-left: 8px;
+  }
+  .vblock.st-end {
+    border: 1.5px solid rgba(168, 85, 247, 0.65); border-top-style: dashed;
+    background: linear-gradient(0deg, rgba(168, 85, 247, 0.16), rgba(168, 85, 247, 0.04));
+    border-radius: 4px 4px 10px 10px; padding: 7px 11px;
+  }
+  .vblock.lang-end .vblock-head, .vblock.st-mid .vblock-head, .vblock.st-end .vblock-head { padding-bottom: 0; border-bottom: 0; }
+  .pv-frame-stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: stretch; overflow: hidden; }
+  .pv-frame-stage.pwa-sim { padding: 10px; background: #0a0d14; border-radius: 10px; border: 1px solid var(--border); }
+  .pv-frame-stage.pwa-sim iframe#previewFrame {
+    width: 412px; max-width: 100%; border-radius: 26px; border: 6px solid #2b3345;
+    box-shadow: 0 14px 36px rgba(0,0,0,0.65);
+  }
+  .pv-toc-panel {
+    display: none; flex-direction: column; gap: 3px; max-height: 210px; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px; flex-shrink: 0;
+  }
+  .pv-toc-panel.open { display: flex; }
+  .pv-toc-item {
+    font-size: 11.5px; color: var(--muted); padding: 3px 7px; border-radius: 5px; cursor: pointer;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; border: 0; background: transparent; text-align: left;
+  }
+  .pv-toc-item:hover { background: rgba(56,189,248,0.14); color: #fff; }
+
   .drag-grip {
     display: inline-flex; align-items: center; justify-content: center; padding: 2px 5px;
     color: var(--muted); cursor: grab; user-select: none; font-size: 13px; border-radius: 4px;
@@ -533,12 +577,17 @@
           <option value="custom">自訂解鎖金鑰</option>
         </select>
         <button class="btn small" id="pvInspectBtn" title="點擊預覽區塊跳轉至對應積木"><span class="ico-svg" data-svg="crosshair"></span>選取積木</button>
-        <button class="btn small" id="pvReloadBtn" title="重新載入預覽畫面"><span class="ico-svg" data-svg="refreshLg"></span>重整</button>
+        <button class="btn small" id="pvTocBtn" title="展開／收合文章目錄 (TOC)"><span class="ico-svg" data-svg="docIcon"></span>目錄</button>
+        <button class="btn small" id="pvPwaBtn" title="切換 PWA 行動視窗測試模式">PWA 測試</button>
+        <button class="btn small" id="pvReloadBtn" title="重新載入預覽並保持捲動位置"><span class="ico-svg" data-svg="refreshLg"></span>重整</button>
         <button class="btn small" id="pvThemeBtn">深／淺主題</button>
       </div>
       <div class="pv-key-checks" id="pvKeyChecks" style="display:none;"></div>
     </div>
-    <iframe id="previewFrame" src="/preview-frame" title="Live Site Preview"></iframe>
+    <div class="pv-toc-panel" id="pvTocPanel"></div>
+    <div class="pv-frame-stage" id="pvFrameStage">
+      <iframe id="previewFrame" src="/preview-frame" title="Live Site Preview"></iframe>
+    </div>
   </section>
 </div>
 
@@ -631,6 +680,8 @@ let mdEditorMode = "blocks";
 let parsedBlocks = [];
 let selectedBlockIdx = -1;
 let pvInspectOn = false;
+let previewPwaMode = false;
+let pendingRestoreScrollY = 0;
 let activeFilter = "all";
 let isDirty = false;
 let previewReady = false;
@@ -849,10 +900,10 @@ function createDefaultBlocksForType(type) {
   ];
   if (type === "tabs") return [{ type: "tabs", group: "tab-group-1", endClass: "md-tab-end", panels: [{ title: "分頁一", body: "分頁一內容..." }, { title: "分頁二", body: "分頁二內容..." }] }];
   if (type === "details") return [{ type: "details", title: "點擊展開詳細說明", body: "詳細內容..." }];
-  if (type === "lang") return [{ type: "lang", spec: "ja", body: "日本語テキスト" }];
+  if (type === "lang") return [{ type: "lang_start", spec: "ja" }, { type: "text", text: "日本語テキスト" }, { type: "lang_end" }];
   if (type === "vertical") return [{ type: "vertical", indent: true, body: "直書內容..." }];
   if (type === "secret") return [{ type: "secret", key: "KEY_01", cover: "ENCRYPTED DATA", body: "機密內容...", indent: "" }];
-  if (type === "stealth") return [{ type: "stealth", key: "KEY_01", cover: "表面偽裝文字", body: "真實內容...", indent: "" }];
+  if (type === "stealth") return [{ type: "stealth_start", key: "KEY_01" }, { type: "text", text: "表面偽裝文字" }, { type: "stealth_mid" }, { type: "text", text: "真實內容..." }, { type: "stealth_end" }];
   return [{ type: "text", text: "" }];
 }
 
@@ -884,6 +935,8 @@ function insertPaletteTypeAt(type, insertIdx = -1) {
   parsedBlocks.splice(pos, 0, ...newBlocks);
   selectedBlockIdx = pos;
   syncFromVisualBlocks(pos, `已新增：${BLOCK_META[newBlocks[0].type]?.[0] || "積木"} #${pos + 1}`, true);
+  const addedCard = vbMount.querySelector(`[data-block-card="${pos}"]`);
+  if (addedCard) scrollCardIntoViewSmart(addedCard);
   toast(`已插入至 #${pos + 1}`);
 }
 
@@ -1205,7 +1258,9 @@ function parseMdToBlocks(mdText) {
       }
     } else if (t === "highlight") {
       blocks.push({ type: "highlight_start", badge: (best.m[2] || "").trim() });
-      blocks.push(...parseMdToBlocks(best.m[3]));
+      const hInd = best.m[1] || "";
+      const hBody = hInd ? best.m[3].split("\n").map((l) => l.startsWith(hInd) ? l.slice(hInd.length) : l).join("\n") : best.m[3];
+      blocks.push(...parseMdToBlocks(hBody));
       blocks.push({ type: "highlight_end" });
     } else if (t === "figure") {
       const fa = parseAttrs(raw.match(/<figure\b([^>]*)>/i)?.[1] || "");
@@ -1258,14 +1313,40 @@ function parseMdToBlocks(mdText) {
       for (let i = 0; i < count; i++) panels.push({ title: btnTitles[i] || `分頁 ${i + 1}`, body: panelBodies[i] || "" });
       blocks.push({ type: "tabs", group: grp, endClass: endCls, syncFalse, panels });
     } else if (t === "secret") {
-      blocks.push({ type: "secret", indent: best.m[1] || "", key: best.m[2].trim(), cover: best.m[3] || "ENCRYPTED DATA", body: best.m[4].replace(/\n$/, "") });
+      const ind = best.m[1] || "";
+      const ded = (s) => ind ? s.split("\n").map((l) => l.startsWith(ind) ? l.slice(ind.length) : l).join("\n") : s;
+      blocks.push({ type: "secret", key: best.m[2].trim(), cover: best.m[3] || "ENCRYPTED DATA", body: ded(best.m[4].replace(/\n$/, "")) });
     } else if (t === "stealth") {
-      const parts = best.m[3].split(/\n[ \t]*---\n/);
-      blocks.push({ type: "stealth", indent: best.m[1] || "", key: best.m[2].trim(), cover: (parts[0] || "").trim(), body: (parts.slice(1).join("\n---\n") || "").replace(/\n$/, "") });
+      const ind = best.m[1] || "";
+      const ded = (s) => ind ? s.split("\n").map((l) => l.startsWith(ind) ? l.slice(ind.length) : l).join("\n") : s;
+      const cleanInner = ded(best.m[3].replace(/\n$/, ""));
+      const parts = cleanInner.split(/\n[ \t]*---[ \t]*\n/);
+      const coverPart = (parts[0] || "").trim();
+      const realPart = (parts.slice(1).join("\n---\n") || "").trim();
+      if (!coverPart.includes("\n") && !realPart.includes("\n")) {
+        blocks.push({ type: "stealth", key: best.m[2].trim(), cover: coverPart, body: realPart });
+      } else {
+        blocks.push({ type: "stealth_start", key: best.m[2].trim() });
+        blocks.push(...parseMdToBlocks(coverPart));
+        blocks.push({ type: "stealth_mid" });
+        blocks.push(...parseMdToBlocks(realPart));
+        blocks.push({ type: "stealth_end" });
+      }
     } else if (t === "details") {
-      blocks.push({ type: "details", indent: best.m[1] || "", title: best.m[2].trim(), body: best.m[3].replace(/\n$/, "") });
+      const ind = best.m[1] || "";
+      const ded = (s) => ind ? s.split("\n").map((l) => l.startsWith(ind) ? l.slice(ind.length) : l).join("\n") : s;
+      blocks.push({ type: "details", title: best.m[2].trim(), body: ded(best.m[3].replace(/\n$/, "")) });
     } else if (t === "lang") {
-      blocks.push({ type: "lang", indent: best.m[1] || "", spec: best.m[2].trim(), body: best.m[3].replace(/\n$/, "") });
+      const ind = best.m[1] || "";
+      const ded = (s) => ind ? s.split("\n").map((l) => l.startsWith(ind) ? l.slice(ind.length) : l).join("\n") : s;
+      const bodyStr = ded(best.m[3].replace(/\n$/, "")).trim();
+      if (!bodyStr.includes("\n")) {
+        blocks.push({ type: "lang", spec: best.m[2].trim(), body: bodyStr });
+      } else {
+        blocks.push({ type: "lang_start", spec: best.m[2].trim() });
+        blocks.push(...parseMdToBlocks(bodyStr));
+        blocks.push({ type: "lang_end" });
+      }
     } else if (t === "vertical") {
       const openAttrs = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "");
       const body = raw.replace(/^<div\b[^>]*>/i, "").replace(/<\/div>$/i, "").trim();
@@ -1279,7 +1360,10 @@ function parseMdToBlocks(mdText) {
 function serializeBlock(b) {
   const ind = b.indent || "";
   if (b.type === "highlight_start") return `:::highlight${b.badge ? `[${b.badge}]` : ""}`;
-  if (b.type === "highlight_end") return `:::`;
+  if (b.type === "lang_start") return `:::lang[${b.spec || "ja"}]`;
+  if (b.type === "stealth_start") return `:::stealth[${b.key || "KEY_01"}]`;
+  if (b.type === "stealth_mid") return `---`;
+  if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end") return `:::`;
   if (b.type === "text") return b.text || "";
   if (b.type === "figure") {
     const clsAttr = b.cls ? ` class="${b.cls}"` : "";
@@ -1313,29 +1397,29 @@ function serializeBlock(b) {
     const divs = panels.map((p, i) => `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${syncAttr}${i > 0 ? ' style="display:none;"' : ' style="display:block;"'}>\n\n${p.body}\n\n</div>`).join("\n\n");
     return `<div class="tab-buttons">\n${btns}\n</div>\n\n${divs}\n\n<div class="${b.endClass || "md-tab-end"}"></div>`;
   }
-  if (b.type === "secret") return `${ind}:::secret[${b.key || "KEY_01"}] "${b.cover || "ENCRYPTED DATA"}"\n${b.body || ""}\n${ind}:::`;
-  if (b.type === "stealth") return `${ind}:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n${ind}---\n${b.body || ""}\n${ind}:::`;
-  if (b.type === "details") return `${ind}:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n${ind}:::`;
-  if (b.type === "lang") return `${ind}:::lang[${b.spec || "ja"}]\n${b.body || ""}\n${ind}:::`;
+  if (b.type === "secret") return `:::secret[${b.key || "KEY_01"}] "${b.cover || "ENCRYPTED DATA"}"\n${b.body || ""}\n:::`;
+  if (b.type === "stealth") return `:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n---\n${b.body || ""}\n:::`;
+  if (b.type === "details") return `:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n:::`;
+  if (b.type === "lang") return `:::lang[${b.spec || "ja"}]\n${b.body || ""}\n:::`;
   if (b.type === "vertical") return `<div class="vertical-wrapper"${b.indent === false ? ' data-indent="false"' : ""}>\n\n${b.body || ""}\n\n</div>`;
   return "";
 }
 
 function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
   const out = [];
-  let hlDepth = 0;
+  let wrapDepth = 0;
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
     const s = serializeBlock(b);
     if (!s) continue;
-    const isStart = b.type === "highlight_start";
-    const isEnd = b.type === "highlight_end";
-    if (isEnd) hlDepth = Math.max(0, hlDepth - 1);
-    if (withPreviewAnchors && hlDepth === 0 && !isEnd && !b.indent) {
+    const isStart = b.type === "highlight_start" || b.type === "lang_start" || b.type === "stealth_start";
+    const isEnd = b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end";
+    if (isEnd) wrapDepth = Math.max(0, wrapDepth - 1);
+    if (withPreviewAnchors && wrapDepth === 0 && !isEnd && b.type !== "stealth_mid") {
       out.push(`<div class="pv-block-anchor" data-block-idx="${i}"></div>`);
     }
     out.push(s);
-    if (isStart) hlDepth++;
+    if (isStart) wrapDepth++;
   }
   return out.join("\n\n") + "\n";
 }
@@ -1364,6 +1448,11 @@ const BLOCK_META = {
   tabs: ["Tab 分頁（含 .md-tab-end）", "tabs", "sysControl"],
   highlight_start: ["高光區塊・開始", "hl", "pinSmall"],
   highlight_end: ["高光區塊・結束 (:::)", "hl", "endMarker"],
+  lang_start: ["語系區塊・開始", "tabs", "textScale"],
+  lang_end: ["語系區塊・結束 (:::)", "tabs", "endMarker"],
+  stealth_start: ["無痕偽裝・開始（偽裝區）", "secret", "secretPinSmall"],
+  stealth_mid: ["無痕偽裝・分隔線 (---) 以下為真實內容", "secret", "endMarker"],
+  stealth_end: ["無痕偽裝・結束 (:::)", "secret", "endMarker"],
   secret: ["機密區塊", "secret", "lockSm"],
   stealth: ["無痕偽裝區塊", "secret", "secretPinSmall"],
   details: ["摺疊區塊", "", "detailsArrow"],
@@ -1395,18 +1484,30 @@ function renderVisualBlocks() {
     mount.innerHTML = '<div style="font-size:12px;color:var(--muted);padding:18px;text-align:center;">目前尚無內容區塊，請從左側「積木面板」拖曳或點擊加入。</div>';
     return;
   }
-  let hlDepth = 0;
+  const wrapStack = [];
   mount.innerHTML = parsedBlocks.map((b, i) => {
     const [label, bCls, icoKey] = BLOCK_META[b.type] || ["區塊", "", "docIcon"];
     let wrapCls = "";
-    if (b.type === "highlight_start") { wrapCls = " hl-start"; hlDepth++; }
-    else if (b.type === "highlight_end") { hlDepth = Math.max(0, hlDepth - 1); wrapCls = " hl-end"; }
-    else if (hlDepth > 0) wrapCls = " in-highlight";
+    if (b.type === "highlight_start") { wrapCls = " hl-start"; wrapStack.push("hl"); }
+    else if (b.type === "lang_start") { wrapCls = " lang-start"; wrapStack.push("lang"); }
+    else if (b.type === "stealth_start") { wrapCls = " st-start"; wrapStack.push("st"); }
+    else if (b.type === "stealth_mid") { wrapCls = " st-mid"; }
+    else if (b.type === "highlight_end") { if (wrapStack[wrapStack.length - 1] === "hl") wrapStack.pop(); wrapCls = " hl-end"; }
+    else if (b.type === "lang_end") { if (wrapStack[wrapStack.length - 1] === "lang") wrapStack.pop(); wrapCls = " lang-end"; }
+    else if (b.type === "stealth_end") { if (wrapStack[wrapStack.length - 1] === "st") wrapStack.pop(); wrapCls = " st-end"; }
+    else if (wrapStack.length) {
+      const top = wrapStack[wrapStack.length - 1];
+      wrapCls = top === "hl" ? " in-highlight" : (top === "lang" ? " in-lang" : " in-stealth");
+    }
 
     let bodyHtml = "";
     if (b.type === "highlight_start") {
       bodyHtml = `<div class="field"><label>高光標籤與到期（如 UPDATED:2026-11-28 或 NEW:2026-12-31|EXPIRE）</label><input class="inp" data-vb-i="${i}" data-vb-k="badge" value="${esc(b.badge)}" /></div>`;
-    } else if (b.type === "highlight_end") {
+    } else if (b.type === "lang_start") {
+      bodyHtml = `<div class="field"><label>語系設定（如 ja、en、zh|no-format）</label><input class="inp" data-vb-i="${i}" data-vb-k="spec" value="${esc(b.spec)}" /></div>`;
+    } else if (b.type === "stealth_start") {
+      bodyHtml = `<div class="field"><label>解鎖金鑰 ID</label><input class="inp" list="knownKeysList" data-vb-i="${i}" data-vb-k="key" value="${esc(b.key)}" /></div>`;
+    } else if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_mid" || b.type === "stealth_end") {
       bodyHtml = "";
     } else if (b.type === "text") {
       const quickBtns = INLINE_TOOLS.map((t, ti) => `<button type="button" data-inline-i="${i}" data-inline-ti="${ti}">${esc(t.label)}</button>`).join("");
@@ -1686,16 +1787,34 @@ function syncRowThumbnail(el, srcVal) {
   if (img) img.src = resolveMediaPreviewSrc(srcVal);
 }
 
-function selectVisualBlock(idx, scrollToCard = false) {
+function scrollCardIntoViewSmart(card) {
+  const mainCol = document.querySelector(".col-main");
+  if (!card || !mainCol) return;
+  const cRect = card.getBoundingClientRect();
+  const mRect = mainCol.getBoundingClientRect();
+  const relTop = cRect.top - mRect.top + mainCol.scrollTop;
+  if (cRect.height > mRect.height - 28) {
+    mainCol.scrollTo({ top: Math.max(0, relTop - 12), behavior: "smooth" });
+  } else if (cRect.top < mRect.top + 12) {
+    mainCol.scrollTo({ top: Math.max(0, relTop - 16), behavior: "smooth" });
+  } else if (cRect.bottom > mRect.bottom - 16) {
+    mainCol.scrollTo({ top: Math.max(0, relTop - (mRect.height - cRect.height) + 16), behavior: "smooth" });
+  }
+}
+
+function selectVisualBlock(idx, scrollToCard = true, jumpPreview = true) {
   if (idx < 0 || idx >= parsedBlocks.length) return;
   if (selectedBlockIdx !== idx) {
     selectedBlockIdx = idx;
     renderVisualBlocks();
   }
-  if (scrollToCard) {
-    const card = vbMount.querySelector(`[data-block-card="${idx}"]`);
-    if (card) {
-      card.scrollIntoView({ behavior: "smooth", block: "start" });
+  const card = vbMount.querySelector(`[data-block-card="${idx}"]`);
+  if (scrollToCard && card) scrollCardIntoViewSmart(card);
+  if (jumpPreview && previewReady) {
+    const frame = $("previewFrame");
+    const lbl = BLOCK_META[parsedBlocks[idx]?.type]?.[0] || "積木";
+    if (frame && frame.contentWindow) {
+      frame.contentWindow.postMessage({ type: "scroll-to-block", blockIdx: idx, label: `定位：${lbl} #${idx + 1}` }, window.location.origin);
     }
   }
 }
@@ -1731,7 +1850,7 @@ vbMount.addEventListener("click", (e) => {
   if (!btn) {
     const card = e.target.closest("[data-block-card]");
     if (card && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
-      selectVisualBlock(Number(card.dataset.blockCard), false);
+      selectVisualBlock(Number(card.dataset.blockCard), true, true);
     }
     return;
   }
@@ -1877,6 +1996,8 @@ function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
   frame.contentWindow.postMessage({
     type: "render-preview",
     theme: previewTheme,
+    pwaMode: previewPwaMode,
+    restoreScrollY: pendingRestoreScrollY,
     keyMode: $("pvKeyMode").value,
     unlockedKeys: Array.from(unlockedCustomKeys),
     relPath: currentItem.rel_path,
@@ -1889,6 +2010,7 @@ function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
     activeActionLabel,
     statusTags: (treeData && treeData.status_tags) || {},
   }, window.location.origin);
+  pendingRestoreScrollY = 0;
 }
 
 window.addEventListener("message", async (ev) => {
@@ -1903,8 +2025,18 @@ window.addEventListener("message", async (ev) => {
     if (!Number.isNaN(idx) && idx >= 0) {
       if (mdEditorMode !== "blocks") setMdMode("blocks");
       $("mdSection").classList.remove("collapsed");
-      selectVisualBlock(idx, true);
+      selectVisualBlock(idx, true, false);
       toast(`已跳轉並選取積木 #${idx + 1}`);
+    }
+  } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "toc-update") {
+    const headings = ev.data.headings || [];
+    const panel = $("pvTocPanel");
+    if (!headings.length) {
+      panel.innerHTML = '<div style="font-size:11.5px;color:var(--muted);">目前文章尚無標題</div>';
+    } else {
+      panel.innerHTML = headings.map((h) =>
+        `<button type="button" class="pv-toc-item" style="padding-left:${6 + (h.level - 1) * 12}px;" data-toc-id="${esc(h.id)}" data-toc-bidx="${h.blockIdx}">${esc(h.text)}</button>`
+      ).join("");
     }
   } else if (ev.data && ev.data.type === "azu-reconnected") {
     await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
@@ -2026,7 +2158,35 @@ $("pvKeyMode").addEventListener("change", () => {
   $("pvKeyChecks").style.display = $("pvKeyMode").value === "custom" ? "flex" : "none";
   pushPreview(-1, "切換金鑰預覽模式");
 });
-$("pvReloadBtn").addEventListener("click", () => { previewReady = false; $("previewFrame").src = "/preview-frame?t=" + Date.now(); toast("已重新載入主站預覽"); });
+$("pvReloadBtn").addEventListener("click", () => {
+  try { pendingRestoreScrollY = $("previewFrame").contentWindow.scrollY || 0; } catch { pendingRestoreScrollY = 0; }
+  previewReady = false;
+  $("previewFrame").src = "/preview-frame?t=" + Date.now();
+  toast("已重新載入預覽並保持捲動位置");
+});
+$("pvPwaBtn").addEventListener("click", () => {
+  previewPwaMode = !previewPwaMode;
+  $("pvPwaBtn").classList.toggle("active-mode", previewPwaMode);
+  $("pvFrameStage").classList.toggle("pwa-sim", previewPwaMode);
+  pushPreview(-1, previewPwaMode ? "已切換為 PWA 行動測試模式" : "已切回桌面預覽模式");
+});
+$("pvTocBtn").addEventListener("click", () => {
+  const open = $("pvTocPanel").classList.toggle("open");
+  $("pvTocBtn").classList.toggle("active-mode", open);
+});
+$("pvTocPanel").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-toc-id]");
+  if (!btn) return;
+  const frame = $("previewFrame");
+  if (frame && frame.contentWindow) {
+    frame.contentWindow.postMessage({ type: "scroll-to-heading", headingId: btn.dataset.tocId }, window.location.origin);
+  }
+  const bidx = Number(btn.dataset.tocBidx);
+  if (!Number.isNaN(bidx) && bidx >= 0) {
+    if (mdEditorMode !== "blocks") setMdMode("blocks");
+    selectVisualBlock(bidx, true, false);
+  }
+});
 $("pvThemeBtn").addEventListener("click", () => { previewTheme = previewTheme === "dark" ? "light" : "dark"; pushPreview(-1, "切換預覽主題"); });
 
 $("expandTreeBtn").addEventListener("click", () => { collapsedPaths.clear(); renderTree(); });
