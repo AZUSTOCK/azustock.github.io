@@ -234,6 +234,36 @@
     display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, opacity .15s;
   }
   .vblock.dragging-card { opacity: 0.4; }
+  .vblock.selected-block {
+    border-color: var(--accent) !important;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.28);
+  }
+  .vblock-head { cursor: grab; }
+  .vblock-head:active { cursor: grabbing; }
+  .sel-hint-pill {
+    font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 999px;
+    background: rgba(56,189,248,0.22); color: #7dd3fc; border: 1px solid rgba(56,189,248,0.5);
+  }
+  .picker-tabs { display: flex; gap: 6px; margin-bottom: 12px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+  .picker-folder-title {
+    font-size: 11.5px; font-weight: 700; color: #a5b4fc; margin: 10px 0 6px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+  .picker-card {
+    position: relative; border-radius: 8px; overflow: hidden; border: 2px solid var(--border);
+    background: var(--field); cursor: pointer; transition: border-color .15s, transform .12s;
+  }
+  .picker-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+  .picker-card.is-ori { opacity: .65; border-color: rgba(168,85,247,0.55); cursor: not-allowed; }
+  .picker-card img { width: 100%; height: 76px; object-fit: cover; display: block; background: #0c1017; }
+  .picker-card .cap { padding: 4px 6px; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .crop-canvas-wrap {
+    position: relative; background: #090c12; border: 1px solid var(--border); border-radius: 8px;
+    display: flex; align-items: center; justify-content: center; overflow: hidden; min-height: 240px; max-height: 360px;
+  }
+  #cropCanvas { max-width: 100%; max-height: 350px; cursor: crosshair; display: block; }
+
   .vblock.drop-before { border-top: 3px solid var(--accent); }
   .vblock.drop-after { border-bottom: 3px solid var(--accent); }
   .vblock.in-highlight { margin-left: 16px; border-left: 3px solid #f59e0b; background: rgba(245, 158, 11, 0.045); }
@@ -408,7 +438,7 @@
                 <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
                 <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
                 <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
-                <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><input class="inp" id="f_cover" placeholder="cover.webp" /></div>
+                <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_cover" placeholder="cover.webp" style="flex:1;" /><button type="button" class="btn small" id="pickCoverBtn">選圖／製圖</button></div></div>
               </div>
             </div>
           </section>
@@ -502,6 +532,7 @@
           <option value="unlocked">全部解鎖</option>
           <option value="custom">自訂解鎖金鑰</option>
         </select>
+        <button class="btn small" id="pvInspectBtn" title="點擊預覽區塊跳轉至對應積木"><span class="ico-svg" data-svg="crosshair"></span>選取積木</button>
         <button class="btn small" id="pvReloadBtn" title="重新載入預覽畫面"><span class="ico-svg" data-svg="refreshLg"></span>重整</button>
         <button class="btn small" id="pvThemeBtn">深／淺主題</button>
       </div>
@@ -525,6 +556,67 @@
   </div>
 </div>
 
+<!-- Media Picker & Crop/WebP Wizard Modal -->
+<div class="modal-bg" id="mediaPickerModal">
+  <div class="modal-box" style="max-width:780px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <h3 style="margin:0;font-size:15px;color:var(--accent);">圖片選擇器與裁切製圖精靈</h3>
+      <button type="button" class="btn small" id="closePickerBtn"><span class="ico-svg" data-svg="closeX"></span>關閉</button>
+    </div>
+    <div class="picker-tabs">
+      <button type="button" class="btn small active-mode" id="pickerTabBrowse"><span class="ico-svg" data-svg="folderOpen"></span>資料夾圖片庫（依子資料夾分類）</button>
+      <button type="button" class="btn small" id="pickerTabCrop"><span class="ico-svg" data-svg="zoomIcon"></span>匯入新圖・裁切縮放與 WebP 轉檔</button>
+    </div>
+
+    <!-- Tab 1: Browse by subfolder -->
+    <div id="pickerBrowsePane">
+      <input class="search" id="pickerSearch" placeholder="篩選檔名或子資料夾..." style="margin-bottom:8px;" />
+      <div id="pickerFoldersMount" style="max-height:56vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+
+    <!-- Tab 2: Import + Crop/Resize + convert_webp.py -->
+    <div id="pickerCropPane" style="display:none;flex-direction:column;gap:10px;">
+      <div class="dropzone" id="cropDropzone" style="margin-bottom:0;">
+        <span>拖曳本機圖片到此，或點擊挑選要裁切／縮放的來源圖</span>
+        <div>
+          <input type="file" id="cropFileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp" style="display:none;" />
+          <button type="button" class="btn small primary" id="cropPickFileBtn">選擇來源圖片</button>
+        </div>
+      </div>
+      <div class="crop-canvas-wrap">
+        <canvas id="cropCanvas"></canvas>
+        <div id="cropEmptyHint" style="color:var(--muted);font-size:12px;">尚未載入圖片；載入後可在畫布上拖曳框選裁切範圍</div>
+      </div>
+      <div class="grid-3">
+        <div class="field"><label>目標子資料夾（留空=文章根目錄）</label><input class="inp" id="cropSubfolder" placeholder="如 clothing" /></div>
+        <div class="field"><label>自訂檔名（不含副檔名）</label><input class="inp" id="cropStem" placeholder="如 normal" /></div>
+        <div class="field"><label>裁切比例預設</label>
+          <select class="sel" id="cropAspect">
+            <option value="free">自由框選</option>
+            <option value="1">1:1（正方形）</option>
+            <option value="0.5625">9:16（直向立繪）</option>
+            <option value="1.7778">16:9（橫向寬幅）</option>
+            <option value="1.3333">4:3</option>
+            <option value="0.75">3:4</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="field"><label>輸出最大寬度 px（留空=原尺寸）</label><input class="inp" id="cropMaxW" type="number" placeholder="如 1200" /></div>
+        <label class="toggle" style="align-self:end;"><input type="checkbox" id="cropConvertWebp" checked /> 存 PNG 並轉為 .webp</label>
+        <label class="toggle" style="align-self:end;"><input type="checkbox" id="cropAsOri" /> 存為 _ori_ 原圖（不轉檔）</label>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="cropInfoText" style="font-size:11.5px;color:var(--muted);"></span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn small" id="cropResetBtn">重設裁切框</button>
+          <button type="button" class="btn primary" id="cropApplyBtn" disabled>儲存 PNG 並套用</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div class="toast" id="toast"></div>
 
 <script>
@@ -537,6 +629,8 @@ let draftDetail = null;
 let draftMd = null;
 let mdEditorMode = "blocks";
 let parsedBlocks = [];
+let selectedBlockIdx = -1;
+let pvInspectOn = false;
 let activeFilter = "all";
 let isDirty = false;
 let previewReady = false;
@@ -637,22 +731,6 @@ function resolveMediaPreviewSrc(rawSrc) {
   return "/media/" + encodeURI((rel ? rel + "/" : "") + clean);
 }
 
-function folderImageSelectOptions(currentSrc) {
-  const media = ((currentItem && currentItem.media) || []).filter((m) => !m.is_ori);
-  const norm = String(currentSrc || "").trim();
-  const seen = new Set();
-  const opts = ['<option value="">-- 選擇資料夾圖檔 --</option>'];
-  for (const m of media) {
-    const val = "./" + m.webp_name;
-    if (seen.has(val)) continue;
-    seen.add(val);
-    opts.push(`<option value="${esc(val)}" ${norm === val ? "selected" : ""}>${esc(m.webp_name)}${m.pending_webp ? " (待轉)" : ""}</option>`);
-  }
-  if (norm && !seen.has(norm)) {
-    opts.push(`<option value="${esc(norm)}" selected>${esc(norm)} (自訂)</option>`);
-  }
-  return opts.join("");
-}
 
 /* ---- Sidebar Collapse & Mode Switch ---- */
 function setSidebarMode(mode) {
@@ -799,10 +877,14 @@ function insertPaletteTypeAt(type, insertIdx = -1) {
   }
   const newBlocks = createDefaultBlocksForType(type);
   if (mdEditorMode !== "blocks") setMdMode("blocks");
-  const pos = (insertIdx >= 0 && insertIdx <= parsedBlocks.length) ? insertIdx : parsedBlocks.length;
+  let pos = insertIdx;
+  if (pos < 0 || pos > parsedBlocks.length) {
+    pos = (selectedBlockIdx >= 0 && selectedBlockIdx < parsedBlocks.length) ? selectedBlockIdx + 1 : parsedBlocks.length;
+  }
   parsedBlocks.splice(pos, 0, ...newBlocks);
+  selectedBlockIdx = pos;
   syncFromVisualBlocks(pos, `已新增：${BLOCK_META[newBlocks[0].type]?.[0] || "積木"} #${pos + 1}`, true);
-  toast("已插入積木區塊");
+  toast(`已插入至 #${pos + 1}`);
 }
 
 $("paletteList").addEventListener("dragstart", (e) => {
@@ -813,7 +895,7 @@ $("paletteList").addEventListener("dragstart", (e) => {
 });
 $("paletteList").addEventListener("click", (e) => {
   const item = e.target.closest("[data-palette-type]");
-  if (item) insertPaletteTypeAt(item.dataset.paletteType, parsedBlocks.length);
+  if (item) insertPaletteTypeAt(item.dataset.paletteType, -1);
 });
 
 /* ---- Tree (with User Folder & Doc SVGs) ---- */
@@ -1289,14 +1371,22 @@ const BLOCK_META = {
   vertical: ["直書容器", "", "textScale"],
 };
 
-const INLINE_SNIPPETS = [
-  ["||防雷||", "||防雷文字||"],
-  ["^^注音^^", "^^漢字(かんじ)^^"],
-  ["++高光++", "++[NEW]高光文字++"],
-  ["++KEY++", "++[KEY:KEY_01]解鎖文字++"],
-  ["!!機密!!", '!![KEY_01] "LOCKED" 機密文字 !!'],
-  ["??偽裝??", '??[KEY_01] "偽裝文字" 真實文字 ??'],
-  ["{#錨點}", " {#custom-anchor}"],
+const INLINE_TOOLS = [
+  { label: "粗體", pre: "**", suf: "**", ph: "粗體文字" },
+  { label: "斜體", pre: "*", suf: "*", ph: "斜體文字" },
+  { label: "刪除線", pre: "~~", suf: "~~", ph: "刪除文字" },
+  { label: "行內碼", pre: "`", suf: "`", ph: "code" },
+  { label: "連結", pre: "[", suf: "](https://)", ph: "連結文字" },
+  { label: "<br />", pre: "<br />", suf: "", ph: "", insertOnly: true },
+  { label: "分割線", pre: "\n\n---\n\n", suf: "", ph: "", insertOnly: true },
+  { label: "引言", pre: "> ", suf: "", ph: "引言內容" },
+  { label: "||防雷||", pre: "||", suf: "||", ph: "防雷文字" },
+  { label: "^^注音^^", pre: "^^", suf: "(かんじ)^^", ph: "漢字" },
+  { label: "++高光++", pre: "++[NEW]", suf: "++", ph: "高光文字" },
+  { label: "++KEY++", pre: "++[KEY:KEY_01]", suf: "++", ph: "解鎖文字" },
+  { label: "!!機密!!", pre: '!![KEY_01] "LOCKED" ', suf: " !!", ph: "機密文字" },
+  { label: "??偽裝??", pre: '??[KEY_01] "偽裝文字" ', suf: " ??", ph: "真實文字" },
+  { label: "{#錨點}", pre: " {#", suf: "}", ph: "custom-anchor" },
 ];
 
 function renderVisualBlocks() {
@@ -1319,14 +1409,14 @@ function renderVisualBlocks() {
     } else if (b.type === "highlight_end") {
       bodyHtml = "";
     } else if (b.type === "text") {
-      const quickBtns = INLINE_SNIPPETS.map(([lbl, sn]) => `<button type="button" data-inline-i="${i}" data-inline-sn="${esc(sn)}">${esc(lbl)}</button>`).join("");
+      const quickBtns = INLINE_TOOLS.map((t, ti) => `<button type="button" data-inline-i="${i}" data-inline-ti="${ti}">${esc(t.label)}</button>`).join("");
       bodyHtml = `<div class="inline-bar">${quickBtns}</div><textarea class="ta compact" data-vb-i="${i}" data-vb-k="text">${esc(b.text)}</textarea>`;
     } else if (b.type === "figure") {
       bodyHtml = `
         <div class="gal-row" style="grid-template-columns:44px 1fr;">
           <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(b.src))}" alt="" />
           <div class="gal-fields">
-            <select class="sel" data-vb-i="${i}" data-vb-k="src">${folderImageSelectOptions(b.src)}</select>
+            <button type="button" class="btn small" data-open-picker="block:${i}">選圖／製圖</button>
             <input class="inp" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" placeholder="./basic.webp" />
             <select class="sel" data-vb-i="${i}" data-vb-k="cls">
               <option value="" ${!b.cls ? "selected" : ""}>一般置中</option>
@@ -1344,7 +1434,7 @@ function renderVisualBlocks() {
         <div class="gal-row" style="grid-template-columns:44px 1fr;">
           <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(b.src))}" alt="" />
           <div class="gal-fields">
-            <select class="sel" data-vb-i="${i}" data-vb-k="src">${folderImageSelectOptions(b.src)}</select>
+            <button type="button" class="btn small" data-open-picker="block:${i}">選圖／製圖</button>
             <input class="inp" data-vb-i="${i}" data-vb-k="src" value="${esc(b.src)}" placeholder="./image.webp" />
             <select class="sel" data-vb-i="${i}" data-vb-k="attr">
               <option value="" ${!b.attr ? "selected" : ""}>一般置中</option>
@@ -1362,7 +1452,7 @@ function renderVisualBlocks() {
           <span class="drag-grip" title="拖曳調整圖庫順序">⠿</span>
           <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(it.src))}" alt="" />
           <div class="gal-fields">
-            <select class="sel" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="src">${folderImageSelectOptions(it.src)}</select>
+            <button type="button" class="btn small" data-open-picker="gal:${i}:${gi}">選圖／製圖</button>
             <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="src" value="${esc(it.src)}" placeholder="./clothing/normal.webp" />
             <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="alt" value="${esc(it.alt)}" placeholder="alt" />
             <input class="inp" data-vb-i="${i}" data-vbg-i="${gi}" data-vbg-k="caption" value="${esc(it.caption)}" placeholder="figcaption" />
@@ -1452,12 +1542,15 @@ function renderVisualBlocks() {
         <textarea class="ta compact" data-vb-i="${i}" data-vb-k="body">${esc(b.body)}</textarea>`;
     }
 
+    const selCls = i === selectedBlockIdx ? " selected-block" : "";
+    const selPill = i === selectedBlockIdx ? '<span class="sel-hint-pill">已選取・新積木插於下方</span>' : "";
     return `
-      <div class="vblock${wrapCls}" data-block-card="${i}" draggable="true">
-        <div class="vblock-head">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span class="drag-grip" title="拖曳調整積木順序">⠿</span>
+      <div class="vblock${wrapCls}${selCls}" data-block-card="${i}">
+        <div class="vblock-head" draggable="true" data-block-head="${i}">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="drag-grip" title="拖曳標題列調整積木順序">⠿</span>
             <span class="vblock-badge ${bCls}">${svgIcon(icoKey)}<span>${esc(label)} #${i + 1}</span></span>
+            ${selPill}
           </div>
           <div class="vblock-actions">
             <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
@@ -1481,10 +1574,9 @@ function clearDropIndicators() {
 }
 
 vbMount.addEventListener("dragstart", (e) => {
-  // Don't hijack drag when selecting text inside inputs/textareas
-  if (["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) { e.preventDefault(); return; }
   const galRow = e.target.closest("[data-gal-drag]");
   if (galRow) {
+    if (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(e.target.tagName)) { e.preventDefault(); return; }
     e.stopPropagation();
     const [bi, gi] = galRow.dataset.galDrag.split(":").map(Number);
     dragState = { kind: "gal", blockIdx: bi, from: gi };
@@ -1492,11 +1584,13 @@ vbMount.addEventListener("dragstart", (e) => {
     e.dataTransfer.effectAllowed = "move";
     return;
   }
-  const card = e.target.closest("[data-block-card]");
-  if (card) {
-    const idx = Number(card.dataset.blockCard);
+  const head = e.target.closest("[data-block-head]");
+  if (head) {
+    if (e.target.closest("button")) { e.preventDefault(); return; }
+    const idx = Number(head.dataset.blockHead);
+    const card = head.closest("[data-block-card]");
     dragState = { kind: "block", from: idx };
-    card.classList.add("dragging-card");
+    if (card) card.classList.add("dragging-card");
     e.dataTransfer.setData("text/azu-block-reorder", String(idx));
     e.dataTransfer.effectAllowed = "move";
   }
@@ -1586,35 +1680,42 @@ vbMount.addEventListener("drop", (e) => {
 });
 
 /* ---- Visual Block Editing + Automatic Re-Parse ---- */
+function syncRowThumbnail(el, srcVal) {
+  const row = el && el.closest ? el.closest(".gal-row") : null;
+  const img = row && row.querySelector(".gal-thumb");
+  if (img) img.src = resolveMediaPreviewSrc(srcVal);
+}
+
+function selectVisualBlock(idx, scrollToCard = false) {
+  if (idx < 0 || idx >= parsedBlocks.length) return;
+  if (selectedBlockIdx !== idx) {
+    selectedBlockIdx = idx;
+    renderVisualBlocks();
+  }
+  if (scrollToCard) {
+    const card = vbMount.querySelector(`[data-block-card="${idx}"]`);
+    if (card) {
+      card.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+}
+
 function handleVisualBlockEdit(el, reparseUi = false) {
   const idx = Number(el.dataset.vbI);
   if (Number.isNaN(idx) || !parsedBlocks[idx]) return;
+  selectedBlockIdx = idx;
   const label = BLOCK_META[parsedBlocks[idx].type]?.[0] || "積木";
   if (el.dataset.vbgK) {
     const gi = Number(el.dataset.vbgI);
     parsedBlocks[idx].items[gi][el.dataset.vbgK] = el.value;
-    if (el.dataset.vbgK === "src") {
-      const row = el.closest(".gal-row");
-      if (row) {
-        const img = row.querySelector(".gal-thumb");
-        if (img) img.src = resolveMediaPreviewSrc(el.value);
-        row.querySelectorAll(`[data-vbg-i="${gi}"][data-vbg-k="src"]`).forEach((sib) => { if (sib !== el) sib.value = el.value; });
-      }
-    }
+    if (el.dataset.vbgK === "src") syncRowThumbnail(el, el.value);
     syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`, reparseUi);
   } else if (el.dataset.vbtK) {
     parsedBlocks[idx].panels[Number(el.dataset.vbtI)][el.dataset.vbtK] = el.value;
     syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`, reparseUi);
   } else if (el.dataset.vbK) {
     parsedBlocks[idx][el.dataset.vbK] = el.type === "checkbox" ? el.checked : el.value;
-    if (el.dataset.vbK === "src") {
-      const row = el.closest(".gal-row");
-      if (row) {
-        const img = row.querySelector(".gal-thumb");
-        if (img) img.src = resolveMediaPreviewSrc(el.value);
-        row.querySelectorAll(`[data-vb-i="${idx}"][data-vb-k="src"]`).forEach((sib) => { if (sib !== el) sib.value = el.value; });
-      }
-    }
+    if (el.dataset.vbK === "src") syncRowThumbnail(el, el.value);
     syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`, reparseUi);
   }
 }
@@ -1627,18 +1728,36 @@ vbMount.addEventListener("change", (e) => {
 });
 vbMount.addEventListener("click", (e) => {
   const btn = e.target.closest("button");
-  if (!btn) return;
-  if (btn.dataset.inlineSn !== undefined) {
+  if (!btn) {
+    const card = e.target.closest("[data-block-card]");
+    if (card && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
+      selectVisualBlock(Number(card.dataset.blockCard), false);
+    }
+    return;
+  }
+  if (btn.dataset.openPicker) {
+    openMediaPicker(btn.dataset.openPicker);
+    return;
+  }
+  if (btn.dataset.inlineTi !== undefined) {
     const i = Number(btn.dataset.inlineI);
+    const tool = INLINE_TOOLS[Number(btn.dataset.inlineTi)];
     const card = vbMount.querySelector(`[data-block-card="${i}"]`);
     const ta = card && card.querySelector("textarea");
-    if (ta) {
+    if (ta && tool) {
       const s = ta.selectionStart ?? ta.value.length;
       const en = ta.selectionEnd ?? ta.value.length;
-      ta.value = ta.value.slice(0, s) + btn.dataset.inlineSn + ta.value.slice(en);
+      const selected = ta.value.slice(s, en);
+      const wrapped = tool.insertOnly
+        ? tool.pre
+        : (tool.pre + (selected || tool.ph) + tool.suf);
+      ta.value = ta.value.slice(0, s) + wrapped + ta.value.slice(en);
       parsedBlocks[i].text = ta.value;
-      syncFromVisualBlocks(i, `已插入行內語法 #${i + 1}`, false);
+      syncFromVisualBlocks(i, `已套用：${tool.label} #${i + 1}`, false);
       ta.focus();
+      const caretEnd = s + wrapped.length;
+      ta.selectionStart = selected ? caretEnd : s + tool.pre.length;
+      ta.selectionEnd = selected ? caretEnd : s + tool.pre.length + tool.ph.length;
     }
   } else if (btn.dataset.vbMove) {
     const [i, d] = btn.dataset.vbMove.split(":").map(Number);
@@ -1774,7 +1893,19 @@ function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
 
 window.addEventListener("message", async (ev) => {
   if (ev.origin === window.location.origin && ev.data && ev.data.type === "preview-ready") {
-    previewReady = true; pushPreview();
+    previewReady = true;
+    pushPreview();
+    if (pvInspectOn) {
+      $("previewFrame").contentWindow.postMessage({ type: "set-inspect-mode", enabled: true }, window.location.origin);
+    }
+  } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "select-block") {
+    const idx = Number(ev.data.blockIdx);
+    if (!Number.isNaN(idx) && idx >= 0) {
+      if (mdEditorMode !== "blocks") setMdMode("blocks");
+      $("mdSection").classList.remove("collapsed");
+      selectVisualBlock(idx, true);
+      toast(`已跳轉並選取積木 #${idx + 1}`);
+    }
   } else if (ev.data && ev.data.type === "azu-reconnected") {
     await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
   }
@@ -1837,18 +1968,29 @@ function performRedo() {
   populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(-1, "已重做"); toast("已重做");
 }
 
-/* ---- Event Bindings ---- */
-$("f_title").addEventListener("input", (e) => { setFieldVal("title", e.target.value); renderPreviewKeyCheckboxes(); });
-$("f_order").addEventListener("input", (e) => setFieldVal("order", e.target.value, true));
-$("f_desc").addEventListener("input", (e) => { setFieldVal("description", e.target.value); renderPreviewKeyCheckboxes(); });
-$("f_date").addEventListener("input", (e) => setFieldVal("date", e.target.value.trim()));
-$("f_version").addEventListener("input", (e) => setFieldVal("version", e.target.value.trim()));
-$("f_link").addEventListener("input", (e) => setFieldVal("link", e.target.value.trim()));
-$("f_cover").addEventListener("input", (e) => { setFieldVal("cover", e.target.value.trim()); renderMediaGrid(); });
-$("f_key").addEventListener("input", (e) => { delete draftDetail.key; setFieldVal("required_key", e.target.value.trim()); renderPreviewKeyCheckboxes(); });
-$("f_lock_mode").addEventListener("input", (e) => setFieldVal("lock_mode", e.target.value.trim()));
-$("f_pinned").addEventListener("change", (e) => { if (e.target.checked) draftDetail.pinned = true; else delete draftDetail.pinned; markChanged(-1, "已切換置頂"); });
-$("f_hidden").addEventListener("change", (e) => { if (e.target.checked) draftDetail.hidden = true; else delete draftDetail.hidden; markChanged(-1, "已切換隱藏"); });
+/* ---- Unified Detail Field Bindings ---- */
+[
+  ["f_title", "title", false, false, renderPreviewKeyCheckboxes],
+  ["f_order", "order", true, false, null],
+  ["f_desc", "description", false, false, renderPreviewKeyCheckboxes],
+  ["f_date", "date", false, true, null],
+  ["f_version", "version", false, true, null],
+  ["f_link", "link", false, true, null],
+  ["f_cover", "cover", false, true, renderMediaGrid],
+  ["f_key", "required_key", false, true, () => { delete draftDetail.key; renderPreviewKeyCheckboxes(); }],
+  ["f_lock_mode", "lock_mode", false, true, null],
+].forEach(([id, key, isNum, doTrim, hook]) => {
+  $(id).addEventListener("input", (e) => {
+    setFieldVal(key, doTrim ? e.target.value.trim() : e.target.value, isNum);
+    if (hook) hook();
+  });
+});
+[["f_pinned", "pinned", "置頂"], ["f_hidden", "hidden", "隱藏"]].forEach(([id, key, lbl]) => {
+  $(id).addEventListener("change", (e) => {
+    if (e.target.checked) draftDetail[key] = true; else delete draftDetail[key];
+    markChanged(-1, "已切換" + lbl);
+  });
+});
 $("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPreviewKeyCheckboxes(); markChanged(-1, "已編輯 Markdown"); });
 
 $("modeBlocksBtn").addEventListener("click", () => setMdMode("blocks"));
@@ -1972,6 +2114,222 @@ $("filterBar").querySelectorAll("[data-filter]").forEach((btn) => {
     $("filterBar").querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b === btn));
     renderTree();
   });
+});
+
+
+/* ---- Preview Inspect Mode ---- */
+$("pvInspectBtn").addEventListener("click", () => {
+  pvInspectOn = !pvInspectOn;
+  $("pvInspectBtn").classList.toggle("active-mode", pvInspectOn);
+  const frame = $("previewFrame");
+  if (frame && frame.contentWindow) {
+    frame.contentWindow.postMessage({ type: "set-inspect-mode", enabled: pvInspectOn }, window.location.origin);
+  }
+  toast(pvInspectOn ? "已開啟預覽選取模式：點擊右側預覽區塊即可跳轉積木" : "已關閉預覽選取模式");
+});
+
+/* ---- Visual Media Picker (Grouped by Subfolder) & Interactive Crop/Resize/WebP Wizard ---- */
+let pickerTarget = null; // "cover" | "block:i" | "gal:i:gi"
+let cropImg = null;
+let cropRect = null; // { x, y, w, h } in natural image coordinates
+let cropDragStart = null;
+
+function setPickerTab(tab) {
+  const isBrowse = tab === "browse";
+  $("pickerTabBrowse").classList.toggle("active-mode", isBrowse);
+  $("pickerTabCrop").classList.toggle("active-mode", !isBrowse);
+  $("pickerBrowsePane").style.display = isBrowse ? "block" : "none";
+  $("pickerCropPane").style.display = isBrowse ? "none" : "flex";
+}
+
+function applyPickedMediaPath(relWebpPath) {
+  if (!pickerTarget || !relWebpPath) return;
+  const cleanRel = relWebpPath.replace(/^\.\//, "");
+  if (pickerTarget === "cover") {
+    draftDetail.cover = cleanRel;
+    $("f_cover").value = cleanRel;
+    renderMediaGrid();
+    markChanged(-1, "已更換封面圖片");
+  } else if (pickerTarget.startsWith("block:")) {
+    const i = Number(pickerTarget.split(":")[1]);
+    if (parsedBlocks[i]) {
+      parsedBlocks[i].src = "./" + cleanRel;
+      syncFromVisualBlocks(i, `已更換圖片 #${i + 1}`, true);
+    }
+  } else if (pickerTarget.startsWith("gal:")) {
+    const [, iStr, giStr] = pickerTarget.split(":");
+    const i = Number(iStr), gi = Number(giStr);
+    if (parsedBlocks[i] && parsedBlocks[i].items && parsedBlocks[i].items[gi]) {
+      parsedBlocks[i].items[gi].src = "./" + cleanRel;
+      syncFromVisualBlocks(i, `已更換圖庫圖片 #${i + 1}`, true);
+    }
+  }
+  $("mediaPickerModal").classList.remove("open");
+}
+
+function renderPickerFolders() {
+  const q = $("pickerSearch").value.trim().toLowerCase();
+  const media = (currentItem && currentItem.media) || [];
+  const groups = new Map();
+  for (const m of media) {
+    if (q && !m.name.toLowerCase().includes(q) && !m.webp_name.toLowerCase().includes(q)) continue;
+    const slash = m.name.lastIndexOf("/");
+    const folderKey = slash >= 0 ? m.name.slice(0, slash) + "/" : "(根目錄)";
+    if (!groups.has(folderKey)) groups.set(folderKey, []);
+    groups.get(folderKey).push(m);
+  }
+  const mount = $("pickerFoldersMount");
+  if (!groups.size) {
+    mount.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:18px;text-align:center;">找不到符合的圖片，可切換上方分頁匯入並裁切新圖。</div>';
+    return;
+  }
+  mount.innerHTML = Array.from(groups.entries()).map(([dir, list]) => `
+    <div class="picker-folder-title">${svgIcon("folderOpen")}<span>${esc(dir)}</span><span class="pill">${list.length}</span></div>
+    <div class="picker-grid">
+      ${list.map((m) => `
+        <div class="picker-card${m.is_ori ? " is-ori" : ""}" data-pick-webp="${esc(m.webp_name)}" data-pick-ori="${m.is_ori ? "1" : "0"}">
+          ${m.is_ori ? '<span class="media-badge ori">ORI 原圖</span>' : (m.pending_webp ? '<span class="media-badge">待轉</span>' : "")}
+          <img src="${esc(m.url)}" alt="" loading="lazy" />
+          <div class="cap" title="${esc(m.name)}">${esc(m.name.split("/").pop())}</div>
+        </div>`).join("")}
+    </div>`).join("");
+}
+
+function openMediaPicker(target) {
+  if (!currentItem) { toast("請先選擇專案或文章", true); return; }
+  pickerTarget = target;
+  setPickerTab("browse");
+  $("pickerSearch").value = "";
+  renderPickerFolders();
+  $("mediaPickerModal").classList.add("open");
+}
+
+$("pickCoverBtn").addEventListener("click", () => openMediaPicker("cover"));
+$("closePickerBtn").addEventListener("click", () => $("mediaPickerModal").classList.remove("open"));
+$("pickerTabBrowse").addEventListener("click", () => { setPickerTab("browse"); renderPickerFolders(); });
+$("pickerTabCrop").addEventListener("click", () => setPickerTab("crop"));
+$("pickerSearch").addEventListener("input", renderPickerFolders);
+$("pickerFoldersMount").addEventListener("click", (e) => {
+  const card = e.target.closest("[data-pick-webp]");
+  if (!card) return;
+  if (card.dataset.pickOri === "1") { toast("含 _ori 的原圖受保護，不可直接引用於公開頁面", true); return; }
+  applyPickedMediaPath(card.dataset.pickWebp);
+});
+
+function drawCropCanvas() {
+  const cv = $("cropCanvas");
+  const ctx = cv.getContext("2d");
+  if (!cropImg) { ctx.clearRect(0, 0, cv.width, cv.height); return; }
+  cv.width = cropImg.naturalWidth;
+  cv.height = cropImg.naturalHeight;
+  ctx.drawImage(cropImg, 0, 0);
+  if (cropRect) {
+    ctx.fillStyle = "rgba(0, 0, 0, 0.55)";
+    ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(cropRect.x, cropRect.y, cropRect.w, cropRect.h);
+    ctx.clip();
+    ctx.drawImage(cropImg, 0, 0);
+    ctx.restore();
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = Math.max(2, Math.round(cv.width / 260));
+    ctx.strokeRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h);
+    $("cropInfoText").textContent = `裁切尺寸：${Math.round(cropRect.w)} × ${Math.round(cropRect.h)} px（原圖 ${cv.width} × ${cv.height}）`;
+  }
+}
+
+function loadCropFile(file) {
+  if (!file) return;
+  const stem = file.name.replace(/\.[^.]+$/, "");
+  if (!$("cropStem").value.trim()) $("cropStem").value = stem;
+  const fr = new FileReader();
+  fr.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      cropImg = img;
+      cropRect = { x: 0, y: 0, w: img.naturalWidth, h: img.naturalHeight };
+      $("cropEmptyHint").style.display = "none";
+      $("cropApplyBtn").disabled = false;
+      drawCropCanvas();
+    };
+    img.src = fr.result;
+  };
+  fr.readAsDataURL(file);
+}
+
+$("cropPickFileBtn").addEventListener("click", () => $("cropFileInput").click());
+$("cropFileInput").addEventListener("change", (e) => { loadCropFile(e.target.files[0]); e.target.value = ""; });
+const cdz = $("cropDropzone");
+cdz.addEventListener("dragover", (e) => { e.preventDefault(); cdz.classList.add("dragover"); });
+cdz.addEventListener("dragleave", () => cdz.classList.remove("dragover"));
+cdz.addEventListener("drop", (e) => { e.preventDefault(); cdz.classList.remove("dragover"); loadCropFile(e.dataTransfer.files[0]); });
+
+$("cropCanvas").addEventListener("mousedown", (e) => {
+  if (!cropImg) return;
+  const cv = $("cropCanvas");
+  const r = cv.getBoundingClientRect();
+  const sx = cv.width / r.width, sy = cv.height / r.height;
+  cropDragStart = { x: (e.clientX - r.left) * sx, y: (e.clientY - r.top) * sy };
+});
+window.addEventListener("mousemove", (e) => {
+  if (!cropDragStart || !cropImg) return;
+  const cv = $("cropCanvas");
+  const r = cv.getBoundingClientRect();
+  const sx = cv.width / r.width, sy = cv.height / r.height;
+  const cx = Math.max(0, Math.min(cv.width, (e.clientX - r.left) * sx));
+  const cy = Math.max(0, Math.min(cv.height, (e.clientY - r.top) * sy));
+  let x = Math.min(cropDragStart.x, cx), y = Math.min(cropDragStart.y, cy);
+  let w = Math.abs(cx - cropDragStart.x), h = Math.abs(cy - cropDragStart.y);
+  const asp = $("cropAspect").value;
+  if (asp !== "free") {
+    const ratio = Number(asp);
+    if (w / (h || 1) > ratio) h = w / ratio; else w = h * ratio;
+    if (x + w > cv.width) { w = cv.width - x; h = w / ratio; }
+    if (y + h > cv.height) { h = cv.height - y; w = h * ratio; }
+  }
+  if (w > 8 && h > 8) { cropRect = { x, y, w, h }; drawCropCanvas(); }
+});
+window.addEventListener("mouseup", () => { cropDragStart = null; });
+$("cropResetBtn").addEventListener("click", () => {
+  if (!cropImg) return;
+  cropRect = { x: 0, y: 0, w: cropImg.naturalWidth, h: cropImg.naturalHeight };
+  drawCropCanvas();
+});
+
+$("cropApplyBtn").addEventListener("click", async () => {
+  if (!cropImg || !cropRect || !currentItem) return;
+  const stem = $("cropStem").value.trim();
+  if (!stem) { toast("請輸入自訂檔名", true); return; }
+  const outCv = document.createElement("canvas");
+  let tw = Math.max(1, Math.round(cropRect.w));
+  let th = Math.max(1, Math.round(cropRect.h));
+  const maxW = Number($("cropMaxW").value);
+  if (maxW > 0 && tw > maxW) { th = Math.max(1, Math.round(th * (maxW / tw))); tw = maxW; }
+  outCv.width = tw; outCv.height = th;
+  outCv.getContext("2d").drawImage(cropImg, cropRect.x, cropRect.y, cropRect.w, cropRect.h, 0, 0, tw, th);
+  const dataUrl = outCv.toDataURL("image/png");
+  $("cropApplyBtn").disabled = true;
+  try {
+    const res = await apiPost("/api/media/process", {
+      rel_path: currentItem.rel_path,
+      subfolder: $("cropSubfolder").value.trim(),
+      stem,
+      data_b64: dataUrl,
+      as_ori: $("cropAsOri").checked,
+      convert_webp: $("cropConvertWebp").checked,
+    });
+    currentItem.media = res.item.media;
+    treeData = res.tree;
+    renderMediaGrid(); renderTree();
+    toast(res.converted ? `已儲存 ${res.png_rel} 並轉檔為 ${res.webp_rel}` : `已儲存 ${res.png_rel}`);
+    if (!res.is_ori) applyPickedMediaPath(res.webp_rel);
+    else $("mediaPickerModal").classList.remove("open");
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    $("cropApplyBtn").disabled = false;
+  }
 });
 
 hydrateUserSvgs();

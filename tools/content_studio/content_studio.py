@@ -431,10 +431,15 @@ def restore_item_backup(rel_path: str, backup_name: str) -> dict:
     return _item_state_response(rel_norm)
 
 
-def upload_media_file(rel_path: str, filename: str, data_b64: str, *, as_ori: bool = False) -> dict:
-    folder = _safe_rel_path(rel_path)
-    if not folder.is_dir():
-        raise FileNotFoundError(f'找不到目錄：{rel_path}')
+def _decode_media_b64(data_b64: str) -> bytes:
+    raw_b64 = str(data_b64 or '').split(',', 1)[-1]
+    raw_bytes = base64.b64decode(raw_b64, validate=True)
+    if len(raw_bytes) > 15 * 1024 * 1024:
+        raise ValueError('圖片檔案超過 15MB 上限。')
+    return raw_bytes
+
+
+def _validate_media_dest(folder: Path, subfolder: str, filename: str, *, as_ori: bool = False) -> tuple[Path, str]:
     clean_name = Path(str(filename or '')).name.strip()
     if not clean_name or clean_name.startswith('.'):
         raise ValueError('檔名無效。')
@@ -443,15 +448,64 @@ def upload_media_file(rel_path: str, filename: str, data_b64: str, *, as_ori: bo
         raise ValueError(f'不支援的圖片格式：{ext}')
     if as_ori and '_ori' not in Path(clean_name).stem.lower():
         clean_name = f'_ori_{clean_name}'
-    raw_b64 = str(data_b64 or '').split(',', 1)[-1]
-    raw_bytes = base64.b64decode(raw_b64, validate=True)
-    if len(raw_bytes) > 15 * 1024 * 1024:
-        raise ValueError('圖片檔案超過 15MB 上限。')
-    dest = (folder / clean_name).resolve()
-    if dest.parent != folder.resolve():
+    sub = str(subfolder or '').replace('\\', '/').strip().strip('/')
+    if sub and ('..' in Path(sub).parts or any(p.startswith('.') or p == 'articles' for p in Path(sub).parts)):
+        raise ValueError('無效的子資料夾路徑。')
+    rel_in_folder = f'{sub}/{clean_name}' if sub else clean_name
+    dest = (folder / rel_in_folder).resolve()
+    if not dest.is_relative_to(folder.resolve()):
         raise ValueError('無效的目標檔名。')
-    dest.write_bytes(raw_bytes)
-    return _item_state_response(_norm_rel(folder), filename=clean_name)
+    return dest, rel_in_folder
+
+
+def upload_media_file(rel_path: str, filename: str, data_b64: str, *, as_ori: bool = False, subfolder: str = '') -> dict:
+    folder = _safe_rel_path(rel_path)
+    if not folder.is_dir():
+        raise FileNotFoundError(f'找不到目錄：{rel_path}')
+    dest, rel_in_folder = _validate_media_dest(folder, subfolder, filename, as_ori=as_ori)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(_decode_media_b64(data_b64))
+    return _item_state_response(_norm_rel(folder), filename=rel_in_folder)
+
+
+def process_media_file(
+    rel_path: str,
+    subfolder: str,
+    stem: str,
+    data_b64: str,
+    *,
+    as_ori: bool = False,
+    convert_webp: bool = True,
+) -> dict:
+    """儲存裁切／縮放後的 PNG 至指定子資料夾，並依站點流程自動呼叫 convert_webp 轉檔（_ori 原圖保護不轉檔）。"""
+    folder = _safe_rel_path(rel_path)
+    if not folder.is_dir():
+        raise FileNotFoundError(f'找不到目錄：{rel_path}')
+    clean_stem = Path(str(stem or '')).stem.strip()
+    clean_stem = re.sub(r'[\\/:*?"<>|]+', '_', clean_stem).strip('.')
+    if not clean_stem:
+        raise ValueError('請輸入有效的圖片檔名。')
+    dest, png_rel = _validate_media_dest(folder, subfolder, f'{clean_stem}.png', as_ori=as_ori)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_bytes(_decode_media_b64(data_b64))
+
+    is_ori = '_ori' in dest.stem.lower()
+    converted = False
+    webp_rel = png_rel
+    if not is_ori:
+        webp_rel = str(Path(png_rel).with_suffix('.webp')).replace('\\', '/')
+        if convert_webp:
+            from tools.media import convert_webp as cw
+            cw._convert_single_worker(str(dest), True, 90, cw.MAX_SIZE, cw.RATIO)
+            converted = dest.with_suffix('.webp').is_file()
+
+    return _item_state_response(
+        _norm_rel(folder),
+        png_rel=png_rel,
+        webp_rel=webp_rel,
+        converted=converted,
+        is_ori=is_ori,
+    )
 
 
 def delete_media_file(rel_path: str, filename: str) -> dict:
@@ -527,6 +581,8 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     text-decoration: none; cursor: pointer; font: inherit;
   }
   .pv-block-anchor { display: block; height: 0; overflow: hidden; margin: 0; padding: 0; }
+  body.pv-inspect-on, body.pv-inspect-on * { cursor: crosshair !important; }
+  .pv-inspect-hover { outline: 2px dashed #38bdf8 !important; outline-offset: 3px; background: rgba(56,189,248,0.08) !important; }
   .pv-active-flash {
     outline: 2px solid #38bdf8 !important;
     outline-offset: 4px;
@@ -805,16 +861,62 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
       const anchor = artMount.querySelector(`.pv-block-anchor[data-block-idx="${msg.activeBlockIdx}"]`);
       const target = anchor ? (anchor.nextElementSibling || anchor.parentElement) : null;
       if (target) {
-        try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+        try {
+          const y = Math.max(0, target.getBoundingClientRect().top + window.scrollY - 20);
+          window.scrollTo({ top: y, behavior: 'smooth' });
+        } catch {}
         target.classList.add('pv-active-flash');
         setTimeout(() => target.classList.remove('pv-active-flash'), 1600);
       }
     }
   }
+  let _inspectOn = false;
+  let _hoverEl = null;
+  function findAnchorIdxForNode(node) {
+    const artMount = document.getElementById('pv-article-mount');
+    if (!artMount || !node || !artMount.contains(node)) return -1;
+    let topEl = node;
+    while (topEl && topEl.parentElement && topEl.parentElement !== artMount) {
+      topEl = topEl.parentElement;
+    }
+    let cur = topEl;
+    while (cur) {
+      if (cur.classList && cur.classList.contains('pv-block-anchor') && cur.dataset.blockIdx !== undefined) {
+        return Number(cur.dataset.blockIdx);
+      }
+      cur = cur.previousElementSibling;
+    }
+    return -1;
+  }
+  document.addEventListener('mouseover', (e) => {
+    if (!_inspectOn) return;
+    const artMount = document.getElementById('pv-article-mount');
+    if (!artMount || !artMount.contains(e.target) || e.target === artMount) return;
+    let topEl = e.target;
+    while (topEl.parentElement && topEl.parentElement !== artMount) topEl = topEl.parentElement;
+    if (_hoverEl && _hoverEl !== topEl) _hoverEl.classList.remove('pv-inspect-hover');
+    _hoverEl = topEl;
+    _hoverEl.classList.add('pv-inspect-hover');
+  });
+  document.addEventListener('click', (e) => {
+    if (!_inspectOn) return;
+    const idx = findAnchorIdxForNode(e.target);
+    if (idx >= 0) {
+      e.preventDefault();
+      e.stopPropagation();
+      window.parent.postMessage({ type: 'select-block', blockIdx: idx }, window.location.origin);
+    }
+  }, true);
   window.addEventListener('message', (ev) => {
     if (ev.origin !== window.location.origin) return;
     const msg = ev.data || {};
     if (msg.type === 'render-preview') renderPreviewMsg(msg);
+    else if (msg.type === 'set-inspect-mode') {
+      _inspectOn = Boolean(msg.enabled);
+      document.body.classList.toggle('pv-inspect-on', _inspectOn);
+      if (!_inspectOn && _hoverEl) { _hoverEl.classList.remove('pv-inspect-hover'); _hoverEl = null; }
+      if (_inspectOn) showHud('選取模式：點擊預覽區塊即可跳轉對應積木');
+    }
   });
   window.parent.postMessage({ type: 'preview-ready' }, window.location.origin);
 </script>
@@ -921,6 +1023,16 @@ def create_handler():
                     self._send_json(200, upload_media_file(
                         body.get('rel_path', ''), body.get('filename', ''), body.get('data_b64', ''),
                         as_ori=bool(body.get('as_ori', False)),
+                        subfolder=str(body.get('subfolder', '')),
+                    ))
+                elif parsed.path == '/api/media/process':
+                    self._send_json(200, process_media_file(
+                        body.get('rel_path', ''),
+                        str(body.get('subfolder', '')),
+                        str(body.get('stem', '')),
+                        str(body.get('data_b64', '')),
+                        as_ori=bool(body.get('as_ori', False)),
+                        convert_webp=bool(body.get('convert_webp', True)),
                     ))
                 elif parsed.path == '/api/media/delete':
                     self._send_json(200, delete_media_file(body.get('rel_path', ''), body.get('filename', '')))
