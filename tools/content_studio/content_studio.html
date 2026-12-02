@@ -162,10 +162,32 @@
     background: #1c2333; border: 1px solid var(--border);
     display: inline-flex; align-items: center; justify-content: center; color: #94a3b8;
   }
-  .tree-meta { flex: 1; min-width: 0; }
+  .tree-meta { flex: 1; min-width: 0; overflow: hidden; }
   .tree-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  .tree-badges { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 2px; }
-  .mini { display: inline-flex; align-items: center; gap: 3px; font-size: 10px; padding: 1px 5px; border-radius: 4px; background: var(--field); color: var(--muted); border: 1px solid var(--border); }
+  .tree-badges { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 2px; min-width: 0; max-width: 100%; }
+  .mini {
+    display: inline-flex; align-items: center; gap: 3px; font-size: 10px; padding: 1px 5px;
+    border-radius: 4px; background: var(--field); color: var(--muted); border: 1px solid var(--border);
+    max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .mini .ico-svg { flex-shrink: 0; }
+  .tree-row { overflow: hidden; align-items: flex-start; }
+  .tree-row .tree-open-btn { align-self: flex-start; margin-top: 1px; margin-left: 4px; }
+  .inline-bar-grouped { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+  .inline-group {
+    display: inline-flex; align-items: center; flex-wrap: wrap; gap: 3px;
+    padding: 3px 6px; border-radius: 7px; background: rgba(15, 20, 30, 0.7);
+    border: 1px solid var(--border);
+  }
+  .inline-cat {
+    font-size: 10px; font-weight: 800; color: var(--muted); padding-right: 4px;
+    margin-right: 2px; border-right: 1px solid var(--border); user-select: none;
+  }
+  .inline-group button {
+    padding: 2px 6px; font-size: 11px; border-radius: 5px;
+    border: 1px solid var(--border); background: var(--field); color: var(--text); cursor: pointer;
+  }
+  .inline-group button:hover { border-color: var(--accent); color: #7dd3fc; }
 
   /* Two Visually Distinct Collapsible Zones: Common Settings (Top) vs Article Blocks (Bottom) */
   .zone-card {
@@ -1462,10 +1484,10 @@ function renderRowHtml(node, indentCls, hasChildren) {
   if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
   if (node.order !== undefined && node.order !== null && node.order !== "") badges.push(`<span class="mini">#${esc(node.order)}</span>`);
   if (node.group) { const gc = node.group_color || "#c4b5fd"; badges.push(`<span class="mini" style="color:${esc(gc)};border-color:${esc(gc)}88;background:${esc(gc)}1f;">${esc(node.group_title || node.group)}</span>`); }
-  if (node.pinned) badges.push(`<span class="mini">${svgIcon("pinSmall", "📌")}</span>`);
+  if (node.pinned) badges.push(`<span class="mini" title="置頂">${svgIcon("pinSmall", "📌")}置頂</span>`);
   if (node.hidden) badges.push('<span class="mini">隱藏</span>');
-  if (node.required_key) badges.push(`<span class="mini">${svgIcon("lockSm", "🔑")} ${esc(node.required_key)}</span>`);
-  if (node.sensitive) badges.push(`<span class="mini">${svgIcon("warning", "⚠")}</span>`);
+  if (node.required_key) badges.push(`<span class="mini" title="${esc(node.required_key)}">${svgIcon("lockSm", "🔑")} ${esc(node.required_key)}</span>`);
+  if (node.sensitive) badges.push(`<span class="mini" style="color:#fbbf24;border-color:rgba(245,158,11,0.45);" title="敏感警告">${svgIcon("warning", "⚠")}敏感</span>`);
   if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
   return `
     <div class="tree-row ${indentCls}${active}${selTree}" data-open-path="${esc(node.rel_path)}" role="button" tabindex="0">
@@ -2094,22 +2116,31 @@ const BLOCK_META = {
 };
 
 const INLINE_TOOLS = [
-  { label: "粗體", pre: "**", suf: "**", ph: "粗體文字" },
-  { label: "斜體", pre: "*", suf: "*", ph: "斜體文字" },
-  { label: "刪除線", pre: "~~", suf: "~~", ph: "刪除文字" },
-  { label: "行內碼", pre: "`", suf: "`", ph: "code" },
-  { label: "連結", pre: "[", suf: "](https://)", ph: "連結文字" },
-  { label: "<br />", pre: "<br />", suf: "", ph: "", insertOnly: true },
-  { label: "分割線", pre: "\n\n---\n\n", suf: "", ph: "", insertOnly: true },
-  { label: "引言", pre: "> ", suf: "", ph: "引言內容" },
-  { label: "||防雷||", pre: "||", suf: "||", ph: "防雷文字" },
-  { label: "^^注音^^", pre: "^^", suf: "(かんじ)^^", ph: "漢字" },
-  { label: "++高光++", pre: "++[NEW]", suf: "++", ph: "高光文字" },
-  { label: "++KEY++", pre: "++[KEY:KEY_01]", suf: "++", ph: "解鎖文字" },
-  { label: "!!機密!!", pre: '!![KEY_01] "LOCKED" ', suf: " !!", ph: "機密文字" },
-  { label: "??偽裝??", pre: '??[KEY_01] "偽裝文字" ', suf: " ??", ph: "真實文字" },
-  { label: "{#錨點}", pre: " {#", suf: "}", ph: "custom-anchor" },
+  { cat: "文字樣式", label: "粗體", pre: "**", suf: "**", ph: "粗體文字" },
+  { cat: "文字樣式", label: "斜體", pre: "*", suf: "*", ph: "斜體文字" },
+  { cat: "文字樣式", label: "刪除線", pre: "~~", suf: "~~", ph: "刪除文字" },
+  { cat: "文字樣式", label: "行內碼", pre: "`", suf: "`", ph: "code" },
+  { cat: "文字樣式", label: "連結", pre: "[", suf: "](https://)", ph: "連結文字" },
+  { cat: "排版結構", label: "<br />", pre: "<br />", suf: "", ph: "", insertOnly: true },
+  { cat: "排版結構", label: "分割線", pre: "\n\n---\n\n", suf: "", ph: "", insertOnly: true },
+  { cat: "排版結構", label: "引言", pre: "> ", suf: "", ph: "引言內容" },
+  { cat: "排版結構", label: "{#錨點}", pre: " {#", suf: "}", ph: "custom-anchor" },
+  { cat: "主站互動", label: "||防雷||", pre: "||", suf: "||", ph: "防雷文字" },
+  { cat: "主站互動", label: "^^注音^^", pre: "^^", suf: "(かんじ)^^", ph: "漢字" },
+  { cat: "主站互動", label: "++高光++", pre: "++[NEW]", suf: "++", ph: "高光文字" },
+  { cat: "主站互動", label: "++KEY++", pre: "++[KEY:KEY_01]", suf: "++", ph: "解鎖文字" },
+  { cat: "主站互動", label: "!!機密!!", pre: '!![KEY_01] "LOCKED" ', suf: " !!", ph: "機密文字" },
+  { cat: "主站互動", label: "??偽裝??", pre: '??[KEY_01] "偽裝文字" ', suf: " ??", ph: "真實文字" },
 ];
+const INLINE_CAT_ORDER = ["文字樣式", "排版結構", "主站互動"];
+function renderInlineToolbarHtml(blockIdx) {
+  return `<div class="inline-bar-grouped">${INLINE_CAT_ORDER.map((cat) => {
+    const btns = INLINE_TOOLS.map((t, ti) => t.cat === cat
+      ? `<button type="button" data-inline-i="${blockIdx}" data-inline-ti="${ti}">${esc(t.label)}</button>`
+      : "").join("");
+    return `<div class="inline-group"><span class="inline-cat">${esc(cat)}</span>${btns}</div>`;
+  }).join("")}</div>`;
+}
 
 function renderVisualBlocks() {
   const mount = $("visualBlocksMount");
@@ -2151,8 +2182,8 @@ function renderVisualBlocks() {
     } else if (b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_mid" || b.type === "stealth_end" || b.type === "custom_end") {
       bodyHtml = "";
     } else if (b.type === "text") {
-      const quickBtns = INLINE_TOOLS.map((t, ti) => `<button type="button" data-inline-i="${i}" data-inline-ti="${ti}">${esc(t.label)}</button>`).join("");
-      bodyHtml = `<div class="inline-bar">${quickBtns}</div><textarea class="ta compact" data-vb-i="${i}" data-vb-k="text">${esc(b.text)}</textarea>`;
+      const hStyle = b._taExpanded ? `height:${b._taHeight || 360}px;min-height:260px;` : (b._taHeight ? `height:${b._taHeight}px;` : "");
+      bodyHtml = `${renderInlineToolbarHtml(i)}<textarea class="ta compact" data-vb-i="${i}" data-vb-k="text" style="${hStyle}">${esc(b.text)}</textarea>`;
     } else if (b.type === "figure") {
       bodyHtml = `
         <div class="gal-row" style="grid-template-columns:44px 1fr;">
@@ -2292,7 +2323,8 @@ function renderVisualBlocks() {
     const rawSum = (b.text || b.body || b.caption || b.title || b.badge || b.src || b.code || "").split("\n")[0].trim();
     const sumHtml = (foldedBlockIndices.has(i) && rawSum) ? `<span class="vblock-summary">${esc(rawSum.slice(0, 42))}</span>` : "";
     const canFold = Boolean(bodyHtml);
-    const foldBtn = canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "";
+    const taToggleBtn = b.type === "text" ? `<button type="button" class="btn small" data-vb-ta-toggle="${i}" title="展開或收小文字輸入區塊">${b._taExpanded ? "收小輸入" : "展開輸入"}</button>` : "";
+    const foldBtn = taToggleBtn + (canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "");
     return `
       <div class="vblock${wrapCls}${selCls}${foldCls}" data-block-card="${i}">
         <div class="vblock-head" draggable="true" data-block-head="${i}">
@@ -2452,16 +2484,21 @@ function scrollCardIntoViewSmart(card) {
   }
 }
 
+function syncSelectedBlockDom() {
+  vbMount.querySelectorAll("[data-block-card]").forEach((el) => {
+    el.classList.toggle("selected-block", Number(el.dataset.blockCard) === selectedBlockIdx);
+  });
+}
 function selectVisualBlock(idx, scrollToCard = true, jumpPreview = true, allowToggleDeselect = false) {
   if (idx < 0 || idx >= parsedBlocks.length) return;
   if (allowToggleDeselect && selectedBlockIdx === idx) {
     selectedBlockIdx = -1;
-    renderVisualBlocks();
+    syncSelectedBlockDom();
     return;
   }
   if (selectedBlockIdx !== idx) {
     selectedBlockIdx = idx;
-    renderVisualBlocks();
+    syncSelectedBlockDom();
   }
   const card = vbMount.querySelector(`[data-block-card="${idx}"]`);
   if (scrollToCard && card) scrollCardIntoViewSmart(card);
@@ -2495,9 +2532,20 @@ function handleVisualBlockEdit(el, reparseUi = false) {
 }
 vbMount.addEventListener("input", (e) => { if (e.target.tagName !== "SELECT") handleVisualBlockEdit(e.target, false); });
 vbMount.addEventListener("change", (e) => {
-  // Re-parse Markdown on blur/change so newly typed syntax inside text blocks automatically becomes visual blocks!
-  if (e.target.tagName === "SELECT" || e.target.type === "checkbox" || e.target.tagName === "TEXTAREA") {
+  // 僅針對 SELECT / checkbox 重新同步，避免文字區塊 blur 時重建 DOM 導致輸入框縮回或跳走！
+  if (e.target.tagName === "SELECT" || e.target.type === "checkbox") {
     handleVisualBlockEdit(e.target, true);
+  }
+});
+vbMount.addEventListener("mouseup", (e) => {
+  if (e.target.tagName === "TEXTAREA" && e.target.dataset.vbI !== undefined) {
+    const bi = Number(e.target.dataset.vbI);
+    if (parsedBlocks[bi] && e.target.offsetHeight > 0) parsedBlocks[bi]._taHeight = e.target.offsetHeight;
+  }
+});
+vbMount.addEventListener("mousedown", (e) => {
+  if (e.target.closest("[data-inline-ti]")) {
+    e.preventDefault();
   }
 });
 vbMount.addEventListener("click", (e) => {
@@ -2519,12 +2567,37 @@ vbMount.addEventListener("click", (e) => {
     openMediaPicker(btn.dataset.openPicker);
     return;
   }
+  if (btn.dataset.vbTaToggle !== undefined) {
+    const i = Number(btn.dataset.vbTaToggle);
+    const card = vbMount.querySelector(`[data-block-card="${i}"]`);
+    const ta = card && card.querySelector("textarea");
+    if (parsedBlocks[i] && ta) {
+      const nextExp = !parsedBlocks[i]._taExpanded;
+      parsedBlocks[i]._taExpanded = nextExp;
+      if (nextExp) {
+        const targetH = Math.max(360, ta.scrollHeight + 16);
+        parsedBlocks[i]._taHeight = targetH;
+        ta.style.height = targetH + "px";
+        ta.style.minHeight = "260px";
+        btn.textContent = "收小輸入";
+      } else {
+        delete parsedBlocks[i]._taHeight;
+        ta.style.height = "";
+        ta.style.minHeight = "";
+        btn.textContent = "展開輸入";
+      }
+    }
+    return;
+  }
   if (btn.dataset.inlineTi !== undefined) {
     const i = Number(btn.dataset.inlineI);
     const tool = INLINE_TOOLS[Number(btn.dataset.inlineTi)];
     const card = vbMount.querySelector(`[data-block-card="${i}"]`);
     const ta = card && card.querySelector("textarea");
     if (ta && tool) {
+      const mainCol = document.querySelector(".col-main");
+      const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
+      const prevTaScroll = ta.scrollTop;
       const s = ta.selectionStart ?? ta.value.length;
       const en = ta.selectionEnd ?? ta.value.length;
       const selected = ta.value.slice(s, en);
@@ -2533,11 +2606,13 @@ vbMount.addEventListener("click", (e) => {
         : (tool.pre + (selected || tool.ph) + tool.suf);
       ta.value = ta.value.slice(0, s) + wrapped + ta.value.slice(en);
       parsedBlocks[i].text = ta.value;
-      syncFromVisualBlocks(i, `已套用：${tool.label} #${i + 1}`, false);
-      ta.focus();
+      syncFromVisualBlocks(-1, `已套用：${tool.label} #${i + 1}`, false);
+      try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }
       const caretEnd = s + wrapped.length;
       ta.selectionStart = selected ? caretEnd : s + tool.pre.length;
       ta.selectionEnd = selected ? caretEnd : s + tool.pre.length + tool.ph.length;
+      ta.scrollTop = prevTaScroll;
+      if (mainCol) mainCol.scrollTop = prevMainScroll;
     }
   } else if (btn.dataset.vbMove) {
     const [i, d] = btn.dataset.vbMove.split(":").map(Number);
@@ -3188,10 +3263,10 @@ function renderProjectGroupsEditor() {
     const isFolded = collapsedProjGroups.has(gid);
     const isFocus = selectedProjGroupId === gid;
     return `
-      <div class="vblock${isFocus ? " active-focus" : ""}${isFolded ? " is-folded" : ""}" data-pg-idx="${idx}" data-pg-key="${esc(gid)}" style="border-left:3px solid ${esc(resolvedHex)};">
-        <div class="vblock-head" title="拖曳標題列可調整群組順序，點擊可跳轉至右側預覽">
+      <div class="vblock${isFocus ? " selected-block" : ""}${isFolded ? " vblock-folded" : ""}" data-pg-idx="${idx}" data-pg-key="${esc(gid)}" style="border-left:3px solid ${esc(resolvedHex)};">
+        <div class="vblock-head" draggable="true" data-pg-head="${idx}" style="user-select:none;" title="拖曳標題列可調整群組順序，點擊可跳轉至右側預覽">
           <div style="display:flex;align-items:center;gap:6px;min-width:0;">
-            <span style="opacity:.65;">⋮⋮</span>
+            <span class="drag-grip" title="拖曳調整群組順序">⠿</span>
             <button type="button" class="btn small" data-pg-fold="${esc(gid)}" style="padding:1px 6px;" title="${isFolded ? "展開積木" : "收合積木"}">${isFolded ? "▸" : "▾"}</button>
             <span class="color-dot" style="background:${esc(resolvedHex)};"></span>
             <span class="vblock-badge">${esc(info.title || gid)} (${esc(gid)})</span>
@@ -3209,6 +3284,14 @@ function renderProjectGroupsEditor() {
           <div class="field"><label>群組 ID (key)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="__id" value="${esc(gid)}" /></div>
           <div class="field"><label>顯示標題 (title)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="title" value="${esc(info.title || "")}" /></div>
           <div class="field" style="grid-column:span 2;"><label>群組摘要 (description)</label><input class="inp" data-pg-id="${esc(gid)}" data-pg-k="description" value="${esc(info.description || "")}" /></div>
+          <div class="field" style="grid-column:span 2;">
+            <label>群組縮圖／封面 (cover — 相對於專案資料夾)</label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              ${info.cover ? `<img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(info.cover))}" alt="" style="width:42px;height:42px;flex-shrink:0;" />` : ""}
+              <input class="inp" data-pg-id="${esc(gid)}" data-pg-k="cover" value="${esc(info.cover || "")}" placeholder="如 group_cover.webp" style="flex:1;" />
+              <button type="button" class="btn small" data-pg-pick="${esc(gid)}">選圖／製圖</button>
+            </div>
+          </div>
           <div class="field"><label>群組顏色變數 (color)</label><select class="sel" data-pg-id="${esc(gid)}" data-pg-k="color">${colOpts}</select></div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:16px;">
             <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="default" ${info.default ? "checked" : ""} /> 預設群組</label>
@@ -3223,31 +3306,26 @@ function renderProjectGroupsEditor() {
     const gid = card.dataset.pgKey;
     const head = card.querySelector(".vblock-head");
     if (head) {
-      head.addEventListener("mousedown", (e) => {
-        if (e.target.closest("button, input, select, a")) { card.draggable = false; return; }
-        card.draggable = true;
-      });
       head.addEventListener("click", (e) => {
         if (e.target.closest("button, input, select, a")) return;
         selectedProjGroupId = gid;
-        mount.querySelectorAll(".vblock").forEach((el) => el.classList.toggle("active-focus", el.dataset.pgKey === gid));
+        mount.querySelectorAll(".vblock").forEach((el) => el.classList.toggle("selected-block", el.dataset.pgKey === gid));
         scrollPreviewToGroup(gid, `群組：${gid}`);
       });
+      head.addEventListener("dragstart", (e) => {
+        if (e.target.closest("button, input, select, a")) { e.preventDefault(); return; }
+        pgDragIdx = idx;
+        card.classList.add("dragging-card");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", String(idx));
+        try { e.dataTransfer.setDragImage(card, 24, 20); } catch {}
+      });
+      head.addEventListener("dragend", () => {
+        pgDragIdx = -1;
+        card.classList.remove("dragging-card");
+        mount.querySelectorAll(".vblock").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
+      });
     }
-    card.addEventListener("mouseup", () => { card.draggable = false; });
-    card.addEventListener("dragstart", (e) => {
-      if (!card.draggable) { e.preventDefault(); return; }
-      pgDragIdx = idx;
-      card.classList.add("dragging");
-      e.dataTransfer.effectAllowed = "move";
-      e.dataTransfer.setData("text/plain", String(idx));
-    });
-    card.addEventListener("dragend", () => {
-      pgDragIdx = -1;
-      card.draggable = false;
-      card.classList.remove("dragging");
-      mount.querySelectorAll(".vblock").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
-    });
     card.addEventListener("dragover", (e) => {
       e.preventDefault();
       const rect = card.getBoundingClientRect();
@@ -3313,7 +3391,8 @@ $("projectGroupsMount").addEventListener("input", (e) => {
   const gid = el.dataset.pgId, k = el.dataset.pgK;
   if (!gid || !k || k === "__id" || el.tagName === "SELECT" || el.type === "checkbox") return;
   if (!draftDetail.groups || !draftDetail.groups[gid]) return;
-  draftDetail.groups[gid][k] = el.value;
+  if (k === "cover" && !el.value.trim()) delete draftDetail.groups[gid].cover;
+  else draftDetail.groups[gid][k] = el.value;
   selectedProjGroupId = gid;
   markChanged(-1, `已更新群組 ${gid}`);
 });
@@ -3353,6 +3432,8 @@ $("projectGroupsMount").addEventListener("click", (e) => {
     if (collapsedProjGroups.has(gid)) collapsedProjGroups.delete(gid);
     else collapsedProjGroups.add(gid);
     renderProjectGroupsEditor();
+  } else if (btn.dataset.pgPick) {
+    openMediaPicker("pgroup:" + btn.dataset.pgPick);
   } else if (btn.dataset.pgJump) {
     selectProjectGroupBlock(btn.dataset.pgJump, false, true);
   } else if (btn.dataset.pgDel) {
@@ -3649,6 +3730,14 @@ function applyPickedMediaPath(relWebpPath) {
     if (parsedBlocks[i] && parsedBlocks[i].items && parsedBlocks[i].items[gi]) {
       parsedBlocks[i].items[gi].src = "./" + cleanRel;
       syncFromVisualBlocks(i, `已更換圖庫圖片 #${i + 1}`, true);
+    }
+  } else if (pickerTarget.startsWith("pgroup:")) {
+    const gid = pickerTarget.slice("pgroup:".length);
+    if (draftDetail && draftDetail.groups && draftDetail.groups[gid]) {
+      draftDetail.groups[gid].cover = cleanRel;
+      renderProjectGroupsEditor();
+      markChanged(-1, `已更換群組縮圖：${gid}`);
+      scrollPreviewToGroup(gid, `已更換群組縮圖：${gid}`);
     }
   }
   $("mediaPickerModal").classList.remove("open");

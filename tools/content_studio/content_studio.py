@@ -1063,8 +1063,10 @@ PREVIEW_FRAME_HTML = r"""<!DOCTYPE html>
     } else if (detail.groups && typeof detail.groups === 'object' && Object.keys(detail.groups).length) {
       const grpCards = Object.entries(detail.groups).map(([gid, g]) => {
         const col = (g && g.color) ? g.color : 'var(--accent, #38bdf8)';
+        const gCov = (g && g.cover) ? resolveMediaUrl(g.cover, relPath) : '';
         const flags = [g && g.default ? '預設群組' : '', g && g.highlight ? '高光' : ''].filter(Boolean).join(' · ');
         return `<div class="pv-grp-card" data-group-id="${esc(gid)}" style="border-left-color:${esc(col)};">
+          ${gCov ? `<img src="${esc(gCov)}" alt="" style="width:100%;height:110px;object-fit:cover;border-radius:6px;margin-bottom:8px;display:block;background:#0f141c;" />` : ''}
           <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
             <strong style="color:${esc(col)};font-size:14px;">${renderCardInline((g && g.title) || gid)}</strong>
             <code style="font-size:10.5px;opacity:.7;">${esc(gid)}</code>
