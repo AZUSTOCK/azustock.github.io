@@ -31,6 +31,44 @@ def load_site_svgs() -> dict:
 
 
 _RE_SEMVER = re.compile(r'^(?P<prefix>[A-Za-z]*)?(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)$')
+_VER_CACHE_TTL = 60.0
+_REPO_META_CACHE: dict[str, tuple[float, dict]] = {}
+_TOOL_VER_CACHE: dict[tuple[str, str, tuple[str, ...]], tuple[float, dict]] = {}
+
+
+def clear_version_cache() -> None:
+    _REPO_META_CACHE.clear()
+    _TOOL_VER_CACHE.clear()
+
+
+def _get_repo_meta(root: Path) -> dict:
+    key = str(root.resolve())
+    now = time.monotonic()
+    hit = _REPO_META_CACHE.get(key)
+    if hit and (now - hit[0]) < _VER_CACHE_TTL:
+        return hit[1]
+    in_git = _run_git(root, ['rev-parse', '--is-inside-work-tree']) == 'true'
+    log_ver = read_latest_log_version(root)
+    latest_tag = _read_latest_git_tag(root) if in_git else ''
+    dirty_files: list[str] = []
+    if in_git:
+        st_out = _run_git(root, ['status', '--porcelain']) or ''
+        for line in st_out.splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) == 2:
+                fp = parts[1].strip().strip('"').replace('\\', '/')
+                if ' -> ' in fp:
+                    fp = fp.split(' -> ', 1)[1].strip().strip('"')
+                dirty_files.append(fp)
+    meta = {
+        'in_git': in_git,
+        'log_ver': log_ver,
+        'latest_tag': latest_tag,
+        'site_ver': log_ver or latest_tag or read_site_version(root) or 'dev',
+        'dirty_files': dirty_files,
+    }
+    _REPO_META_CACHE[key] = (now, meta)
+    return meta
 
 TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
     'hub': ('tools/launcher.py', 'tools/launcher.html', 'azustock_tools.bat'),
@@ -129,25 +167,36 @@ def resolve_tool_version(
     *,
     watch_paths: tuple[str, ...] | list[str] | None = None,
 ) -> dict:
-    """方案 B 動態工具版本解析：依工具目錄最後修改 commit 與 Git Tag / logs/ 即時計算版本。"""
+    """方案 B 動態工具版本解析（含 60 秒記憶體快取，避免重複啟動 git 子程序拖慢速度）。"""
     root = Path(root_dir) if root_dir is not None else ROOT_DIR
-    paths = list(watch_paths) if watch_paths else list(TOOL_VERSION_WATCH_PATHS.get(tool_id, ()))
-    log_ver = read_latest_log_version(root)
-    site_ver = read_site_version(root) or 'dev'
+    paths = tuple(watch_paths) if watch_paths else tuple(TOOL_VERSION_WATCH_PATHS.get(tool_id, ()))
+    ckey = (str(root.resolve()), tool_id, paths)
+    now = time.monotonic()
+    hit = _TOOL_VER_CACHE.get(ckey)
+    if hit and (now - hit[0]) < _VER_CACHE_TTL:
+        return dict(hit[1])
 
-    in_git = _run_git(root, ['rev-parse', '--is-inside-work-tree']) == 'true'
-    if not in_git or not paths:
-        return {
+    meta = _get_repo_meta(root)
+    log_ver = meta['log_ver']
+    site_ver = meta['site_ver']
+    if not meta['in_git'] or not paths:
+        res = {
             'tool_id': tool_id,
             'version': site_ver,
             'site_version': site_ver,
             'latest_tag': '',
             'status': 'fallback',
         }
+        _TOOL_VER_CACHE[ckey] = (now, res)
+        return dict(res)
 
-    latest_tag = _read_latest_git_tag(root)
-    dirty_out = _run_git(root, ['status', '--porcelain', '--', *paths])
-    is_dirty = bool(dirty_out)
+    latest_tag = meta['latest_tag']
+    norm_paths = [p.rstrip('/') for p in paths]
+    is_dirty = any(
+        df == np or df.startswith(np + '/')
+        for df in meta['dirty_files']
+        for np in norm_paths
+    )
     last_commit = _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
 
     if not is_dirty and last_commit:
@@ -155,32 +204,38 @@ def resolve_tool_version(
         for line in tags_out.splitlines():
             t = line.strip()
             if _semver_tuple(t) is not None:
-                return {
+                res = {
                     'tool_id': tool_id,
                     'version': t,
                     'site_version': site_ver,
                     'latest_tag': latest_tag,
                     'status': 'released',
                 }
+                _TOOL_VER_CACHE[ckey] = (now, res)
+                return dict(res)
 
     log_tup = _semver_tuple(log_ver)
     tag_tup = _semver_tuple(latest_tag)
     if log_tup and (tag_tup is None or log_tup > tag_tup):
-        return {
+        res = {
             'tool_id': tool_id,
             'version': f'{log_ver}-dev',
             'site_version': site_ver,
             'latest_tag': latest_tag,
             'status': 'pending_release',
         }
+        _TOOL_VER_CACHE[ckey] = (now, res)
+        return dict(res)
     base_ver = latest_tag or log_ver or site_ver
-    return {
+    res = {
         'tool_id': tool_id,
         'version': f'{base_ver}+dev',
         'site_version': site_ver,
         'latest_tag': latest_tag,
         'status': 'dev',
     }
+    _TOOL_VER_CACHE[ckey] = (now, res)
+    return dict(res)
 
 
 def resolve_all_tool_versions(root_dir: Path | str | None = None) -> dict[str, dict]:
@@ -224,6 +279,13 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         *,
         extra_headers: dict | None = None,
     ):
+        if (
+            code == 200
+            and content_type.startswith('text/html')
+            and self.path.split('?', 1)[0] in ('/', '/index.html')
+            and b'window.AZU_VERSION=' not in data
+        ):
+            data = self._inject_version_snippet(data)
         self.send_response(code)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(data)))
@@ -256,14 +318,23 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         payload = json.dumps(info, ensure_ascii=False).replace('</', '<\/')
         snippet = (
             f'<script>window.AZU_VERSION={payload};'
-            '(function(){document.addEventListener("DOMContentLoaded",function(){'
+            '(function(){'
+            'var TKEY="azu_tools_ui_theme";'
+            'function applyToolTheme(t){if(t!=="light"&&t!=="dark")return;document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=t;window.dispatchEvent(new CustomEvent("azu:theme-change",{detail:t}));}'
+            'window.azuToolsTheme={get:function(){try{return localStorage.getItem(TKEY)||document.documentElement.getAttribute("data-theme")||"dark";}catch(e){return "dark";}},set:function(t){try{localStorage.setItem(TKEY,t);}catch(e){}applyToolTheme(t);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"azu-tool-theme",theme:t},"*");}catch(e){}document.querySelectorAll("iframe").forEach(function(f){try{f.contentWindow&&f.contentWindow.postMessage({type:"azu-tool-theme",theme:t},"*");}catch(e){}});},toggle:function(){this.set(this.get()==="dark"?"light":"dark");}};'
+            'try{var saved=localStorage.getItem(TKEY);if(saved==="light"||saved==="dark")applyToolTheme(saved);}catch(e){}'
+            'window.addEventListener("storage",function(e){if(e.key===TKEY&&(e.newValue==="light"||e.newValue==="dark"))applyToolTheme(e.newValue);});'
+            'window.addEventListener("message",function(e){if(e.data&&e.data.type==="azu-tool-theme"&&(e.data.theme==="light"||e.data.theme==="dark")){try{localStorage.setItem(TKEY,e.data.theme);}catch(err){}applyToolTheme(e.data.theme);}});'
+            'document.addEventListener("DOMContentLoaded",function(){'
             'if(document.getElementById("siteVersionPill")||document.getElementById("hub-ver-pill"))return;'
             'var v=window.AZU_VERSION;if(!v||!v.version)return;'
-            'var el=document.createElement("div");el.id="azu-auto-ver-pill";'
-            'el.title="工具版本："+v.version+"｜主站版號："+(v.site_version||"-");'
-            'el.style.cssText="position:fixed;right:10px;bottom:8px;z-index:9990;padding:2px 8px;border-radius:999px;font:700 11px/1.4 ui-monospace,Consolas,monospace;background:rgba(15,23,42,.86);color:#7dd3fc;border:1px solid rgba(56,189,248,.4);backdrop-filter:blur(6px);pointer-events:auto;opacity:.85;";'
-            'el.textContent=v.tool_id+" · "+v.version;'
-            'document.body.appendChild(el);});})();</script>'
+            'var pill=document.createElement("span");pill.id="azu-hdr-ver-pill";'
+            'pill.title="工具版本："+v.version+"｜主站版號："+(v.site_version||"-")+"（"+(v.status||"-")+"）";'
+            'pill.style.cssText="display:inline-flex;align-items:center;padding:2px 8px;margin-left:8px;border-radius:999px;font:700 11px/1.35 ui-monospace,Consolas,monospace;background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.42);vertical-align:middle;white-space:nowrap;";'
+            'pill.textContent=v.version;'
+            'var target=document.querySelector("header .brand, header h1, .topbar .brand, .top h1, h1");'
+            'if(target&&target.parentElement){if(target.tagName==="H1"||target.classList.contains("brand"))target.insertAdjacentElement("afterend",pill);else target.appendChild(pill);}'
+            '});})();</script>'
         ).encode('utf-8')
         if b'</head>' in html_bytes:
             return html_bytes.replace(b'</head>', snippet + b'</head>', 1)

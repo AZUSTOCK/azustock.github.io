@@ -244,15 +244,15 @@
       <div class="seg" id="theme-seg"></div>
       <button id="undo-btn" class="btn" title="復原 (Ctrl+Z)" disabled>↩ 復原</button>
       <button id="redo-btn" class="btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪ 重做</button>
-      <button id="inspect-btn" class="btn">🎯 選取元件 / SVG</button>
+      <button id="inspect-btn" class="btn">選取元件 / SVG</button>
       <button id="reload-iframe-btn" class="btn">↻ 重載預覽</button>
       <label class="check-label"><input type="checkbox" id="live-reload-chk" checked /> 熱重載</label>
     </div>
     <div class="topbar-group">
       <label class="check-label"><input type="checkbox" id="minify-chk" checked /> 同步壓縮 .min</label>
-      <button id="guide-btn" class="btn" title="開啟 UI Live Studio 使用說明書 (USER_GUIDE.md)">📖 說明書</button>
+      <button id="guide-btn" class="btn" title="開啟 UI Live Studio 使用說明書 (USER_GUIDE.md)">說明書</button>
       <button id="reset-btn" class="btn danger">還原預覽</button>
-      <button id="save-btn" class="btn primary">💾 採用並寫入</button>
+      <button id="save-btn" class="btn primary">採用並寫入</button>
     </div>
   </header>
 
@@ -643,24 +643,29 @@ const CORE_THEMES = new Set(['dark', 'light']);
 
 function renderThemeSeg() {
   const seg = document.getElementById('theme-seg');
+  if (!seg) return;
   const names = Object.keys(state.themes || {});
-  if (!names.includes(state.activeTheme)) state.activeTheme = names[0] || 'dark';
   seg.innerHTML = '';
-  for (const name of names) {
-    const btn = document.createElement('button');
-    btn.dataset.theme = name;
-    btn.textContent = name === 'dark' ? 'Dark' : (name === 'light' ? 'Light' : name);
-    if (name === state.activeTheme) btn.classList.add('active');
-    btn.onclick = () => {
-      state.activeTheme = name;
-      renderThemeSeg();
-      renderTokens();
-      syncIframePreview();
-    };
-    seg.appendChild(btn);
+  if (names.length > 2) {
+    const sel = document.createElement('select');
+    sel.style.cssText = 'background:transparent;color:var(--text);border:0;padding:4px 8px;font-size:12px;cursor:pointer;';
+    names.forEach((m) => {
+      const opt = document.createElement('option');
+      opt.value = m; opt.textContent = m === 'dark' ? '深色 (dark)' : (m === 'light' ? '淺色 (light)' : m);
+      opt.selected = state.activeTheme === m;
+      sel.appendChild(opt);
+    });
+    sel.addEventListener('change', () => { state.activeTheme = sel.value; applyPreviewLive(); renderControls(); });
+    seg.appendChild(sel);
+  } else {
+    names.forEach((m) => {
+      const btn = document.createElement('button');
+      btn.textContent = m === 'dark' ? '深色' : (m === 'light' ? '淺色' : m);
+      if (state.activeTheme === m) btn.className = 'active';
+      btn.onclick = () => { state.activeTheme = m; renderThemeSeg(); applyPreviewLive(); renderControls(); };
+      seg.appendChild(btn);
+    });
   }
-  const delBtn = document.getElementById('del-theme-btn');
-  if (delBtn) delBtn.disabled = CORE_THEMES.has(state.activeTheme);
 }
 
 function syncIframePreview() {

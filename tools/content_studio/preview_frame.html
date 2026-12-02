@@ -296,18 +296,18 @@
     let sensLabel = '';
     if (sens && typeof sens === 'object' && !Array.isArray(sens)) {
       const ks = Object.keys(sens).filter(k => sens[k] !== false);
-      if (ks.length) sensLabel = '⚠ 敏感: ' + ks.join(', ');
+      if (ks.length) sensLabel = '[敏感] ' + ks.join(', ');
     } else if (Array.isArray(sens) && sens.length) {
-      sensLabel = '⚠ 敏感: ' + sens.join(', ');
+      sensLabel = '[敏感] ' + sens.join(', ');
     } else if (sens) {
-      sensLabel = '⚠ 敏感: ' + String(sens);
+      sensLabel = '[敏感] ' + String(sens);
     }
 
-    const flags = [detail.pinned ? '📌 置頂' : '', detail.hidden ? '🙈 隱藏' : '', sensLabel ? esc(sensLabel) : ''].filter(Boolean).join(' · ');
+    const flags = [detail.pinned ? '[置頂]' : '', detail.hidden ? '[隱藏]' : '', sensLabel ? esc(sensLabel) : ''].filter(Boolean).join(' · ');
     const lockBanner = reqKey
       ? (cardUnlocked
-          ? `<div class="pv-lock-banner unlocked">🔓 已解鎖金鑰：${esc(reqKey)}</div>`
-          : `<div class="pv-lock-banner">🔒 需金鑰解鎖：${esc(reqKey)}（${esc(lockMode)}）</div>`)
+          ? `<div class="pv-lock-banner unlocked">[已解鎖] ${esc(reqKey)}</div>`
+          : `<div class="pv-lock-banner">[鎖定] ${esc(reqKey)}（${esc(lockMode)}）</div>`)
       : '';
 
     const wmRaw = String(detail.watermark_url || '').trim();

@@ -244,10 +244,10 @@ function renderRowHtml(node, indentCls, hasChildren) {
   if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
   if (node.order !== undefined && node.order !== null && node.order !== "") badges.push(`<span class="mini">#${esc(node.order)}</span>`);
   if (node.group) { const gc = node.group_color || "#c4b5fd"; badges.push(`<span class="mini" style="color:${esc(gc)};border-color:${esc(gc)}88;background:${esc(gc)}1f;">${esc(node.group_title || node.group)}</span>`); }
-  if (node.pinned) badges.push(`<span class="mini" title="置頂">${svgIcon("pinSmall", "📌")}置頂</span>`);
+  if (node.pinned) badges.push(`<span class="mini" title="置頂">${svgIcon("pinSmall", "")}置頂</span>`);
   if (node.hidden) badges.push('<span class="mini">隱藏</span>');
-  if (node.required_key) badges.push(`<span class="mini" title="${esc(node.required_key)}">${svgIcon("lockSm", "🔑")} ${esc(node.required_key)}</span>`);
-  if (node.sensitive) badges.push(`<span class="mini" style="color:#fbbf24;border-color:rgba(245,158,11,0.45);" title="敏感警告">${svgIcon("warning", "⚠")}敏感</span>`);
+  if (node.required_key) badges.push(`<span class="mini" title="${esc(node.required_key)}">${svgIcon("lockSm", "")} ${esc(node.required_key)}</span>`);
+  if (node.sensitive) badges.push(`<span class="mini" style="color:#fbbf24;border-color:rgba(245,158,11,0.45);" title="敏感警告">${svgIcon("warning", "")}敏感</span>`);
   if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
   return `
     <div class="tree-row ${indentCls}${active}${selTree}" data-open-path="${esc(node.rel_path)}" role="button" tabindex="0">
@@ -390,7 +390,7 @@ function renderSensitiveList() {
     const isCustom = selVal === "__CUSTOM__";
     return `
     <div class="sens-row" style="flex-wrap:wrap;">
-      <strong style="color:#fbbf24;min-width:74px;">${svgIcon("warning", "⚠")} ${esc(k)}</strong>
+      <strong style="color:#fbbf24;min-width:74px;">${svgIcon("warning", "")} ${esc(k)}</strong>
       <select class="sel" data-edit-sens-sel="${esc(k)}" style="min-width:145px;padding:4px 8px;font-size:11.5px;">${buildSensitiveBypassOptions(selVal)}</select>
       <input class="inp" list="knownKeysList" data-edit-sens-custom="${esc(k)}" value="${esc(isCustom ? formatted : "")}" placeholder="自訂金鑰（逗號=OR 或 && / ||）" style="flex:1;min-width:140px;padding:4px 8px;font-size:11.5px;display:${isCustom ? "block" : "none"};" />
       <button type="button" class="btn small danger" data-del-sens="${esc(k)}">刪除</button>
@@ -468,7 +468,7 @@ function collectKnownKeys() {
 function renderPreviewKeyCheckboxes() {
   const arr = collectKnownKeys();
   $("pvKeyChecks").innerHTML = arr.map((k) =>
-    `<label class="toggle" style="padding:2px 7px;font-size:11px;"><input type="checkbox" data-pv-key="${esc(k)}" ${unlockedCustomKeys.has(k) ? "checked" : ""}/> ${svgIcon("lockSm", "🔑")} ${esc(k)}</label>`
+    `<label class="toggle" style="padding:2px 7px;font-size:11px;"><input type="checkbox" data-pv-key="${esc(k)}" ${unlockedCustomKeys.has(k) ? "checked" : ""}/> ${svgIcon("lockSm", "")} ${esc(k)}</label>`
   ).join("") || '<span style="font-size:11px;color:var(--muted);">目前無偵測到金鑰</span>';
   $("pvKeyChecks").querySelectorAll("[data-pv-key]").forEach((cb) => {
     cb.addEventListener("change", () => {
@@ -566,7 +566,7 @@ function renderMediaGrid() {
     btn.addEventListener("click", async (e) => {
       e.stopPropagation();
       const fname = btn.dataset.delMedia;
-      const warn = btn.dataset.delOri === "1" ? "⚠️ 警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
+      const warn = btn.dataset.delOri === "1" ? "警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
       if (!confirm(warn + fname + " 嗎？")) return;
       try {
         const data = await apiPost("/api/media/delete", { rel_path: currentItem.rel_path, filename: fname });

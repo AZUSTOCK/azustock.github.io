@@ -353,13 +353,16 @@ function findBalancedDivEnd(src, afterOpenIdx) {
     else depth++;
     if (depth === 0) return { innerEnd: m.index, outerEnd: m.index + m[0].length };
   }
-  // 容錯：若使用者誤將結尾 `</div>` 打成單獨一行的 `<div>`，且後方無對應 `</div>`，視為閉合標籤
+  // 容錯：若使用者誤將結尾 `</div>` 打成單獨一行的 `<div>`，且後方無對應 `</div>`，視為閉合標籤並回報
   const rest = src.slice(afterOpenIdx);
   const typoMatch = rest.match(/^[ \t]*<div>[ \t]*$/m);
   if (typoMatch) {
     return {
       innerEnd: afterOpenIdx + typoMatch.index,
       outerEnd: afterOpenIdx + typoMatch.index + typoMatch[0].length,
+      repairedTypo: typoMatch[0],
+      typoStart: afterOpenIdx + typoMatch.index,
+      typoEnd: afterOpenIdx + typoMatch.index + typoMatch[0].length,
     };
   }
   return null;
@@ -373,7 +376,9 @@ function parseAttrs(tagStr) {
   return attrs;
 }
 
-function parseMdToBlocks(mdText) {
+let lastSyntaxRepairs = [];
+function parseMdToBlocks(mdText, _isNested = false) {
+  if (!_isNested) lastSyntaxRepairs = [];
   const src = String(mdText || "").replace(/\r\n/g, "\n");
   if (!src.trim()) return [];
   const blocks = [];
@@ -429,7 +434,7 @@ function parseMdToBlocks(mdText) {
       blocks.push({ type: "highlight_start", badge: (best.m[2] || "").trim() });
       const hInd = best.m[1] || "";
       const hBody = hInd ? best.m[3].split("\n").map((l) => l.startsWith(hInd) ? l.slice(hInd.length) : l).join("\n") : best.m[3];
-      blocks.push(...parseMdToBlocks(hBody));
+      blocks.push(...parseMdToBlocks(hBody, true));
       blocks.push({ type: "highlight_end" });
     } else if (t === "figure") {
       const fa = parseAttrs(raw.match(/<figure\b([^>]*)>/i)?.[1] || "");
@@ -535,9 +540,20 @@ function parseMdToBlocks(mdText) {
       const openEnd = best.m.index + raw.length;
       const closeInfo = findBalancedDivEnd(src, openEnd);
       if (closeInfo) {
+        if (closeInfo.repairedTypo) {
+          const lineNo = src.slice(0, closeInfo.typoStart).split("\n").length;
+          lastSyntaxRepairs.push({
+            id: "vertical-typo-" + lineNo,
+            label: `第 ${lineNo} 行直書結尾容錯（<div> → </div>）`,
+            before: closeInfo.repairedTypo.trim(),
+            after: "</div>",
+            start: closeInfo.typoStart,
+            end: closeInfo.typoEnd,
+          });
+        }
         const body = src.slice(openEnd, closeInfo.innerEnd).trim();
         blocks.push({ type: "vertical_start", indent: openAttrs["data-indent"] !== "false" });
-        if (body) blocks.push(...parseMdToBlocks(body));
+        if (body) blocks.push(...parseMdToBlocks(body, true));
         blocks.push({ type: "vertical_end" });
         pos = closeInfo.outerEnd;
         continue;
@@ -682,8 +698,14 @@ const INLINE_CAT_ORDER = ["文字樣式", "排版結構", "主站互動"];
 const textBlockUiState = new Map();
 function renderInlineToolbarHtml(blockIdx) {
   return `<div class="inline-bar-grouped">${INLINE_CAT_ORDER.map((cat) => {
+    const clsMap = {
+      "粗體": "syn-style", "斜體": "syn-style", "刪除線": "syn-style", "行內碼": "syn-code", "連結": "syn-link",
+      "<br />": "syn-layout", "分割線": "syn-layout", "引言": "syn-layout", "{#錨點}": "syn-anchor",
+      "||防雷||": "syn-spoiler", "^^注音^^": "syn-ruby", "++高光++": "syn-hl",
+      "++KEY++": "syn-key", "!!機密!!": "syn-secret", "??偽裝??": "syn-stealth",
+    };
     const btns = INLINE_TOOLS.map((t, ti) => t.cat === cat
-      ? `<button type="button" data-inline-i="${blockIdx}" data-inline-ti="${ti}">${esc(t.label)}</button>`
+      ? `<button type="button" class="${clsMap[t.label] || ""}" data-inline-i="${blockIdx}" data-inline-ti="${ti}">${esc(t.label)}</button>`
       : "").join("");
     return `<div class="inline-group"><span class="inline-cat">${esc(cat)}</span>${btns}</div>`;
   }).join("")}</div>`;

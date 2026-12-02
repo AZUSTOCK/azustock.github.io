@@ -200,7 +200,8 @@ function renderVisualBlocks() {
     const sumHtml = (foldedBlockIndices.has(i) && rawSum) ? `<span class="vblock-summary">${esc(rawSum.slice(0, 42))}</span>` : "";
     const canFold = Boolean(bodyHtml);
     const _uiSt = textBlockUiState.get(i); const _isTaExp = _uiSt ? Boolean(_uiSt.expanded) : Boolean(b._taExpanded);
-    const taToggleBtn = b.type === "text" ? `<button type="button" class="btn small" data-vb-ta-toggle="${i}" title="展開或收小文字輸入區塊">${_isTaExp ? "收小輸入" : "展開輸入"}</button>` : "";
+    const _hasTa = bodyHtml.includes("<textarea");
+    const taToggleBtn = _hasTa ? `<button type="button" class="btn small" data-vb-ta-toggle="${i}" title="展開或收小文字輸入區塊">${_isTaExp ? "收小輸入" : "展開輸入"}</button>` : "";
     const foldBtn = taToggleBtn + (canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "");
     return `
       <div class="vblock${wrapCls}${selCls}${foldCls}" data-block-card="${i}">
@@ -215,7 +216,7 @@ function renderVisualBlocks() {
             ${foldBtn}
             <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
             <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
-            <button type="button" class="btn small danger" data-vb-del="${i}" title="刪除區塊">${svgIcon("trashLg", "🗑")}</button>
+            <button type="button" class="btn small danger" data-vb-del="${i}" title="刪除區塊">${svgIcon("trashLg", "")}</button>
           </div>
         </div>
         ${bodyHtml}
@@ -451,23 +452,21 @@ vbMount.addEventListener("click", (e) => {
   if (btn.dataset.vbTaToggle !== undefined) {
     const i = Number(btn.dataset.vbTaToggle);
     const card = vbMount.querySelector(`[data-block-card="${i}"]`);
-    const ta = card && card.querySelector("textarea");
-    if (parsedBlocks[i] && ta) {
+    const tas = card ? Array.from(card.querySelectorAll("textarea")) : [];
+    if (parsedBlocks[i] && tas.length) {
       const prev = textBlockUiState.get(i) || {};
       const nextExp = !(prev.expanded ?? parsedBlocks[i]._taExpanded);
       parsedBlocks[i]._taExpanded = nextExp;
       if (nextExp) {
-        const targetH = Math.max(360, ta.scrollHeight + 16);
-        parsedBlocks[i]._taHeight = targetH;
-        textBlockUiState.set(i, { expanded: true, height: targetH });
-        ta.style.height = targetH + "px";
-        ta.style.minHeight = "260px";
+        const maxH = Math.max(360, ...tas.map((t) => t.scrollHeight + 16));
+        parsedBlocks[i]._taHeight = maxH;
+        textBlockUiState.set(i, { expanded: true, height: maxH });
+        tas.forEach((t) => { t.style.height = Math.max(320, t.scrollHeight + 16) + "px"; t.style.minHeight = "240px"; });
         btn.textContent = "收小輸入";
       } else {
         delete parsedBlocks[i]._taHeight;
         textBlockUiState.delete(i);
-        ta.style.height = "";
-        ta.style.minHeight = "";
+        tas.forEach((t) => { t.style.height = ""; t.style.minHeight = ""; });
         btn.textContent = "展開輸入";
       }
     }
@@ -621,7 +620,7 @@ function renderProjectGroupsEditor() {
             <button type="button" class="btn small" data-pg-jump="${esc(gid)}" title="跳轉至預覽">${svgIcon("externalLink", "↗")}</button>
             <button type="button" class="btn small" data-pg-move="${idx}:-1" ${idx === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
             <button type="button" class="btn small" data-pg-move="${idx}:1" ${idx === entries.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
-            <button type="button" class="btn small danger" data-pg-del="${esc(gid)}" title="刪除群組">${svgIcon("trashLg", "🗑")}</button>
+            <button type="button" class="btn small danger" data-pg-del="${esc(gid)}" title="刪除群組">${svgIcon("trashLg", "")}</button>
           </div>
         </div>
         <div class="vblock-body grid-2">
@@ -636,7 +635,16 @@ function renderProjectGroupsEditor() {
               <button type="button" class="btn small" data-pg-pick="${esc(gid)}">選圖／製圖</button>
             </div>
           </div>
-          <div class="field"><label>群組顏色變數 (color)</label><select class="sel" data-pg-id="${esc(gid)}" data-pg-k="color">${colOpts}</select></div>
+          <div class="field">
+            <label>群組顏色變數 (color)</label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span class="color-swatch-preview" style="background:${esc(resolvedHex)};" title="目前套用色彩：${esc(resolvedHex)}"></span>
+              <select class="sel" data-pg-id="${esc(gid)}" data-pg-k="color" style="flex:1;">${colOpts}</select>
+            </div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:5px;">
+              ${colorVars.map((cv) => `<button type="button" class="swatch-pick-btn${curCol === `var(${cv})` ? " active" : ""}" data-pg-set-col="${esc(gid)}|var(${esc(cv)})" style="background:${esc(gColors[cv])};" title="${esc(cv)} (${esc(gColors[cv])})"></button>`).join("")}
+            </div>
+          </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-top:16px;">
             <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="default" ${info.default ? "checked" : ""} /> 預設群組</label>
             <label class="toggle"><input type="checkbox" data-pg-id="${esc(gid)}" data-pg-k="highlight" ${info.highlight ? "checked" : ""} /> 高光</label>
@@ -775,6 +783,17 @@ $("projectGroupsMount").addEventListener("change", (e) => {
 $("projectGroupsMount").addEventListener("click", (e) => {
   const btn = e.target.closest("button");
   if (!btn || !draftDetail.groups) return;
+  if (btn.dataset.pgSetCol) {
+    const [gid, colVal] = btn.dataset.pgSetCol.split("|");
+    if (draftDetail.groups[gid]) {
+      draftDetail.groups[gid].color = colVal;
+      selectedProjGroupId = gid;
+      renderProjectGroupsEditor();
+      markChanged(-1, `已套用群組顏色 ${colVal}`);
+      scrollPreviewToGroup(gid, `已套用顏色 ${colVal}`);
+    }
+    return;
+  }
   if (btn.dataset.pgFold) {
     const gid = btn.dataset.pgFold;
     if (collapsedProjGroups.has(gid)) collapsedProjGroups.delete(gid);

@@ -270,6 +270,7 @@
       <button id="back-menu-btn" class="btn" style="display:none;"><span class="ico-svg" data-svg="arrowLeft"></span>返回選單</button>
       <div id="quick-switch-bar" class="nav-group"></div>
     </div>
+    <div class="nav-group"><button type="button" id="hub-theme-btn" class="btn" title="同步切換全工具深／淺色"><span class="ico-svg" data-svg="sysControl"></span><span>深／淺色</span></button></div>
     <div class="nav-group" id="active-tool-actions" style="display:none;">
       <button id="open-newtab-btn" class="btn"><span class="ico-svg" data-svg="newTab"></span>新分頁開啟</button>
       <button id="stop-tool-btn" class="btn danger"><span class="ico-svg" data-svg="closeX"></span>停止此工具</button>
@@ -294,7 +295,7 @@
       </div>
 
       <div class="hub-tab-panel active" id="tab-panel-tools" role="tabpanel">
-        <div id="tools-grid" class="grid"></div>
+        <div id="tools-grid" class="grid"><div style="grid-column:1/-1;padding:28px 16px;text-align:center;color:var(--muted);font-size:13.5px;">正在載入工具清單與版本資訊<span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></div></div>
       </div>
 
       <div class="hub-tab-panel" id="tab-panel-tasks" role="tabpanel">
@@ -383,7 +384,8 @@ function showHome() {
   document.getElementById('back-menu-btn').style.display = 'none';
   document.getElementById('active-tool-actions').style.display = 'none';
   renderQuickBar();
-  refreshStatus();
+  const _htb = document.getElementById('hub-theme-btn'); if (_htb) _htb.onclick = () => { if (window.azuToolsTheme) window.azuToolsTheme.toggle(); };
+refreshStatus();
 }
 
 function renderQuickBar() {

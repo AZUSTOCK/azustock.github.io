@@ -21,7 +21,7 @@ if not __package__:
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
-from tools.common.web_server import LocalToolHandler, attach_auto_close, resolve_tool_version
+from tools.common.web_server import LocalToolHandler, attach_auto_close, resolve_all_tool_versions, resolve_tool_version
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -181,6 +181,7 @@ class LauncherManager:
         }
         self._tool_map = {t['id']: t for t in WEB_TOOLS}
         self._help_cache = {}
+        threading.Thread(target=resolve_all_tool_versions, args=(self.root,), daemon=True).start()
         atexit.register(self.stop_all)
 
     def _module_exists(self, module: str) -> bool:

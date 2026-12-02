@@ -192,7 +192,7 @@ class ContentStudioTests(unittest.TestCase):
 
     def test_dynamic_tool_version_option_b_lifecycle(self):
         import subprocess
-        from tools.common.web_server import resolve_tool_version
+        from tools.common.web_server import clear_version_cache, resolve_tool_version
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -216,17 +216,20 @@ class ContentStudioTests(unittest.TestCase):
             self.assertEqual(resolve_tool_version('tracker', root)['status'], 'released')
 
             (root / 'tools' / 'tracker' / 'a.py').write_text('v2', encoding='utf-8')
+            clear_version_cache()
             self.assertEqual(resolve_tool_version('tracker', root)['version'], 'U1.7.4+dev')
             self.assertEqual(resolve_tool_version('tracker', root)['status'], 'dev')
             self.assertEqual(resolve_tool_version('ui_studio', root)['version'], 'U1.7.4')
 
             (root / 'logs' / 'U1.8' / 'U1.8.0').mkdir(parents=True)
+            clear_version_cache()
             self.assertEqual(resolve_tool_version('tracker', root)['version'], 'U1.8.0-dev')
             self.assertEqual(resolve_tool_version('tracker', root)['status'], 'pending_release')
 
             git('add', '.')
             git('commit', '-m', 'release U1.8.0')
             git('tag', 'U1.8.0')
+            clear_version_cache()
             self.assertEqual(resolve_tool_version('tracker', root)['version'], 'U1.8.0')
             self.assertEqual(resolve_tool_version('tracker', root)['status'], 'released')
             self.assertEqual(resolve_tool_version('ui_studio', root)['version'], 'U1.7.4')
