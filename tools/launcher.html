@@ -168,7 +168,9 @@
     /* Tool Embedded Workspace */
     .tool-stage { flex: 1; display: none; position: relative; background: #020617; }
     .tool-stage.active { display: flex; flex-direction: column; }
-    .tool-stage iframe { width: 100%; height: 100%; border: none; flex: 1; background: #020617; }
+    .tool-frames { position: relative; flex: 1; width: 100%; height: 100%; }
+    .tool-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: none; display: none; background: #020617; }
+    .tool-frame.active { display: block; }
     .loading-mask {
       position: absolute; inset: 0; background: rgba(2,6,23,0.85);
       display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
@@ -343,7 +345,7 @@
     <div id="loading-mask" class="loading-mask">
       <span id="loading-text">正在啟動工具服務</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
     </div>
-    <iframe id="tool-iframe" src="about:blank"></iframe>
+    <div id="tool-frames" class="tool-frames"></div>
   </section>
 </div>
 
@@ -398,6 +400,7 @@ const hub = {
   focusZone: 'grid',
   activeToolId: '',
   activeUrl: '',
+  openedFrames: {},
   pollTimer: null,
 };
 
@@ -444,10 +447,17 @@ function renderQuickBar() {
 }
 
 
+function removeToolFrame(toolId) {
+  const rec = hub.openedFrames[toolId];
+  if (rec && rec.iframe) rec.iframe.remove();
+  delete hub.openedFrames[toolId];
+}
+
 async function stopToolById(toolId) {
   if (!toolId) return;
   try {
     await api('/api/stop', 'POST', { id: toolId });
+    removeToolFrame(toolId);
     if (hub.activeToolId === toolId) showHome();
     await refreshStatus();
   } catch (err) {
@@ -753,17 +763,37 @@ async function openTool(toolId) {
   ltext.textContent = `正在啟動 ${tool.name}`;
   mask.classList.add('show');
 
+  Object.entries(hub.openedFrames).forEach(([id, rec]) => {
+    rec.iframe.classList.toggle('active', id === toolId);
+  });
+  const existing = hub.openedFrames[toolId];
+  if (existing && tool.running) {
+    hub.activeUrl = existing.url;
+    existing.iframe.classList.add('active');
+    if (existing.loaded) mask.classList.remove('show');
+    return;
+  }
+
   try {
     const res = await api('/api/start', 'POST', { id: toolId });
     hub.activeUrl = res.url;
-    const frame = document.getElementById('tool-iframe');
-    if (frame.src !== res.url) frame.src = res.url;
+    if (existing) removeToolFrame(toolId);
+    const frame = document.createElement('iframe');
+    frame.className = 'tool-frame active';
+    frame.dataset.toolFrame = toolId;
+    const rec = { iframe: frame, url: res.url, loaded: false };
+    hub.openedFrames[toolId] = rec;
+    frame.onload = () => {
+      rec.loaded = true;
+      if (hub.activeToolId === toolId) mask.classList.remove('show');
+    };
+    frame.src = res.url;
+    document.getElementById('tool-frames').appendChild(frame);
     await refreshStatus();
   } catch (err) {
+    mask.classList.remove('show');
     alert(`啟動 ${tool.name} 失敗：\n${err.message}`);
     showHome();
-  } finally {
-    mask.classList.remove('show');
   }
 }
 
@@ -791,9 +821,7 @@ document.getElementById('back-menu-btn').onclick = showHome;
 document.getElementById('open-newtab-btn').onclick = () => { if (hub.activeUrl) window.open(hub.activeUrl, '_blank'); };
 document.getElementById('stop-tool-btn').onclick = async () => {
   if (!hub.activeToolId) return;
-  await api('/api/stop', 'POST', { id: hub.activeToolId });
-  document.getElementById('tool-iframe').src = 'about:blank';
-  showHome();
+  await stopToolById(hub.activeToolId);
 };
 document.getElementById('console-run-btn').onclick = () => { if (hub.selectedTaskId) runTask(hub.selectedTaskId); };
 document.getElementById('console-stop-btn').onclick = () => { if (hub.selectedTaskId) stopTask(hub.selectedTaskId); };

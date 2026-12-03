@@ -40,6 +40,11 @@ _TOOL_VER_CACHE: dict[tuple[str, str, tuple[str, ...]], tuple[float, dict]] = {}
 def clear_version_cache() -> None:
     _REPO_META_CACHE.clear()
     _TOOL_VER_CACHE.clear()
+    try:
+        from tools.common.version_bridge import clear_bridge_cache
+        clear_bridge_cache()
+    except Exception:
+        pass
 
 
 CLI_TASK_WATCH_PATHS: dict[str, tuple[str, ...]] = {
@@ -118,10 +123,12 @@ def _semver_tuple(ver: str) -> tuple[int, int, int, int] | None:
 def _run_git(root_dir: Path, args: list[str]) -> str | None:
     try:
         r = subprocess.run(
-            ['git', *args],
+            ['git', '-c', 'core.quotepath=false', *args],
             cwd=str(root_dir),
             capture_output=True,
             text=True,
+            encoding='utf-8',
+            errors='replace',
             timeout=3,
         )
         if r.returncode != 0:
@@ -265,6 +272,15 @@ def resolve_tool_version(
     if hit and (now - hit[0]) < _VER_CACHE_TTL:
         return dict(hit[1])
 
+    try:
+        from tools.common.version_bridge import resolve_via_azu_workflows
+        bridged = resolve_via_azu_workflows(root, tool_id)
+        if bridged:
+            _TOOL_VER_CACHE[ckey] = (now, bridged)
+            return dict(bridged)
+    except Exception:
+        pass
+
     meta = _get_repo_meta(root)
     log_ver = meta['log_ver']
     site_ver = meta['site_ver']
@@ -404,6 +420,13 @@ def sync_version_snapshot_for_build(root_dir: Path | str | None = None, *, targe
     確保平時開發中不會誤將未發版異動覆蓋為舊 Tag，且改名 logs/U1.7.6 -> logs/U1.8.0 後重跑建置會自動更新為 U1.8.0。
     """
     root = Path(root_dir).resolve() if root_dir is not None else ROOT_DIR
+    try:
+        from tools.common.version_bridge import sync_snapshot_via_azu_workflows
+        bridged = sync_snapshot_via_azu_workflows(root, target_version=target_version)
+        if bridged is not None:
+            return bridged
+    except Exception:
+        pass
     if not _run_git(root, ['rev-parse', '--is-inside-work-tree']):
         return False, None
     ver = str(target_version or read_latest_log_version(root) or '').strip()
