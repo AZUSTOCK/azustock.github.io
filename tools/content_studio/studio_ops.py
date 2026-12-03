@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import os
 import re
@@ -606,6 +607,112 @@ def create_content_item(
         (target / 'articles').mkdir(exist_ok=True)
     elif kind_clean == 'article':
         atomic_write(target / 'index.md', f'# {title_clean}\n\n在此撰寫文章內容...\n')
+
+    rel_norm = _norm_rel(target)
+    return _item_state_response(rel_norm, rel_path=rel_norm)
+
+
+
+
+def duplicate_content_item(rel_path: str) -> dict:
+    """複製指定分類 (category)、專案 (project) 或文章 (article) 至其正下方，套用相同模板（分類與專案不複製子項目）。"""
+    src = _safe_rel_path(rel_path)
+    if not src.is_dir():
+        raise FileNotFoundError(f'找不到來源目錄：{rel_path}')
+
+    rel_parts = src.resolve().relative_to(_ctx()[1].resolve()).parts
+    if len(rel_parts) == 1:
+        kind = 'category'
+    elif len(rel_parts) == 2:
+        kind = 'project'
+    elif len(rel_parts) >= 4 and rel_parts[2] == 'articles':
+        kind = 'article'
+    else:
+        kind = 'unknown'
+    if kind not in ('category', 'project', 'article'):
+        raise ValueError(f'不支援複製此類型項目：{kind}')
+
+    parent = src.parent
+    src_detail_path = src / 'detail.json'
+    src_detail: dict = {}
+    if src_detail_path.is_file():
+        try:
+            loaded = json.loads(src_detail_path.read_text(encoding='utf-8'))
+            if isinstance(loaded, dict):
+                src_detail = loaded
+        except ValueError:
+            src_detail = {}
+
+    # 計算來源序號與 slug，優先放在正下方（若 src_order + 1 未被佔用則用 +1，否則沿用同序號排於其後）
+    m_folder = RE_FOLDER_META.match(src.name)
+    folder_ord = int(m_folder.group(1)) if m_folder else 999
+    base_slug = (m_folder.group(2) if m_folder else src.name).strip() or src.name
+    raw_ord = src_detail.get('order')
+    try:
+        src_order = int(float(raw_ord)) if raw_ord is not None and not isinstance(raw_ord, bool) else folder_ord
+    except (TypeError, ValueError):
+        src_order = folder_ord
+
+    sibling_orders: set[int] = set()
+    for child in parent.iterdir():
+        if not child.is_dir() or child.name.startswith('.'):
+            continue
+        cm = RE_FOLDER_META.match(child.name)
+        if cm:
+            sibling_orders.add(int(cm.group(1)))
+        cd = child / 'detail.json'
+        if cd.is_file():
+            try:
+                d_obj = json.loads(cd.read_text(encoding='utf-8'))
+                if isinstance(d_obj, dict) and d_obj.get('order') is not None and not isinstance(d_obj.get('order'), bool):
+                    sibling_orders.add(int(float(d_obj['order'])))
+            except Exception:
+                pass
+
+    new_order = (src_order + 1) if (src_order + 1) not in sibling_orders else src_order
+    prefix = f'{new_order:02d}' if new_order >= 0 else f'{new_order}'
+
+    # 產生不重複的資料夾名稱（緊接在來源下方）
+    idx = 1
+    while True:
+        suffix = '_copy' if idx == 1 else f'_copy{idx}'
+        cand_name = f'{prefix}_{base_slug}{suffix}' if (m_folder or src_order != 999) else f'{base_slug}{suffix}'
+        target = (parent / cand_name).resolve()
+        if not target.exists():
+            break
+        idx += 1
+
+    if not target.is_relative_to(_ctx()[1].resolve()):
+        raise ValueError('目標路徑超出 projects/ 範圍。')
+
+    target.mkdir(parents=True, exist_ok=False)
+
+    new_detail = copy.deepcopy(src_detail)
+    old_title = str(src_detail.get('title') or base_slug).strip()
+    new_detail['title'] = f'{old_title} (複製)'
+    new_detail['order'] = new_order
+
+    # 避免引用不存在於新目錄的相對封面圖造成建置警告（保留外部 URL 或全站路徑）
+    cov = new_detail.get('cover')
+    if isinstance(cov, str) and cov.strip():
+        cov_s = cov.strip()
+        if not cov_s.startswith(('http://', 'https://', '/', './', 'assets/', 'projects/')):
+            new_detail.pop('cover', None)
+
+    if kind == 'article':
+        new_detail['date'] = datetime.now().strftime('%Y-%m-%d')
+
+    atomic_write(target / 'detail.json', json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n')
+
+    if kind == 'project':
+        (target / 'articles').mkdir(exist_ok=True)
+    elif kind == 'article':
+        md_src = next((p for p in sorted(src.iterdir()) if p.is_file() and p.suffix.lower() == '.md'), None)
+        if md_src is not None:
+            md_text = md_src.read_text(encoding='utf-8')
+            atomic_write(target / md_src.name, md_text)
+        else:
+            atomic_write(target / 'index.md', f"# {new_detail['title']}\n\n在此撰寫文章內容...\n")
 
     rel_norm = _norm_rel(target)
     return _item_state_response(rel_norm, rel_path=rel_norm)

@@ -3,6 +3,24 @@ import re
 import shutil
 import subprocess
 import tempfile
+import os
+import sys
+import stat as _stat
+
+
+def _rmtree_readonly(target) -> None:
+    """Remove directory trees containing Windows read-only .git objects safely."""
+    def _handle(func, path, _exc_info):
+        try:
+            os.chmod(path, _stat.S_IWRITE)
+            func(path)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(target, onexc=_handle)
+    else:
+        shutil.rmtree(target, onerror=_handle)
+
 import threading
 import time
 import unittest
@@ -35,7 +53,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
         self.assertTrue(data.startswith(b'<script data-azu-shared="markdown">') and data.endswith(b'</script>'))
 
     def test_web_server_decoupled_shared_injection_and_static_dir(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             assets_dir = Path(td) / 'assets'
             assets_dir.mkdir()
             (assets_dir / 'hello.js').write_text('console.log("hi");', encoding='utf-8')
@@ -85,7 +103,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
             read_guide_doc(REPO_ROOT, '../README.md')
 
     def test_batched_git_log_commit_map_resolves_multiple_paths(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             r = Path(td)
             def git(*args):
                 subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
@@ -124,7 +142,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
 
 
     def test_version_snapshot_write_and_fallback_without_git(self):
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             r = Path(td)
             def git(*args):
                 subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
@@ -148,7 +166,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
             self.assertTrue(snap_path.is_file())
 
             # Simulate GitHub Download ZIP by removing .git completely
-            shutil.rmtree(r / '.git')
+            _rmtree_readonly(r / '.git')
             web_server._REPO_META_CACHE.clear()
             web_server._TOOL_VER_CACHE.clear()
 
@@ -163,7 +181,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
     def test_sync_snapshot_handles_log_folder_rename_and_four_part_semver(self):
         self.assertLess(web_server._semver_tuple('U1.7.5'), web_server._semver_tuple('U1.7.5.1'))
         self.assertLess(web_server._semver_tuple('U1.7.5.1'), web_server._semver_tuple('U1.7.6'))
-        with tempfile.TemporaryDirectory() as td:
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             r = Path(td)
             def git(*args):
                 subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)

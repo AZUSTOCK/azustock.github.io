@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import re
 import time
@@ -1383,11 +1384,30 @@ if __name__ == "__main__":
         debug_opts = build_debug_opts(cli_args, ci=is_github_actions)
         has_cli_test_flags = any(v not in (None, False) for v in debug_opts.values())
 
+        hub_build_mode = (os.getenv("AZU_BUILD_MODE") or "").strip().lower()
+        is_non_interactive = (os.getenv("AZU_HUB_TASK") == "1") or (not sys.stdin.isatty())
+
         if is_github_actions:
             cout.stage("CI/CD 模式", "偵測到 GitHub Actions 環境", icon_key='bot')
             cout.info("自動停用互動提問，啟用【全域智慧跳過】以加速佈署流程 (僅更新修改過的檔案)。\n", indent=1, tree=True)
         elif has_cli_test_flags:
             cout.stage("本地測試模式 (CLI)", "已透過命令列參數啟用本地測試設定（自動套用智慧跳過）", icon_key='config')
+        elif hub_build_mode or is_non_interactive:
+            mode = hub_build_mode or "smart"
+            mode_labels = {
+                "smart": "全域智慧跳過（僅更新異動項目）",
+                "force": "全域強制複寫（重新產生全部快取與縮圖）",
+                "skip_github": "全域智慧跳過＋略過 GitHub API 同步",
+                "fast": "快速建置（智慧跳過＋略過 GitHub 與壓縮）",
+            }
+            cout.stage("非互動建置模式", mode_labels.get(mode, f"模式：{mode}"), icon_key='bot')
+            if mode == "force":
+                overwrite_webp = overwrite_json = overwrite_og = overwrite_thumb = overwrite_pdf_thumb = True
+            elif mode == "skip_github":
+                debug_opts['skip_github'] = True
+            elif mode == "fast":
+                debug_opts['skip_github'] = True
+                debug_opts['skip_minify'] = True
         else:
             choice = cout.menu(
                 "請選擇整體作業模式？ (包含圖片轉檔與 JSON 打包)",

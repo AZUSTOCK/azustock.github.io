@@ -31,6 +31,7 @@ from tools.content_studio.studio_ops import (
     _safe_rel_path,
     compute_item_diff,
     create_content_item,
+    duplicate_content_item,
     delete_media_file,
     list_item_backups,
     load_blocks_schema,
@@ -176,6 +177,8 @@ def create_handler():
                         description=str(body.get('description', '')),
                         group=str(body.get('group', '')),
                     ))
+                elif parsed.path == '/api/duplicate':
+                    self._send_json(200, duplicate_content_item(body.get('rel_path', '')))
                 elif parsed.path == '/api/diff':
                     self._send_json(200, compute_item_diff(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))
                 elif parsed.path == '/api/save':

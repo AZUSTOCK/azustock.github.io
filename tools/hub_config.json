@@ -1,0 +1,218 @@
+{
+  "schema_version": 1,
+  "brand": "AZUSTOCK SITE HUB",
+  "title": "Azustock 主站工具中心",
+  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具、建置測試指令與技術指南。",
+  "tools": [
+    {
+      "id": "ui_studio",
+      "num": "1",
+      "name": "UI Live Studio",
+      "tag": "UI",
+      "mode": "subprocess",
+      "module": "tools.ui_studio.ui_studio",
+      "base_args": [],
+      "port": 8781,
+      "desc": "即時編輯多主題配色 Token、SVG 圖示與前端版面預覽。",
+      "paths": [
+        "tools/ui_studio"
+      ]
+    },
+    {
+      "id": "config_editor",
+      "num": "2",
+      "name": "Site Config Editor",
+      "tag": "Config",
+      "mode": "subprocess",
+      "module": "tools.config.site_config_editor",
+      "base_args": [],
+      "port": 8782,
+      "desc": "編輯 site_config.json 全站設定與除錯覆寫。",
+      "paths": [
+        "tools/config/site_config_editor.py",
+        "tools/config/site_config_editor.html"
+      ]
+    },
+    {
+      "id": "tracker",
+      "num": "3",
+      "name": "Tracker Manager",
+      "tag": "Tracker",
+      "mode": "subprocess",
+      "module": "tools.tracker.tracker",
+      "base_args": [
+        "--web"
+      ],
+      "port": 8783,
+      "desc": "管理作品標籤、鍵值、隱藏／置頂與敏感內容規則。",
+      "paths": [
+        "tools/tracker"
+      ]
+    },
+    {
+      "id": "check_exif",
+      "num": "4",
+      "name": "EXIF Inspector",
+      "tag": "Media",
+      "mode": "subprocess",
+      "module": "tools.check_exif.check_exif",
+      "base_args": [
+        "--web"
+      ],
+      "port": 8784,
+      "desc": "掃描圖片 EXIF 資訊與批次清理隱私中繼資料。",
+      "paths": [
+        "tools/check_exif"
+      ]
+    },
+    {
+      "id": "content_studio",
+      "num": "5",
+      "name": "Content Studio",
+      "tag": "Content",
+      "mode": "subprocess",
+      "module": "tools.content_studio.content_studio",
+      "base_args": [],
+      "port": 8785,
+      "desc": "視覺化撰寫與裁切作品集 Markdown 與區塊內容。",
+      "paths": [
+        "tools/content_studio"
+      ]
+    }
+  ],
+  "tasks": [
+    {
+      "id": "site_config",
+      "num": "6",
+      "name": "同步設定與圖示注入 (site_config)",
+      "cmd": [
+        "-u",
+        "-m",
+        "tools.config.site_config"
+      ],
+      "desc": "驗證 site_config.json / svgs.json 並同步注入前端。"
+    },
+    {
+      "id": "build",
+      "num": "7",
+      "name": "建置靜態網站 (generate_projects.py)",
+      "cmd": [
+        "generate_projects.py"
+      ],
+      "desc": "打包前端 JS、同步專案資料與版本快照。",
+      "option_select": {
+        "param": "build_mode",
+        "env": "AZU_BUILD_MODE",
+        "default": "smart",
+        "label": "建置模式",
+        "title": "選擇建置作業模式",
+        "options": [
+          {
+            "value": "smart",
+            "label": "智慧跳過"
+          },
+          {
+            "value": "force",
+            "label": "強制複寫"
+          },
+          {
+            "value": "skip_github",
+            "label": "略過 GitHub"
+          },
+          {
+            "value": "fast",
+            "label": "快速建置"
+          }
+        ]
+      }
+    },
+    {
+      "id": "test",
+      "num": "8",
+      "name": "執行主站單元測試",
+      "cmd": [
+        "-m",
+        "tools.tests.run_tests"
+      ],
+      "desc": "執行 tools/tests/ 全部自動化驗證測試。",
+      "option_select": {
+        "param": "output_mode",
+        "env": "AZU_TEST_OUTPUT",
+        "default": "azucout",
+        "label": "輸出",
+        "title": "選擇測試輸出引擎",
+        "options": [
+          {
+            "value": "azucout",
+            "label": "azucout"
+          },
+          {
+            "value": "table",
+            "label": "內建表格"
+          },
+          {
+            "value": "unittest",
+            "label": "原生 unittest"
+          }
+        ]
+      }
+    },
+    {
+      "id": "prepare",
+      "num": "9",
+      "name": "公開站點打包驗證 (prepare_public_site)",
+      "cmd": [
+        "-m",
+        "tools.deployment.prepare_public_site"
+      ],
+      "desc": "產出 .gh-pages-temp 並驗證公開清單與資源完整性。"
+    }
+  ],
+  "guides": [
+    {
+      "file": "guide/README.md",
+      "title": "Readme",
+      "summary": "guide/README.md"
+    },
+    {
+      "file": "guide/bat_launchers_guide.md",
+      "title": "Bat Launchers Guide",
+      "summary": "guide/bat_launchers_guide.md"
+    },
+    {
+      "file": "guide/build_verification_checklist.md",
+      "title": "Build Verification Checklist",
+      "summary": "guide/build_verification_checklist.md"
+    },
+    {
+      "file": "guide/content_studio_guide.md",
+      "title": "Content Studio Guide",
+      "summary": "guide/content_studio_guide.md"
+    },
+    {
+      "file": "guide/debug_testing_guide.md",
+      "title": "Debug Testing Guide",
+      "summary": "guide/debug_testing_guide.md"
+    },
+    {
+      "file": "guide/github_sync_token_guide.md",
+      "title": "Github Sync Token Guide",
+      "summary": "guide/github_sync_token_guide.md"
+    },
+    {
+      "file": "guide/js_architecture_guide.md",
+      "title": "Js Architecture Guide",
+      "summary": "guide/js_architecture_guide.md"
+    },
+    {
+      "file": "guide/theme_and_color_guide.md",
+      "title": "Theme And Color Guide",
+      "summary": "guide/theme_and_color_guide.md"
+    },
+    {
+      "file": "guide/ui_studio_guide.md",
+      "title": "Ui Studio Guide",
+      "summary": "guide/ui_studio_guide.md"
+    }
+  ]
+}

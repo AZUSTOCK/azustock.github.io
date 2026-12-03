@@ -256,7 +256,10 @@ function renderRowHtml(node, indentCls, hasChildren) {
         <div class="tree-title">${esc(node.title)}</div>
         ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
       </div>
-      <button type="button" class="tree-open-btn" data-launch-path="${esc(node.rel_path)}" title="開啟並切換至積木面板">開啟</button>
+      <div class="tree-row-actions">
+        <button type="button" class="tree-open-btn" data-launch-path="${esc(node.rel_path)}" title="開啟並切換至積木面板">開啟</button>
+        <button type="button" class="tree-dup-btn" data-dup-path="${esc(node.rel_path)}" title="在下方複製一份相同模板">複製</button>
+      </div>
     </div>`;
 }
 
@@ -305,6 +308,12 @@ $("treeContainer").addEventListener("click", (e) => {
     selectItem(launch.dataset.launchPath, true);
     return;
   }
+  const dup = e.target.closest("[data-dup-path]");
+  if (dup) {
+    e.stopPropagation();
+    duplicateTreeItem(dup.dataset.dupPath, dup);
+    return;
+  }
   const row = e.target.closest("[data-open-path]");
   if (row && row.dataset.openPath) {
     const p = row.dataset.openPath;
@@ -317,6 +326,32 @@ $("treeContainer").addEventListener("click", (e) => {
     }
   }
 });
+
+async function duplicateTreeItem(relPath, btnEl) {
+  if (!relPath) return;
+  if (btnEl) { btnEl.disabled = true; btnEl.textContent = "…"; }
+  try {
+    const res = await apiPost("/api/duplicate", { rel_path: relPath });
+    if (res.tree) { treeData = res.tree; populateMetadataDropdowns(); }
+    if (res.rel_path) {
+      // 確保上層資料夾已展開
+      const parts = res.rel_path.split("/");
+      if (parts.length >= 2) collapsedPaths.delete(parts.slice(0, 2).join("/"));
+      if (parts.length >= 3) collapsedPaths.delete(parts.slice(0, 3).join("/"));
+      selectedTreePath = res.rel_path;
+      renderTree();
+      await selectItem(res.rel_path, false);
+    } else {
+      renderTree();
+    }
+    toast("已於下方複製建立新項目");
+  } catch (err) {
+    toast("複製失敗：" + err.message, true);
+  } finally {
+    if (btnEl) { btnEl.disabled = false; btnEl.textContent = "複製"; }
+  }
+}
+
 $("treeContainer").addEventListener("dblclick", (e) => {
   const row = e.target.closest("[data-open-path]");
   if (row && row.dataset.openPath) {
