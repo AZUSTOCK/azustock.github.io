@@ -4,12 +4,15 @@ from __future__ import annotations
 import base64
 import copy
 import json
+import shutil
+import stat
+import zipfile
 import os
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import quote
 
 from tools.common.backup_store import build_unified_diff
 from tools.common.build_cache import atomic_write
@@ -550,6 +553,7 @@ def create_content_item(
     order: int | float | None = None,
     description: str = '',
     group: str = '',
+    exact_folder_name: bool = False,
 ) -> dict:
     """建立新的分類 (category)、專案 (project) 或文章 (article) 目錄與初始檔案。"""
     kind_clean = str(kind or '').strip().lower()
@@ -575,16 +579,17 @@ def create_content_item(
         base_parent = proj_dir / 'articles'
         base_parent.mkdir(parents=True, exist_ok=True)
 
-    # 排序留空時自動排在最後（既有最大序號 + 1），並依慣例加上 {order}_{名稱} 資料夾前綴
+    # 排序留空時自動排在最後（既有最大序號 + 1），並依慣例加上兩位數補零 {order}_{名稱} 前綴；
+    # 若未明確覆寫 order，不寫入 detail.json（預設跟隨資料夾名稱前綴）
     eff_order = _next_sibling_order(base_parent) if order is None else order
-    if not RE_FOLDER_META.match(raw_slug):
+    if exact_folder_name or RE_FOLDER_META.match(raw_slug):
+        folder_name = raw_slug
+    else:
         try:
             ord_int = int(float(eff_order))
             folder_name = f'{ord_int:02d}_{raw_slug}' if ord_int >= 0 else f'{ord_int}_{raw_slug}'
         except (TypeError, ValueError):
             folder_name = raw_slug
-    else:
-        folder_name = raw_slug
 
     target = (base_parent / folder_name).resolve()
     if not target.is_relative_to(_ctx()[1].resolve()):
@@ -596,7 +601,9 @@ def create_content_item(
     detail: dict = {'title': title_clean}
     if description.strip():
         detail['description'] = description.strip()
-    detail['order'] = int(eff_order) if float(eff_order).is_integer() else float(eff_order)
+    if order is not None and not isinstance(order, bool):
+        f_ord = float(order)
+        detail['order'] = int(f_ord) if f_ord.is_integer() else f_ord
     if kind_clean == 'article':
         detail['date'] = datetime.now().strftime('%Y-%m-%d')
         if str(group or '').strip():
@@ -611,11 +618,40 @@ def create_content_item(
     rel_norm = _norm_rel(target)
     return _item_state_response(rel_norm, rel_path=rel_norm)
 
+def rename_content_item(rel_path: str, new_folder_name: str) -> dict:
+    """重新命名指定分類、專案或文章資料夾（支援帶前綴與不帶前綴名稱）。"""
+    src = _safe_rel_path(rel_path)
+    if not src.is_dir():
+        raise FileNotFoundError(f'找不到來源目錄：{rel_path}')
+    raw_name = str(new_folder_name or '').strip()
+    if not raw_name or any(ch in raw_name for ch in ('/', '\\', ':', '*', '?', '"', '<', '>', '|')) or raw_name in ('.', '..') or '..' in raw_name:
+        raise ValueError('資料夾名稱包含無效字元（不可含路徑符號或非法字元）。')
+    target = (src.parent / raw_name).resolve()
+    if not target.is_relative_to(_ctx()[1].resolve()):
+        raise ValueError('目標路徑超出 projects/ 範圍。')
+    if target == src.resolve():
+        rel_norm = _norm_rel(src)
+        return _item_state_response(rel_norm, rel_path=rel_norm, old_rel_path=rel_norm)
+    if target.exists():
+        raise FileExistsError(f'同層目錄已存在：{raw_name}')
+    old_rel = _norm_rel(src)
+    src.rename(target)
+    rel_norm = _norm_rel(target)
+    return _item_state_response(rel_norm, rel_path=rel_norm, old_rel_path=old_rel)
 
 
 
-def duplicate_content_item(rel_path: str) -> dict:
-    """複製指定分類 (category)、專案 (project) 或文章 (article) 至其正下方，套用相同模板（分類與專案不複製子項目）。"""
+
+
+def duplicate_content_item(
+    rel_path: str,
+    *,
+    order: int | float | None = None,
+    detail_override: dict | None = None,
+    md_text_override: str | None = None,
+    folder_name_override: str | None = None,
+) -> dict:
+    """複製指定分類 (category)、專案 (project) 或文章 (article) 至同層末位續寫序號，套用相同模板（分類與專案不複製子項目）。"""
     src = _safe_rel_path(rel_path)
     if not src.is_dir():
         raise FileNotFoundError(f'找不到來源目錄：{rel_path}')
@@ -643,54 +679,69 @@ def duplicate_content_item(rel_path: str) -> dict:
         except ValueError:
             src_detail = {}
 
-    # 計算來源序號與 slug，優先放在正下方（若 src_order + 1 未被佔用則用 +1，否則沿用同序號排於其後）
+    # 計算 slug 與末位續寫序號（預設取同層既有最大序號 + 1，若有手動指定 order 則優先採用）
     m_folder = RE_FOLDER_META.match(src.name)
     folder_ord = int(m_folder.group(1)) if m_folder else 999
     base_slug = (m_folder.group(2) if m_folder else src.name).strip() or src.name
-    raw_ord = src_detail.get('order')
-    try:
-        src_order = int(float(raw_ord)) if raw_ord is not None and not isinstance(raw_ord, bool) else folder_ord
-    except (TypeError, ValueError):
-        src_order = folder_ord
 
-    sibling_orders: set[int] = set()
-    for child in parent.iterdir():
-        if not child.is_dir() or child.name.startswith('.'):
-            continue
-        cm = RE_FOLDER_META.match(child.name)
-        if cm:
-            sibling_orders.add(int(cm.group(1)))
-        cd = child / 'detail.json'
-        if cd.is_file():
-            try:
-                d_obj = json.loads(cd.read_text(encoding='utf-8'))
-                if isinstance(d_obj, dict) and d_obj.get('order') is not None and not isinstance(d_obj.get('order'), bool):
-                    sibling_orders.add(int(float(d_obj['order'])))
-            except Exception:
-                pass
+    eff_order: int | float = _next_sibling_order(parent)
+    if order is not None and not isinstance(order, bool):
+        try:
+            f_val = float(order)
+            eff_order = int(f_val) if f_val.is_integer() else f_val
+        except (TypeError, ValueError):
+            pass
+    elif isinstance(detail_override, dict) and detail_override.get('order') is not None and not isinstance(detail_override.get('order'), bool):
+        try:
+            f_val = float(detail_override['order'])
+            eff_order = int(f_val) if f_val.is_integer() else f_val
+        except (TypeError, ValueError):
+            pass
 
-    new_order = (src_order + 1) if (src_order + 1) not in sibling_orders else src_order
-    prefix = f'{new_order:02d}' if new_order >= 0 else f'{new_order}'
+    if isinstance(eff_order, int):
+        prefix = f'{eff_order:02d}' if eff_order >= 0 else f'{eff_order}'
+    else:
+        prefix = f'{eff_order}'
 
-    # 產生不重複的資料夾名稱（緊接在來源下方）
-    idx = 1
-    while True:
-        suffix = '_copy' if idx == 1 else f'_copy{idx}'
-        cand_name = f'{prefix}_{base_slug}{suffix}' if (m_folder or src_order != 999) else f'{base_slug}{suffix}'
-        target = (parent / cand_name).resolve()
-        if not target.exists():
-            break
-        idx += 1
+    # 產生不重複的資料夾名稱（若有自訂資料夾名則優先採用，否則以兩位數補零末位序號作為前綴）
+    custom_fn = re.sub(r'[\\/:*?"<>|]+', '_', str(folder_name_override or '').strip()).strip('. ')
+    if custom_fn:
+        target = (parent / custom_fn).resolve()
+        if target.exists():
+            raise FileExistsError(f'目錄已存在：{custom_fn}')
+    else:
+        idx = 1
+        while True:
+            suffix = '_copy' if idx == 1 else f'_copy{idx}'
+            cand_name = f'{prefix}_{base_slug}{suffix}'
+            target = (parent / cand_name).resolve()
+            if not target.exists():
+                break
+            idx += 1
 
     if not target.is_relative_to(_ctx()[1].resolve()):
         raise ValueError('目標路徑超出 projects/ 範圍。')
 
     target.mkdir(parents=True, exist_ok=False)
 
-    new_detail = copy.deepcopy(src_detail)
-    old_title = str(src_detail.get('title') or base_slug).strip()
-    new_detail['title'] = f'{old_title} (複製)'
-    new_detail['order'] = new_order
+    if isinstance(detail_override, dict) and detail_override:
+        new_detail = copy.deepcopy(detail_override)
+        # 尊重暫存編輯結果：若使用者未明確設定 order，不強制寫入
+        if order is not None and not isinstance(order, bool) and 'order' not in new_detail:
+            f_val = float(order)
+            new_detail['order'] = int(f_val) if f_val.is_integer() else f_val
+    else:
+        new_detail = copy.deepcopy(src_detail)
+        old_title = str(src_detail.get('title') or base_slug).strip()
+        new_detail['title'] = f'{old_title} (複製)'
+        if kind == 'article':
+            new_detail['date'] = datetime.now().strftime('%Y-%m-%d')
+        if order is not None and not isinstance(order, bool):
+            f_val = float(order)
+            new_detail['order'] = int(f_val) if f_val.is_integer() else f_val
+        else:
+            # 預設跟隨新資料夾前綴，不寫入 detail.json 的 order
+            new_detail.pop('order', None)
 
     # 避免引用不存在於新目錄的相對封面圖造成建置警告（保留外部 URL 或全站路徑）
     cov = new_detail.get('cover')
@@ -699,23 +750,78 @@ def duplicate_content_item(rel_path: str) -> dict:
         if not cov_s.startswith(('http://', 'https://', '/', './', 'assets/', 'projects/')):
             new_detail.pop('cover', None)
 
-    if kind == 'article':
-        new_detail['date'] = datetime.now().strftime('%Y-%m-%d')
-
     atomic_write(target / 'detail.json', json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n')
 
     if kind == 'project':
         (target / 'articles').mkdir(exist_ok=True)
+    md_files = [p for p in sorted(src.iterdir()) if p.is_file() and p.suffix.lower() == '.md']
+    if md_files:
+        for i_md, md_src in enumerate(md_files):
+            content_to_write = md_text_override if (i_md == 0 and md_text_override is not None) else md_src.read_text(encoding='utf-8')
+            atomic_write(target / md_src.name, content_to_write)
+    elif md_text_override is not None:
+        atomic_write(target / 'index.md', md_text_override)
     elif kind == 'article':
-        md_src = next((p for p in sorted(src.iterdir()) if p.is_file() and p.suffix.lower() == '.md'), None)
-        if md_src is not None:
-            md_text = md_src.read_text(encoding='utf-8')
-            atomic_write(target / md_src.name, md_text)
-        else:
-            atomic_write(target / 'index.md', f"# {new_detail['title']}\n\n在此撰寫文章內容...\n")
+        atomic_write(target / 'index.md', f"# {new_detail['title']}\n\n在此撰寫文章內容...\n")
 
     rel_norm = _norm_rel(target)
     return _item_state_response(rel_norm, rel_path=rel_norm)
+
+
+
+
+def _rmtree_safe(target: Path) -> None:
+    def _on_err(func, path, _exc):
+        try:
+            os.chmod(path, stat.S_IWRITE)
+            func(path)
+        except OSError:
+            pass
+    if sys.version_info >= (3, 12):
+        shutil.rmtree(target, onexc=_on_err)
+    else:
+        shutil.rmtree(target, onerror=_on_err)
+
+
+def delete_content_item(rel_path: str) -> dict:
+    """刪除指定分類／專案／文章目錄（刪除前自動壓縮備份至 .backups/）。"""
+    target = _safe_rel_path(rel_path)
+    projects_root = _ctx()[1].resolve()
+    if not target.is_dir():
+        raise FileNotFoundError(f'找不到目標目錄：{rel_path}')
+    if target.resolve() == projects_root or not target.resolve().is_relative_to(projects_root):
+        raise ValueError('不可刪除 projects 根目錄或範圍外路徑。')
+
+    rel_parts = target.resolve().relative_to(projects_root).parts
+    if len(rel_parts) == 1:
+        kind = 'category'
+    elif len(rel_parts) == 2:
+        kind = 'project'
+    elif len(rel_parts) >= 4 and rel_parts[2] == 'articles':
+        kind = 'article'
+    else:
+        raise ValueError('僅支援刪除分類、專案或文章目錄。')
+
+    # Auto-backup before deletion
+    bdir = _ctx()[0] / 'tools' / 'content_studio' / '.backups'
+    bdir.mkdir(parents=True, exist_ok=True)
+    ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+    safe_tag = re.sub(r'[^A-Za-z0-9._-]+', '_', target.name)
+    backup_path = bdir / f'deleted_{ts}_{safe_tag}.zip'
+    with zipfile.ZipFile(backup_path, 'w', compression=zipfile.ZIP_DEFLATED) as zf:
+        for f in sorted(target.rglob('*')):
+            if f.is_file():
+                zf.write(f, str(f.relative_to(target.parent)))
+
+    rel_norm = _norm_rel(target)
+    _rmtree_safe(target)
+    return {
+        'ok': True,
+        'deleted': rel_norm,
+        'kind': kind,
+        'backup': backup_path.name,
+        'tree': scan_content_tree(),
+    }
 
 
 def _decode_media_b64(data_b64: str) -> bytes:

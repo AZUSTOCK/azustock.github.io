@@ -13,7 +13,7 @@
       <span class="ico-svg" data-svg="chevronLeft"></span><span id="toggleSidebarLabel" class="sr-only">收合側欄</span>
     </button>
     <button class="btn small icon-btn" id="switchSidebarModeBtn" title="切換文章目錄／積木面板">
-      <span class="ico-svg" data-svg="sysControl"></span><span id="switchSidebarModeLabel" class="sr-only">積木面板</span>
+      <span class="ico-svg" data-svg="folderOpen"></span><span id="switchSidebarModeLabel" class="sr-only">文章目錄</span>
     </button>
     <h1>Azustock Content Studio</h1>
     <span class="pill" id="siteVersionPill" title="動態工具版本">v--</span>
@@ -36,6 +36,7 @@
 <div class="workspace">
   <!-- Left Sidebar: Dual Mode (Article Tree <-> Draggable Block Palette) -->
   <aside class="col-left" id="leftSidebar">
+    <div class="col-left-inner">
     <div class="left-mode-bar">
       <button type="button" class="btn small active-mode" id="tabTreeBtn" style="flex:1;justify-content:center;">
         <span class="ico-svg" data-svg="folderOpen"></span>文章目錄
@@ -45,20 +46,22 @@
       </button>
     </div>
 
-    <div id="sidebarTreeView" class="sidebar-scroll-pane">
-      <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
-      <div class="filter-bar" id="filterBar">
-        <button class="chip active" data-filter="all">全部</button>
-        <button class="chip" data-filter="pinned">置頂</button>
-        <button class="chip" data-filter="hidden">隱藏</button>
-        <button class="chip" data-filter="locked">金鑰</button>
-        <button class="chip" data-filter="sensitive">敏感</button>
-        <span style="flex:1"></span>
-        <button class="btn small primary" id="newItemBtn" title="新增分類／專案／文章">+ 新增</button>
-        <button class="btn small" id="expandTreeBtn" title="全部展開">+</button>
-        <button class="btn small" id="collapseTreeBtn" title="全部收合">−</button>
+    <div id="sidebarTreeView" class="sidebar-tree-wrap">
+      <div class="tree-sticky-header">
+        <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
+        <div class="filter-bar" id="filterBar">
+          <button class="chip active" data-filter="all">全部</button>
+          <button class="chip" data-filter="pinned">置頂</button>
+          <button class="chip" data-filter="hidden">隱藏</button>
+          <button class="chip" data-filter="locked">金鑰</button>
+          <button class="chip" data-filter="sensitive">敏感</button>
+          <span style="flex:1"></span>
+          <button class="btn small primary" id="newItemBtn" title="新增分類／專案／文章">+ 新增</button>
+          <button class="btn small" id="expandTreeBtn" title="全部展開">+</button>
+          <button class="btn small" id="collapseTreeBtn" title="全部收合">−</button>
+        </div>
       </div>
-      <div id="treeContainer">載入中...</div>
+      <div id="treeContainer" class="tree-scroll-list">載入中...</div>
     </div>
 
     <div id="sidebarPaletteView" class="sidebar-scroll-pane" style="display:none;">
@@ -66,6 +69,7 @@
         拖曳積木到中間文章區插入，或點擊直接加入文末。
       </div>
       <div class="palette-list" id="paletteList"></div>
+    </div>
     </div>
   </aside>
 
@@ -100,7 +104,17 @@
                   </div>
                   <input class="inp" id="f_title" />
                 </div>
-                <div class="field"><div class="field-head"><label>排序 (order)</label></div><input class="inp" id="f_order" type="number" step="any" /></div>
+                <div class="field"><div class="field-head"><label>排序覆寫 (order — 留空跟隨資料夾前綴)</label></div><input class="inp" id="f_order" type="number" step="any" placeholder="跟隨資料夾前綴" /></div>
+                <div class="field" style="grid-column:span 2;">
+                  <div class="field-head">
+                    <label>資料夾名稱 (folder — 支援帶前綴或不帶前綴)</label>
+                    <span id="f_folder_hint" style="font-size:11px;color:var(--muted);"></span>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <input class="inp" id="f_folder_name" placeholder="例如 09_my_post 或 my_post" style="flex:1;font-family:var(--mono);" />
+                    <button type="button" class="btn small" id="padFolderPrefixBtn" title="將目前資料夾名稱補上兩位數補零末位序號前綴">補末位前綴</button>
+                  </div>
+                </div>
                 <div class="field" style="grid-column:span 2;">
                   <div class="field-head">
                     <label>描述 (description — 支援行內語法)</label>
@@ -284,33 +298,61 @@
 
 <!-- Confirmation Diff & Visual Before/After Preview Modal -->
 <div class="modal-bg" id="confirmModal">
-  <div class="modal-box" style="max-width:1040px;">
-    <h3 style="margin:0 0 8px;font-size:15px;">確認套用暫存修改（系統將自動為每個項目建立備份）</h3>
-    <div id="diffItemTabs" class="pills-wrap" style="margin-bottom:8px;"></div>
-    <div id="diffSummary" style="font-size:12.5px;color:var(--muted);margin-bottom:6px;"></div>
-    <div class="diff-tabs">
-      <button type="button" class="btn small active-mode" id="diffTabCodeBtn">程式碼差異 (Diff)</button>
-      <button type="button" class="btn small" id="diffTabPreviewBtn">前後預覽對比 (Before / After)</button>
+  <div class="modal-box" style="max-width:1160px;height:86vh;display:flex;flex-direction:column;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+      <h3 style="margin:0;font-size:15px;">確認套用暫存修改（系統將自動為每個項目建立備份）</h3>
+      <div class="diff-tabs" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0;">
+        <button type="button" class="btn small active-mode" id="diffTabCodeBtn">程式碼差異 (連續 Diff)</button>
+        <button type="button" class="btn small" id="diffTabPreviewBtn">前後預覽對比 (Before / After)</button>
+        <button type="button" class="btn small" id="diffToggleDecisionBtn" title="切換目前焦點項目要採用修改或保留原版">目前：採用修改</button>
+        <button type="button" class="btn small" id="diffAcceptAllBtn">全部採用</button>
+        <button type="button" class="btn small" id="diffKeepAllBtn">全部保留原版</button>
+      </div>
     </div>
-    <div id="diffCodePane">
-      <div id="diffFieldsMount"></div>
-      <div id="diffRawMount"></div>
-    </div>
-    <div id="diffPreviewPane" style="display:none;">
-      <div class="diff-preview-grid">
-        <div class="diff-preview-pane">
-          <div class="pill" style="align-self:flex-start;">修改前（磁碟原版）</div>
-          <iframe id="diffBeforeFrame" src="about:blank" title="Before Preview"></iframe>
+    <div id="diffSummary" style="font-size:12px;color:var(--muted);margin:6px 0 0;flex-shrink:0;"></div>
+    <div class="diff-review-shell">
+      <aside id="diffItemTabs" class="diff-sidebar" aria-label="暫存異動清單"></aside>
+      <div class="diff-main-col" id="diffMainScroll">
+        <div id="diffCodePane">
+          <div id="diffFieldsMount"></div>
+          <div id="diffRawMount"></div>
         </div>
-        <div class="diff-preview-pane">
-          <div class="pill dirty" style="align-self:flex-start;">修改後（暫存新版）</div>
-          <iframe id="diffAfterFrame" src="about:blank" title="After Preview"></iframe>
+        <div id="diffPreviewPane" style="display:none;flex:1;">
+          <div class="diff-preview-grid">
+            <div class="diff-preview-pane">
+              <div class="pill" style="align-self:flex-start;">修改前（磁碟原版）</div>
+              <iframe id="diffBeforeFrame" src="about:blank" title="Before Preview"></iframe>
+            </div>
+            <div class="diff-preview-pane">
+              <div class="pill dirty" style="align-self:flex-start;">修改後（暫存新版）</div>
+              <iframe id="diffAfterFrame" src="about:blank" title="After Preview"></iframe>
+            </div>
+          </div>
         </div>
       </div>
     </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-shrink:0;">
       <button class="btn" id="cancelConfirmBtn">取消</button>
       <button class="btn primary" id="applyConfirmBtn">確認套用全部暫存修改</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-bg" id="deleteItemModal">
+  <div class="modal-box" style="max-width:480px;">
+    <h3 style="margin:0 0 10px;font-size:15px;color:#fca5a5;">確認刪除項目</h3>
+    <p id="deleteItemDesc" style="margin:0 0 10px;font-size:13px;line-height:1.6;color:var(--text);"></p>
+    <div style="font-size:12px;color:var(--muted);background:var(--field);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:12px;">
+      <div>路徑：<code id="deleteItemPath" style="color:#fca5a5;word-break:break-all;"></code></div>
+      <div id="deleteItemImpact" style="margin-top:4px;color:#fbbf24;"></div>
+    </div>
+    <p style="margin:0 0 14px;font-size:12px;color:var(--muted);">
+      此刪除操作會先加入<strong>暫存變更</strong>（不會立刻刪除磁碟檔案），你可以在最後按「檢查並套用」時決定是否正式刪除，或隨時按「復原」取消。
+    </p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="btn" id="cancelDeleteBtn">取消</button>
+      <button class="btn danger" id="confirmDeleteBtn">加入暫存刪除</button>
     </div>
   </div>
 </div>
@@ -338,7 +380,7 @@
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
       <button class="btn" id="cancelCreateBtn">取消</button>
-      <button class="btn primary" id="confirmCreateBtn">立即建立並開啟</button>
+      <button class="btn primary" id="confirmCreateBtn">加入暫存新增</button>
     </div>
   </div>
 </div>

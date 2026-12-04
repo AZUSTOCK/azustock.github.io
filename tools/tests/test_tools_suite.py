@@ -73,19 +73,19 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
             t = threading.Thread(target=srv.serve_forever, daemon=True)
             t.start()
             try:
-                with urlopen(f'http://127.0.0.1:{port}/') as r:
+                with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
                     html = r.read().decode('utf-8')
                 self.assertIn('data-azu-shared="theme"', html)
                 self.assertIn('data-azu-shared="core"', html)
                 self.assertIn('data-azu-shared="markdown"', html)
                 self.assertNotIn('window.AZU_VERSION=', html)
 
-                with urlopen(f'http://127.0.0.1:{port}/assets/hello.js') as r:
+                with urlopen(f'http://127.0.0.1:{port}/assets/hello.js', timeout=15) as r:
                     self.assertEqual(r.status, 200)
                     self.assertIn('application/javascript', r.headers.get('Content-Type', ''))
 
                 with self.assertRaises(HTTPError) as ctx:
-                    urlopen(f'http://127.0.0.1:{port}/assets/../secret.txt')
+                    urlopen(f'http://127.0.0.1:{port}/assets/../secret.txt', timeout=15)
                 self.assertIn(ctx.exception.code, (403, 404))
             finally:
                 srv.shutdown()
@@ -106,7 +106,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             r = Path(td)
             def git(*args):
-                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
+                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True, timeout=20)
 
             git('init')
             git('config', 'user.email', 'test@example.com')
@@ -145,7 +145,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             r = Path(td)
             def git(*args):
-                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
+                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True, timeout=20)
 
             git('init')
             git('config', 'user.email', 'test@example.com')
@@ -184,7 +184,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             r = Path(td)
             def git(*args):
-                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True)
+                subprocess.run(['git', *args], cwd=r, check=True, capture_output=True, timeout=20)
 
             git('init')
             git('config', 'user.email', 'test@example.com')
@@ -228,7 +228,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
-            with urlopen(f'http://127.0.0.1:{port}/') as r:
+            with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
                 self.assertEqual(r.status, 200)
                 return r.read().decode('utf-8')
         finally:
@@ -239,7 +239,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         return self._fetch_from_server(ThreadingHTTPServer(('127.0.0.1', 0), handler_cls), tool_id)
 
     def test_launcher_guides_include_version_info(self):
-        mgr = LauncherManager(REPO_ROOT)
+        mgr = LauncherManager(REPO_ROOT, warmup=False)
         guides = mgr.list_guides()
         self.assertTrue(len(guides) > 0)
         for g in guides:
@@ -250,7 +250,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         self.assertTrue(detail['version_info']['version'])
 
     def test_launcher_injects_working_azuRenderMarkdown_and_fast_status(self):
-        mgr = LauncherManager(REPO_ROOT)
+        mgr = LauncherManager(REPO_ROOT, warmup=False)
         handler_cls = create_launcher_handler(mgr, REPO_ROOT / 'tools' / 'launcher.html')
         srv = ThreadingHTTPServer(('127.0.0.1', 0), handler_cls)
         srv._azu_tool_id = 'hub'
@@ -259,7 +259,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
-            with urlopen(f'http://127.0.0.1:{port}/') as r:
+            with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
                 html = r.read().decode('utf-8')
             self.assertIn('data-azu-shared="core"', html)
             self.assertIn('data-azu-shared="markdown"', html)
@@ -280,19 +280,19 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
                     + "if (!out.html.includes('<h1') || !out.html.includes('data-guide-link=\"README.md\"') || out.toc.length !== 1) throw new Error('bad render');\n"
                     + "console.log('SHARED_MD_RUNTIME_OK');\n"
                 )
-                res = subprocess.run([node_bin, '-e', node_code], capture_output=True, text=True)
+                res = subprocess.run([node_bin, '-e', node_code], capture_output=True, text=True, timeout=20)
                 self.assertEqual(res.returncode, 0, msg=res.stderr)
                 self.assertIn('SHARED_MD_RUNTIME_OK', res.stdout)
 
             t0 = time.perf_counter()
-            with urlopen(f'http://127.0.0.1:{port}/api/status') as r:
+            with urlopen(f'http://127.0.0.1:{port}/api/status', timeout=15) as r:
                 st = json.loads(r.read().decode('utf-8'))
             self.assertLess(time.perf_counter() - t0, 1.5)
             self.assertIn('tools', st)
             self.assertIn('tasks', st)
             self.assertIn('guides', st)
 
-            with urlopen(f'http://127.0.0.1:{port}/api/versions') as r:
+            with urlopen(f'http://127.0.0.1:{port}/api/versions', timeout=15) as r:
                 vdata = json.loads(r.read().decode('utf-8'))
             self.assertTrue(vdata['hub_version']['version'])
             self.assertTrue(len(vdata['tools']) >= 5)
@@ -312,16 +312,16 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         t = threading.Thread(target=srv.serve_forever, daemon=True)
         t.start()
         try:
-            with urlopen(f'http://127.0.0.1:{port}/') as r:
+            with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
                 html = r.read().decode('utf-8')
             for asset in ('studio.css', 'state_tokens.js', 'inspector_svg.js', 'editors_app.js'):
                 self.assertIn(f'/assets/{asset}', html)
-                with urlopen(f'http://127.0.0.1:{port}/assets/{asset}') as r:
+                with urlopen(f'http://127.0.0.1:{port}/assets/{asset}', timeout=15) as r:
                     self.assertEqual(r.status, 200)
                     self.assertTrue(len(r.read()) > 100)
 
             with self.assertRaises(HTTPError) as ctx:
-                urlopen(f'http://127.0.0.1:{port}/assets/../ui_studio.py')
+                urlopen(f'http://127.0.0.1:{port}/assets/../ui_studio.py', timeout=15)
             self.assertIn(ctx.exception.code, (403, 404))
         finally:
             srv.shutdown()
@@ -440,7 +440,7 @@ if (!bal || bal.endIdx < 0) {{
 }}
 console.log('PARSER_JS_OK');
 """
-        res = subprocess.run([node_bin, '-e', node_script], capture_output=True, text=True)
+        res = subprocess.run([node_bin, '-e', node_script], capture_output=True, text=True, timeout=20)
         self.assertEqual(res.returncode, 0, msg=f'node parser.js test failed:\n{res.stderr}\n{res.stdout}')
         self.assertIn('PARSER_JS_OK', res.stdout)
 

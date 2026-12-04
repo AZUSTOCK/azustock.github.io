@@ -1,6 +1,7 @@
 {
-  "version": "U1.7.5.1",
-  "date": "2026-12-03",
+  "version": "U1.7.6",
   "status": "FEATURE",
-  "description": "本機工具升級、動態版本追蹤快照與建置驗證加速"
+  "date": "2026-12-03",
+  "description": "本機工具升級、動態版本追蹤快照與建置驗證加速",
+  "discord_description": "Local Tool Upgrades, Version Snapshots, and Faster Build Validation"
 }

@@ -115,7 +115,63 @@ document.getElementById('clear-editor-btn').onclick = () => {
 
 document.getElementById('save-btn').onclick = async () => {
   try {
-    const res = await api('/api/save', 'POST', buildPayload());
+    const payload = buildPayload();
+    if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
+      const pd = await api('/api/preview-diff', 'POST', payload);
+      const pv = pd.previews || {};
+      const specList = [
+        ['cfg', 'tools/config/site_config.json', '主題與全站設定 (site_config.json)', 'json', pd.cfg_changed, pd.cfg_diff],
+        ['svgs', 'tools/config/svgs.json', 'SVG 圖示庫 (svgs.json)', 'json', pd.svgs_changed, pd.svgs_diff],
+        ['css', 'style.css', '樣式表 (style.css)', 'css', pd.css_changed, pd.css_diff],
+        ['html', 'index_local.html', '本機首頁 HTML (index_local.html)', 'html', pd.html_changed, pd.html_diff],
+        ['js', 'main.js', '前端主腳本 (main.js)', 'text', pd.js_changed, pd.js_diff],
+      ];
+      const items = [];
+      for (const [key, relPath, title, pType, changed, diffStr] of specList) {
+        if (!changed) continue;
+        const pair = pv[key] || {};
+        items.push({
+          id: key,
+          op: 'edit',
+          title,
+          relPath,
+          previewType: pType,
+          beforeText: pair.before,
+          afterText: pair.after,
+          fileDiffs: [{ path: relPath, status: 'updated', diff: diffStr || '' }],
+        });
+      }
+      if (!items.length) return showToast('目前沒有任何需要寫入的變更');
+      const review = await window.AzuDiffUI.openReviewModal({
+        title: 'UI Live Studio — 變更審查（程式碼 Diff ＋ 預覽）',
+        items,
+        confirmText: '確認寫入並備份',
+        cancelText: '取消',
+      });
+      if (!review) return;
+      if (!review.accepted.length) {
+        showToast('已全部保留原版，未寫入檔案');
+        return;
+      }
+      const accIds = new Set(review.accepted.map(x => x.id));
+      if (!accIds.has('svgs') && state.origSvgs) {
+        payload.svgs = JSON.parse(JSON.stringify(state.origSvgs));
+      }
+      if (!accIds.has('css')) {
+        payload.override_rules = JSON.parse(JSON.stringify(state.origRules || []));
+        payload.root_vars = {};
+      }
+      if (!accIds.has('cfg') && state.origThemes) {
+        payload.themes = JSON.parse(JSON.stringify(state.origThemes));
+      }
+      if (!accIds.has('html') && state.origHtmlSlots) {
+        payload.html_slots = JSON.parse(JSON.stringify(state.origHtmlSlots));
+      }
+      if (!accIds.has('html') && !accIds.has('js')) {
+        payload.svg_replacements = {};
+      }
+    }
+    const res = await api('/api/save', 'POST', payload);
     if (!res.saved) return showToast('目前沒有任何需要寫入的變更');
     applyServerState(res.state);
     const note = res.minified ? '（已同步壓縮 .min）' : (res.minify_note ? `（${res.minify_note}）` : '');
@@ -128,10 +184,12 @@ iframe.addEventListener('load', () => {
   attachIframeInspector();
 });
 
-setInterval(async () => {
+let _mtimeFails = 0;
+const _mtimeTimer = setInterval(async () => {
   if (!document.getElementById('live-reload-chk').checked) return;
   try {
     const mtimes = await api('/api/mtime');
+    _mtimeFails = 0;
     if (!state.lastMtimes) { state.lastMtimes = mtimes; return; }
     if (mtimes['main.js'] !== state.lastMtimes['main.js'] || mtimes['index_local.html'] !== state.lastMtimes['index_local.html']) {
       state.lastMtimes = mtimes;
@@ -147,7 +205,7 @@ setInterval(async () => {
         link.setAttribute('href', `${base}?t=${Date.now()}`);
       }
     }
-  } catch {}
+  } catch { _mtimeFails++; if (_mtimeFails >= 2) clearInterval(_mtimeTimer); }
 }, 1500);
 
 

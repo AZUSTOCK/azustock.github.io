@@ -18,6 +18,8 @@ let selectedTreePath = "";
 let selectedTagIdx = -1;
 let collapsedPaletteCats = new Set();
 const stagedDrafts = new Map(); // rel_path -> { detail, md, origDetail, origMd, title, autoCoverName }
+const stagedOps = new Map(); // opId -> { id, op: 'create'|'duplicate'|'delete', rel_path, title, kind, payload, summary }
+let pendingDeleteNode = null;
 let confirmDiffList = [];
 let activeConfirmIdx = 0;
 let activeFilter = "all";
@@ -42,7 +44,7 @@ function esc(s) {
 }
 function svgIcon(key, fallback = "") {
   const raw = window.AZU_SVGS && window.AZU_SVGS[key];
-  if (typeof raw === "string" && raw.trim().startsWith("<svg")) return `<span class="ico-svg">${raw}</span>`;
+  if (typeof raw === "string" && raw.trim().startsWith("<svg")) return `<span class="ico-svg">${raw.replace(/\s(?:id|style)="[^"]*"/g, "")}</span>`;
   return fallback;
 }
 function hydrateUserSvgs(root = document) {
@@ -86,7 +88,18 @@ function clearLocalDraft(relPath) {
 }
 function snapshotStr() { return JSON.stringify({ detail: draftDetail, md: draftMd }); }
 function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
-function resetHistory() { undoStack = []; redoStack = []; lastSnapshot = snapshotStr(); savedSnapshot = lastSnapshot; updateUndoButtons(); }
+function resetHistory(clearBatch = false) {
+  if (clearBatch) {
+    undoStack = [];
+    redoStack = [];
+  } else {
+    undoStack = undoStack.filter((x) => x && typeof x === "object" && x.__batchOrder);
+    redoStack = redoStack.filter((x) => x && typeof x === "object" && x.__batchOrder);
+  }
+  lastSnapshot = snapshotStr();
+  savedSnapshot = lastSnapshot;
+  updateUndoButtons();
+}
 function syncDirtyFromState() { setDirty(Boolean(currentItem && savedSnapshot !== null && snapshotStr() !== savedSnapshot)); }
 function commitHistory() {
   clearTimeout(histTimer);
@@ -102,7 +115,7 @@ function commitHistory() {
 }
 function scheduleHistory() { clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 250); }
 function updateStageButtons() {
-  const count = stagedDrafts.size;
+  const count = stagedDrafts.size + stagedOps.size;
   const pill = $("dirtyPill");
   if (count > 0) {
     pill.textContent = `暫存變更 (${count})`;
@@ -113,7 +126,10 @@ function updateStageButtons() {
   }
   $("saveBtn").disabled = count === 0;
   $("saveBtnLabel").textContent = count > 1 ? `檢查並套用 (${count})` : "檢查變更並套用";
-  $("discardStageBtn").disabled = !(currentItem && stagedDrafts.has(currentItem.rel_path));
+  const curHasStage = Boolean(
+    currentItem && (stagedDrafts.has(currentItem.rel_path) || stagedOps.has("del:" + currentItem.rel_path))
+  );
+  $("discardStageBtn").disabled = !curHasStage && stagedOps.size === 0;
 }
 
 function setDirty(flag) {
@@ -134,6 +150,7 @@ function setDirty(flag) {
     }
   }
   updateStageButtons();
+  setSidebarMode("tree");
   renderTree();
 }
 
@@ -156,11 +173,23 @@ function resolveMediaPreviewSrc(rawSrc) {
 function setSidebarMode(mode) {
   sidebarMode = mode === "palette" ? "palette" : "tree";
   if (sidebarMode === "palette") renderPalette();
-  $("tabTreeBtn").classList.toggle("active-mode", sidebarMode === "tree");
-  $("tabPaletteBtn").classList.toggle("active-mode", sidebarMode === "palette");
-  $("sidebarTreeView").style.display = sidebarMode === "tree" ? "flex" : "none";
-  $("sidebarPaletteView").style.display = sidebarMode === "palette" ? "flex" : "none";
-  $("switchSidebarModeLabel").textContent = sidebarMode === "tree" ? "積木面板" : "文章目錄";
+  const isTree = sidebarMode === "tree";
+  $("tabTreeBtn").classList.toggle("active-mode", isTree);
+  $("tabPaletteBtn").classList.toggle("active-mode", !isTree);
+  $("sidebarTreeView").style.display = isTree ? "flex" : "none";
+  $("sidebarPaletteView").style.display = isTree ? "none" : "flex";
+  const swBtn = $("switchSidebarModeBtn");
+  if (swBtn) {
+    swBtn.classList.toggle("mode-tree", isTree);
+    swBtn.classList.toggle("mode-palette", !isTree);
+    swBtn.title = isTree ? "目前：文章目錄（點擊切換至積木面板）" : "目前：積木面板（點擊切換至文章目錄）";
+    const ico = swBtn.querySelector(".ico-svg");
+    if (ico) {
+      ico.dataset.svg = isTree ? "folderOpen" : "sysControl";
+      ico.innerHTML = svgIcon(isTree ? "folderOpen" : "sysControl", "");
+    }
+  }
+  $("switchSidebarModeLabel").textContent = isTree ? "文章目錄" : "積木面板";
 }
 function setSidebarCollapsed(flag) {
   sidebarCollapsed = Boolean(flag);
@@ -229,7 +258,63 @@ function matchesFilter(node) {
   return [node.title, node.folder, node.description, ...(node.tags || [])].join(" ").toLowerCase().includes(q);
 }
 
-function renderRowHtml(node, indentCls, hasChildren) {
+function parseFolderMetaJS(folderName) {
+  const s = String(folderName || "").trim();
+  const m = s.match(/^(-?\d+)_+(.*)$/);
+  if (m) return { hasPrefix: true, order: Number(m[1]), slug: m[2] || s };
+  return { hasPrefix: false, order: 999, slug: s };
+}
+
+function formatOrderPrefix(n) {
+  const i = Math.floor(Number(n));
+  if (!Number.isFinite(i)) return "01";
+  return i >= 0 ? String(i).padStart(2, "0") : String(i);
+}
+
+function getEffectiveNodeOrder(node) {
+  if (!node) return 999;
+  const st = stagedDrafts.get(node.rel_path);
+  if (st && st.detail && st.detail.order !== undefined && st.detail.order !== null && st.detail.order !== "") {
+    const n = Number(st.detail.order);
+    if (Number.isFinite(n)) return n;
+  }
+  const ren = stagedOps.get("ren:" + node.rel_path);
+  if (ren && ren.payload && ren.payload.new_folder_name) {
+    const pm = parseFolderMetaJS(ren.payload.new_folder_name);
+    if (!(st && st.detail && st.detail.order !== undefined)) return pm.order;
+  }
+  if (st && st.detail && !("order" in st.detail)) {
+    return parseFolderMetaJS(node.folder || node.rel_path.split("/").pop()).order;
+  }
+  const raw = node.order;
+  if (raw !== undefined && raw !== null && raw !== "") {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return n;
+  }
+  return 999;
+}
+
+function sortNodesLive(nodes, { includePinned = true, desc = false, byGroup = false } = {}) {
+  return [...(nodes || [])].sort((a, b) => {
+    if (byGroup) {
+      const ga = a._group_rank ?? 9999;
+      const gb = b._group_rank ?? 9999;
+      if (ga !== gb) return ga - gb;
+    }
+    if (includePinned) {
+      const pa = a.pinned ? 0 : 1;
+      const pb = b.pinned ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+    }
+    const oa = getEffectiveNodeOrder(a);
+    const ob = getEffectiveNodeOrder(b);
+    const cmp = desc ? (ob - oa) : (oa - ob);
+    if (cmp !== 0) return cmp;
+    return String(a.folder || a.rel_path).localeCompare(String(b.folder || b.rel_path));
+  });
+}
+
+function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
   const active = currentItem && currentItem.rel_path === node.rel_path ? " active" : "";
   const selTree = selectedTreePath === node.rel_path ? " selected-tree" : "";
   const isCol = collapsedPaths.has(node.rel_path);
@@ -241,24 +326,67 @@ function renderRowHtml(node, indentCls, hasChildren) {
     ? `<img class="tree-thumb" src="${esc(node.cover_url)}" alt="" />`
     : `<div class="tree-thumb">${fallbackSvg}</div>`;
   const badges = [];
-  if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
-  if (node.order !== undefined && node.order !== null && node.order !== "") badges.push(`<span class="mini">#${esc(node.order)}</span>`);
+  const isStagedDel = stagedOps.has("del:" + node.rel_path);
+  const renOp = stagedOps.get("ren:" + node.rel_path);
+  if (isStagedDel) badges.push('<span class="mini del-tag">● 待刪除</span>');
+  else if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
+  if (renOp) badges.push(`<span class="mini ren-tag" title="套用時重新命名為 ${esc(renOp.payload.new_folder_name)}">● 待改名</span>`);
+  const effOrd = getEffectiveNodeOrder(node);
+  if (effOrd !== 999) badges.push(`<span class="mini">#${esc(effOrd)}</span>`);
   if (node.group) { const gc = node.group_color || "#c4b5fd"; badges.push(`<span class="mini" style="color:${esc(gc)};border-color:${esc(gc)}88;background:${esc(gc)}1f;">${esc(node.group_title || node.group)}</span>`); }
   if (node.pinned) badges.push(`<span class="mini" title="置頂">${svgIcon("pinSmall", "")}置頂</span>`);
   if (node.hidden) badges.push('<span class="mini">隱藏</span>');
   if (node.required_key) badges.push(`<span class="mini" title="${esc(node.required_key)}">${svgIcon("lockSm", "")} ${esc(node.required_key)}</span>`);
   if (node.sensitive) badges.push(`<span class="mini" style="color:#fbbf24;border-color:rgba(245,158,11,0.45);" title="敏感警告">${svgIcon("warning", "")}敏感</span>`);
   if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
-  return `
-    <div class="tree-row ${indentCls}${active}${selTree}" data-open-path="${esc(node.rel_path)}" role="button" tabindex="0">
+  const delCls = isStagedDel ? " staged-delete" : "";
+  const rowHtml = `
+    <div class="tree-row ${indentCls}${active}${selTree}${delCls}" data-open-path="${esc(node.rel_path)}" data-sort-bucket="${esc(sortBucket)}" draggable="true" role="button" tabindex="0" title="拖曳或按 ↑↓ 調整同層排序（僅修改 detail.json order）；雙擊開啟積木面板">
       ${chev}${thumb}
       <div class="tree-meta">
         <div class="tree-title">${esc(node.title)}</div>
         ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
       </div>
       <div class="tree-row-actions">
-        <button type="button" class="tree-open-btn" data-launch-path="${esc(node.rel_path)}" title="開啟並切換至積木面板">開啟</button>
-        <button type="button" class="tree-dup-btn" data-dup-path="${esc(node.rel_path)}" title="在下方複製一份相同模板">複製</button>
+        <div class="tree-act-col">
+          <button type="button" class="tree-dup-btn" data-dup-path="${esc(node.rel_path)}" title="以末位序號複製相同模板（加入暫存）">複製</button>
+          <button type="button" class="tree-del-btn" data-del-path="${esc(node.rel_path)}" title="${isStagedDel ? "取消暫存刪除" : "刪除項目（先加入暫存）"}">${isStagedDel ? "復原" : "刪除"}</button>
+        </div>
+        <div class="tree-move-col">
+          <button type="button" class="tree-move-btn" data-move-up="${esc(node.rel_path)}" title="與同層上一項交換順序（寫入 detail.json order）">↑</button>
+          <button type="button" class="tree-move-btn" data-move-down="${esc(node.rel_path)}" title="與同層下一項交換順序（寫入 detail.json order）">↓</button>
+        </div>
+      </div>
+    </div>`;
+  const stagedDups = Array.from(stagedOps.values()).filter(o => o.op === "duplicate" && o.rel_path === node.rel_path);
+  const dupRowsHtml = stagedDups.map(op => renderStagedOpRowHtml(op, indentCls)).join("");
+  return rowHtml + dupRowsHtml;
+}
+
+function renderStagedOpRowHtml(op, indentCls = "") {
+  const isAct = currentItem && currentItem.rel_path === op.id ? " active" : "";
+  const isDup = op.op === "duplicate";
+  const ico = svgIcon(op.kind === "article" ? "docIcon" : "folderClosed", "+");
+  const edited = stagedDrafts.has(op.id);
+  const draftDet = edited ? stagedDrafts.get(op.id)?.detail : null;
+  const displayTitle = (draftDet && draftDet.title) || op.title;
+  const displayOrder = (draftDet && draftDet.order !== undefined && draftDet.order !== null && draftDet.order !== "")
+    ? draftDet.order
+    : (op.defaultOrder ?? op.payload?.order);
+  const orderBadge = (displayOrder !== undefined && displayOrder !== null && displayOrder !== "")
+    ? `<span class="mini">#${esc(displayOrder)}</span>` : "";
+  return `
+    <div class="tree-row ${indentCls} staged-new${isAct}" data-open-staged="${esc(op.id)}" role="button" tabindex="0" title="點擊即可編輯此暫存項目（雙擊切換至積木面板）">
+      <span style="width:18px;flex-shrink:0;"></span>
+      <div class="tree-thumb">${ico}</div>
+      <div class="tree-meta">
+        <div class="tree-title">${esc(displayTitle)}</div>
+        <div class="tree-badges">
+          <span class="mini ${isDup ? "copy-tag" : "new-tag"}">● ${isDup ? "暫存複製" : "暫存新增"}${edited ? " · 已編輯" : ""}</span>${orderBadge}
+        </div>
+      </div>
+      <div class="tree-row-actions">
+        <button type="button" class="tree-del-btn" data-unstage-op="${esc(op.id)}" style="opacity:1;" title="移除此暫存項目">刪除</button>
       </div>
     </div>`;
 }
@@ -266,15 +394,23 @@ function renderRowHtml(node, indentCls, hasChildren) {
 function renderTree() {
   if (!treeData) return;
   const chunks = [];
-  for (const cat of treeData.categories || []) {
+  const sortedCats = sortNodesLive(treeData.categories || [], { includePinned: false, desc: false });
+  for (const cat of sortedCats) {
     const projBlocks = [];
-    for (const p of cat.projects || []) {
-      const arts = (p.articles || []).filter(matchesFilter);
+    const sortedProjs = sortNodesLive(cat.projects || [], { includePinned: true, desc: false });
+    for (const p of sortedProjs) {
+      const isArtDesc = String(p.default_sort || "").trim().toLowerCase() === "desc";
+      const sortedArts = sortNodesLive(p.articles || [], { includePinned: true, desc: isArtDesc, byGroup: true });
+      const arts = sortedArts.filter(matchesFilter);
       const pCol = collapsedPaths.has(p.rel_path);
       if (matchesFilter(p) || arts.length) {
-        const artHtml = arts.map((a) => renderRowHtml(a, "indent-2", false)).join("");
+        const artHtml = arts.map((a) => {
+          const bKey = `art:${p.rel_path}:${a._group_rank ?? 9999}:${a.pinned ? 1 : 0}`;
+          return renderRowHtml(a, "indent-2", false, bKey);
+        }).join("");
+        const pBucket = `proj:${cat.rel_path}:${p.pinned ? 1 : 0}`;
         projBlocks.push(
-          renderRowHtml(p, "indent-1", (p.articles || []).length > 0) +
+          renderRowHtml(p, "indent-1", (p.articles || []).length > 0, pBucket) +
           (artHtml ? `<div class="tree-children${pCol ? " collapsed" : ""}">${artHtml}</div>` : "")
         );
       }
@@ -283,11 +419,17 @@ function renderTree() {
       const cCol = collapsedPaths.has(cat.rel_path);
       chunks.push(
         `<div class="tree-group">` +
-        renderRowHtml(cat, "", (cat.projects || []).length > 0) +
+        renderRowHtml(cat, "", (cat.projects || []).length > 0, "cat:root") +
         `<div class="tree-children${cCol ? " collapsed" : ""}">${projBlocks.join("")}</div>` +
         `</div>`
       );
     }
+  }
+  const pendingCreates = Array.from(stagedOps.values()).filter(o => o.op === "create");
+  if (pendingCreates.length) {
+    chunks.push(`<div class="tree-group" style="margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);">` +
+      pendingCreates.map(op => renderStagedOpRowHtml(op, op.kind === "article" ? "indent-2" : (op.kind === "project" ? "indent-1" : ""))).join("") +
+      `</div>`);
   }
   $("treeContainer").innerHTML = chunks.join("") || '<div style="color:var(--muted);font-size:12px;">找不到符合條件的項目。</div>';
 }
@@ -301,17 +443,45 @@ $("treeContainer").addEventListener("click", (e) => {
     renderTree();
     return;
   }
-  const launch = e.target.closest("[data-launch-path]");
-  if (launch) {
+  const mvUp = e.target.closest("[data-move-up]");
+  if (mvUp) {
     e.stopPropagation();
-    selectedTreePath = launch.dataset.launchPath;
-    selectItem(launch.dataset.launchPath, true);
+    reorderSiblingNode(mvUp.dataset.moveUp, -1, false);
+    return;
+  }
+  const mvDn = e.target.closest("[data-move-down]");
+  if (mvDn) {
+    e.stopPropagation();
+    reorderSiblingNode(mvDn.dataset.moveDown, 1, false);
     return;
   }
   const dup = e.target.closest("[data-dup-path]");
   if (dup) {
     e.stopPropagation();
     duplicateTreeItem(dup.dataset.dupPath, dup);
+    return;
+  }
+  const delBtn = e.target.closest("[data-del-path]");
+  if (delBtn) {
+    e.stopPropagation();
+    requestDeleteTreeItem(delBtn.dataset.delPath);
+    return;
+  }
+  const unstageBtn = e.target.closest("[data-unstage-op]");
+  if (unstageBtn) {
+    e.stopPropagation();
+    const oid = unstageBtn.dataset.unstageOp;
+    stagedOps.delete(oid);
+    stagedDrafts.delete(oid);
+    if (currentItem && currentItem.rel_path === oid) currentItem = null;
+    updateStageButtons();
+    renderTree();
+    toast("已移除暫存項目");
+    return;
+  }
+  const stagedRow = e.target.closest("[data-open-staged]");
+  if (stagedRow) {
+    openStagedOp(stagedRow.dataset.openStaged, false);
     return;
   }
   const row = e.target.closest("[data-open-path]");
@@ -327,32 +497,366 @@ $("treeContainer").addEventListener("click", (e) => {
   }
 });
 
-async function duplicateTreeItem(relPath, btnEl) {
-  if (!relPath) return;
-  if (btnEl) { btnEl.disabled = true; btnEl.textContent = "…"; }
-  try {
-    const res = await apiPost("/api/duplicate", { rel_path: relPath });
-    if (res.tree) { treeData = res.tree; populateMetadataDropdowns(); }
-    if (res.rel_path) {
-      // 確保上層資料夾已展開
-      const parts = res.rel_path.split("/");
-      if (parts.length >= 2) collapsedPaths.delete(parts.slice(0, 2).join("/"));
-      if (parts.length >= 3) collapsedPaths.delete(parts.slice(0, 3).join("/"));
-      selectedTreePath = res.rel_path;
-      renderTree();
-      await selectItem(res.rel_path, false);
-    } else {
-      renderTree();
-    }
-    toast("已於下方複製建立新項目");
-  } catch (err) {
-    toast("複製失敗：" + err.message, true);
-  } finally {
-    if (btnEl) { btnEl.disabled = false; btnEl.textContent = "複製"; }
+let _dragTreePath = "";
+let _dragTreeBucket = "";
+$("treeContainer").addEventListener("dragstart", (e) => {
+  const row = e.target.closest(".tree-row[data-open-path]");
+  if (!row || !row.dataset.sortBucket) return;
+  _dragTreePath = row.dataset.openPath;
+  _dragTreeBucket = row.dataset.sortBucket;
+  row.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move";
+  try { e.dataTransfer.setData("text/plain", _dragTreePath); } catch {}
+});
+$("treeContainer").addEventListener("dragover", (e) => {
+  if (!_dragTreePath) return;
+  const row = e.target.closest(".tree-row[data-open-path]");
+  if (!row || row.dataset.sortBucket !== _dragTreeBucket || row.dataset.openPath === _dragTreePath) {
+    if (row && row.dataset.sortBucket !== _dragTreeBucket) e.dataTransfer.dropEffect = "none";
+    return;
+  }
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
+  const rect = row.getBoundingClientRect();
+  const isAfter = (e.clientY - rect.top) > rect.height / 2;
+  row.classList.add(isAfter ? "drag-over-bottom" : "drag-over-top");
+});
+$("treeContainer").addEventListener("dragleave", (e) => {
+  const row = e.target.closest(".tree-row[data-open-path]");
+  if (row) row.classList.remove("drag-over-top", "drag-over-bottom");
+});
+$("treeContainer").addEventListener("drop", (e) => {
+  if (!_dragTreePath) return;
+  const row = e.target.closest(".tree-row[data-open-path]");
+  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "dragging"));
+  if (!row || row.dataset.sortBucket !== _dragTreeBucket || row.dataset.openPath === _dragTreePath) {
+    _dragTreePath = ""; _dragTreeBucket = "";
+    return;
+  }
+  e.preventDefault();
+  const rect = row.getBoundingClientRect();
+  const insertAfter = (e.clientY - rect.top) > rect.height / 2;
+  const srcPath = _dragTreePath;
+  const dstPath = row.dataset.openPath;
+  _dragTreePath = ""; _dragTreeBucket = "";
+  reorderSiblingNode(srcPath, { targetPath: dstPath, insertAfter }, true);
+});
+$("treeContainer").addEventListener("dragend", () => {
+  _dragTreePath = ""; _dragTreeBucket = "";
+  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "dragging"));
+});
+
+function _isDraftSameAsDisk(st) {
+  if (!st) return true;
+  return JSON.stringify(st.detail || {}) === JSON.stringify(st.origDetail || {}) && st.md === st.origMd;
+}
+
+function _applyOrderToDetail(detailObj, origDetailObj, relPath, newOrder) {
+  const folder = relPath.split("/").pop() || "";
+  const pm = parseFolderMetaJS(folder);
+  const origHadOrder = origDetailObj && Object.prototype.hasOwnProperty.call(origDetailObj, "order");
+  // 若原本 detail.json 沒寫 order 且目標序號剛好等於資料夾前綴，移除 order 以還原乾淨狀態
+  if (!origHadOrder && pm.hasPrefix && pm.order === newOrder) {
+    delete detailObj.order;
+  } else {
+    detailObj.order = newOrder;
   }
 }
 
+function _snapshotDraftStateForPaths(paths) {
+  return paths.map((rp) => {
+    const st = stagedDrafts.get(rp);
+    return {
+      relPath: rp,
+      draft: st ? JSON.parse(JSON.stringify(st)) : null,
+    };
+  });
+}
+
+function _restoreBatchDraftSnapshot(entries) {
+  let touchedCurrent = false;
+  for (const e of entries) {
+    if (e.draft) {
+      stagedDrafts.set(e.relPath, JSON.parse(JSON.stringify(e.draft)));
+      saveLocalDraft(e.relPath, e.draft);
+    } else {
+      stagedDrafts.delete(e.relPath);
+      clearLocalDraft(e.relPath);
+    }
+    if (currentItem && !currentItem.is_staged_op && currentItem.rel_path === e.relPath) {
+      touchedCurrent = true;
+      draftDetail = e.draft
+        ? JSON.parse(JSON.stringify(e.draft.detail || {}))
+        : JSON.parse(JSON.stringify(currentItem.detail || {}));
+      lastSnapshot = snapshotStr();
+    }
+  }
+  if (touchedCurrent) {
+    populateEditor();
+    syncDirtyFromState();
+    if (isDirty) saveLocalDraft(); else clearLocalDraft();
+    pushPreview(-1, "已還原排序");
+  }
+  updateStageButtons();
+  updateUndoButtons();
+  renderTree();
+}
+
+async function stageNodeOrderChange(relPath, newOrder) {
+  if (currentItem && !currentItem.is_staged_op && currentItem.rel_path === relPath) {
+    const existing = stagedDrafts.get(relPath);
+    const origDet = existing ? existing.origDetail : (currentItem.detail || {});
+    _applyOrderToDetail(draftDetail, origDet, relPath, newOrder);
+    $("f_order").value = draftDetail.order ?? "";
+    syncDirtyFromState();
+    lastSnapshot = snapshotStr();
+    if (isDirty) saveLocalDraft(); else clearLocalDraft();
+    pushPreview(-1, `已調整排序：#${newOrder}`);
+    return;
+  }
+  let st = stagedDrafts.get(relPath);
+  if (!st) {
+    const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
+    if (!res.ok) throw new Error("讀取項目資料失敗");
+    const item = await res.json();
+    const det = JSON.parse(JSON.stringify(item.detail || {}));
+    st = {
+      title: det.title || relPath.split("/").pop(),
+      detail: det,
+      md: item.md_text,
+      origDetail: JSON.parse(JSON.stringify(item.detail || {})),
+      origMd: item.md_text,
+      autoCoverName: item.auto_cover_name || "",
+    };
+  }
+  _applyOrderToDetail(st.detail, st.origDetail, relPath, newOrder);
+  if (_isDraftSameAsDisk(st)) {
+    stagedDrafts.delete(relPath);
+    clearLocalDraft(relPath);
+  } else {
+    stagedDrafts.set(relPath, st);
+    saveLocalDraft(relPath, st);
+  }
+}
+
+async function reorderSiblingNode(relPath, targetOrDelta, isDrop = false) {
+  const info = findTreeNodeByPath(relPath);
+  if (!info) return;
+  let isDesc = false;
+  let bucket = [];
+  if (info.kind === "category") {
+    bucket = sortNodesLive(info.siblings, { includePinned: false, desc: false });
+  } else if (info.kind === "project") {
+    const samePin = info.siblings.filter((p) => Boolean(p.pinned) === Boolean(info.node.pinned));
+    bucket = sortNodesLive(samePin, { includePinned: true, desc: false });
+  } else {
+    isDesc = String(info.parentNode?.default_sort || "").trim().toLowerCase() === "desc";
+    const grpRank = info.node._group_rank ?? 9999;
+    const sameBucket = info.siblings.filter((a) => (a._group_rank ?? 9999) === grpRank && Boolean(a.pinned) === Boolean(info.node.pinned));
+    bucket = sortNodesLive(sameBucket, { includePinned: true, desc: isDesc, byGroup: true });
+  }
+  const fromIdx = bucket.findIndex((n) => n.rel_path === relPath);
+  if (fromIdx < 0 || bucket.length < 2) return;
+
+  let toIdx = fromIdx;
+  if (isDrop) {
+    const dstIdx = bucket.findIndex((n) => n.rel_path === targetOrDelta.targetPath);
+    if (dstIdx < 0) return;
+    toIdx = targetOrDelta.insertAfter ? dstIdx + 1 : dstIdx;
+    if (fromIdx < toIdx) toIdx--;
+  } else {
+    toIdx = fromIdx + targetOrDelta;
+  }
+  if (toIdx < 0 || toIdx >= bucket.length || toIdx === fromIdx) return;
+
+  let slots = bucket.map((n) => getEffectiveNodeOrder(n));
+  const hasTieOrUnordered = slots.some((v, idx) => idx > 0 && (isDesc ? v >= slots[idx - 1] : v <= slots[idx - 1])) || slots.some((v) => v === 999);
+  if (hasTieOrUnordered) {
+    slots = isDesc
+      ? bucket.map((_, idx) => bucket.length - idx)
+      : bucket.map((_, idx) => idx + 1);
+  }
+
+  const reordered = [...bucket];
+  const [moved] = reordered.splice(fromIdx, 1);
+  reordered.splice(toIdx, 0, moved);
+
+  const changes = [];
+  for (let i = 0; i < reordered.length; i++) {
+    const node = reordered[i];
+    const nextOrd = slots[i];
+    if (getEffectiveNodeOrder(node) !== nextOrd) {
+      changes.push({ relPath: node.rel_path, nextOrd });
+    }
+  }
+  if (!changes.length) return;
+
+  try {
+    commitHistory();
+    const affectedPaths = changes.map((c) => c.relPath);
+    const beforeSnap = _snapshotDraftStateForPaths(affectedPaths);
+    for (const c of changes) {
+      await stageNodeOrderChange(c.relPath, c.nextOrd);
+    }
+    const afterSnap = _snapshotDraftStateForPaths(affectedPaths);
+    undoStack.push({ __batchOrder: true, before: beforeSnap, after: afterSnap });
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack = [];
+    updateUndoButtons();
+    updateStageButtons();
+    renderTree();
+    toast(`已暫存排序調整（影響 ${changes.length} 筆，可 Ctrl+Z 完整復原）`);
+  } catch (err) {
+    toast(err.message || "調整排序失敗", true);
+  }
+}
+
+function findTreeNodeByPath(relPath) {
+  const cats = (treeData && treeData.categories) || [];
+  for (const c of cats) {
+    if (c.rel_path === relPath) return { node: c, kind: "category", parentRel: "", siblings: cats, projCount: (c.projects || []).length, artCount: (c.projects || []).reduce((n, p) => n + (p.articles || []).length, 0) };
+    const projs = c.projects || [];
+    for (const p of projs) {
+      if (p.rel_path === relPath) return { node: p, kind: "project", parentRel: c.rel_path, siblings: projs, projCount: 0, artCount: (p.articles || []).length };
+      const arts = p.articles || [];
+      for (const a of arts) {
+        if (a.rel_path === relPath) return { node: a, kind: "article", parentRel: p.rel_path, parentNode: p, siblings: arts, projCount: 0, artCount: 0 };
+      }
+    }
+  }
+  return null;
+}
+
+function getSiblingsInfo(kind, parentRel = "") {
+  let siblings = (treeData && treeData.categories) || [];
+  if (kind === "project") {
+    const c = siblings.find((x) => x.rel_path === parentRel);
+    siblings = (c && c.projects) || [];
+  } else if (kind === "article") {
+    for (const c of siblings) {
+      const p = (c.projects || []).find((x) => x.rel_path === parentRel);
+      if (p) { siblings = p.articles || []; break; }
+    }
+  }
+  return { kind, parentRel, siblings };
+}
+
+function getNextSiblingOrder(info) {
+  let maxOrd = 0;
+  const pushOrd = (val) => {
+    if (val === undefined || val === null || val === "" || typeof val === "boolean") return;
+    const n = Number(val);
+    if (Number.isFinite(n) && n !== 999 && n > maxOrd) maxOrd = Math.floor(n);
+  };
+  if (info && Array.isArray(info.siblings)) {
+    for (const sib of info.siblings) pushOrd(sib.order);
+  }
+  const parentRel = info ? (info.parentRel || "") : "";
+  const kind = info ? info.kind : "";
+  for (const op of stagedOps.values()) {
+    if (op.op !== "duplicate" && op.op !== "create") continue;
+    if (kind && op.kind !== kind) continue;
+    const opParent = op.parent_rel !== undefined ? op.parent_rel : (op.payload && op.payload.parent_rel) || "";
+    if (opParent !== parentRel) continue;
+    const draftOrd = stagedDrafts.get(op.id)?.detail?.order;
+    pushOrd(draftOrd !== undefined ? draftOrd : (op.defaultOrder ?? op.payload?.order));
+  }
+  return maxOrd + 1;
+}
+
+function duplicateTreeItem(relPath) {
+  if (!relPath) return;
+  const info = findTreeNodeByPath(relPath);
+  const title = info ? info.node.title : relPath.split("/").pop();
+  const kind = info ? info.kind : "article";
+  const parentRel = info ? (info.parentRel || "") : "";
+  const nextOrder = getNextSiblingOrder(info);
+  const srcFolder = relPath.split("/").pop() || "item";
+  const srcMeta = parseFolderMetaJS(srcFolder);
+  const defaultFolderName = `${formatOrderPrefix(nextOrder)}_${srcMeta.slug}_copy`;
+  const opId = `dup:${relPath}:${Date.now()}`;
+  stagedOps.set(opId, {
+    id: opId,
+    op: "duplicate",
+    kind,
+    parent_rel: parentRel,
+    defaultOrder: nextOrder,
+    customFolderName: defaultFolderName,
+    rel_path: relPath,
+    title: `${title} (複製)`,
+    payload: { rel_path: relPath, folder_name_override: defaultFolderName },
+    summary: `以末位前綴 ${defaultFolderName} 複製「${title}」（${kind === "article" ? "含 detail.json 與 Markdown 模板" : "複製 detail.json 與內容／積木，不附帶內部子項目"}）`,
+  });
+  selectedTreePath = "";
+  updateStageButtons();
+  renderTree();
+  openStagedOp(opId, false).then(() => {
+    const rowEl = document.querySelector(`[data-open-staged="${CSS.escape(opId)}"]`);
+    if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  toast(`已暫存複製「${title}」（序號 #${nextOrder}），已切換至複製項目`);
+}
+
+function requestDeleteTreeItem(relPath) {
+  if (!relPath) return;
+  const delKey = "del:" + relPath;
+  if (stagedOps.has(delKey)) {
+    stagedOps.delete(delKey);
+    updateStageButtons();
+    renderTree();
+    toast("已取消暫存刪除");
+    return;
+  }
+  const info = findTreeNodeByPath(relPath);
+  pendingDeleteNode = { relPath, info };
+  const title = info ? info.node.title : relPath;
+  const kindLabel = info ? ({ category: "分類", project: "專案", article: "文章" }[info.kind] || info.kind) : "項目";
+  $("deleteItemDesc").textContent = `確定要刪除${kindLabel}「${title}」嗎？`;
+  $("deleteItemPath").textContent = relPath;
+  let impact = "將連同該目錄內的檔案一併移除（套用前系統會先自動 ZIP 備份）。";
+  if (info && info.kind === "category") impact = `影響範圍：包含 ${info.projCount} 個專案、${info.artCount} 篇文章（套用前將自動 ZIP 備份）。`;
+  else if (info && info.kind === "project") impact = `影響範圍：包含 ${info.artCount} 篇文章（套用前將自動 ZIP 備份）。`;
+  $("deleteItemImpact").textContent = impact;
+  $("deleteItemModal").classList.add("open");
+}
+
+$("cancelDeleteBtn").addEventListener("click", () => {
+  pendingDeleteNode = null;
+  $("deleteItemModal").classList.remove("open");
+});
+$("deleteItemModal").addEventListener("click", (e) => {
+  if (e.target.id === "deleteItemModal") { pendingDeleteNode = null; $("deleteItemModal").classList.remove("open"); }
+});
+$("confirmDeleteBtn").addEventListener("click", () => {
+  if (!pendingDeleteNode) return;
+  const { relPath, info } = pendingDeleteNode;
+  const title = info ? info.node.title : relPath;
+  const kind = info ? info.kind : "article";
+  const delKey = "del:" + relPath;
+  stagedOps.set(delKey, {
+    id: delKey,
+    op: "delete",
+    kind,
+    rel_path: relPath,
+    title,
+    payload: { rel_path: relPath },
+    summary: `刪除 ${kind} 目錄「${relPath}」（正式套用前自動壓縮備份至 .backups/）`,
+  });
+  pendingDeleteNode = null;
+  $("deleteItemModal").classList.remove("open");
+  updateStageButtons();
+  renderTree();
+  toast(`已將「${title}」加入暫存刪除`);
+});
+
 $("treeContainer").addEventListener("dblclick", (e) => {
+  if (e.target.closest(".tree-row-actions") || e.target.closest("[data-chev-path]")) return;
+  const stagedRow = e.target.closest("[data-open-staged]");
+  if (stagedRow && stagedRow.dataset.openStaged) {
+    openStagedOp(stagedRow.dataset.openStaged, true);
+    return;
+  }
   const row = e.target.closest("[data-open-path]");
   if (row && row.dataset.openPath) {
     selectedTreePath = row.dataset.openPath;
@@ -677,6 +1181,13 @@ function populateEditor() {
 
   $("f_title").value = draftDetail.title ?? "";
   $("f_order").value = draftDetail.order ?? "";
+  const curOrigFolder = currentItem.is_staged_op
+    ? (stagedOps.get(currentItem.rel_path)?.customFolderName || currentItem.folder_name || "")
+    : (currentItem.rel_path.split("/").pop() || "");
+  const curRenOp = !currentItem.is_staged_op ? stagedOps.get("ren:" + currentItem.rel_path) : null;
+  const curFolderVal = curRenOp ? curRenOp.payload.new_folder_name : curOrigFolder;
+  $("f_folder_name").value = curFolderVal;
+  updateFolderAndOrderHints(curFolderVal, Boolean(curRenOp));
   $("f_desc").value = draftDetail.description ?? "";
   $("f_date").value = draftDetail.date ?? "";
   $("f_version").value = draftDetail.version ?? "";
@@ -812,14 +1323,21 @@ window.addEventListener("azu:reconnected", async () => {
   await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
 });
 
-async function fetchTree() {
+async function fetchTree(retry = 1) {
   try {
     const res = await fetch("/api/tree", { cache: "no-store" });
-    if (!res.ok) throw new Error(`載入目錄失敗 (HTTP ${res.status})`);
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error || `載入目錄失敗 (HTTP ${res.status})`);
+    }
     treeData = await res.json();
     populateMetadataDropdowns();
     renderTree();
   } catch (err) {
+    if (retry > 0) {
+      await new Promise((r) => setTimeout(r, 450));
+      return fetchTree(retry - 1);
+    }
     $("treeContainer").innerHTML = `<div style="color:#f87171;font-size:12px;">目錄載入錯誤：${esc(err.message)}</div>`;
     toast(err.message, true);
   }
@@ -840,6 +1358,82 @@ function setFieldVal(key, val, isNum = false) {
   else draftDetail[key] = isNum ? Number(val) : val;
   markChanged(-1, `已更新：${key}`);
 }
+
+function updateFolderAndOrderHints(folderName, isRenameStaged = false) {
+  const pm = parseFolderMetaJS(folderName);
+  const orderEl = $("f_order");
+  if (orderEl) {
+    orderEl.placeholder = pm.hasPrefix ? `跟隨資料夾：${pm.order}` : "未指定 (999)";
+  }
+  const hintEl = $("f_folder_hint");
+  if (hintEl) {
+    const base = pm.hasPrefix
+      ? `解析前綴 #${pm.order} · 識別名 ${pm.slug}`
+      : `無序號前綴 · 預設排序 999`;
+    hintEl.textContent = isRenameStaged ? `${base}（待改名）` : base;
+    hintEl.style.color = isRenameStaged ? "#fbbf24" : "var(--muted)";
+  }
+}
+
+$("f_folder_name").addEventListener("input", () => {
+  if (!currentItem) return;
+  const raw = $("f_folder_name").value.trim();
+  const pm = parseFolderMetaJS(raw);
+  if (currentItem.is_staged_op) {
+    const op = stagedOps.get(currentItem.rel_path);
+    if (op) {
+      op.customFolderName = raw;
+      op.defaultOrder = pm.hasPrefix ? pm.order : undefined;
+      if (op.op === "duplicate") {
+        op.payload = { ...op.payload, folder_name_override: raw };
+      } else if (op.op === "create") {
+        op.payload = { ...op.payload, folder_slug: raw, exact_folder_name: true };
+      }
+      updateFolderAndOrderHints(raw, false);
+      renderTree();
+    }
+    return;
+  }
+  const origFolder = currentItem.rel_path.split("/").pop() || "";
+  const renKey = "ren:" + currentItem.rel_path;
+  if (!raw || raw === origFolder) {
+    stagedOps.delete(renKey);
+    updateFolderAndOrderHints(origFolder, false);
+  } else {
+    stagedOps.set(renKey, {
+      id: renKey,
+      op: "rename",
+      kind: currentItem.kind,
+      rel_path: currentItem.rel_path,
+      title: `${origFolder} → ${raw}`,
+      payload: { rel_path: currentItem.rel_path, new_folder_name: raw },
+      summary: `重新命名資料夾：${origFolder} → ${raw}（套用後建議執行一次建置更新 all_projects.json）`,
+    });
+    updateFolderAndOrderHints(raw, true);
+  }
+  updateStageButtons();
+  renderTree();
+});
+
+$("padFolderPrefixBtn").addEventListener("click", () => {
+  if (!currentItem) return;
+  const curVal = $("f_folder_name").value.trim();
+  const pm = parseFolderMetaJS(curVal);
+  const slug = pm.slug || "item";
+  let info = null;
+  if (currentItem.is_staged_op) {
+    const op = stagedOps.get(currentItem.rel_path);
+    if (op && op.op === "duplicate") info = findTreeNodeByPath(op.rel_path);
+    else if (op && op.op === "create") info = getSiblingsInfo(op.kind, op.payload?.parent_rel || "");
+  } else {
+    info = findTreeNodeByPath(currentItem.rel_path);
+  }
+  const nextOrd = getNextSiblingOrder(info);
+  const padded = `${formatOrderPrefix(nextOrd)}_${slug}`;
+  $("f_folder_name").value = padded;
+  $("f_folder_name").dispatchEvent(new Event("input", { bubbles: true }));
+  toast(`已補上兩位數末位前綴：${padded}`);
+});
 
 function renderColorDiff(diffText) {
   if (!diffText) return "";
@@ -868,6 +1462,14 @@ function _restoreAfterHistory(focusVbIdx, prevMainScroll, prevTaScroll, prevSelE
 function performUndo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
   commitHistory();
   if (!undoStack.length) return;
+  const top = undoStack[undoStack.length - 1];
+  if (top && typeof top === "object" && top.__batchOrder) {
+    undoStack.pop();
+    redoStack.push(top);
+    _restoreBatchDraftSnapshot(top.before);
+    toast("已復原排序調整");
+    return;
+  }
   const mainCol = document.querySelector(".col-main");
   const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
   const prev = undoStack.pop(); redoStack.push(lastSnapshot); lastSnapshot = prev;
@@ -878,6 +1480,14 @@ function performUndo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
 }
 function performRedo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
   if (!redoStack.length) return;
+  const top = redoStack[redoStack.length - 1];
+  if (top && typeof top === "object" && top.__batchOrder) {
+    redoStack.pop();
+    undoStack.push(top);
+    _restoreBatchDraftSnapshot(top.after);
+    toast("已重做排序調整");
+    return;
+  }
   const mainCol = document.querySelector(".col-main");
   const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
   const next = redoStack.pop(); undoStack.push(lastSnapshot); lastSnapshot = next;
@@ -890,7 +1500,7 @@ function performRedo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
 /* ---- Unified Detail Field Bindings ---- */
 [
   ["f_title", "title", false, false, renderPreviewKeyCheckboxes],
-  ["f_order", "order", true, false, null],
+  ["f_order", "order", true, false, () => renderTree()],
   ["f_desc", "description", false, false, renderPreviewKeyCheckboxes],
   ["f_date", "date", false, true, null],
   ["f_version", "version", false, true, null],
@@ -1084,25 +1694,142 @@ $("collapseTreeBtn").addEventListener("click", () => {
   renderTree();
 });
 
-function renderConfirmActiveItem() {
+function updateConfirmFooter() {
+  const acc = confirmDiffList.filter((d) => d.accept !== false).length;
+  const kept = confirmDiffList.length - acc;
+  const applyBtn = $("applyConfirmBtn");
+  if (applyBtn) {
+    applyBtn.textContent = kept > 0
+      ? `確認套用 (${acc} 項採用 / ${kept} 項保留原版)`
+      : `確認套用全部暫存修改 (${acc})`;
+  }
   const entry = confirmDiffList[activeConfirmIdx];
-  if (!entry) return;
-  $("diffItemTabs").innerHTML = confirmDiffList.map((d, idx) =>
-    `<button type="button" class="btn small${idx === activeConfirmIdx ? " active-mode" : ""}" data-diff-idx="${idx}">${esc(d.title || d.rel_path)}</button>`
-  ).join("");
-  const diff = entry.diff;
-  $("diffSummary").innerHTML = `將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
-    (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "");
-  $("diffFieldsMount").innerHTML = (diff.field_changes && diff.field_changes.length)
-    ? `<table class="diff-table"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
-      diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
-    : "";
-  $("diffRawMount").innerHTML = renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
+  const tog = $("diffToggleDecisionBtn");
+  if (tog && entry) {
+    const isAcc = entry.accept !== false;
+    tog.textContent = isAcc ? "目前：採用修改（點此保留原版）" : "目前：保留原版（點此改為採用）";
+    tog.style.borderColor = isAcc ? "rgba(34,197,94,0.6)" : "rgba(245,158,11,0.6)";
+    tog.style.color = isAcc ? "#86efac" : "#fbbf24";
+  }
+}
+
+let _diffSpyRaf = 0;
+
+function syncDiffSidebarHighlight(idx) {
+  if (idx < 0 || idx >= confirmDiffList.length) return;
+  activeConfirmIdx = idx;
+  const tabsEl = $("diffItemTabs");
+  if (!tabsEl) return;
+  tabsEl.querySelectorAll("[data-diff-idx]").forEach((el) => {
+    const isAct = Number(el.dataset.diffIdx) === activeConfirmIdx;
+    el.classList.toggle("active-mode", isAct);
+    if (isAct && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+  });
+  const entry = confirmDiffList[activeConfirmIdx];
+  if (entry) {
+    $("diffTabPreviewBtn").disabled = entry.op !== "edit";
+    const opBadge = (op) => ({ create: "[新增]", duplicate: "[複製]", rename: "[改名]", delete: "[刪除]", edit: "[修改]" }[op] || "[修改]");
+    $("diffSummary").innerHTML = `目前焦點：<strong>${esc(opBadge(entry.op))} ${esc(entry.title || entry.rel_path)}</strong> — 共 ${confirmDiffList.length} 項暫存變更，可上下連續捲動審查。`;
+  }
+  updateConfirmFooter();
+}
+
+function renderConfirmActiveItem() {
+  if (!confirmDiffList.length) return;
+  if (activeConfirmIdx < 0 || activeConfirmIdx >= confirmDiffList.length) activeConfirmIdx = 0;
+  const opBadge = (op) => ({ create: "[新增]", duplicate: "[複製]", rename: "[改名]", delete: "[刪除]", edit: "[修改]" }[op] || "[修改]");
+
+  // 1. Render left sidebar list
+  $("diffItemTabs").innerHTML = confirmDiffList.map((d, idx) => {
+    const isAcc = d.accept !== false;
+    return `<div class="diff-side-item${idx === activeConfirmIdx ? " active-mode" : ""}${isAcc ? "" : " diff-tab-keep"}" data-diff-idx="${idx}" role="button" tabindex="0">
+      <div class="diff-side-top">
+        <span class="mini ${d.op === "delete" ? "del-tag" : (d.op === "create" ? "new-tag" : (d.op === "duplicate" ? "copy-tag" : "staged"))}">${esc(opBadge(d.op))}</span>
+        <span style="font-size:10.5px;color:${isAcc ? "#86efac" : "#fbbf24"};">${isAcc ? "採用 ✓" : "保留原版 ↩"}</span>
+      </div>
+      <div class="diff-side-title">${esc(d.title || d.rel_path)}</div>
+      <div class="diff-side-path">${esc(d.rel_path)}</div>
+    </div>`;
+  }).join("");
+
+  // 2. Render ALL staged items continuously in right scroll pane (Git diff style)
+  $("diffFieldsMount").innerHTML = "";
+  const cardsHtml = confirmDiffList.map((entry, idx) => {
+    const isAcc = entry.accept !== false;
+    let bodyHtml = "";
+    if (entry.op === "edit") {
+      const diff = entry.diff;
+      const summary = `<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
+        (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "") + `</div>`;
+      const fieldsTbl = (diff.field_changes && diff.field_changes.length)
+        ? `<table class="diff-table" style="margin-bottom:8px;"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
+          diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
+        : "";
+      bodyHtml = summary + fieldsTbl + renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
+    } else {
+      bodyHtml = `<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">${esc(entry.summary || entry.rel_path)}</div>` +
+        `<table class="diff-table"><thead><tr><th>屬性</th><th>內容</th></tr></thead><tbody>` +
+        `<tr><td>操作類型</td><td><code>${esc(entry.op)}</code></td></tr>` +
+        `<tr><td>目標路徑</td><td><code>${esc(entry.rel_path)}</code></td></tr>` +
+        `<tr><td>詳細參數</td><td><code>${esc(JSON.stringify(entry.payload || {}, null, 2))}</code></td></tr>` +
+        `</tbody></table>`;
+    }
+    return `<section class="diff-sec-card${isAcc ? "" : " kept"}" data-diff-sec="${idx}">
+      <div class="diff-sec-head">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <span class="mini ${entry.op === "delete" ? "del-tag" : (entry.op === "create" ? "new-tag" : (entry.op === "duplicate" ? "copy-tag" : "staged"))}">${esc(opBadge(entry.op))}</span>
+          <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(entry.title || entry.rel_path)}</strong>
+          <code style="font-size:11px;color:var(--muted);">${esc(entry.rel_path)}</code>
+        </div>
+        <button type="button" class="btn small" data-sec-toggle-idx="${idx}" style="border-color:${isAcc ? "rgba(34,197,94,0.55)" : "rgba(245,158,11,0.55)"};color:${isAcc ? "#86efac" : "#fbbf24"};">${isAcc ? "採用修改 ✓" : "保留原版 ↩"}</button>
+      </div>
+      <div class="diff-sec-body">${bodyHtml}</div>
+    </section>`;
+  }).join("");
+  $("diffRawMount").innerHTML = cardsHtml;
+
+  // Bind per-card toggle buttons
+  $("diffRawMount").querySelectorAll("[data-sec-toggle-idx]").forEach((btn) => {
+    btn.onclick = () => {
+      const i = Number(btn.dataset.secToggleIdx);
+      if (!confirmDiffList[i]) return;
+      confirmDiffList[i].accept = confirmDiffList[i].accept === false ? true : false;
+      activeConfirmIdx = i;
+      renderConfirmActiveItem();
+    };
+  });
+
+  // Bind ScrollSpy on #diffMainScroll
+  const scroller = $("diffMainScroll");
+  if (scroller) {
+    scroller.onscroll = () => {
+      if ($("diffPreviewPane").style.display !== "none") return;
+      if (_diffSpyRaf) return;
+      _diffSpyRaf = requestAnimationFrame(() => {
+        _diffSpyRaf = 0;
+        const cards = Array.from(scroller.querySelectorAll("[data-diff-sec]"));
+        if (!cards.length) return;
+        const atBottom = (scroller.scrollTop + scroller.clientHeight) >= (scroller.scrollHeight - 16);
+        if (atBottom) {
+          syncDiffSidebarHighlight(Number(cards[cards.length - 1].dataset.diffSec));
+          return;
+        }
+        const baseTop = scroller.getBoundingClientRect().top;
+        let hit = cards[0];
+        for (const c of cards) {
+          if (c.getBoundingClientRect().top - baseTop <= 48) hit = c;
+          else break;
+        }
+        syncDiffSidebarHighlight(Number(hit.dataset.diffSec));
+      });
+    };
+  }
+  syncDiffSidebarHighlight(activeConfirmIdx);
 }
 
 function pushDiffSideBySidePreviews() {
   const entry = confirmDiffList[activeConfirmIdx];
-  if (!entry) return;
+  if (!entry || entry.op !== "edit") return;
   const st = entry.staged;
   const sendTo = (frameEl, det, md) => {
     const payload = {
@@ -1130,34 +1857,87 @@ function setDiffModalTab(mode) {
 
 $("diffTabCodeBtn").addEventListener("click", () => setDiffModalTab("code"));
 $("diffTabPreviewBtn").addEventListener("click", () => setDiffModalTab("preview"));
+$("diffToggleDecisionBtn").addEventListener("click", () => {
+  const entry = confirmDiffList[activeConfirmIdx];
+  if (!entry) return;
+  entry.accept = entry.accept === false ? true : false;
+  renderConfirmActiveItem();
+});
+$("diffAcceptAllBtn").addEventListener("click", () => {
+  confirmDiffList.forEach((d) => { d.accept = true; });
+  renderConfirmActiveItem();
+});
+$("diffKeepAllBtn").addEventListener("click", () => {
+  confirmDiffList.forEach((d) => { d.accept = false; });
+  renderConfirmActiveItem();
+});
 $("diffItemTabs").addEventListener("click", (e) => {
   const b = e.target.closest("[data-diff-idx]");
   if (!b) return;
-  activeConfirmIdx = Number(b.dataset.diffIdx);
-  renderConfirmActiveItem();
-  if ($("diffPreviewPane").style.display !== "none") pushDiffSideBySidePreviews();
+  const idx = Number(b.dataset.diffIdx);
+  syncDiffSidebarHighlight(idx);
+  if ($("diffPreviewPane").style.display !== "none") {
+    if (confirmDiffList[idx].op === "edit") pushDiffSideBySidePreviews();
+    else setDiffModalTab("code");
+  } else {
+    const sec = $("diffMainScroll") && $("diffMainScroll").querySelector(`[data-diff-sec="${idx}"]`);
+    if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 });
 
 $("discardStageBtn").addEventListener("click", () => {
-  if (!currentItem || !stagedDrafts.has(currentItem.rel_path)) return;
-  if (!confirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？")) return;
-  stagedDrafts.delete(currentItem.rel_path);
-  clearLocalDraft(currentItem.rel_path);
-  applyLoadedItem(currentItem, null, false);
-  toast("已放棄目前項目暫存變更");
+  const hasCur = Boolean(currentItem && stagedDrafts.has(currentItem.rel_path));
+  if (hasCur) {
+    if (!confirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？")) return;
+    stagedDrafts.delete(currentItem.rel_path);
+    clearLocalDraft(currentItem.rel_path);
+    applyLoadedItem(currentItem, null, false);
+    toast("已放棄目前項目暫存變更");
+    return;
+  }
+  if (stagedOps.size > 0) {
+    if (!confirm(`確定要清空所有暫存的新增／複製／刪除操作（共 ${stagedOps.size} 項）嗎？`)) return;
+    stagedOps.clear();
+    updateStageButtons();
+    renderTree();
+    toast("已清空暫存操作");
+  }
 });
 
 $("saveBtn").addEventListener("click", async () => {
   commitHistory();
-  if (!stagedDrafts.size) { toast("目前沒有任何暫存變更"); return; }
+  if (!stagedDrafts.size && !stagedOps.size) { toast("目前沒有任何暫存變更"); return; }
   try {
     confirmDiffList = [];
     for (const [relPath, st] of stagedDrafts.entries()) {
+      if (stagedOps.has(relPath)) continue;
       const diff = await apiPost("/api/diff", { rel_path: relPath, detail: st.detail, md_text: st.md });
-      if (diff.has_changes) confirmDiffList.push({ rel_path: relPath, title: st.title, staged: st, diff });
+      if (diff.has_changes) {
+        confirmDiffList.push({ op: "edit", accept: true, rel_path: relPath, title: st.title, staged: st, diff });
+      }
+    }
+    for (const opEntry of stagedOps.values()) {
+      const opDraft = stagedDrafts.get(opEntry.id) || null;
+      const effTitle = (opDraft && opDraft.detail && opDraft.detail.title) || opEntry.title;
+      const effOrder = (opDraft && opDraft.detail && opDraft.detail.order !== undefined && opDraft.detail.order !== "")
+        ? opDraft.detail.order
+        : (opEntry.defaultOrder ?? opEntry.payload?.order);
+      const effSummary = opDraft
+        ? `${opEntry.summary}（已包含暫存編輯內容${effOrder !== undefined ? `，序號 #${effOrder}` : ""}）`
+        : opEntry.summary;
+      confirmDiffList.push({
+        op: opEntry.op,
+        opId: opEntry.id,
+        accept: true,
+        rel_path: opEntry.rel_path,
+        title: effTitle,
+        payload: opEntry.payload,
+        stagedDraft: opDraft,
+        summary: effSummary,
+      });
     }
     if (!confirmDiffList.length) {
-      stagedDrafts.clear(); updateStageButtons(); renderTree();
+      stagedDrafts.clear(); stagedOps.clear(); updateStageButtons(); renderTree();
       toast("所有暫存項目皆與磁碟內容相同");
       return;
     }
@@ -1173,19 +1953,112 @@ $("applyConfirmBtn").addEventListener("click", async () => {
   $("confirmModal").classList.remove("open");
   let lastTree = null;
   let updatedCurrent = null;
-  let savedCount = 0;
+  let appliedCount = 0;
+  let revertedCount = 0;
+  let curDeleted = false;
   try {
-    for (const entry of confirmDiffList) {
-      const data = await apiPost("/api/save", { rel_path: entry.rel_path, detail: entry.staged.detail, md_text: entry.staged.md });
-      stagedDrafts.delete(entry.rel_path);
-      clearLocalDraft(entry.rel_path);
-      lastTree = data.tree;
-      if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = data.item;
-      savedCount++;
+    const execOrder = (op) => ({ edit: 1, rename: 2, create: 3, duplicate: 4, delete: 5 }[op] || 9);
+    const orderedDiffList = [...confirmDiffList].sort((a, b) => execOrder(a.op) - execOrder(b.op));
+    let anyRenamed = false;
+    for (const entry of orderedDiffList) {
+      if (entry.accept === false) {
+        // Keep original: discard staged change
+        if (entry.op === "edit") {
+          stagedDrafts.delete(entry.rel_path);
+          clearLocalDraft(entry.rel_path);
+          if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = currentItem;
+        } else if (entry.opId) {
+          stagedOps.delete(entry.opId);
+          stagedDrafts.delete(entry.opId);
+          clearLocalDraft(entry.opId);
+        }
+        revertedCount++;
+        continue;
+      }
+      if (entry.op === "edit") {
+        const data = await apiPost("/api/save", { rel_path: entry.rel_path, detail: entry.staged.detail, md_text: entry.staged.md });
+        stagedDrafts.delete(entry.rel_path);
+        clearLocalDraft(entry.rel_path);
+        lastTree = data.tree;
+        if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = data.item;
+        appliedCount++;
+      } else if (entry.op === "create") {
+        const createPayload = { ...entry.payload };
+        if (entry.stagedDraft && entry.stagedDraft.detail) {
+          if (entry.stagedDraft.detail.title) createPayload.title = entry.stagedDraft.detail.title;
+          if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") createPayload.order = entry.stagedDraft.detail.order;
+        }
+        let data = await apiPost("/api/create", createPayload);
+        if (entry.stagedDraft && data.item && data.item.rel_path) {
+          data = await apiPost("/api/save", { rel_path: data.item.rel_path, detail: entry.stagedDraft.detail, md_text: entry.stagedDraft.md });
+        }
+        stagedOps.delete(entry.opId);
+        stagedDrafts.delete(entry.opId);
+        clearLocalDraft(entry.opId);
+        lastTree = data.tree;
+        updatedCurrent = data.item;
+        appliedCount++;
+      } else if (entry.op === "rename") {
+        const data = await apiPost("/api/rename", entry.payload);
+        stagedOps.delete(entry.opId);
+        lastTree = data.tree;
+        if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = data.item;
+        anyRenamed = true;
+        appliedCount++;
+      } else if (entry.op === "duplicate") {
+        const dupPayload = { ...entry.payload };
+        if (entry.stagedDraft) {
+          if (entry.stagedDraft.detail) {
+            dupPayload.detail_override = entry.stagedDraft.detail;
+            if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") {
+              dupPayload.order = entry.stagedDraft.detail.order;
+            } else {
+              delete dupPayload.order;
+            }
+          }
+          if (typeof entry.stagedDraft.md === "string") {
+            dupPayload.md_text_override = entry.stagedDraft.md;
+          }
+        }
+        const data = await apiPost("/api/duplicate", dupPayload);
+        stagedOps.delete(entry.opId);
+        stagedDrafts.delete(entry.opId);
+        clearLocalDraft(entry.opId);
+        lastTree = data.tree;
+        updatedCurrent = data.item;
+        appliedCount++;
+      } else if (entry.op === "delete") {
+        const data = await apiPost("/api/delete", entry.payload);
+        stagedOps.delete(entry.opId);
+        stagedDrafts.delete(entry.rel_path);
+        clearLocalDraft(entry.rel_path);
+        lastTree = data.tree;
+        if (currentItem && (currentItem.rel_path === entry.rel_path || currentItem.rel_path.startsWith(entry.rel_path + "/"))) {
+          curDeleted = true;
+        }
+        appliedCount++;
+      }
     }
-    if (updatedCurrent) applyLoadedItem(updatedCurrent, lastTree, false);
-    else if (lastTree) { treeData = lastTree; populateMetadataDropdowns(); renderTree(); updateStageButtons(); }
-    toast(`已套用 ${savedCount} 個項目的修改並自動建立備份`);
+    if (curDeleted) {
+      currentItem = null;
+      if (lastTree) { treeData = lastTree; populateMetadataDropdowns(); }
+      renderTree(); updateStageButtons();
+    } else if (updatedCurrent) {
+      applyLoadedItem(updatedCurrent, lastTree, false);
+    } else if (lastTree) {
+      treeData = lastTree; populateMetadataDropdowns(); renderTree(); updateStageButtons();
+    } else {
+      renderTree(); updateStageButtons();
+    }
+    const parts = [];
+    if (appliedCount) {
+      undoStack = undoStack.filter((x) => !(x && typeof x === "object" && x.__batchOrder));
+      redoStack = redoStack.filter((x) => !(x && typeof x === "object" && x.__batchOrder));
+      updateUndoButtons();
+      parts.push(`已套用 ${appliedCount} 項變更`);
+    }
+    if (revertedCount) parts.push(`保留原版 ${revertedCount} 項`);
+    toast((parts.join("、") || "完成") + (anyRenamed ? "（資料夾已改名，請記得重新建置以更新索引）" : ""));
   } catch (err) { toast(err.message, true); }
 });
 
@@ -1251,21 +2124,37 @@ $("newItemBtn").addEventListener("click", () => {
 $("newKind").addEventListener("change", refreshCreateParentOptions);
 $("newParent").addEventListener("change", refreshCreateGroupOptions);
 $("cancelCreateBtn").addEventListener("click", () => $("createItemModal").classList.remove("open"));
-$("confirmCreateBtn").addEventListener("click", async () => {
-  try {
-    const res = await apiPost("/api/create", {
-      kind: $("newKind").value,
-      parent_rel: $("newParent").value,
-      folder_slug: $("newFolderSlug").value.trim(),
-      title: $("newTitle").value.trim(),
-      order: $("newOrder").value.trim(),
-      description: $("newDesc").value.trim(),
-      group: $("newKind").value === "article" ? $("newGroup").value : "",
-    });
-    $("createItemModal").classList.remove("open");
-    applyLoadedItem(res.item, res.tree, true);
-    toast(`已建立：${res.rel_path}`);
-  } catch (err) { toast(err.message, true); }
+$("confirmCreateBtn").addEventListener("click", () => {
+  const kind = $("newKind").value;
+  const parent_rel = $("newParent").value;
+  const folder_slug = $("newFolderSlug").value.trim();
+  const title = $("newTitle").value.trim() || folder_slug;
+  const order = $("newOrder").value.trim();
+  const description = $("newDesc").value.trim();
+  const group = kind === "article" ? $("newGroup").value : "";
+  if (!folder_slug) { toast("請輸入資料夾名稱", true); return; }
+  const pmSlug = parseFolderMetaJS(folder_slug);
+  const siblingInfo = getSiblingsInfo(kind, parent_rel);
+  const nextOrd = order !== "" ? Number(order) : getNextSiblingOrder(siblingInfo);
+  const fullFolderName = pmSlug.hasPrefix ? folder_slug : `${formatOrderPrefix(nextOrd)}_${folder_slug}`;
+  const opId = `create:${kind}:${parent_rel}:${fullFolderName}:${Date.now()}`;
+  const previewPath = kind === "category" ? `projects/${fullFolderName}` : (kind === "project" ? `${parent_rel}/${fullFolderName}` : `${parent_rel}/articles/${fullFolderName}`);
+  stagedOps.set(opId, {
+    id: opId,
+    op: "create",
+    kind,
+    parent_rel,
+    defaultOrder: parseFolderMetaJS(fullFolderName).hasPrefix ? parseFolderMetaJS(fullFolderName).order : undefined,
+    customFolderName: fullFolderName,
+    rel_path: previewPath,
+    title,
+    payload: { kind, parent_rel, folder_slug: fullFolderName, title, order, description, group, exact_folder_name: true },
+    summary: `新增 ${kind}「${title}」於 ${previewPath}`,
+  });
+  $("createItemModal").classList.remove("open");
+  updateStageButtons();
+  renderTree();
+  toast(`已暫存新增「${title}」，按右上角「檢查並套用」即可確認建立`);
 });
 
 /* ---- Guide & Version Help Modal ---- */
@@ -1324,7 +2213,8 @@ $("rebuildBtn").addEventListener("click", async () => {
 });
 
 $("refreshBtn").addEventListener("click", async () => {
-  await fetchTree();
+  await setSidebarMode("tree");
+  fetchTree();
   if (currentItem && !isDirty) await selectItem(currentItem.rel_path);
   toast("已重新整理最新狀態");
 });
@@ -1371,3 +2261,60 @@ $("pvInspectBtn").addEventListener("click", () => {
   }
   toast(pvInspectOn ? "已開啟預覽選取模式：點擊右側預覽區塊即可跳轉積木" : "已關閉預覽選取模式");
 });
+
+async function openStagedOp(opId, jumpToPalette = false) {
+  const op = stagedOps.get(opId);
+  if (!op) return;
+  commitHistory();
+  if (stagedDrafts.has(opId)) {
+    const saved = stagedDrafts.get(opId);
+    const mdText = saved.md !== undefined ? saved.md : (op._baseMdText ?? null);
+    applyLoadedItem({
+      rel_path: opId,
+      kind: op.kind,
+      detail: JSON.parse(JSON.stringify(saved.detail || {})),
+      md_text: mdText,
+      md_file: op._baseMdFile || (mdText !== null ? "index.md" : null),
+      images: op._baseImages || [],
+      backups: [],
+      is_staged_op: true,
+    }, null, jumpToPalette);
+    return;
+  }
+  let baseDetail = { title: op.title };
+  let baseMdText = op.kind === "article" ? `# ${op.title}\n\n` : null;
+  let baseMdFile = op.kind === "article" ? "index.md" : null;
+  let baseImages = [];
+  if (op.op === "duplicate" && op.rel_path) {
+    try {
+      const res = await fetch("/api/item?path=" + encodeURIComponent(op.rel_path), { cache: "no-store" });
+      if (res.ok) {
+        const src = await res.json();
+        baseDetail = { ...(src.detail || {}), title: op.title };
+        delete baseDetail.order; // 預設跟隨新資料夾前綴，不寫入 detail.json
+        if (op.kind === "article") baseDetail.date = new Date().toISOString().slice(0, 10);
+        if (src.md_text !== undefined && src.md_text !== null) {
+          baseMdText = src.md_text;
+          baseMdFile = src.md_file || "index.md";
+        }
+        baseImages = Array.isArray(src.images) ? src.images : [];
+      }
+    } catch {}
+  } else if (op.op === "create" && op.payload) {
+    baseDetail = { title: op.payload.title || op.title, ...(op.payload.detail || {}) };
+    if (op.payload.md_text !== undefined) baseMdText = op.payload.md_text;
+  }
+  op._baseMdText = baseMdText;
+  op._baseMdFile = baseMdFile;
+  op._baseImages = baseImages;
+  applyLoadedItem({
+    rel_path: opId,
+    kind: op.kind,
+    detail: baseDetail,
+    md_text: baseMdText,
+    md_file: baseMdFile,
+    images: baseImages,
+    backups: [],
+    is_staged_op: true,
+  }, null, jumpToPalette);
+}

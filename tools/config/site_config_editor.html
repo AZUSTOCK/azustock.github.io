@@ -177,6 +177,26 @@ function applyTheme(mode) {
 })();
 
 function showBanner(msg, type = 'ok') {
+    (function showFloatingToast(m, t) {
+      if (!m) return;
+      var isErr = (t === 'err' || t === 'error');
+      if (window.azuToast) { window.azuToast(m, isErr); return; }
+      var el = document.getElementById('azu-sce-toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'azu-sce-toast';
+        el.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;max-width:420px;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.45);pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .2s ease,transform .2s ease;';
+        document.body.appendChild(el);
+      }
+      el.textContent = String(m);
+      el.style.background = isErr ? 'rgba(127,29,29,.96)' : 'rgba(15,23,42,.96)';
+      el.style.border = isErr ? '1px solid rgba(248,113,113,.65)' : '1px solid rgba(56,189,248,.55)';
+      el.style.color = isErr ? '#fecaca' : '#e0f2fe';
+      el.style.opacity = '1';
+      el.style.transform = 'translateY(0)';
+      clearTimeout(el._t);
+      el._t = setTimeout(function(){ el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; }, isErr ? 4200 : 2800);
+    })(msg, type);
   const b = $('banner');
   if (!msg) { b.hidden = true; return; }
   b.className = 'banner ' + type;
@@ -898,11 +918,81 @@ function renderDiff(container, diffText) {
 
 async function openPreview() {
   state.pendingRestore = null;
-  $('preview-error').hidden = true;
-  $('preview-title').textContent = '驗證與變更預覽';
-  $('btn-save-confirm').textContent = '確認儲存';
   try {
     const res = await post('/api/validate', { config: state.config });
+    if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
+      const origObj = JSON.parse(state.originalJson || '{}');
+      const nextObj = state.config || {};
+      const keys = Array.from(new Set([...Object.keys(origObj), ...Object.keys(nextObj)]));
+      const items = [];
+      for (const k of keys) {
+        const bStr = JSON.stringify(origObj[k], null, 2) || '';
+        const aStr = JSON.stringify(nextObj[k], null, 2) || '';
+        if (bStr !== aStr) {
+          const diff = window.AzuDiffUI.buildLocalDiff(bStr, aStr, `site_config.json :: ${k}`);
+          items.push({
+            id: k,
+            op: !(k in origObj) ? 'create' : (!(k in nextObj) ? 'delete' : 'edit'),
+            title: `設定區塊：${k}`,
+            relPath: `tools/config/site_config.json (${k})`,
+            previewType: 'json',
+            beforeText: bStr,
+            afterText: aStr,
+            fileDiffs: [{ path: `site_config.json :: ${k}`, status: 'updated', diff: diff.diff }],
+          });
+        }
+      }
+      if (!items.length) {
+        items.push({
+          id: '__inject_only__',
+          op: 'edit',
+          title: 'site_config.json（無變動，可同步注入）',
+          relPath: 'tools/config/site_config.json',
+          previewType: 'json',
+          beforeText: state.originalJson || '{}',
+          afterText: JSON.stringify(nextObj, null, 2),
+          fileDiffs: [],
+        });
+      }
+      const review = await window.AzuDiffUI.openReviewModal({
+        title: 'Site Config — 驗證與變更審查（逐區塊採用／保留原版）',
+        items,
+        confirmText: '確認儲存並同步注入',
+        cancelText: '取消',
+      });
+      if (!review) return;
+      if (review.accepted.length === 0 && review.kept.length > 0) {
+        state.config = JSON.parse(state.originalJson || '{}');
+        updateDirty(); renderTab();
+        showBanner('已全部保留原版設定。', 'ok');
+        return;
+      }
+      // Merge only accepted sections onto original config
+      const merged = JSON.parse(state.originalJson || '{}');
+      for (const acc of review.accepted) {
+        if (acc.id === '__inject_only__') continue;
+        if (acc.id in nextObj) merged[acc.id] = JSON.parse(JSON.stringify(nextObj[acc.id]));
+        else delete merged[acc.id];
+      }
+      state.config = merged;
+      const runInject = $('chk-inject') ? $('chk-inject').checked : true;
+      const saveRes = await post('/api/save', { config: state.config, digest: state.digest, inject: runInject });
+      state.digest = saveRes.digest;
+      state.config = saveRes.config;
+      state.originalJson = JSON.stringify(saveRes.config, null, 2);
+      state.backups = saveRes.backups || [];
+      updateDirty(); renderTab();
+      const parts = [];
+      if (saveRes.saved) parts.push(`已套用 ${review.accepted.length} 個區塊變更`);
+      if (review.kept.length) parts.push(`保留原版 ${review.kept.length} 個區塊`);
+      if (saveRes.backup) parts.push(`已備份 ${saveRes.backup}`);
+      if (runInject) parts.push(saveRes.injected?.length ? `已注入 ${saveRes.injected.join(', ')}` : 'main.js / style.css 已是最新');
+      showBanner(parts.join('；') || '操作完成。', 'ok');
+      return;
+    }
+    $('preview-error').hidden = true;
+    $('preview-title').textContent = '驗證與變更預覽';
+    $('btn-save-confirm').textContent = '確認儲存';
     $('preview-summary').textContent = res.changed
       ? 'validate_config 驗證通過！以下為即將寫入 tools/config/site_config.json 的變更：'
       : 'validate_config 驗證通過！設定檔內容無變動（仍可直接執行注入）。';

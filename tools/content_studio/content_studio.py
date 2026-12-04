@@ -16,27 +16,23 @@ if str(ROOT_DIR) not in sys.path:
 from tools.common.cout import cout
 from tools.common.web_server import LocalToolHandler, build_local_csp, read_site_version as _read_site_version, serve_local_http
 from tools.content_studio.studio_ops import (
-    API_DIR,
     ASSETS_DIR,
     BACKUP_DIR,
-    BLOCKS_SCHEMA_PATH,
     HTML_PATH,
-    IMAGE_EXTS,
     PREVIEW_HTML_PATH,
     PROJECTS_DIR,
     SITE_JS_MODULES,
     _extract_site_lightbox_html,
     _item_sort_key,
     _resolve_media_with_fallback,
-    _safe_rel_path,
     compute_item_diff,
     create_content_item,
     duplicate_content_item,
+    rename_content_item,
+    delete_content_item,
     delete_media_file,
-    list_item_backups,
     load_blocks_schema,
     load_item,
-    parse_folder_meta,
     process_media_file,
     restore_item_backup,
     save_item,
@@ -133,7 +129,10 @@ def create_handler():
                 return
 
             if path == '/api/tree':
-                self._send_json(200, scan_content_tree(), extra_headers=self._common_headers())
+                try:
+                    self._send_json(200, scan_content_tree(), extra_headers=self._common_headers())
+                except Exception as exc:
+                    self._send_json(500, {'error': f'{type(exc).__name__}: {exc}'}, extra_headers=self._common_headers())
                 return
 
             if path == '/api/item':
@@ -176,9 +175,25 @@ def create_handler():
                         order=ord_val,
                         description=str(body.get('description', '')),
                         group=str(body.get('group', '')),
+                        exact_folder_name=bool(body.get('exact_folder_name', False)),
                     ))
                 elif parsed.path == '/api/duplicate':
-                    self._send_json(200, duplicate_content_item(body.get('rel_path', '')))
+                    raw_dup_ord = body.get('order')
+                    dup_ord = None if raw_dup_ord in (None, '') else float(raw_dup_ord)
+                    self._send_json(200, duplicate_content_item(
+                        body.get('rel_path', ''),
+                        order=dup_ord,
+                        detail_override=body.get('detail_override') if isinstance(body.get('detail_override'), dict) else None,
+                        md_text_override=body.get('md_text_override') if isinstance(body.get('md_text_override'), str) else None,
+                        folder_name_override=str(body.get('folder_name_override') or '').strip() or None,
+                    ))
+                elif parsed.path == '/api/rename':
+                    self._send_json(200, rename_content_item(
+                        body.get('rel_path', ''),
+                        body.get('new_folder_name', ''),
+                    ))
+                elif parsed.path == '/api/delete':
+                    self._send_json(200, delete_content_item(body.get('rel_path', '')))
                 elif parsed.path == '/api/diff':
                     self._send_json(200, compute_item_diff(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))
                 elif parsed.path == '/api/save':

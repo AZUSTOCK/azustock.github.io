@@ -7,7 +7,7 @@ function applyVerticalDropIndicator(card, clientY) {
   card.classList.toggle("drop-after", !isTop);
   return !isTop;
 }
-function clearDropIndicators(root) {
+function clearDropIndicators(root = vbMount) {
   if (!root) return;
   root.classList.remove("drag-over-empty");
   root.querySelectorAll(".drop-before, .drop-after, .gal-drop-before, .gal-drop-after, .dragging-card")
@@ -228,11 +228,7 @@ function renderVisualBlocks() {
 const vbMount = $("visualBlocksMount");
 let dragState = null; // { kind: 'block', from } | { kind: 'gal', blockIdx, from }
 
-function clearDropIndicators() {
-  vbMount.classList.remove("drag-over-empty");
-  vbMount.querySelectorAll(".drop-before, .drop-after, .gal-drop-before, .gal-drop-after, .dragging-card")
-    .forEach((el) => el.classList.remove("drop-before", "drop-after", "gal-drop-before", "gal-drop-after", "dragging-card"));
-}
+
 
 vbMount.addEventListener("dragstart", (e) => {
   const galRow = e.target.closest("[data-gal-drag]");

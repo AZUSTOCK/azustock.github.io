@@ -157,7 +157,7 @@ def _probe_help_flags(module: str, root: Path) -> set:
 
 
 class LauncherManager:
-    def __init__(self, root: Path = ROOT_DIR):
+    def __init__(self, root: Path = ROOT_DIR, *, warmup: bool = True):
         self.root = Path(root).resolve()
         self.token = secrets.token_hex(24)
         self.lock = threading.RLock()
@@ -180,7 +180,8 @@ class LauncherManager:
         }
         self._tool_map = {t['id']: t for t in WEB_TOOLS}
         self._help_cache = {}
-        threading.Thread(target=self._warmup_versions, daemon=True).start()
+        if warmup:
+            threading.Thread(target=self._warmup_versions, daemon=True).start()
         atexit.register(self.stop_all)
 
     def _warmup_versions(self):

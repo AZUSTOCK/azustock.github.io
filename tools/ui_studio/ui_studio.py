@@ -520,6 +520,13 @@ class UIStudioEngine:
                 'css_diff': _build_diff(res['old_css'], res['new_css'], 'style.css') if res['css_changed'] else '',
                 'html_diff': _build_diff(res['old_html'], res['new_html'], 'index_local.html') if res['html_changed'] else '',
                 'js_diff': _build_diff(res['old_js'], res['new_js'], 'main.js') if res['js_changed'] else '',
+                'previews': {
+                    'cfg': {'before': res['old_cfg_raw'], 'after': res['new_cfg_raw']} if res['cfg_changed'] else None,
+                    'svgs': {'before': res['old_svgs_raw'], 'after': res['new_svgs_raw']} if res['svgs_changed'] else None,
+                    'css': {'before': res['old_css'], 'after': res['new_css']} if res['css_changed'] else None,
+                    'html': {'before': res['old_html'], 'after': res['new_html']} if res['html_changed'] else None,
+                    'js': {'before': res['old_js'], 'after': res['new_js']} if res['js_changed'] else None,
+                },
             }
 
     def _write_backup(self, cfg_raw: str, css_raw: str, html_raw: str, js_raw: str, svgs_raw: str = '') -> str:

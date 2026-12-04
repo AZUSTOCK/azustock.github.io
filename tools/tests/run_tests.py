@@ -31,6 +31,10 @@ class CoutTestResult(unittest.TestResult):
 
     def startTest(self, test):
         super().startTest(test)
+        mod = self._mod_name(test)
+        if getattr(self, '_current_mod', None) != mod:
+            self._current_mod = mod
+            print(f"▶ 執行模組：{mod} ...", flush=True)
         self._test_t0[test.id()] = time.perf_counter()
 
     def _elapsed(self, test) -> float:

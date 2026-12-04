@@ -541,18 +541,31 @@ def minify_assets(latest_version=None):
         with open('style.css', 'r', encoding='utf-8') as f:
             css_content = f.read()
 
-        _, _, stats = minify_js_css(
-            ROOT_DIR,
-            js_text=js_content,
-            css_text=css_content,
-            hash_memo=_FILE_HASH_MEMO,
-            strict=True,
-        )
-
-        js_orig, js_min = stats['main.min.js']
-        css_orig, css_min = stats['style.min.css']
-        cout.size_action("JS 壓縮成功", "main.min.js", js_orig / 1024, js_min / 1024, icon_key='stage')
-        cout.size_action("CSS 壓縮成功", "style.min.css", css_orig / 1024, css_min / 1024, icon_key='stage')
+        min_cache_path = os.path.join('tools', '.cache', 'minify_cache.json')
+        min_cache = load_cache_json(min_cache_path)
+        js_sig = get_file_hash('main.js')
+        css_sig = get_file_hash('style.css')
+        need_js = not (os.path.isfile('main.min.js') and min_cache.get('main.js') == js_sig)
+        need_css = not (os.path.isfile('style.min.css') and min_cache.get('style.css') == css_sig)
+        if not need_js and not need_css:
+            cout.skip("main.js 與 style.css 內容未變更，略過重複壓縮。", indent=1)
+        else:
+            _, _, min_stats = minify_js_css(
+                ROOT_DIR,
+                js_text=js_content if need_js else None,
+                css_text=css_content if need_css else None,
+                hash_memo=_FILE_HASH_MEMO,
+                strict=True,
+            )
+            if 'main.min.js' in min_stats:
+                js_orig, js_min = min_stats['main.min.js']
+                cout.size_action("JS 壓縮成功", "main.min.js", js_orig / 1024, js_min / 1024, icon_key='stage')
+                min_cache['main.js'] = js_sig
+            if 'style.min.css' in min_stats:
+                css_orig, css_min = min_stats['style.min.css']
+                cout.size_action("CSS 壓縮成功", "style.min.css", css_orig / 1024, css_min / 1024, icon_key='stage')
+                min_cache['style.css'] = css_sig
+            atomic_write(min_cache_path, json.dumps(min_cache, ensure_ascii=False, indent=2), _FILE_HASH_MEMO)
 
         if latest_version and os.path.isfile('index_local.html'):
             source_html = 'index_local.html'
@@ -1476,6 +1489,7 @@ if __name__ == "__main__":
         cleanup_old_api_files()
         generate_version_json(latest_ver, is_github_actions=is_github_actions)
         if not is_github_actions:
+            cout.info('正在掃描工具版本快照 (tool_versions.json)...', icon_key='config')
             _snap_changed, _snap_path = sync_version_snapshot_for_build(ROOT_DIR, target_version=latest_ver)
             if _snap_changed and _snap_path:
                 cout.action('版本快照已同步', f'{_snap_path.name} -> {latest_ver}', icon_key='config', color='cyan', tree=False)

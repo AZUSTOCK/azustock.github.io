@@ -195,7 +195,9 @@ def read_site_version(root_dir: Path | str | None = None) -> str:
 
 def _build_path_commit_map(root_dir: Path) -> dict[str, str]:
     """單次 git log 掃描所有檔案的最後提交雜湊，避免逐路徑重複啟動 git 子程序。"""
-    out = _run_git(root_dir, ['log', '--format=__AZU_C__%H', '--name-only'])
+    watch_roots = [d for d in ('tools', 'guide') if (root_dir / d).exists()]
+    cmd = ['log', '--format=__AZU_C__%H', '--name-only'] + (['--', *watch_roots] if watch_roots else [])
+    out = _run_git(root_dir, cmd)
     if not out:
         return {}
     path_to_commit: dict[str, str] = {}
@@ -227,19 +229,51 @@ def _lookup_last_commit(meta: dict, root: Path, paths: tuple[str, ...]) -> str:
     return _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
 
 
+
+def _build_commit_earliest_tag_map(root_dir: Path) -> dict[str, str]:
+    """單次 git log 計算每個 commit 所屬的最早 semver Tag，避免逐一呼叫 git tag --contains。"""
+    raw = _run_git(root_dir, ['log', '--all', '--format=%H%x09%P%x09%D', '--decorate-refs=refs/tags/*'])
+    if not raw:
+        return {}
+    parents_map: dict[str, list[str]] = {}
+    tag_to_commit: list[tuple[tuple[int, int, int, int], str, str]] = []
+    for line in raw.splitlines():
+        parts = line.split('\t')
+        if not parts:
+            continue
+        chash = parts[0].strip()
+        if not chash:
+            continue
+        parents_map[chash] = parts[1].strip().split() if len(parts) > 1 and parts[1].strip() else []
+        if len(parts) > 2 and parts[2].strip():
+            for dec in parts[2].split(','):
+                dec = dec.strip()
+                if dec.startswith('tag:'):
+                    tname = dec[4:].strip()
+                    tup = _semver_tuple(tname)
+                    if tup is not None:
+                        tag_to_commit.append((tup, tname, chash))
+    tag_to_commit.sort(key=lambda x: x[0])
+    commit_tag: dict[str, str] = {}
+    for _, tname, start_hash in tag_to_commit:
+        stack = [start_hash]
+        while stack:
+            cur = stack.pop()
+            if cur in commit_tag:
+                continue
+            commit_tag[cur] = tname
+            for p in parents_map.get(cur) or ():
+                if p not in commit_tag:
+                    stack.append(p)
+    return commit_tag
+
+
 def _lookup_release_tag(meta: dict, root: Path, commit_hash: str) -> str:
     tcache = meta.setdefault('tags_by_commit', {})
-    if commit_hash in tcache:
-        return tcache[commit_hash]
-    tags_out = _run_git(root, ['tag', '--contains', commit_hash, '--sort=version:refname']) or ''
-    matched = ''
-    for line in tags_out.splitlines():
-        t = line.strip()
-        if _semver_tuple(t) is not None:
-            matched = t
-            break
-    tcache[commit_hash] = matched
-    return matched
+    if not meta.get('_tags_map_built'):
+        tcache.update(_build_commit_earliest_tag_map(root))
+        meta['_tags_map_built'] = True
+    return tcache.get(commit_hash, '')
 
 
 def get_cached_tool_version(
@@ -452,7 +486,7 @@ def _build_shared_core_script_bytes() -> bytes:
         mtime = core_path.stat().st_mtime
         if _SHARED_CORE_CACHE['mtime'] == mtime and _SHARED_CORE_CACHE['bytes']:
             return _SHARED_CORE_CACHE['bytes']
-        js_src = core_path.read_text(encoding='utf-8').replace('</script>', '<\/script>')
+        js_src = core_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
         script = f'<script data-azu-shared="core">{js_src}</script>'.encode('utf-8')
         _SHARED_CORE_CACHE['mtime'] = mtime
         _SHARED_CORE_CACHE['bytes'] = script
@@ -534,13 +568,23 @@ def _build_shared_md_script_bytes() -> bytes:
         mtime = md_path.stat().st_mtime
         if _SHARED_MD_CACHE['mtime'] == mtime and _SHARED_MD_CACHE['bytes']:
             return _SHARED_MD_CACHE['bytes']
-        js_src = md_path.read_text(encoding='utf-8').replace('</script>', '<\/script>')
+        js_src = md_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
         script = f'<script data-azu-shared="markdown">{js_src}</script>'.encode('utf-8')
         _SHARED_MD_CACHE['mtime'] = mtime
         _SHARED_MD_CACHE['bytes'] = script
         return script
     except Exception:
         return b''
+
+
+
+def _build_shared_diff_script_bytes() -> bytes:
+    """回傳內聯的共用 Diff／Git 風格審查與視覺預覽模組（diff_ui.js）。"""
+    diff_path = Path(__file__).resolve().parent / 'diff_ui.js'
+    if not diff_path.is_file():
+        return b''
+    js_src = diff_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+    return f'<script data-azu-shared="diff-ui">{js_src}</script>'.encode('utf-8')
 
 
 def _build_svgs_script_bytes() -> bytes:
@@ -649,7 +693,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         ver_prefix = ''
         if tool_id and b'window.AZU_VERSION=' not in html_bytes:
             info = resolve_tool_version(tool_id, root_dir)
-            payload = json.dumps(info, ensure_ascii=False).replace('</', '<\/')
+            payload = json.dumps(info, ensure_ascii=False).replace('</', r'<\/')
             ver_prefix = f'window.AZU_VERSION={payload};'
         snippet = (
             f'<script data-azu-shared="theme">{ver_prefix}'
@@ -673,7 +717,8 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         ).encode('utf-8')
         core_script = b'' if b'data-azu-shared="core"' in html_bytes else _build_shared_core_script_bytes()
         md_script = b'' if b'data-azu-shared="markdown"' in html_bytes else _build_shared_md_script_bytes()
-        bundle = snippet + core_script + md_script
+        diff_script = b'' if b'data-azu-shared="diff-ui"' in html_bytes else _build_shared_diff_script_bytes()
+        bundle = snippet + core_script + md_script + diff_script
         if b'</head>' in html_bytes:
             return html_bytes.replace(b'</head>', bundle + b'</head>', 1)
         return bundle + html_bytes
@@ -775,6 +820,9 @@ _HEARTBEAT_SNIPPET = (
 
 def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float = 3.0, idle_timeout: float = 600.0) -> None:
     """附加瀏覽器心跳偵測：分頁切換時不誤關（長 idle_timeout），僅在實際關閉分頁（pagehide）後優雅結束 .bat。"""
+    if os.environ.get('AZU_HUB_MANAGED') == '1':
+        server._auto_close_enabled = False
+        return
     state = {
         'started_at': time.monotonic(),
         'last_seen': time.monotonic(),

@@ -150,10 +150,47 @@ def signature(primary, dependencies, settings, logic_version, hash_file):
     return hashlib.sha256(encoded.encode('utf-8')).hexdigest()[:16]
 
 
+_ASSET_HASH_CACHE_PATH = Path('tools') / '.cache' / 'asset_hash_cache.json'
+_ASSET_HASH_CACHE: dict | None = None
+_ASSET_HASH_DIRTY = False
+
+
+def _flush_asset_hash_cache():
+    global _ASSET_HASH_DIRTY
+    if not _ASSET_HASH_DIRTY or _ASSET_HASH_CACHE is None or os.getenv('GITHUB_ACTIONS') == 'true':
+        return
+    try:
+        atomic_write(_ASSET_HASH_CACHE_PATH, json.dumps(_ASSET_HASH_CACHE, ensure_ascii=False, separators=(',', ':')))
+        _ASSET_HASH_DIRTY = False
+    except OSError:
+        pass
+
+
 def file_hash(path, chunk_size=1024 * 1024):
-    """計算檔案完整 SHA-256 雜湊值（分塊讀取，避免大檔佔用記憶體）。"""
+    """計算檔案完整 SHA-256 雜湊值（搭配 mtime+size 磁碟快取加速本機建置）。"""
+    global _ASSET_HASH_CACHE, _ASSET_HASH_DIRTY
+    p = Path(path)
+    st = p.stat()
+    use_disk = os.getenv('GITHUB_ACTIONS') != 'true'
+    if use_disk and _ASSET_HASH_CACHE is None:
+        import atexit
+        try:
+            loaded = json.loads(_ASSET_HASH_CACHE_PATH.read_text(encoding='utf-8')) if _ASSET_HASH_CACHE_PATH.is_file() else {}
+            _ASSET_HASH_CACHE = loaded if isinstance(loaded, dict) else {}
+        except (OSError, ValueError):
+            _ASSET_HASH_CACHE = {}
+        atexit.register(_flush_asset_hash_cache)
+    cache_key = os.path.abspath(p).replace('\\', '/')
+    if use_disk and _ASSET_HASH_CACHE is not None:
+        hit = _ASSET_HASH_CACHE.get(cache_key)
+        if isinstance(hit, list) and len(hit) == 3 and hit[0] == st.st_size and hit[1] == st.st_mtime_ns:
+            return hit[2]
     digest = hashlib.sha256()
-    with open(path, 'rb') as stream:
+    with open(p, 'rb') as stream:
         for chunk in iter(lambda: stream.read(chunk_size), b''):
             digest.update(chunk)
-    return digest.hexdigest()
+    hex_val = digest.hexdigest()
+    if use_disk and _ASSET_HASH_CACHE is not None:
+        _ASSET_HASH_CACHE[cache_key] = [st.st_size, st.st_mtime_ns, hex_val]
+        _ASSET_HASH_DIRTY = True
+    return hex_val

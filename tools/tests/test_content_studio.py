@@ -246,5 +246,53 @@ class ContentStudioTests(unittest.TestCase):
             srv.server_close()
 
 
-if __name__ == '__main__':
-    unittest.main()
+    def test_scan_content_tree_with_cover_image_and_api_tree_200(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            proj_dir = tmp_root / 'projects'
+            p1 = proj_dir / '01_cat' / '01_proj'
+            (p1 / 'articles' / '01_art').mkdir(parents=True)
+            (proj_dir / '01_cat' / 'detail.json').write_text('{"title":"Cat"}', encoding='utf-8')
+            (p1 / 'detail.json').write_text('{"title":"Proj","cover":"cover.png"}', encoding='utf-8')
+            (p1 / 'cover.png').write_bytes(b'\x89PNG\r\n\x1a\n')
+            (p1 / 'articles' / '01_art' / 'detail.json').write_text('{"title":"Art"}', encoding='utf-8')
+            with mock.patch.object(cs, 'ROOT_DIR', tmp_root), mock.patch.object(cs, 'PROJECTS_DIR', proj_dir):
+                tree = cs.scan_content_tree()
+            self.assertEqual(len(tree['categories']), 1)
+            proj = tree['categories'][0]['projects'][0]
+            self.assertIn('cover.png', json.dumps(proj, ensure_ascii=False))
+
+    def test_duplicate_appends_next_order_and_respects_overrides(self):
+        from tools.content_studio import studio_ops as ops
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            proj_dir = tmp_root / 'projects'
+            bak_dir = tmp_root / '.backups'
+            p1 = proj_dir / '01_cat' / '01_proj'
+            (p1 / 'articles' / '01_art').mkdir(parents=True)
+            (proj_dir / '01_cat' / 'detail.json').write_text('{"title":"Cat","order":1}', encoding='utf-8')
+            (p1 / 'detail.json').write_text('{"title":"Proj","order":1}', encoding='utf-8')
+            (p1 / 'articles' / '01_art' / 'detail.json').write_text('{"title":"Art 1","order":1}', encoding='utf-8')
+            (p1 / 'articles' / '01_art' / 'index.md').write_text('# Art 1\n', encoding='utf-8')
+            (p1 / 'articles' / '08_late').mkdir(parents=True)
+            (p1 / 'articles' / '08_late' / 'detail.json').write_text('{"title":"Late","order":8}', encoding='utf-8')
+            with mock.patch.object(cs, 'ROOT_DIR', tmp_root),                  mock.patch.object(cs, 'PROJECTS_DIR', proj_dir),                  mock.patch.object(cs, 'BACKUP_DIR', bak_dir):
+                res = ops.duplicate_content_item('projects/01_cat/01_proj/articles/01_art')
+                # Default duplicate omits detail.json 'order' so it cleanly follows 09_ folder prefix
+                self.assertNotIn('order', res['item']['detail'])
+                self.assertTrue(Path(res['rel_path']).name.startswith('09_'))
+                # Rename supports both prefixed and unprefixed folder names
+                ren = ops.rename_content_item(res['rel_path'], 'custom_unprefixed')
+                self.assertTrue(ren['rel_path'].endswith('/custom_unprefixed'))
+                ren2 = ops.rename_content_item(ren['rel_path'], '09_custom_prefixed')
+                self.assertTrue(ren2['rel_path'].endswith('/09_custom_prefixed'))
+                res2 = ops.duplicate_content_item(
+                    'projects/01_cat/01_proj/articles/01_art',
+                    order=15,
+                    detail_override={'title': 'Custom Dup', 'order': 15},
+                    md_text_override='# Custom Body\n',
+                )
+                self.assertEqual(res2['item']['detail']['order'], 15)
+                self.assertEqual(res2['item']['detail']['title'], 'Custom Dup')
+                self.assertEqual(res2['item']['md_text'], '# Custom Body\n')
+
