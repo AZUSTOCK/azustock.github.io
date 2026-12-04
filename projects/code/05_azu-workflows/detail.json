@@ -1,0 +1,16 @@
+{
+  "title": "azu-workflows",
+  "category": "code",
+  "meta": "Multi-Repo Workflow Hub",
+  "tags": [
+    "Tool",
+    "Python",
+    "CI/CD"
+  ],
+  "link": "https://github.com/AZUSTOCK/azu-workflows",
+  "github": "AZUSTOCK/azu-workflows",
+  "description": "多專案整合管理工具",
+  "new": "2026-12-04",
+  "pinned": true,
+  "updated": "2026-12-04"
+}

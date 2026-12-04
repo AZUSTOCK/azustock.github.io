@@ -1,4 +1,5 @@
 import os
+import sys
 import json
 import re
 import time
@@ -10,23 +11,18 @@ from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, unquote, quote
 
-import rjsmin  # type: ignore
-import rcssmin  # type: ignore
-
 from tools.common.build_cache import stat_key, atomic_write, signature, file_lock
 from tools.media.convert_webp import generate_cover_thumbnail
 from tools.build.update_paths import update_extensions_to_webp
 from tools.build.github_sync import (
     clear_github_cache,
     set_skip_github_sync,
+    prefetch_github_repos,
     sync_github_metadata,
     _should_omit_project_link,
-    normalize_github_version,
 )
 from tools.build.expiration_check import (
-    _scan_markdown_code,
     _transform_markdown_outside_code,
-    _mask_markdown_code_preserve_lines,
     check_expiration_reminders,
     check_markdown_highlight_expirations,
 )
@@ -43,7 +39,6 @@ from tools.build.media_pipeline import (
     convert_project_images,
     get_image_dimensions,
     has_webp_changes,
-    print_conversion,
     create_og_image,
     generate_pdf_thumbnail,
     run_image_tasks as _run_image_tasks_impl,
@@ -63,6 +58,7 @@ except Exception as _cfg_err:
     cout.error(f"讀取或驗證 tools/config/site_config.json 失敗：{_cfg_err}")
     raise
 from tools.common.paths import ROOT_DIR
+from tools.common.web_server import sync_version_snapshot_for_build
 from tools.deployment.release_validation import (
     HASH_HEX_LENGTH, DATA_VERSION_FILES, collect_log_entries,
     is_public_log, public_log_record, load_log_groups, validate_version, replace_config_version,
@@ -545,18 +541,31 @@ def minify_assets(latest_version=None):
         with open('style.css', 'r', encoding='utf-8') as f:
             css_content = f.read()
 
-        _, _, stats = minify_js_css(
-            ROOT_DIR,
-            js_text=js_content,
-            css_text=css_content,
-            hash_memo=_FILE_HASH_MEMO,
-            strict=True,
-        )
-
-        js_orig, js_min = stats['main.min.js']
-        css_orig, css_min = stats['style.min.css']
-        cout.size_action("JS 壓縮成功", "main.min.js", js_orig / 1024, js_min / 1024, icon_key='stage')
-        cout.size_action("CSS 壓縮成功", "style.min.css", css_orig / 1024, css_min / 1024, icon_key='stage')
+        min_cache_path = os.path.join('tools', '.cache', 'minify_cache.json')
+        min_cache = load_cache_json(min_cache_path)
+        js_sig = get_file_hash('main.js')
+        css_sig = get_file_hash('style.css')
+        need_js = not (os.path.isfile('main.min.js') and min_cache.get('main.js') == js_sig)
+        need_css = not (os.path.isfile('style.min.css') and min_cache.get('style.css') == css_sig)
+        if not need_js and not need_css:
+            cout.skip("main.js 與 style.css 內容未變更，略過重複壓縮。", indent=1)
+        else:
+            _, _, min_stats = minify_js_css(
+                ROOT_DIR,
+                js_text=js_content if need_js else None,
+                css_text=css_content if need_css else None,
+                hash_memo=_FILE_HASH_MEMO,
+                strict=True,
+            )
+            if 'main.min.js' in min_stats:
+                js_orig, js_min = min_stats['main.min.js']
+                cout.size_action("JS 壓縮成功", "main.min.js", js_orig / 1024, js_min / 1024, icon_key='stage')
+                min_cache['main.js'] = js_sig
+            if 'style.min.css' in min_stats:
+                css_orig, css_min = min_stats['style.min.css']
+                cout.size_action("CSS 壓縮成功", "style.min.css", css_orig / 1024, css_min / 1024, icon_key='stage')
+                min_cache['style.css'] = css_sig
+            atomic_write(min_cache_path, json.dumps(min_cache, ensure_ascii=False, indent=2), _FILE_HASH_MEMO)
 
         if latest_version and os.path.isfile('index_local.html'):
             source_html = 'index_local.html'
@@ -1044,6 +1053,14 @@ def generate_projects_json(
     _FILE_HASH_MEMO.clear()
     clear_media_caches()
     clear_github_cache()
+    if os.path.isdir(base_dir):
+        _prefetch_items = []
+        for _r, _d, _f in os.walk(base_dir):
+            if 'detail.json' in _f:
+                _raw_d = load_detail_json(os.path.join(_r, 'detail.json'))
+                if isinstance(_raw_d, dict):
+                    _prefetch_items.append(_raw_d)
+        prefetch_github_repos(_prefetch_items, cout_obj=cout)
     stats.clear()
     valid_api_files.clear()
 
@@ -1380,11 +1397,30 @@ if __name__ == "__main__":
         debug_opts = build_debug_opts(cli_args, ci=is_github_actions)
         has_cli_test_flags = any(v not in (None, False) for v in debug_opts.values())
 
+        hub_build_mode = (os.getenv("AZU_BUILD_MODE") or "").strip().lower()
+        is_non_interactive = (os.getenv("AZU_HUB_TASK") == "1") or (not sys.stdin.isatty())
+
         if is_github_actions:
             cout.stage("CI/CD 模式", "偵測到 GitHub Actions 環境", icon_key='bot')
             cout.info("自動停用互動提問，啟用【全域智慧跳過】以加速佈署流程 (僅更新修改過的檔案)。\n", indent=1, tree=True)
         elif has_cli_test_flags:
             cout.stage("本地測試模式 (CLI)", "已透過命令列參數啟用本地測試設定（自動套用智慧跳過）", icon_key='config')
+        elif hub_build_mode or is_non_interactive:
+            mode = hub_build_mode or "smart"
+            mode_labels = {
+                "smart": "全域智慧跳過（僅更新異動項目）",
+                "force": "全域強制複寫（重新產生全部快取與縮圖）",
+                "skip_github": "全域智慧跳過＋略過 GitHub API 同步",
+                "fast": "快速建置（智慧跳過＋略過 GitHub 與壓縮）",
+            }
+            cout.stage("非互動建置模式", mode_labels.get(mode, f"模式：{mode}"), icon_key='bot')
+            if mode == "force":
+                overwrite_webp = overwrite_json = overwrite_og = overwrite_thumb = overwrite_pdf_thumb = True
+            elif mode == "skip_github":
+                debug_opts['skip_github'] = True
+            elif mode == "fast":
+                debug_opts['skip_github'] = True
+                debug_opts['skip_minify'] = True
         else:
             choice = cout.menu(
                 "請選擇整體作業模式？ (包含圖片轉檔與 JSON 打包)",
@@ -1452,6 +1488,11 @@ if __name__ == "__main__":
 
         cleanup_old_api_files()
         generate_version_json(latest_ver, is_github_actions=is_github_actions)
+        if not is_github_actions:
+            cout.info('正在掃描工具版本快照 (tool_versions.json)...', icon_key='config')
+            _snap_changed, _snap_path = sync_version_snapshot_for_build(ROOT_DIR, target_version=latest_ver)
+            if _snap_changed and _snap_path:
+                cout.action('版本快照已同步', f'{_snap_path.name} -> {latest_ver}', icon_key='config', color='cyan', tree=False)
 
         applied_debug, _ = apply_local_debug_overrides(
             JS_SOURCE_PATH,

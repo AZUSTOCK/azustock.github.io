@@ -340,7 +340,38 @@ function initThemeAndMenu() {
         root.setAttribute('data-theme-scheme', scheme);
         root.style.backgroundColor = bgHex;
         root.style.colorScheme = scheme;
-        if (themeToggle) themeToggle.title = `切換主題（目前：${activeTheme}）`;
+        if (themeToggle) {
+            themeToggle.title = `切換主題（目前：${activeTheme}）`;
+            const customIcon = meta && meta.icon ? String(meta.icon).trim() : '';
+            const sunImg = themeToggle.querySelector('#icon-sun');
+            const moonImg = themeToggle.querySelector('#icon-moon');
+            const oldCustom = themeToggle.querySelector('.theme-custom-icon');
+            if (oldCustom) oldCustom.remove();
+            if (customIcon) {
+                if (sunImg) sunImg.style.display = 'none';
+                if (moonImg) moonImg.style.display = 'none';
+                const wrap = document.createElement('span');
+                wrap.className = 'theme-custom-icon';
+                wrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;';
+                const svgMap = (typeof SVGS !== 'undefined' && SVGS) || window.AZU_SVGS || {};
+                if (customIcon.startsWith('svg:') && svgMap[customIcon.slice(4)]) {
+                    wrap.innerHTML = svgMap[customIcon.slice(4)];
+                } else if (customIcon.startsWith('<svg')) {
+                    wrap.innerHTML = customIcon;
+                } else {
+                    const img = document.createElement('img');
+                    img.className = 'theme-img';
+                    img.src = customIcon;
+                    img.alt = activeTheme;
+                    img.style.cssText = 'opacity:1;transform:none;position:static;width:22px;height:22px;object-fit:contain;';
+                    wrap.appendChild(img);
+                }
+                themeToggle.appendChild(wrap);
+            } else {
+                if (sunImg) sunImg.style.display = '';
+                if (moonImg) moonImg.style.display = '';
+            }
+        }
 
         // ✨ 2. 原地更新 meta 屬性（嚴禁 remove() 重建，避免觸發 iOS WebKit 將 env(safe-area-inset-top) 歸零的 Bug！）
         let metaTheme = document.getElementById('meta-theme-color') || document.querySelector('meta[name="theme-color"]');

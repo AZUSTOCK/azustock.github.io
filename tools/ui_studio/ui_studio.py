@@ -1,8 +1,6 @@
 """Azustock UI Live Studio：本機即時預覽、主題變數調參、全規則樣式/動效/顏色檢視、SVG 替換(可接 azusvg)、Diff 預覽與安全寫回。"""
 import argparse
-from datetime import datetime, timezone
-import difflib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 import mimetypes
 from pathlib import Path
@@ -11,7 +9,6 @@ import secrets
 import sys
 import threading
 from urllib.parse import unquote, urlsplit
-import webbrowser
 
 HERE = Path(__file__).resolve().parent
 if not __package__:
@@ -19,7 +16,7 @@ if not __package__:
 
 from tools.common.backup_store import BackupStore, MAX_BACKUPS, build_unified_diff
 from tools.common.build_cache import atomic_write, file_lock
-from tools.common.web_server import LocalToolHandler, serve_local_http
+from tools.common.web_server import LocalToolHandler, list_guide_docs, read_guide_doc, serve_local_http
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
 from tools.config import site_config as sc
@@ -363,28 +360,17 @@ class UIStudioEngine:
             )
 
     def get_guide(self, name: str = '') -> dict:
-        guide_dir = self.root / 'guide'
-        guides = []
-        if guide_dir.is_dir():
-            preferred = [
-                'ui_studio_guide.md',
-                'theme_and_color_guide.md',
-                'debug_testing_guide.md',
-                'build_verification_checklist.md',
-                'README.md',
-            ]
-            found = sorted(p.name for p in guide_dir.glob('*.md'))
-            ordered = [f for f in preferred if f in found] + [f for f in found if f not in preferred]
-            for fname in ordered:
-                first_line = ''
-                try:
-                    for ln in (guide_dir / fname).read_text(encoding='utf-8').splitlines():
-                        if ln.strip().startswith('# '):
-                            first_line = ln.strip()[2:].strip()
-                            break
-                except OSError:
-                    pass
-                guides.append({'name': fname, 'title': first_line or fname})
+        docs = list_guide_docs(self.root, include_versions=False)
+        preferred = [
+            'ui_studio_guide.md',
+            'theme_and_color_guide.md',
+            'debug_testing_guide.md',
+            'build_verification_checklist.md',
+            'README.md',
+        ]
+        by_name = {d['file']: d for d in docs}
+        ordered = [f for f in preferred if f in by_name] + [d['file'] for d in docs if d['file'] not in preferred]
+        guides = [{'name': fname, 'title': by_name[fname]['title'] or fname} for fname in ordered]
 
         target_name = Path(name).name if name else ''
         if target_name and (target_name != name or not target_name.endswith('.md')):
@@ -394,14 +380,13 @@ class UIStudioEngine:
             active = target_name if target_name and any(g['name'] == target_name for g in guides) else guides[0]['name']
             if target_name and active != target_name:
                 raise FileNotFoundError(f'找不到說明書：guide/{target_name}')
-            target_path = (guide_dir / active).resolve()
-            if target_path.parent != guide_dir.resolve() or not target_path.is_file():
-                raise FileNotFoundError(f'找不到說明書：guide/{active}')
+            doc = read_guide_doc(self.root, active)
             return {
                 'filename': f'guide/{active}',
                 'active': active,
                 'guides': guides,
-                'markdown': target_path.read_text(encoding='utf-8'),
+                'markdown': doc['markdown'],
+                'version_info': doc.get('version_info'),
             }
 
         fallback = HERE / 'USER_GUIDE.md'
@@ -535,6 +520,13 @@ class UIStudioEngine:
                 'css_diff': _build_diff(res['old_css'], res['new_css'], 'style.css') if res['css_changed'] else '',
                 'html_diff': _build_diff(res['old_html'], res['new_html'], 'index_local.html') if res['html_changed'] else '',
                 'js_diff': _build_diff(res['old_js'], res['new_js'], 'main.js') if res['js_changed'] else '',
+                'previews': {
+                    'cfg': {'before': res['old_cfg_raw'], 'after': res['new_cfg_raw']} if res['cfg_changed'] else None,
+                    'svgs': {'before': res['old_svgs_raw'], 'after': res['new_svgs_raw']} if res['svgs_changed'] else None,
+                    'css': {'before': res['old_css'], 'after': res['new_css']} if res['css_changed'] else None,
+                    'html': {'before': res['old_html'], 'after': res['new_html']} if res['html_changed'] else None,
+                    'js': {'before': res['old_js'], 'after': res['new_js']} if res['js_changed'] else None,
+                },
             }
 
     def _write_backup(self, cfg_raw: str, css_raw: str, html_raw: str, js_raw: str, svgs_raw: str = '') -> str:
@@ -676,6 +668,8 @@ def create_handler(engine: UIStudioEngine, html_path: Path):
             try:
                 if path in ('/', '/index.html'):
                     self._send_bytes(200, 'text/html; charset=utf-8', html_path.read_bytes())
+                elif path.startswith('/assets/'):
+                    self._serve_static_dir(html_path.parent / 'assets', path[len('/assets/'):])
                 elif path == '/api/state':
                     self._send_json(200, engine.get_state())
                 elif path == '/api/mtime':
@@ -733,6 +727,8 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True):
         port=port,
         fallback_random_port=False,
         open_browser=open_browser,
+        tool_id='ui_studio',
+        root_dir=root,
         banner_fn=lambda srv, url: (cout.stage('UI Live Studio', f'本機服務已啟動：{url}', icon_key='rocket'), cout.info(f'專案目錄：{engine.root}', icon_key='folder'), cout.info('按 Ctrl+C 停止服務。')),
         stop_message='\n[UI Live Studio] 已停止服務。',
     )

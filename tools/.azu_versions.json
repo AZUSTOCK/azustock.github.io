@@ -1,0 +1,195 @@
+{
+  "schema_version": 1,
+  "project_name": "azustock.github.io",
+  "version_prefix": "U",
+  "logs_dir": "logs",
+  "log_layout": "nested",
+  "log_filename": "update.md",
+  "archive_dir": "_archive",
+  "snapshot_file": "tools/tool_versions.json",
+  "items": [
+    {
+      "id": "hub",
+      "name": "Azustock Tools Hub",
+      "category": "tool",
+      "paths": [
+        "tools/launcher.py",
+        "tools/launcher.html",
+        "azustock_tools.bat",
+        "tools/hub_config.json"
+      ]
+    },
+    {
+      "id": "content_studio",
+      "name": "Content Studio",
+      "category": "tool",
+      "paths": [
+        "tools/content_studio"
+      ]
+    },
+    {
+      "id": "ui_studio",
+      "name": "UI Live Studio",
+      "category": "tool",
+      "paths": [
+        "tools/ui_studio"
+      ]
+    },
+    {
+      "id": "config_editor",
+      "name": "Site Config & Debug Console",
+      "category": "tool",
+      "paths": [
+        "tools/config/site_config_editor.py",
+        "tools/config/site_config_editor.html",
+        "tools/config/start_config_editor.bat"
+      ]
+    },
+    {
+      "id": "tracker",
+      "name": "Tracker Manager",
+      "category": "tool",
+      "paths": [
+        "tools/tracker"
+      ]
+    },
+    {
+      "id": "check_exif",
+      "name": "EXIF Inspector",
+      "category": "tool",
+      "paths": [
+        "tools/check_exif"
+      ]
+    },
+    {
+      "id": "media",
+      "name": "Media & WebP Tools",
+      "category": "tool",
+      "paths": [
+        "tools/media"
+      ]
+    },
+    {
+      "id": "common",
+      "name": "Shared Tool Runtime (tools/common)",
+      "category": "core",
+      "paths": [
+        "tools/common"
+      ]
+    },
+    {
+      "id": "site_config",
+      "name": "Site Config Schema & SVGs",
+      "category": "task",
+      "paths": [
+        "tools/config/site_config.py",
+        "tools/config/site_config.json",
+        "tools/config/svgs.json"
+      ]
+    },
+    {
+      "id": "build",
+      "name": "Frontend & Site Build Pipeline",
+      "category": "task",
+      "paths": [
+        "generate_projects.py",
+        "tools/build"
+      ]
+    },
+    {
+      "id": "test",
+      "name": "Main Site Test Suite",
+      "category": "task",
+      "paths": [
+        "tools/tests"
+      ]
+    },
+    {
+      "id": "prepare",
+      "name": "Public Site Staging & Validation",
+      "category": "task",
+      "paths": [
+        "tools/deployment"
+      ]
+    },
+    {
+      "id": "guide:README.md",
+      "name": "Guide: README",
+      "category": "guide",
+      "paths": [
+        "guide/README.md"
+      ]
+    },
+    {
+      "id": "guide:bat_launchers_guide.md",
+      "name": "Guide: bat_launchers_guide",
+      "category": "guide",
+      "paths": [
+        "guide/bat_launchers_guide.md"
+      ]
+    },
+    {
+      "id": "guide:build_verification_checklist.md",
+      "name": "Guide: build_verification_checklist",
+      "category": "guide",
+      "paths": [
+        "guide/build_verification_checklist.md"
+      ]
+    },
+    {
+      "id": "guide:content_studio_guide.md",
+      "name": "Guide: content_studio_guide",
+      "category": "guide",
+      "paths": [
+        "guide/content_studio_guide.md"
+      ]
+    },
+    {
+      "id": "guide:debug_testing_guide.md",
+      "name": "Guide: debug_testing_guide",
+      "category": "guide",
+      "paths": [
+        "guide/debug_testing_guide.md"
+      ]
+    },
+    {
+      "id": "guide:github_sync_token_guide.md",
+      "name": "Guide: github_sync_token_guide",
+      "category": "guide",
+      "paths": [
+        "guide/github_sync_token_guide.md"
+      ]
+    },
+    {
+      "id": "guide:js_architecture_guide.md",
+      "name": "Guide: js_architecture_guide",
+      "category": "guide",
+      "paths": [
+        "guide/js_architecture_guide.md"
+      ]
+    },
+    {
+      "id": "guide:theme_and_color_guide.md",
+      "name": "Guide: theme_and_color_guide",
+      "category": "guide",
+      "paths": [
+        "guide/theme_and_color_guide.md"
+      ]
+    },
+    {
+      "id": "guide:ui_studio_guide.md",
+      "name": "Guide: ui_studio_guide",
+      "category": "guide",
+      "paths": [
+        "guide/ui_studio_guide.md"
+      ]
+    },
+    {
+      "id": "text_inspector",
+      "name": "Text & Encoding Inspector",
+      "paths": [
+        "tools/text_inspector.py"
+      ]
+    }
+  ]
+}

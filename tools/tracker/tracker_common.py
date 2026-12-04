@@ -686,3 +686,73 @@ let toastTimer;function toast(message){$('toast').textContent=message;$('toast')
 $('detail').onclick=async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(b.dataset.copy)}else{const t=document.createElement('textarea');t.value=b.dataset.copy;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();if(!ok)throw Error('copy')}toast('已複製位置')}catch{toast('無法自動複製，請直接複製卡片中的檔案位置。')}};
 render();
 </script></body></html>'''
+
+
+def build_location_record(
+    file_path,
+    line_num,
+    column,
+    raw_str,
+    context,
+    kind,
+    *,
+    rel_path=None,
+    **extra,
+):
+    """建構追蹤器共用的檔案位置紀錄物件（統一正規化路徑、URL 編碼與內文截斷）。"""
+    abs_path = os.path.abspath(file_path)
+    ctx = str(context or '').strip()
+    display_file = rel_path if rel_path is not None else str(file_path).replace('\\', '/')
+    item = {
+        'file': display_file,
+        'line': line_num,
+        'column': column,
+        'raw': raw_str,
+        'context': ctx[:240] + ('…' if len(ctx) > 240 else ''),
+        'abs_path': urllib.parse.quote(abs_path.replace('\\', '/'), safe='/:'),
+        'raw_abs': abs_path,
+        'kind': kind,
+    }
+    item.update(extra)
+    return item
+
+
+def filter_grouped_records(
+    records_map,
+    *,
+    record_types,
+    query='',
+    file_filter='',
+    kind='all',
+    exact=False,
+    sort_key=str.casefold,
+    reverse=False,
+    key_filter=None,
+    item_filter=None,
+    file_fields=('file',),
+    match_fields=('file', 'raw', 'context'),
+):
+    """共用的分組紀錄搜尋與過濾引擎（支援精確比對、類型篩選、路徑篩選與自訂過濾器）。"""
+    query_cf = str(query or '').casefold()
+    file_cf = str(file_filter or '').casefold()
+    found = {}
+    for key in sorted(records_map, key=sort_key, reverse=reverse):
+        if key_filter and not key_filter(key, records_map[key]):
+            continue
+        key_match = (key.casefold() == query_cf) if exact else (query_cf in key.casefold())
+        if exact and not key_match:
+            continue
+        matches = {rt: [] for rt in record_types}
+        for rt in record_types:
+            if kind != 'all' and rt != kind:
+                continue
+            for item in records_map[key].get(rt, ()):
+                if item_filter and not item_filter(rt, item):
+                    continue
+                if file_cf and not any(file_cf in str(item.get(f, '')).casefold() for f in file_fields):
+                    continue
+                if key_match or any(query_cf in str(item.get(f, '')).casefold() for f in match_fields):
+                    matches[rt].append(item)
+        if any(matches.values()):
+            found[key] = matches
+    return found

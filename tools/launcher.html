@@ -86,6 +86,37 @@
     .hub-container { max-width: 1060px; margin: 0 auto; }
     .hub-title { margin: 0 0 6px; font-size: 22px; color: #fff; }
     .hub-sub { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
+    /* Hub Section Tabs */
+    .ico-svg { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; flex-shrink: 0; }
+    .ico-svg svg { width: 100%; height: 100%; display: block; }
+    .hub-tab-chev { display: inline-flex; width: 13px; height: 13px; transition: transform .18s ease; opacity: .75; }
+    .hub-tab-chev svg { width: 100%; height: 100%; display: block; }
+    .hub-tab.active .hub-tab-chev { transform: rotate(90deg); opacity: 1; }
+
+    .hub-tabs {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      margin: 0 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px;
+    }
+    .hub-tab {
+      display: inline-flex; align-items: center; gap: 7px;
+      padding: 8px 14px; border-radius: 9px; font-size: 13px; font-weight: 700;
+      background: var(--panel); color: var(--muted); border: 1px solid var(--border);
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .hub-tab:hover { border-color: var(--accent); color: #fff; }
+    .hub-tab.active {
+      background: rgba(56, 189, 248, 0.16); border-color: var(--accent); color: #fff;
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25);
+    }
+    .hub-tab-count {
+      font-size: 11px; padding: 1px 7px; border-radius: 999px;
+      background: rgba(148, 163, 184, 0.16); color: var(--muted);
+    }
+    .hub-tab.active .hub-tab-count { background: rgba(56, 189, 248, 0.28); color: #7dd3fc; }
+    .hub-tab-panel { display: none; animation: fadeIn 0.16s ease; }
+    .hub-tab-panel.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
     .sec-label {
       font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.08em;
       color: var(--accent-2); margin: 22px 0 10px; font-weight: 700;
@@ -96,7 +127,7 @@
       padding: 16px; display: flex; flex-direction: column; justify-content: space-between; gap: 12px;
       transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease; cursor: pointer;
     }
-    .card:hover { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 10px 28px rgba(0,0,0,0.35); }
+    .card:hover { border-color: var(--accent); box-shadow: 0 8px 24px rgba(56,189,248,0.14); }
     .card.selected {
       border-color: var(--accent);
       box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.22), 0 10px 24px rgba(0,0,0,0.35);
@@ -137,7 +168,9 @@
     /* Tool Embedded Workspace */
     .tool-stage { flex: 1; display: none; position: relative; background: #020617; }
     .tool-stage.active { display: flex; flex-direction: column; }
-    .tool-stage iframe { width: 100%; height: 100%; border: none; flex: 1; background: #020617; }
+    .tool-frames { position: relative; flex: 1; width: 100%; height: 100%; }
+    .tool-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: none; display: none; background: #020617; }
+    .tool-frame.active { display: block; }
     .loading-mask {
       position: absolute; inset: 0; background: rgba(2,6,23,0.85);
       display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
@@ -224,6 +257,29 @@
       .guide-modal-body { flex-direction: column; }
       .guide-toc { width: 100%; max-height: 150px; border-right: none; border-bottom: 1px solid var(--border); }
     }
+    .loading-dots { display: inline-flex; width: 1.5em; text-align: left; }
+    .loading-dots span { opacity: 0.2; animation: dotWave 1.2s infinite; }
+    .loading-dots span:nth-child(2) { animation-delay: 0.2s; }
+    .loading-dots span:nth-child(3) { animation-delay: 0.4s; }
+    @keyframes dotWave { 0%, 20% { opacity: 0.2; } 50% { opacity: 1; } 100% { opacity: 0.2; } }
+      .ver-pill {
+      font-family: ui-monospace, Consolas, monospace; font-size: 11px; font-weight: 700;
+      padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(56,189,248,.35);
+      background: rgba(56,189,248,.12); color: #7dd3fc; white-space: nowrap;
+    }
+    .ver-pill.dev { border-color: rgba(251,191,36,.42); background: rgba(251,191,36,.12); color: #fbbf24; }
+    [data-theme="light"] .ver-pill { background: rgba(2,132,199,.1); border-color: rgba(2,132,199,.32); color: #0369a1; }
+    [data-theme="light"] .ver-pill.dev { background: rgba(217,119,6,.1); border-color: rgba(217,119,6,.35); color: #b45309; }
+    .ver-table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-bottom: 16px; }
+    .ver-table th, .ver-table td { border-bottom: 1px solid var(--border); padding: 7px 8px; text-align: left; }
+    .ver-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
+    #hub-ver-pill { cursor: pointer; transition: filter .15s ease; }
+    #hub-ver-pill:hover { filter: brightness(1.15); }
+    .hub-tab.kb-focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+      box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
+    }
   </style>
 </head>
 <body>
@@ -231,62 +287,94 @@
   <header class="nav-bar">
     <div class="nav-group">
       <span class="brand" id="home-brand-btn" title="返回工具選單 (Esc)">AZUSTOCK TOOLS HUB</span>
-      <button id="back-menu-btn" class="btn" style="display:none;">← 返回選單</button>
+      <button id="back-menu-btn" class="btn" style="display:none;"><span class="ico-svg" data-svg="arrowLeft"></span>返回選單</button>
       <div id="quick-switch-bar" class="nav-group"></div>
     </div>
+    <div class="nav-group"><button type="button" id="hub-theme-btn" class="btn" title="同步切換全工具深／淺色"><span class="ico-svg" data-svg="sysControl"></span><span>深／淺色</span></button></div>
     <div class="nav-group" id="active-tool-actions" style="display:none;">
-      <button id="open-newtab-btn" class="btn">↗ 新分頁開啟</button>
-      <button id="stop-tool-btn" class="btn danger">■ 停止此工具</button>
+      <button id="open-newtab-btn" class="btn"><span class="ico-svg" data-svg="newTab"></span>新分頁開啟</button>
+      <button id="stop-tool-btn" class="btn danger"><span class="ico-svg" data-svg="closeX"></span>停止此工具</button>
     </div>
   </header>
 
   <main id="hub-home" class="hub-home">
     <div class="hub-container">
-      <h1 class="hub-title">Azustock 本機工具中心</h1>
-      <p class="hub-sub">點擊任一網頁工具卡片即可啟動並直接切換（<code>1–4</code> 開啟、<code>Esc</code> 返回）；下方指令卡片點擊可切換檢視上次輸出（<code>5–8</code>），按 <strong>▶ 執行</strong> 才正式執行。</p>
+      <h1 class="hub-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span>Azustock 本機工具中心</span><span id="hub-ver-pill" class="tag" style="font-size:12px;font-family:ui-monospace,Consolas,monospace;color:#7dd3fc;border-color:rgba(56,189,248,.45);">v--</span></h1>
+      <p class="hub-sub">點選下方分頁標籤展開對應區塊；點擊工具卡片可即時啟動互切（數字鍵快捷開啟、<code>Esc</code> 返回），指令卡片按 <strong>▶ 執行</strong> 才正式執行。</p>
 
-      <div class="sec-label">網頁互動工具（可即時互切）</div>
-      <div id="tools-grid" class="grid"></div>
-
-      <div class="sec-label">建置與驗證指令（點擊卡片切換保留輸出，按 ▶ 執行）</div>
-      <div id="tasks-grid" class="grid"></div>
-
-      <div id="console-card" class="console-card">
-        <div class="console-head">
-          <strong id="console-title">指令輸出</strong>
-          <div class="console-actions">
-            <button id="console-run-btn" class="btn run-btn" style="padding:3px 10px;font-size:11.5px;">▶ 執行</button>
-            <button id="console-stop-btn" class="btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">■ 停止</button>
-            <button id="console-copy-btn" class="btn" style="padding:3px 8px;font-size:11px;">複製</button>
-            <button id="console-clear-btn" class="btn" style="padding:3px 8px;font-size:11px;">清除</button>
-            <button id="console-close-btn" class="btn" style="padding:3px 8px;font-size:11px;">隱藏</button>
-          </div>
-        </div>
-        <pre id="console-pre" class="console-pre"></pre>
+      <div class="hub-tabs" id="hub-tabs" role="tablist">
+        <button type="button" class="hub-tab active" data-hub-tab="tools" role="tab" aria-selected="true">
+          <span class="ico-svg" data-svg="sysControl"></span><span>網頁互動工具</span><span class="hub-tab-count" id="tab-count-tools">0</span><span class="hub-tab-chev" data-svg="detailsArrow"></span>
+        </button>
+        <button type="button" class="hub-tab" data-hub-tab="tasks" role="tab" aria-selected="false">
+          <span class="dot" id="tab-dot-tasks" style="display:none;"></span><span class="ico-svg" data-svg="retrySm"></span><span>建置與驗證指令</span><span class="hub-tab-count" id="tab-count-tasks">0</span><span class="hub-tab-chev" data-svg="detailsArrow"></span>
+        </button>
+        <button type="button" class="hub-tab" data-hub-tab="guides" role="tab" aria-selected="false">
+          <span class="ico-svg" data-svg="docIcon"></span><span>開發與維護指南</span><span class="hub-tab-count" id="tab-count-guides">0</span><span class="hub-tab-chev" data-svg="detailsArrow"></span>
+        </button>
       </div>
 
-      <div class="sec-label">開發與維護指南（點擊開啟彈窗閱讀，支援目錄跳轉）</div>
-      <div id="guides-grid" class="grid"></div>
+      <div class="hub-tab-panel active" id="tab-panel-tools" role="tabpanel">
+        <div id="tools-grid" class="grid"><div style="grid-column:1/-1;padding:28px 16px;text-align:center;color:var(--muted);font-size:13.5px;">正在載入工具清單與版本資訊<span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span></div></div>
+      </div>
+
+      <div class="hub-tab-panel" id="tab-panel-tasks" role="tabpanel">
+        <div id="tasks-grid" class="grid"></div>
+        <div id="console-card" class="console-card">
+          <div class="console-head">
+            <strong id="console-title">指令輸出</strong>
+            <div class="console-actions">
+              <button id="console-run-btn" class="btn run-btn" style="padding:3px 10px;font-size:11.5px;">▶ 執行</button>
+              <button id="console-stop-btn" class="btn danger" style="padding:3px 9px;font-size:11.5px;display:none;">■ 停止</button>
+              <button id="console-copy-btn" class="btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="copy"></span>複製</button>
+              <button id="console-clear-btn" class="btn" style="padding:3px 8px;font-size:11px;"><span class="ico-svg" data-svg="trashLg"></span>清除</button>
+              <button id="console-close-btn" class="btn" style="padding:3px 8px;font-size:11px;">隱藏</button>
+            </div>
+          </div>
+          <pre id="console-pre" class="console-pre"></pre>
+        </div>
+      </div>
+
+      <div class="hub-tab-panel" id="tab-panel-guides" role="tabpanel">
+        <div id="guides-grid" class="grid"></div>
+      </div>
     </div>
   </main>
 
   <section id="tool-stage" class="tool-stage">
     <div id="loading-mask" class="loading-mask">
-      <span id="loading-text">正在啟動工具服務...</span>
+      <span id="loading-text">正在啟動工具服務</span><span class="loading-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>
     </div>
-    <iframe id="tool-iframe" src="about:blank"></iframe>
+    <div id="tool-frames" class="tool-frames"></div>
   </section>
+</div>
+
+
+<div id="ver-modal-overlay" class="guide-modal-overlay" role="dialog" aria-modal="true" aria-label="版本總覽">
+  <div class="guide-modal" style="max-width:780px;height:auto;max-height:84vh;">
+    <div class="guide-modal-head">
+      <div class="guide-modal-title-wrap">
+        <strong style="font-size:14px;">版本總覽（主站 / 工具 / 指令 / 指南）</strong>
+        <span id="ver-modal-site-pill" class="guide-file-pill"></span>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="ver-modal-copy" class="btn primary" type="button">複製 Markdown 清單</button>
+        <button id="ver-modal-close" class="btn" type="button">關閉 (Esc)</button>
+      </div>
+    </div>
+    <div id="ver-modal-body" style="padding:18px 22px;overflow:auto;"></div>
+  </div>
 </div>
 
 <div id="guide-modal-overlay" class="guide-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="guide-select">
   <div class="guide-modal">
     <div class="guide-modal-head">
       <div class="guide-modal-title-wrap">
-        <span style="font-size:15px;">📖</span>
+        <span class="ico-svg" data-svg="docIconLg" style="width:18px;height:18px;color:var(--accent);"></span>
         <select id="guide-select" class="guide-select" aria-label="切換指南文件"></select>
         <span id="guide-file-pill" class="guide-file-pill"></span>
       </div>
-      <button id="guide-modal-close" class="btn">✕ 關閉 (Esc)</button>
+      <button id="guide-modal-close" class="btn"><span class="ico-svg" data-svg="closeX"></span>關閉 (Esc)</button>
     </div>
     <div class="guide-modal-body">
       <aside class="guide-toc" aria-label="文件目錄">
@@ -306,9 +394,13 @@ const hub = {
   guides: [],
   activeGuideFile: '',
   taskCache: {},     // task_id -> latest task status + output
+  selectedToolId: '',
   selectedTaskId: '',
+  selectedGuideFile: '',
+  focusZone: 'grid',
   activeToolId: '',
   activeUrl: '',
+  openedFrames: {},
   pollTimer: null,
 };
 
@@ -333,7 +425,8 @@ function showHome() {
   document.getElementById('back-menu-btn').style.display = 'none';
   document.getElementById('active-tool-actions').style.display = 'none';
   renderQuickBar();
-  refreshStatus();
+  const _htb = document.getElementById('hub-theme-btn'); if (_htb) _htb.onclick = () => { if (window.azuToolsTheme) window.azuToolsTheme.toggle(); };
+refreshStatus();
 }
 
 function renderQuickBar() {
@@ -343,9 +436,32 @@ function renderQuickBar() {
     const btn = document.createElement('button');
     btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
     btn.disabled = !t.available;
-    btn.innerHTML = `<span class="dot ${t.running ? 'on' : ''}"></span>[${t.num}] ${t.name}`;
-    btn.onclick = () => openTool(t.id);
+    btn.innerHTML = `<span class="dot ${t.running ? 'on' : ''}"></span><span>[${t.num}] ${t.name}</span>${t.running ? `<span class="q-close" data-stop-tid="${t.id}" title="關閉 ${t.name}">×</span>` : ''}`;
+    btn.onclick = (e) => {
+      const closeEl = e.target.closest('[data-stop-tid]');
+      if (closeEl) { e.stopPropagation(); stopToolById(closeEl.dataset.stopTid); return; }
+      openTool(t.id);
+    };
     bar.appendChild(btn);
+  }
+}
+
+
+function removeToolFrame(toolId) {
+  const rec = hub.openedFrames[toolId];
+  if (rec && rec.iframe) rec.iframe.remove();
+  delete hub.openedFrames[toolId];
+}
+
+async function stopToolById(toolId) {
+  if (!toolId) return;
+  try {
+    await api('/api/stop', 'POST', { id: toolId });
+    removeToolFrame(toolId);
+    if (hub.activeToolId === toolId) showHome();
+    await refreshStatus();
+  } catch (err) {
+    alert('停止工具失敗：' + err.message);
   }
 }
 
@@ -366,17 +482,74 @@ function taskBadgeHtml(task) {
   return `<span class="dot"></span>尚未執行`;
 }
 
+function renderVerPillHtml(vi) {
+  if (!vi || !vi.version) return '<span class="ver-pill" style="opacity:.45;" title="背景載入版本資訊中">⋯</span>';
+  const cls = vi.status === 'released' ? 'released' : 'dev';
+  return `<span class="ver-pill ${cls}" title="主站：${escapeHtml(vi.site_version || '-')}｜狀態：${escapeHtml(vi.status || '-')}">${escapeHtml(vi.version)}</span>`;
+}
+
+let _verLoadPromise = null;
+function loadVersionsInBackground(force = false) {
+  if (_verLoadPromise && !force) return _verLoadPromise;
+  _verLoadPromise = api('/api/versions').then((vdata) => {
+    if (!vdata) return vdata;
+    if (vdata.hub_version) {
+      hub.hub_version = vdata.hub_version;
+      const hubVerEl = document.getElementById('hub-ver-pill');
+      if (hubVerEl && vdata.hub_version.version) {
+        hubVerEl.textContent = 'Hub ' + vdata.hub_version.version + ' · 主站 ' + (vdata.hub_version.site_version || '-');
+        hubVerEl.title = 'Tools Hub 版本：' + vdata.hub_version.version + '（狀態：' + (vdata.hub_version.status || '-') + '）｜點擊檢視版本總覽';
+      }
+    }
+    const patchSlot = (key, vi) => {
+      const slot = document.querySelector(`[data-ver-slot="${CSS.escape(key)}"]`);
+      if (slot) slot.innerHTML = renderVerPillHtml(vi);
+    };
+    if (vdata.tools) {
+      for (const t of hub.tools) {
+        if (vdata.tools[t.id]) { t.version_info = vdata.tools[t.id]; patchSlot('tool:' + t.id, t.version_info); }
+      }
+    }
+    if (vdata.tasks) {
+      for (const tk of hub.tasks) {
+        if (vdata.tasks[tk.id]) {
+          tk.version_info = vdata.tasks[tk.id];
+          if (hub.taskCache[tk.id]) hub.taskCache[tk.id].version_info = tk.version_info;
+          patchSlot('task:' + tk.id, tk.version_info);
+        }
+      }
+    }
+    if (vdata.guides) {
+      for (const g of hub.guides) {
+        if (vdata.guides[g.file]) { g.version_info = vdata.guides[g.file]; patchSlot('guide:' + g.file, g.version_info); }
+      }
+    }
+    return vdata;
+  }).catch(() => null);
+  return _verLoadPromise;
+}
+
 function renderHomeGrids() {
+  const hubVerEl = document.getElementById('hub-ver-pill');
+  const effHubVer = (hub.hub_version && hub.hub_version.version) ? hub.hub_version : (window.AZU_VERSION || null);
+  if (hubVerEl && effHubVer && effHubVer.version) {
+    hubVerEl.textContent = 'Hub ' + effHubVer.version + ' · 主站 ' + (effHubVer.site_version || '-');
+    hubVerEl.title = 'Tools Hub 版本：' + effHubVer.version + '（狀態：' + (effHubVer.status || '-') + '）';
+  }
   const tGrid = document.getElementById('tools-grid');
   tGrid.innerHTML = '';
   for (const t of hub.tools) {
     const card = document.createElement('div');
-    card.className = 'card' + (t.available ? '' : ' disabled');
+    card.className = 'card' + (t.available ? '' : ' disabled') + (hub.selectedToolId === t.id ? ' selected' : '');
+    card.dataset.toolCard = t.id;
     card.innerHTML = `
       <div>
         <div class="card-top">
           <span class="num-pill">${t.num}</span>
-          <span class="tag">${t.tag}</span>
+          <span style="display:inline-flex;gap:5px;align-items:center;">
+            <span data-ver-slot="tool:${escapeHtml(t.id)}">${renderVerPillHtml(t.version_info)}</span>
+            <span class="tag">${t.tag}</span>
+          </span>
         </div>
         <h3>${t.name}</h3>
         <p>${t.desc}</p>
@@ -398,17 +571,22 @@ function renderHomeGrids() {
     const isSel = hub.selectedTaskId === task.id;
     const card = document.createElement('div');
     card.className = 'card' + (isSel ? ' selected' : '');
+    card.dataset.taskCard = task.id;
+    const tvi = st.version_info || task.version_info;
     card.innerHTML = `
       <div>
         <div class="card-top">
           <span class="num-pill">${task.num}</span>
-          <span class="tag">指令</span>
+          <span style="display:inline-flex;gap:5px;align-items:center;">
+            <span data-ver-slot="task:${escapeHtml(task.id)}">${renderVerPillHtml(tvi)}</span>
+            <span class="tag">指令</span>
+          </span>
         </div>
         <h3>${task.name}</h3>
         <p>${task.desc}</p>
       </div>
       <div class="card-foot">
-        <span style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
+        <span data-task-badge="${task.id}" style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
           ${taskBadgeHtml(task)}
         </span>
         <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">
@@ -442,17 +620,18 @@ function renderConsole() {
   const stopBtn = document.getElementById('console-stop-btn');
   const clearBtn = document.getElementById('console-clear-btn');
 
+  const verTag = (st.version_info && st.version_info.version) ? ` [${st.version_info.version}]` : '';
   const timeTag = st.started_at ? ` · ${st.started_at}` : '';
   if (st.status === 'running') {
-    title.textContent = `⏳ 執行中：[${st.num}] ${st.name}（已耗時 ${st.elapsed ?? 0}s${timeTag}）`;
+    title.textContent = `[執行中] [${st.num}] ${st.name}${verTag}（已耗時 ${st.elapsed ?? 0}s${timeTag}）`;
   } else if (st.status === 'ok') {
-    title.textContent = `✅ 完成：[${st.num}] ${st.name}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
+    title.textContent = `[完成] [${st.num}] ${st.name}${verTag}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
   } else if (st.status === 'failed') {
-    title.textContent = `❌ 失敗：[${st.num}] ${st.name}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
+    title.textContent = `[失敗] [${st.num}] ${st.name}${verTag}（耗時 ${st.elapsed}s，結束碼 ${st.returncode}${timeTag}）`;
   } else if (st.status === 'stopped') {
-    title.textContent = `■ 已停止：[${st.num}] ${st.name}（耗時 ${st.elapsed}s${timeTag}）`;
+    title.textContent = `[已停止] [${st.num}] ${st.name}${verTag}（耗時 ${st.elapsed}s${timeTag}）`;
   } else {
-    title.textContent = `📋 [${st.num}] ${st.name}（尚未執行）`;
+    title.textContent = `[待執行] [${st.num}] ${st.name}${verTag}（尚未執行）`;
   }
 
   runBtn.style.display = st.status === 'running' ? 'none' : 'inline-flex';
@@ -498,9 +677,21 @@ function ensurePolling() {
       await Promise.all([...runningIds].map(async (tid) => {
         const st = await api(`/api/task-status?id=${encodeURIComponent(tid)}`);
         hub.taskCache[tid] = st;
+        const badgeEl = document.querySelector(`[data-task-badge="${tid}"]`);
+        const baseTask = hub.tasks.find(x => x.id === tid) || st;
+        if (badgeEl) badgeEl.innerHTML = taskBadgeHtml(baseTask);
+        const cardEl = document.querySelector(`[data-task-card="${tid}"]`);
+        const btnEl = cardEl && cardEl.querySelector('button[data-action]');
+        if (btnEl) {
+          const isRun = st.status === 'running';
+          btnEl.className = 'btn ' + (isRun ? 'danger' : 'run-btn');
+          btnEl.dataset.action = isRun ? 'stop' : 'run';
+          btnEl.textContent = isRun ? '■ 停止' : '▶ 執行';
+        }
       }));
-      renderHomeGrids();
+      if (typeof updateTabBadges === 'function') updateTabBadges();
       renderConsole();
+      updateHubTabBadges();
       ensurePolling();
     } catch {
       // Ignore transient poll errors
@@ -509,6 +700,8 @@ function ensurePolling() {
 }
 
 async function selectTask(taskId, { scroll = true } = {}) {
+  switchHubTab('tasks');
+  hub.selectedToolId = '';
   hub.selectedTaskId = taskId;
   renderHomeGrids();
   try {
@@ -527,6 +720,7 @@ async function selectTask(taskId, { scroll = true } = {}) {
 }
 
 async function runTask(taskId) {
+  switchHubTab('tasks');
   hub.selectedTaskId = taskId;
   renderHomeGrids();
   try {
@@ -566,20 +760,40 @@ async function openTool(toolId) {
 
   const mask = document.getElementById('loading-mask');
   const ltext = document.getElementById('loading-text');
-  ltext.textContent = `正在啟動 ${tool.name}...`;
+  ltext.textContent = `正在啟動 ${tool.name}`;
   mask.classList.add('show');
+
+  Object.entries(hub.openedFrames).forEach(([id, rec]) => {
+    rec.iframe.classList.toggle('active', id === toolId);
+  });
+  const existing = hub.openedFrames[toolId];
+  if (existing && tool.running) {
+    hub.activeUrl = existing.url;
+    existing.iframe.classList.add('active');
+    if (existing.loaded) mask.classList.remove('show');
+    return;
+  }
 
   try {
     const res = await api('/api/start', 'POST', { id: toolId });
     hub.activeUrl = res.url;
-    const frame = document.getElementById('tool-iframe');
-    if (frame.src !== res.url) frame.src = res.url;
+    if (existing) removeToolFrame(toolId);
+    const frame = document.createElement('iframe');
+    frame.className = 'tool-frame active';
+    frame.dataset.toolFrame = toolId;
+    const rec = { iframe: frame, url: res.url, loaded: false };
+    hub.openedFrames[toolId] = rec;
+    frame.onload = () => {
+      rec.loaded = true;
+      if (hub.activeToolId === toolId) mask.classList.remove('show');
+    };
+    frame.src = res.url;
+    document.getElementById('tool-frames').appendChild(frame);
     await refreshStatus();
   } catch (err) {
+    mask.classList.remove('show');
     alert(`啟動 ${tool.name} 失敗：\n${err.message}`);
     showHome();
-  } finally {
-    mask.classList.remove('show');
   }
 }
 
@@ -589,12 +803,15 @@ async function refreshStatus() {
   hub.tools = data.tools || [];
   hub.tasks = data.tasks || [];
   hub.guides = data.guides || [];
+  hub.hub_version = data.hub_version || null;
   for (const t of hub.tasks) {
     hub.taskCache[t.id] = { ...(hub.taskCache[t.id] || {}), ...t };
   }
   renderQuickBar();
   renderHomeGrids();
   renderGuidesGrid();
+  if (!hub.tools.every(t => t.version_info && t.version_info.version) || !hub.guides.every(g => g.version_info && g.version_info.version)) { loadVersionsInBackground(); }
+  updateHubTabBadges();
   if (hub.selectedTaskId) renderConsole();
   ensurePolling();
 }
@@ -604,9 +821,7 @@ document.getElementById('back-menu-btn').onclick = showHome;
 document.getElementById('open-newtab-btn').onclick = () => { if (hub.activeUrl) window.open(hub.activeUrl, '_blank'); };
 document.getElementById('stop-tool-btn').onclick = async () => {
   if (!hub.activeToolId) return;
-  await api('/api/stop', 'POST', { id: hub.activeToolId });
-  document.getElementById('tool-iframe').src = 'about:blank';
-  showHome();
+  await stopToolById(hub.activeToolId);
 };
 document.getElementById('console-run-btn').onclick = () => { if (hub.selectedTaskId) runTask(hub.selectedTaskId); };
 document.getElementById('console-stop-btn').onclick = () => { if (hub.selectedTaskId) stopTask(hub.selectedTaskId); };
@@ -639,129 +854,293 @@ document.getElementById('console-close-btn').onclick = () => {
   renderConsole();
 };
 
+function getGridColumnCount(gridEl) {
+  if (!gridEl) return 1;
+  const cards = Array.from(gridEl.children).filter((el) => el.classList && el.classList.contains('card'));
+  if (cards.length <= 1) return 1;
+  const firstTop = cards[0].offsetTop;
+  let cols = 0;
+  for (const c of cards) {
+    if (Math.abs(c.offsetTop - firstTop) <= 4) cols++;
+    else break;
+  }
+  return Math.max(1, cols);
+}
+
+function selectToolCard(toolId, { toast = true } = {}) {
+  switchHubTab('tools');
+  hub.selectedToolId = toolId;
+  hub.selectedTaskId = '';
+  hub.selectedGuideFile = '';
+  renderHomeGrids();
+  const cardEl = document.querySelector(`[data-tool-card="${CSS.escape(toolId)}"]`);
+  if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const t = hub.tools.find(x => x.id === toolId);
+  if (toast && t && typeof window.azuToast === 'function') {
+    window.azuToast(`已選取 [${t.num}] ${t.name} — 按 Enter 啟動 / Esc 取消`);
+  }
+}
+
+function selectGuideCard(filename, { toast = true } = {}) {
+  switchHubTab('guides');
+  hub.selectedToolId = '';
+  hub.selectedTaskId = '';
+  hub.selectedGuideFile = filename;
+  renderGuidesGrid();
+  const cardEl = document.querySelector(`[data-guide-card="${CSS.escape(filename)}"]`);
+  if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  const g = hub.guides.find(x => x.file === filename);
+  if (toast && g && typeof window.azuToast === 'function') {
+    window.azuToast(`已選取指南：${g.title} — 按 Enter 閱讀 / Esc 取消`);
+  }
+}
+
+function updateTabKbFocus() {
+  const curTab = hub.activeHubTab || 'tools';
+  document.querySelectorAll('#hub-tabs [data-hub-tab]').forEach((btn) => {
+    btn.classList.toggle('kb-focus', hub.focusZone === 'tabs' && btn.dataset.hubTab === curTab);
+  });
+}
+
+function enterTabsFocus() {
+  hub.focusZone = 'tabs';
+  if (!hub.activeHubTab) switchHubTab('tools');
+  updateTabKbFocus();
+  const activeBtn = document.querySelector(`#hub-tabs [data-hub-tab="${hub.activeHubTab}"]`);
+  if (activeBtn) activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+function enterGridFocus(pickIndex = 0) {
+  hub.focusZone = 'grid';
+  updateTabKbFocus();
+  const tab = hub.activeHubTab || 'tools';
+  if (tab === 'tools') {
+    const items = hub.tools.filter(t => t.available);
+    const target = items[Math.min(pickIndex, items.length - 1)];
+    if (target) selectToolCard(target.id, { toast: false });
+  } else if (tab === 'tasks') {
+    const target = hub.tasks[Math.min(pickIndex, hub.tasks.length - 1)];
+    if (target) {
+      hub.selectedToolId = '';
+      hub.selectedGuideFile = '';
+      selectTask(target.id, { scroll: false });
+      const cardEl = document.querySelector(`[data-task-card="${CSS.escape(target.id)}"]`);
+      if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  } else if (tab === 'guides') {
+    const target = hub.guides[Math.min(pickIndex, hub.guides.length - 1)];
+    if (target) selectGuideCard(target.file, { toast: false });
+  }
+}
+
+function navigateActiveGrid(key) {
+  const tabs = ['tools', 'tasks', 'guides'];
+
+  // 若焦點目前在頂部 #hub-tabs 列
+  if (hub.focusZone === 'tabs') {
+    if (key === 'ArrowLeft' || key === 'ArrowRight') {
+      const cur = tabs.indexOf(hub.activeHubTab || 'tools');
+      const step = key === 'ArrowLeft' ? -1 : 1;
+      const next = tabs[(cur + step + tabs.length) % tabs.length];
+      switchHubTab(next);
+      hub.focusZone = 'tabs';
+      updateTabKbFocus();
+      return;
+    }
+    if (key === 'ArrowDown') {
+      enterGridFocus(0);
+      return;
+    }
+    return;
+  }
+
+  // 焦點在卡片格線內
+  const tab = hub.activeHubTab || 'tools';
+  if (!hub.activeHubTab) switchHubTab('tools');
+  let items = [];
+  let gridId = '';
+  let curIdx = -1;
+
+  if (tab === 'tools') {
+    items = hub.tools.filter(t => t.available);
+    gridId = 'tools-grid';
+    curIdx = items.findIndex(t => t.id === hub.selectedToolId);
+  } else if (tab === 'tasks') {
+    items = hub.tasks;
+    gridId = 'tasks-grid';
+    curIdx = items.findIndex(t => t.id === hub.selectedTaskId);
+  } else if (tab === 'guides') {
+    items = hub.guides;
+    gridId = 'guides-grid';
+    curIdx = items.findIndex(g => g.file === hub.selectedGuideFile);
+  }
+
+  if (!items.length) {
+    if (key === 'ArrowUp') enterTabsFocus();
+    return;
+  }
+
+  const cols = getGridColumnCount(document.getElementById(gridId));
+  let nextIdx = curIdx;
+  if (curIdx < 0) {
+    if (key === 'ArrowUp') { enterTabsFocus(); return; }
+    nextIdx = key === 'ArrowLeft' ? items.length - 1 : 0;
+  } else if (key === 'ArrowRight') {
+    nextIdx = (curIdx + 1) % items.length;
+  } else if (key === 'ArrowLeft') {
+    nextIdx = (curIdx - 1 + items.length) % items.length;
+  } else if (key === 'ArrowDown') {
+    if (curIdx + cols < items.length) {
+      nextIdx = curIdx + cols;
+    } else if (Math.floor(curIdx / cols) < Math.floor((items.length - 1) / cols)) {
+      nextIdx = items.length - 1;
+    } else {
+      nextIdx = curIdx % cols;
+    }
+  } else if (key === 'ArrowUp') {
+    if (curIdx - cols >= 0) {
+      nextIdx = curIdx - cols;
+    } else {
+      enterTabsFocus();
+      return;
+    }
+  }
+
+  hub.focusZone = 'grid';
+  updateTabKbFocus();
+  const picked = items[nextIdx];
+  if (!picked) return;
+  if (tab === 'tools') {
+    selectToolCard(picked.id, { toast: false });
+  } else if (tab === 'tasks') {
+    hub.selectedToolId = '';
+    hub.selectedGuideFile = '';
+    selectTask(picked.id, { scroll: false });
+    const cardEl = document.querySelector(`[data-task-card="${CSS.escape(picked.id)}"]`);
+    if (cardEl) cardEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } else if (tab === 'guides') {
+    selectGuideCard(picked.file, { toast: false });
+  }
+}
+
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && hub.activeGuideFile) {
-    closeGuideModal();
+  const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+  const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable);
+  const verOverlay = document.getElementById('ver-modal-overlay');
+  const verOpen = Boolean(verOverlay && verOverlay.classList.contains('show'));
+
+  if (e.key === 'Escape') {
+    if (verOpen) { closeVersionModal(); return; }
+    if (hub.activeGuideFile) { closeGuideModal(); return; }
+    if (hub.activeToolId) { showHome(); return; }
+    if (hub.focusZone === 'tabs' || hub.selectedToolId || hub.selectedTaskId || hub.selectedGuideFile) {
+      hub.focusZone = 'grid';
+      hub.selectedToolId = '';
+      hub.selectedTaskId = '';
+      hub.selectedGuideFile = '';
+      updateTabKbFocus();
+      renderHomeGrids();
+      renderGuidesGrid();
+      renderConsole();
+      if (typeof window.azuToast === 'function') window.azuToast('已取消選取');
+    }
     return;
   }
-  if (e.key === 'Escape' && hub.activeToolId) {
-    showHome();
+
+  if (isTyping || hub.activeGuideFile || verOpen || hub.activeToolId) return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  // [ / ] 或 Shift + ←/→：隨時快速切換三大分頁
+  if (e.key === '[' || e.key === ']' || (e.shiftKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight'))) {
+    const tabs = ['tools', 'tasks', 'guides'];
+    const cur = tabs.indexOf(hub.activeHubTab || 'tools');
+    const step = (e.key === '[' || e.key === 'ArrowLeft') ? -1 : 1;
+    const next = tabs[(cur + step + tabs.length) % tabs.length];
+    e.preventDefault();
+    switchHubTab(next);
+    updateTabKbFocus();
     return;
   }
-  if (hub.activeGuideFile) return;
-  if (!hub.activeToolId && !e.ctrlKey && !e.metaKey && !e.altKey) {
+
+  // 上下左右方向鍵：在卡片格線與 #hub-tabs 之間無縫移動選取
+  if (e.key === 'ArrowUp' || e.key === 'ArrowDown' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    e.preventDefault();
+    navigateActiveGrid(e.key);
+    return;
+  }
+
+  // 數字鍵 1–9：直接選取對應工具或指令卡片
+  if (/^[1-9]$/.test(e.key)) {
     const matchTool = hub.tools.find(t => t.num === e.key && t.available);
-    if (matchTool) { openTool(matchTool.id); return; }
+    if (matchTool) {
+      e.preventDefault();
+      hub.focusZone = 'grid';
+      updateTabKbFocus();
+      selectToolCard(matchTool.id);
+      return;
+    }
     const matchTask = hub.tasks.find(t => t.num === e.key);
-    if (matchTask) { selectTask(matchTask.id); }
+    if (matchTask) {
+      e.preventDefault();
+      hub.focusZone = 'grid';
+      hub.selectedToolId = '';
+      hub.selectedGuideFile = '';
+      updateTabKbFocus();
+      selectTask(matchTask.id);
+      if (typeof window.azuToast === 'function') {
+        window.azuToast(`已選取 [${matchTask.num}] ${matchTask.name} — 按 Enter 執行 / Esc 取消`);
+      }
+      return;
+    }
+  }
+
+  // Enter：在 #hub-tabs 時進入該分頁第一張卡片；在卡片上時啟動工具／執行指令／閱讀指南
+  if (e.key === 'Enter') {
+    if (hub.focusZone === 'tabs') {
+      e.preventDefault();
+      enterGridFocus(0);
+      return;
+    }
+    const curTab = hub.activeHubTab || 'tools';
+    if (curTab === 'tools' && hub.selectedToolId) {
+      e.preventDefault();
+      openTool(hub.selectedToolId);
+      return;
+    }
+    if (curTab === 'tasks' && hub.selectedTaskId) {
+      e.preventDefault();
+      const st = hub.taskCache[hub.selectedTaskId] || hub.tasks.find(t => t.id === hub.selectedTaskId);
+      if (st && st.status === 'running') {
+        if (e.shiftKey) stopTask(hub.selectedTaskId);
+        else if (typeof window.azuToast === 'function') window.azuToast('此指令正在執行中（按 Shift+Enter 可停止）');
+      } else {
+        runTask(hub.selectedTaskId);
+      }
+      return;
+    }
+    if (curTab === 'guides' && hub.selectedGuideFile) {
+      e.preventDefault();
+      openGuideModal(hub.selectedGuideFile);
+      return;
+    }
+    if (hub.selectedToolId) { e.preventDefault(); openTool(hub.selectedToolId); return; }
+    if (hub.selectedTaskId) { e.preventDefault(); runTask(hub.selectedTaskId); return; }
+    if (hub.selectedGuideFile) { e.preventDefault(); openGuideModal(hub.selectedGuideFile); return; }
+  }
+
+  // v：開啟版本總覽彈窗
+  if (e.key === 'v' || e.key === 'V') {
+    e.preventDefault();
+    openVersionModal();
   }
 });
 
 function escapeHtml(str) {
-  return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-}
-
-function renderInlineMarkdown(text) {
-  let s = escapeHtml(text);
-  s = s.replace(/`([^`]+)`/g, '<code>$1</code>');
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_, label, href) => {
-    const cleanHref = href.trim();
-    if (/^\.?\/?[\w.-]+\.md$/i.test(cleanHref)) {
-      const target = cleanHref.replace(/^\.\//, '');
-      return `<a href="#" data-guide-link="${escapeHtml(target)}">${label}</a>`;
-    }
-    if (/^https?:\/\//i.test(cleanHref)) {
-      return `<a href="${escapeHtml(cleanHref)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
-    }
-    return `<span>${label}</span>`;
-  });
-  return s;
+  return typeof window.azuEscapeHtml === 'function' ? window.azuEscapeHtml(str) : String(str || '');
 }
 
 function renderGuideMarkdown(md) {
-  const lines = String(md || '').replace(/\r\n/g, '\n').split('\n');
-  const html = [];
-  const headings = [];
-  let inCode = false;
-  let codeBuf = [];
-  let listType = null;
-  let tableRows = [];
-
-  const flushList = () => {
-    if (!listType) return;
-    html.push(listType === 'ol' ? '</ol>' : '</ul>');
-    listType = null;
-  };
-  const flushTable = () => {
-    if (!tableRows.length) return;
-    const parseRow = r => r.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
-    const header = parseRow(tableRows[0]);
-    const bodyStart = (tableRows[1] && /^\|?[\s:|-]+\|?$/.test(tableRows[1].trim())) ? 2 : 1;
-    let tbl = '<table><thead><tr>' + header.map(c => `<th>${renderInlineMarkdown(c)}</th>`).join('') + '</tr></thead><tbody>';
-    for (let i = bodyStart; i < tableRows.length; i++) {
-      const cols = parseRow(tableRows[i]);
-      tbl += '<tr>' + cols.map(c => `<td>${renderInlineMarkdown(c)}</td>`).join('') + '</tr>';
-    }
-    tbl += '</tbody></table>';
-    html.push(tbl);
-    tableRows = [];
-  };
-
-  for (const raw of lines) {
-    if (/^```/.test(raw.trim())) {
-      flushList(); flushTable();
-      if (!inCode) { inCode = true; codeBuf = []; }
-      else { html.push(`<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`); inCode = false; }
-      continue;
-    }
-    if (inCode) { codeBuf.push(raw); continue; }
-
-    if (raw.trim().startsWith('|') && raw.trim().includes('|')) {
-      flushList();
-      tableRows.push(raw);
-      continue;
-    }
-    flushTable();
-
-    const hMatch = raw.match(/^(#{1,3})\s+(.+)$/);
-    if (hMatch) {
-      flushList();
-      const level = hMatch[1].length;
-      const text = hMatch[2].trim();
-      const id = `guide-h-${headings.length + 1}`;
-      headings.push({ id, level, text });
-      html.push(`<h${level} id="${id}">${renderInlineMarkdown(text)}</h${level}>`);
-      continue;
-    }
-
-    if (/^>\s?/.test(raw.trim())) {
-      flushList();
-      html.push(`<blockquote>${renderInlineMarkdown(raw.trim().replace(/^>\s?/, ''))}</blockquote>`);
-      continue;
-    }
-
-    const ulMatch = raw.match(/^\s*[-*]\s+(.+)$/);
-    if (ulMatch) {
-      if (listType !== 'ul') { flushList(); html.push('<ul>'); listType = 'ul'; }
-      html.push(`<li>${renderInlineMarkdown(ulMatch[1])}</li>`);
-      continue;
-    }
-    const olMatch = raw.match(/^\s*\d+\.\s+(.+)$/);
-    if (olMatch) {
-      if (listType !== 'ol') { flushList(); html.push('<ol>'); listType = 'ol'; }
-      html.push(`<li>${renderInlineMarkdown(olMatch[1])}</li>`);
-      continue;
-    }
-
-    flushList();
-    if (!raw.trim()) continue;
-    html.push(`<p>${renderInlineMarkdown(raw.trim())}</p>`);
-  }
-  flushList();
-  flushTable();
-  if (inCode) html.push(`<pre><code>${escapeHtml(codeBuf.join('\n'))}</code></pre>`);
-  return { html: html.join('\n'), headings };
+  return window.azuRenderMarkdown(md, { headingPrefix: 'guide-h-', enableGuideLinks: true });
 }
 
 function renderGuidesGrid() {
@@ -770,12 +1149,16 @@ function renderGuidesGrid() {
   grid.innerHTML = '';
   for (const g of hub.guides) {
     const card = document.createElement('div');
-    card.className = 'card';
+    card.className = 'card' + (hub.selectedGuideFile === g.file ? ' selected' : '');
+    card.dataset.guideCard = g.file;
     card.innerHTML = `
       <div>
         <div class="card-top">
-          <span class="num-pill">📖</span>
-          <span class="tag">${escapeHtml(g.file)}</span>
+          <span class="num-pill" aria-hidden="true"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg></span>
+          <span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+            <span data-ver-slot="guide:${escapeHtml(g.file)}">${renderVerPillHtml(g.version_info)}</span>
+            <span class="tag">${escapeHtml(g.file)}</span>
+          </span>
         </div>
         <h3>${escapeHtml(g.title)}</h3>
         <p>${escapeHtml(g.summary)}</p>
@@ -802,7 +1185,9 @@ async function openGuideModal(filename) {
   ).join('');
 
   hub.activeGuideFile = filename;
-  pill.textContent = `guide/${filename}`;
+  const gMeta = hub.guides.find(x => x.file === filename);
+  const gVer = gMeta && gMeta.version_info && gMeta.version_info.version ? ` · ${gMeta.version_info.version}` : '';
+  pill.textContent = `guide/${filename}${gVer}`;
   content.innerHTML = '<p style="color:var(--muted);">載入指南中...</p>';
   tocList.innerHTML = '';
   overlay.classList.add('show');
@@ -873,6 +1258,129 @@ document.getElementById('guide-select').onchange = (e) => {
   const initialTool = new URLSearchParams(window.location.search).get('tool');
   if (initialTool) openTool(initialTool);
 })();
+
+function hydrateUserSvgs(root = document) {
+  const map = window.AZU_SVGS || {};
+  root.querySelectorAll('[data-svg]').forEach((el) => {
+    const raw = map[el.dataset.svg];
+    if (typeof raw === 'string' && raw.trim().startsWith('<svg')) el.innerHTML = raw;
+  });
+}
+
+function switchHubTab(tabId, { toggle = false } = {}) {
+  const valid = ['tools', 'tasks', 'guides'];
+  let next = valid.includes(tabId) ? tabId : '';
+  if (toggle && hub.activeHubTab === next) next = '';
+  hub.activeHubTab = next;
+  try { sessionStorage.setItem('azu_hub_tab', next); } catch {}
+  document.querySelectorAll('#hub-tabs [data-hub-tab]').forEach((btn) => {
+    const on = btn.dataset.hubTab === next;
+    btn.classList.toggle('active', on);
+    btn.setAttribute('aria-selected', on ? 'true' : 'false');
+  });
+  valid.forEach((id) => {
+    const panel = document.getElementById('tab-panel-' + id);
+    if (panel) panel.classList.toggle('active', id === next);
+  });
+}
+
+function updateHubTabBadges() {
+  const ct = document.getElementById('tab-count-tools');
+  const ck = document.getElementById('tab-count-tasks');
+  const cg = document.getElementById('tab-count-guides');
+  if (ct) ct.textContent = String((hub.tools || []).length);
+  if (ck) ck.textContent = String((hub.tasks || []).length);
+  if (cg) cg.textContent = String((hub.guides || []).length);
+  const dot = document.getElementById('tab-dot-tasks');
+  if (dot) {
+    const running = Object.values(hub.taskCache || {}).some(t => t && t.status === 'running')
+      || (hub.tasks || []).some(t => t.status === 'running');
+    dot.style.display = running ? 'inline-block' : 'none';
+    dot.className = running ? 'dot run' : 'dot';
+  }
+}
+
+document.getElementById('hub-tabs').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-hub-tab]');
+  if (btn) { hub.focusZone = 'grid'; switchHubTab(btn.dataset.hubTab, { toggle: true }); updateTabKbFocus(); }
+});
+hydrateUserSvgs();
+try { const saved = sessionStorage.getItem('azu_hub_tab'); switchHubTab(saved === null ? 'tools' : saved); } catch { switchHubTab('tools'); }
+window.addEventListener('azu:reconnected', () => { refreshStatus(); });
+window.addEventListener('message', (e) => { if (e.data && e.data.type === 'azu-hub-home' && hub.activeToolId) showHome(); });
+
+
+function buildVersionSummaryMarkdown() {
+  const siteVer = ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).site_version) || '-';
+  const lines = [`# Azustock 工具套件版本總覽（主站 ${siteVer}）`, ''];
+  const fmtRows = (title, rows) => {
+    lines.push(`## ${title}`, '', '| 項目 | 版本 | 狀態 |', '| :--- | :--- | :--- |');
+    for (const r of rows) lines.push(`| ${r.name} | \`${r.ver}\` | ${r.status} |`);
+    lines.push('');
+  };
+  fmtRows('網頁互動工具', [
+    { name: 'Azustock Tools Hub', ver: ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).version) || '-', status: ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).status) || '-' },
+    ...hub.tools.map(t => ({ name: t.name, ver: (t.version_info && t.version_info.version) || '-', status: (t.version_info && t.version_info.status) || '-' })),
+  ]);
+  fmtRows('建置與驗證指令', hub.tasks.map(t => ({ name: t.name, ver: (t.version_info && t.version_info.version) || '-', status: (t.version_info && t.version_info.status) || '-' })));
+  fmtRows('開發與維護指南', hub.guides.map(g => ({ name: `${g.title} (${g.file})`, ver: (g.version_info && g.version_info.version) || '-', status: (g.version_info && g.version_info.status) || '-' })));
+  return lines.join('\n');
+}
+
+async function openVersionModal() {
+  if (!hub.tools.every(t => t.version_info && t.version_info.version)) { await loadVersionsInBackground(); }
+  const overlay = document.getElementById('ver-modal-overlay');
+  const body = document.getElementById('ver-modal-body');
+  const sitePill = document.getElementById('ver-modal-site-pill');
+  if (!overlay || !body) return;
+  const siteVer = ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).site_version) || '-';
+  if (sitePill) sitePill.textContent = `主站 ${siteVer}`;
+  const renderSec = (title, rows) => `
+    <h4 style="margin:0 0 8px;font-size:13px;color:var(--accent);">${escapeHtml(title)}</h4>
+    <table class="ver-table"><thead><tr><th>項目</th><th>版本</th><th>狀態</th></tr></thead><tbody>
+      ${rows.map(r => `<tr><td>${escapeHtml(r.name)}</td><td><span class="ver-pill ${r.status === 'released' ? 'released' : 'dev'}">${escapeHtml(r.ver)}</span></td><td style="color:var(--muted);">${escapeHtml(r.status)}</td></tr>`).join('')}
+    </tbody></table>`;
+  body.innerHTML =
+    renderSec('網頁互動工具', [
+      { name: 'Azustock Tools Hub', ver: ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).version) || '-', status: ((hub.hub_version || window.AZU_VERSION) && (hub.hub_version || window.AZU_VERSION).status) || '-' },
+      ...hub.tools.map(t => ({ name: t.name, ver: (t.version_info && t.version_info.version) || '-', status: (t.version_info && t.version_info.status) || '-' })),
+    ]) +
+    renderSec('建置與驗證指令', hub.tasks.map(t => ({ name: t.name, ver: (t.version_info && t.version_info.version) || '-', status: (t.version_info && t.version_info.status) || '-' }))) +
+    renderSec('開發與維護指南', hub.guides.map(g => ({ name: `${g.title} (${g.file})`, ver: (g.version_info && g.version_info.version) || '-', status: (g.version_info && g.version_info.status) || '-' })));
+  overlay.classList.add('show');
+}
+
+function closeVersionModal() {
+  const overlay = document.getElementById('ver-modal-overlay');
+  if (overlay) overlay.classList.remove('show');
+}
+
+(function bindVersionModal() {
+  const pill = document.getElementById('hub-ver-pill');
+  if (pill) {
+    pill.title = '點擊檢視全部工具、指令與指南版本總覽';
+    pill.addEventListener('click', openVersionModal);
+  }
+  const closeBtn = document.getElementById('ver-modal-close');
+  if (closeBtn) closeBtn.addEventListener('click', closeVersionModal);
+  const overlay = document.getElementById('ver-modal-overlay');
+  if (overlay) overlay.addEventListener('click', (e) => { if (e.target === overlay) closeVersionModal(); });
+  const copyBtn = document.getElementById('ver-modal-copy');
+  if (copyBtn) {
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(buildVersionSummaryMarkdown());
+        if (typeof window.azuToast === 'function') window.azuToast('已複製版本總覽 Markdown 清單');
+      } catch {
+        if (typeof window.azuToast === 'function') window.azuToast('複製失敗，請確認剪貼簿權限', true);
+      }
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && overlay && overlay.classList.contains('show')) closeVersionModal();
+  });
+})();
+
 </script>
 </body>
 </html>

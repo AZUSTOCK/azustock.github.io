@@ -1,0 +1,49 @@
+{
+  "_guide": {
+    "description": "在此宣告新的自訂 Markdown 語法與過時語法版本遷移規則；Content Studio 會自動擴充左側積木、快捷列與版本遷移提示。",
+    "block_modes": [
+      "container (單一 :::tag[param]...::: 卡片)",
+      "wrapper_pair (成對 :::tag[param] 開始＋結束包覆積木)"
+    ],
+    "example_block": {
+      "id": "callout",
+      "tag": "callout",
+      "mode": "container",
+      "label": "提示框 :::callout",
+      "desc": "範例：自訂提示框容器",
+      "icon": "warning",
+      "badge_class": "hl",
+      "param_label": "提示類型（如 INFO / WARN）",
+      "default_param": "INFO",
+      "default_body": "提示內容..."
+    },
+    "example_inline": {
+      "label": "螢光標記",
+      "pre": "==",
+      "suf": "==",
+      "ph": "標記文字"
+    },
+    "example_migration": {
+      "id": "old_syntax_to_new",
+      "label": "舊語法說明 → 新語法",
+      "deprecated_in": "U1.8.0",
+      "pattern": "\\|EXPIRED(?=\\])",
+      "flags": "g",
+      "replacement": "|EXPIRE",
+      "note": "當 version.json >= deprecated_in 時自動提示一鍵升級"
+    }
+  },
+  "custom_blocks": [],
+  "custom_inline": [],
+  "migrations": [
+    {
+      "id": "expire_alias_to_expire",
+      "label": "高光過期旗標 |EXPIRED → |EXPIRE",
+      "deprecated_in": "U1.7.5",
+      "pattern": "\\|EXPIRED(?=\\])",
+      "flags": "g",
+      "replacement": "|EXPIRE",
+      "note": "統一以 |EXPIRE 作為標準過期隱藏旗標（自 U1.7.5 起）"
+    }
+  ]
+}

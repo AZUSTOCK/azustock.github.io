@@ -1,0 +1,2613 @@
+/* Azustock Content Studio — 核心狀態、樹狀目錄、Metadata/Tracker、暫存與預覽主控台 */
+
+let CSRF = window.__AZU_CSRF_TOKEN__ || "";
+const $ = (id) => document.getElementById(id);
+
+let treeData = null;
+let currentItem = null;
+let draftDetail = null;
+let draftMd = null;
+let mdEditorMode = "blocks";
+let parsedBlocks = [];
+let selectedBlockIdx = -1;
+let pvInspectOn = false;
+let previewPwaMode = false;
+let pendingRestoreScrollY = 0;
+let foldedBlockIndices = new Set();
+let selectedTreePath = "";
+let selectedTagIdx = -1;
+let collapsedPaletteCats = new Set();
+const stagedDrafts = new Map(); // rel_path -> { detail, md, origDetail, origMd, title, autoCoverName }
+const stagedOps = new Map(); // opId -> { id, op: 'create'|'duplicate'|'delete', rel_path, title, kind, payload, summary }
+let pendingDeleteNode = null;
+let confirmDiffList = [];
+let activeConfirmIdx = 0;
+let activeFilter = "all";
+let isDirty = false;
+let previewReady = false;
+let previewTheme = "dark";
+let sidebarMode = "tree";
+let sidebarCollapsed = false;
+let collapsedPaths = new Set();
+let unlockedCustomKeys = new Set();
+
+let undoStack = [];
+let redoStack = [];
+let lastSnapshot = null;
+let savedSnapshot = null;
+let histTimer = null;
+const MAX_HISTORY = 50;
+
+/* ---- Unified Helpers ---- */
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+function svgIcon(key, fallback = "") {
+  const raw = window.AZU_SVGS && window.AZU_SVGS[key];
+  if (typeof raw === "string" && raw.trim().startsWith("<svg")) return `<span class="ico-svg">${raw.replace(/\s(?:id|style)="[^"]*"/g, "")}</span>`;
+  return fallback;
+}
+function hydrateUserSvgs(root = document) {
+  const map = window.AZU_SVGS || {};
+  root.querySelectorAll("[data-svg]").forEach((el) => {
+    const raw = map[el.dataset.svg];
+    if (typeof raw === "string" && raw.trim().startsWith("<svg")) el.innerHTML = raw;
+  });
+}
+function toast(msg, isErr = false) {
+  const el = $("toast"); el.textContent = msg; el.className = "toast show" + (isErr ? " err" : "");
+  clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = "toast"; }, 2800);
+}
+async function refreshSessionToken() {
+  try {
+    const r = await fetch("/api/session", { cache: "no-store" });
+    if (!r.ok) return false;
+    const d = await r.json();
+    if (d && d.csrf_token) { CSRF = d.csrf_token; return true; }
+  } catch {}
+  return false;
+}
+async function apiPost(path, payload = {}, _retried = false) {
+  const res = await fetch(path, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
+    body: JSON.stringify(payload),
+  });
+  if (res.status === 403 && !_retried && await refreshSessionToken()) return apiPost(path, payload, true);
+  const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+  if (!res.ok) throw new Error(data.error || `請求失敗 (${res.status})`);
+  return data;
+}
+function draftStoreKey(relPath) { return "azu_cs_draft:" + String(relPath || ""); }
+function saveLocalDraft() {
+  if (!currentItem || !isDirty) return;
+  try { sessionStorage.setItem(draftStoreKey(currentItem.rel_path), JSON.stringify({ detail: draftDetail, md: draftMd, ts: Date.now() })); } catch {}
+}
+function clearLocalDraft(relPath) {
+  try { sessionStorage.removeItem(draftStoreKey(relPath || (currentItem && currentItem.rel_path))); } catch {}
+}
+function snapshotStr() { return JSON.stringify({ detail: draftDetail, md: draftMd }); }
+function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
+function resetHistory(clearBatch = false) {
+  if (clearBatch) {
+    undoStack = [];
+    redoStack = [];
+  } else {
+    undoStack = undoStack.filter((x) => x && typeof x === "object" && x.__batchOrder);
+    redoStack = redoStack.filter((x) => x && typeof x === "object" && x.__batchOrder);
+  }
+  lastSnapshot = snapshotStr();
+  savedSnapshot = lastSnapshot;
+  updateUndoButtons();
+}
+function syncDirtyFromState() { setDirty(Boolean(currentItem && savedSnapshot !== null && snapshotStr() !== savedSnapshot)); }
+function commitHistory() {
+  clearTimeout(histTimer);
+  if (!draftDetail) return;
+  const cur = snapshotStr();
+  if (lastSnapshot !== null && cur !== lastSnapshot) {
+    undoStack.push(lastSnapshot);
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack = [];
+    lastSnapshot = cur;
+    updateUndoButtons();
+  }
+}
+function scheduleHistory() { clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 250); }
+function updateStageButtons() {
+  const count = stagedDrafts.size + stagedOps.size;
+  const pill = $("dirtyPill");
+  if (count > 0) {
+    pill.textContent = `暫存變更 (${count})`;
+    pill.className = "pill dirty";
+  } else {
+    pill.textContent = "已同步";
+    pill.className = "pill saved";
+  }
+  $("saveBtn").disabled = count === 0;
+  $("saveBtnLabel").textContent = count > 1 ? `檢查並套用 (${count})` : "檢查變更並套用";
+  const curHasStage = Boolean(
+    currentItem && (stagedDrafts.has(currentItem.rel_path) || stagedOps.has("del:" + currentItem.rel_path))
+  );
+  $("discardStageBtn").disabled = !curHasStage && stagedOps.size === 0;
+}
+
+function setDirty(flag) {
+  isDirty = flag;
+  if (currentItem) {
+    if (flag) {
+      const existing = stagedDrafts.get(currentItem.rel_path);
+      stagedDrafts.set(currentItem.rel_path, {
+        detail: JSON.parse(JSON.stringify(draftDetail || {})),
+        md: draftMd,
+        origDetail: existing ? existing.origDetail : JSON.parse(JSON.stringify(currentItem.detail || {})),
+        origMd: existing ? existing.origMd : currentItem.md_text,
+        title: (draftDetail && draftDetail.title) || currentItem.folder,
+        autoCoverName: currentItem.auto_cover_name || "",
+      });
+    } else {
+      stagedDrafts.delete(currentItem.rel_path);
+    }
+  }
+  updateStageButtons();
+  setSidebarMode("tree");
+  renderTree();
+}
+
+function markChanged(activeIdx = -1, actionLabel = "") {
+  syncDirtyFromState(); scheduleHistory(); checkDeprecatedSyntax(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); pushPreview(activeIdx, actionLabel);
+}
+
+function resolveMediaPreviewSrc(rawSrc) {
+  const s = String(rawSrc || "").trim();
+  if (!s) return "";
+  if (/^(https?:|data:|\/media\/)/i.test(s)) return s;
+  const clean = s.split("#")[0].split("?")[0].replace(/^\.\//, "");
+  if (clean.startsWith("projects/") || clean.startsWith("assets/")) return "/media/" + encodeURI(clean);
+  const rel = currentItem ? currentItem.rel_path : "";
+  return "/media/" + encodeURI((rel ? rel + "/" : "") + clean);
+}
+
+
+/* ---- Sidebar Collapse & Mode Switch ---- */
+function setSidebarMode(mode) {
+  sidebarMode = mode === "palette" ? "palette" : "tree";
+  if (sidebarMode === "palette") renderPalette();
+  const isTree = sidebarMode === "tree";
+  $("tabTreeBtn").classList.toggle("active-mode", isTree);
+  $("tabPaletteBtn").classList.toggle("active-mode", !isTree);
+  $("sidebarTreeView").style.display = isTree ? "flex" : "none";
+  $("sidebarPaletteView").style.display = isTree ? "none" : "flex";
+  const swBtn = $("switchSidebarModeBtn");
+  if (swBtn) {
+    swBtn.classList.toggle("mode-tree", isTree);
+    swBtn.classList.toggle("mode-palette", !isTree);
+    swBtn.title = isTree ? "目前：文章目錄（點擊切換至積木面板）" : "目前：積木面板（點擊切換至文章目錄）";
+    const ico = swBtn.querySelector(".ico-svg");
+    if (ico) {
+      ico.dataset.svg = isTree ? "folderOpen" : "sysControl";
+      ico.innerHTML = svgIcon(isTree ? "folderOpen" : "sysControl", "");
+    }
+  }
+  $("switchSidebarModeLabel").textContent = isTree ? "文章目錄" : "積木面板";
+}
+function setSidebarCollapsed(flag) {
+  sidebarCollapsed = Boolean(flag);
+  $("leftSidebar").classList.toggle("collapsed", sidebarCollapsed);
+  $("toggleSidebarLabel").textContent = sidebarCollapsed ? "展開側欄" : "收合側欄";
+  const ico = $("toggleSidebarBtn").querySelector(".ico-svg");
+  if (ico) ico.style.transform = sidebarCollapsed ? "rotate(180deg)" : "";
+}
+$("toggleSidebarBtn").addEventListener("click", () => setSidebarCollapsed(!sidebarCollapsed));
+$("switchSidebarModeBtn").addEventListener("click", () => {
+  if (sidebarCollapsed) setSidebarCollapsed(false);
+  setSidebarMode(sidebarMode === "tree" ? "palette" : "tree");
+});
+$("tabTreeBtn").addEventListener("click", () => setSidebarMode("tree"));
+$("tabPaletteBtn").addEventListener("click", () => setSidebarMode("palette"));
+
+/* ---- Resizable Preview Column ---- */
+(() => {
+  try {
+    const savedW = Number(localStorage.getItem("azu_cs_preview_w"));
+    if (savedW >= 260 && savedW <= 1200) document.documentElement.style.setProperty("--preview-w", savedW + "px");
+  } catch {}
+  const resizer = $("previewResizer");
+  let dragging = false;
+  resizer.addEventListener("mousedown", (e) => {
+    e.preventDefault(); dragging = true; resizer.classList.add("dragging"); document.body.classList.add("resizing-col");
+  });
+  window.addEventListener("mousemove", (e) => {
+    if (!dragging) return;
+    const w = Math.max(260, Math.min(window.innerWidth * 0.68, window.innerWidth - e.clientX));
+    document.documentElement.style.setProperty("--preview-w", Math.round(w) + "px");
+  });
+  window.addEventListener("mouseup", () => {
+    if (!dragging) return;
+    dragging = false; resizer.classList.remove("dragging"); document.body.classList.remove("resizing-col");
+    try {
+      const w = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--preview-w"), 10);
+      if (w) localStorage.setItem("azu_cs_preview_w", String(w));
+    } catch {}
+  });
+})();
+
+/* ---- Collapsible Zones & Sub-Sections ---- */
+document.querySelectorAll(".zone-card > .zone-head").forEach((hdr) => {
+  hdr.addEventListener("click", () => { const z = hdr.closest(".zone-card"); if (z) z.classList.toggle("collapsed"); });
+});
+document.querySelectorAll("#editorBody .sec > .sec-head").forEach((hdr) => {
+  hdr.addEventListener("click", () => { const s = hdr.closest(".sec"); if (s) s.classList.toggle("collapsed"); });
+});
+
+/* ---- Tree (with User Folder & Doc SVGs) ---- */
+function tagColor(rawTag) {
+  const base = String(rawTag || "").split(":")[0].toUpperCase();
+  const entry = ((treeData && treeData.status_tags) || {})[base];
+  if (typeof entry === "string" && entry.startsWith("#")) return entry;
+  if (entry && typeof entry.color === "string" && entry.color.startsWith("#")) return entry.color;
+  return "#334155";
+}
+function matchesFilter(node) {
+  const q = $("treeSearch").value.trim().toLowerCase();
+  if (activeFilter === "pinned" && !node.pinned) return false;
+  if (activeFilter === "hidden" && !node.hidden) return false;
+  if (activeFilter === "locked" && !node.required_key) return false;
+  if (activeFilter === "sensitive" && !node.sensitive) return false;
+  if (!q) return true;
+  return [node.title, node.folder, node.description, ...(node.tags || [])].join(" ").toLowerCase().includes(q);
+}
+
+function parseFolderMetaJS(folderName) {
+  const s = String(folderName || "").trim();
+  const m = s.match(/^(-?\d+)_+(.*)$/);
+  if (m) return { hasPrefix: true, order: Number(m[1]), slug: m[2] || s };
+  return { hasPrefix: false, order: 999, slug: s };
+}
+
+function formatOrderPrefix(n) {
+  const i = Math.floor(Number(n));
+  if (!Number.isFinite(i)) return "01";
+  return i >= 0 ? String(i).padStart(2, "0") : String(i);
+}
+
+function getEffectiveNodeOrder(node) {
+  if (!node) return 999;
+  const st = stagedDrafts.get(node.rel_path);
+  if (st && st.detail && st.detail.order !== undefined && st.detail.order !== null && st.detail.order !== "") {
+    const n = Number(st.detail.order);
+    if (Number.isFinite(n)) return n;
+  }
+  const ren = stagedOps.get("ren:" + node.rel_path);
+  if (ren && ren.payload && ren.payload.new_folder_name) {
+    const pm = parseFolderMetaJS(ren.payload.new_folder_name);
+    if (!(st && st.detail && st.detail.order !== undefined)) return pm.order;
+  }
+  if (st && st.detail && !("order" in st.detail)) {
+    return parseFolderMetaJS(node.folder || node.rel_path.split("/").pop()).order;
+  }
+  const raw = node.order;
+  if (raw !== undefined && raw !== null && raw !== "") {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return n;
+  }
+  return 999;
+}
+
+function sortNodesLive(nodes, { includePinned = true, desc = false, byGroup = false } = {}) {
+  return [...(nodes || [])].sort((a, b) => {
+    if (byGroup) {
+      const ga = a._group_rank ?? 9999;
+      const gb = b._group_rank ?? 9999;
+      if (ga !== gb) return ga - gb;
+    }
+    if (includePinned) {
+      const pa = a.pinned ? 0 : 1;
+      const pb = b.pinned ? 0 : 1;
+      if (pa !== pb) return pa - pb;
+    }
+    const oa = getEffectiveNodeOrder(a);
+    const ob = getEffectiveNodeOrder(b);
+    const cmp = desc ? (ob - oa) : (oa - ob);
+    if (cmp !== 0) return cmp;
+    return String(a.folder || a.rel_path).localeCompare(String(b.folder || b.rel_path));
+  });
+}
+
+function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
+  const active = currentItem && currentItem.rel_path === node.rel_path ? " active" : "";
+  const selTree = selectedTreePath === node.rel_path ? " selected-tree" : "";
+  const isCol = collapsedPaths.has(node.rel_path);
+  const chev = hasChildren
+    ? `<button type="button" class="tree-chev${isCol ? " collapsed" : ""}" data-chev-path="${esc(node.rel_path)}" title="展開／收合">▾</button>`
+    : `<span style="width:18px;flex-shrink:0;"></span>`;
+  const fallbackSvg = node.kind === "article" ? svgIcon("docIcon", "MD") : svgIcon("folderClosed", "DIR");
+  const thumb = node.cover_url
+    ? `<img class="tree-thumb" src="${esc(node.cover_url)}" alt="" />`
+    : `<div class="tree-thumb">${fallbackSvg}</div>`;
+  const badges = [];
+  const isStagedDel = stagedOps.has("del:" + node.rel_path);
+  const renOp = stagedOps.get("ren:" + node.rel_path);
+  if (isStagedDel) badges.push('<span class="mini del-tag">● 待刪除</span>');
+  else if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
+  if (renOp) badges.push(`<span class="mini ren-tag" title="套用時重新命名為 ${esc(renOp.payload.new_folder_name)}">● 待改名</span>`);
+  const effOrd = getEffectiveNodeOrder(node);
+  if (effOrd !== 999) badges.push(`<span class="mini">#${esc(effOrd)}</span>`);
+  if (node.group) { const gc = node.group_color || "#c4b5fd"; badges.push(`<span class="mini" style="color:${esc(gc)};border-color:${esc(gc)}88;background:${esc(gc)}1f;">${esc(node.group_title || node.group)}</span>`); }
+  if (node.pinned) badges.push(`<span class="mini" title="置頂">${svgIcon("pinSmall", "")}置頂</span>`);
+  if (node.hidden) badges.push('<span class="mini">隱藏</span>');
+  if (node.required_key) badges.push(`<span class="mini" title="${esc(node.required_key)}">${svgIcon("lockSm", "")} ${esc(node.required_key)}</span>`);
+  if (node.sensitive) badges.push(`<span class="mini" style="color:#fbbf24;border-color:rgba(245,158,11,0.45);" title="敏感警告">${svgIcon("warning", "")}敏感</span>`);
+  if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
+  const delCls = isStagedDel ? " staged-delete" : "";
+  const rowHtml = `
+    <div class="tree-row ${indentCls}${active}${selTree}${delCls}" data-open-path="${esc(node.rel_path)}" data-sort-bucket="${esc(sortBucket)}" draggable="true" role="button" tabindex="0" title="拖曳或按 ↑↓ 調整同層排序（僅修改 detail.json order）；雙擊開啟積木面板">
+      ${chev}${thumb}
+      <div class="tree-meta">
+        <div class="tree-title">${esc(node.title)}</div>
+        ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
+      </div>
+      <div class="tree-row-actions">
+        <div class="tree-act-col">
+          <button type="button" class="tree-dup-btn" data-dup-path="${esc(node.rel_path)}" title="以末位序號複製相同模板（加入暫存）">複製</button>
+          <button type="button" class="tree-del-btn" data-del-path="${esc(node.rel_path)}" title="${isStagedDel ? "取消暫存刪除" : "刪除項目（先加入暫存）"}">${isStagedDel ? "復原" : "刪除"}</button>
+        </div>
+        <div class="tree-move-col">
+          <button type="button" class="tree-move-btn" data-move-up="${esc(node.rel_path)}" title="與同層上一項交換順序（寫入 detail.json order）">↑</button>
+          <button type="button" class="tree-move-btn" data-move-down="${esc(node.rel_path)}" title="與同層下一項交換順序（寫入 detail.json order）">↓</button>
+        </div>
+      </div>
+    </div>`;
+  const stagedDups = Array.from(stagedOps.values()).filter(o => o.op === "duplicate" && o.rel_path === node.rel_path);
+  const dupRowsHtml = stagedDups.map(op => renderStagedOpRowHtml(op, indentCls)).join("");
+  return rowHtml + dupRowsHtml;
+}
+
+function renderStagedOpRowHtml(op, indentCls = "") {
+  const isAct = currentItem && currentItem.rel_path === op.id ? " active" : "";
+  const isDup = op.op === "duplicate";
+  const ico = svgIcon(op.kind === "article" ? "docIcon" : "folderClosed", "+");
+  const edited = stagedDrafts.has(op.id);
+  const draftDet = edited ? stagedDrafts.get(op.id)?.detail : null;
+  const displayTitle = (draftDet && draftDet.title) || op.title;
+  const displayOrder = (draftDet && draftDet.order !== undefined && draftDet.order !== null && draftDet.order !== "")
+    ? draftDet.order
+    : (op.defaultOrder ?? op.payload?.order);
+  const orderBadge = (displayOrder !== undefined && displayOrder !== null && displayOrder !== "")
+    ? `<span class="mini">#${esc(displayOrder)}</span>` : "";
+  return `
+    <div class="tree-row ${indentCls} staged-new${isAct}" data-open-staged="${esc(op.id)}" role="button" tabindex="0" title="點擊即可編輯此暫存項目（雙擊切換至積木面板）">
+      <span style="width:18px;flex-shrink:0;"></span>
+      <div class="tree-thumb">${ico}</div>
+      <div class="tree-meta">
+        <div class="tree-title">${esc(displayTitle)}</div>
+        <div class="tree-badges">
+          <span class="mini ${isDup ? "copy-tag" : "new-tag"}">● ${isDup ? "暫存複製" : "暫存新增"}${edited ? " · 已編輯" : ""}</span>${orderBadge}
+        </div>
+      </div>
+      <div class="tree-row-actions">
+        <button type="button" class="tree-del-btn" data-unstage-op="${esc(op.id)}" style="opacity:1;" title="移除此暫存項目">刪除</button>
+      </div>
+    </div>`;
+}
+
+function renderTree() {
+  if (!treeData) return;
+  const chunks = [];
+  const sortedCats = sortNodesLive(treeData.categories || [], { includePinned: false, desc: false });
+  for (const cat of sortedCats) {
+    const projBlocks = [];
+    const sortedProjs = sortNodesLive(cat.projects || [], { includePinned: true, desc: false });
+    for (const p of sortedProjs) {
+      const isArtDesc = String(p.default_sort || "").trim().toLowerCase() === "desc";
+      const sortedArts = sortNodesLive(p.articles || [], { includePinned: true, desc: isArtDesc, byGroup: true });
+      const arts = sortedArts.filter(matchesFilter);
+      const pCol = collapsedPaths.has(p.rel_path);
+      if (matchesFilter(p) || arts.length) {
+        const artHtml = arts.map((a) => {
+          const bKey = `art:${p.rel_path}:${a._group_rank ?? 9999}:${a.pinned ? 1 : 0}`;
+          return renderRowHtml(a, "indent-2", false, bKey);
+        }).join("");
+        const pBucket = `proj:${cat.rel_path}:${p.pinned ? 1 : 0}`;
+        projBlocks.push(
+          renderRowHtml(p, "indent-1", (p.articles || []).length > 0, pBucket) +
+          (artHtml ? `<div class="tree-children${pCol ? " collapsed" : ""}">${artHtml}</div>` : "")
+        );
+      }
+    }
+    if (activeFilter === "all" || projBlocks.length) {
+      const cCol = collapsedPaths.has(cat.rel_path);
+      chunks.push(
+        `<div class="tree-group">` +
+        renderRowHtml(cat, "", (cat.projects || []).length > 0, "cat:root") +
+        `<div class="tree-children${cCol ? " collapsed" : ""}">${projBlocks.join("")}</div>` +
+        `</div>`
+      );
+    }
+  }
+  const pendingCreates = Array.from(stagedOps.values()).filter(o => o.op === "create");
+  if (pendingCreates.length) {
+    chunks.push(`<div class="tree-group" style="margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);">` +
+      pendingCreates.map(op => renderStagedOpRowHtml(op, op.kind === "article" ? "indent-2" : (op.kind === "project" ? "indent-1" : ""))).join("") +
+      `</div>`);
+  }
+  $("treeContainer").innerHTML = chunks.join("") || '<div style="color:var(--muted);font-size:12px;">找不到符合條件的項目。</div>';
+}
+
+$("treeContainer").addEventListener("click", (e) => {
+  const chev = e.target.closest("[data-chev-path]");
+  if (chev) {
+    e.stopPropagation();
+    const p = chev.dataset.chevPath;
+    if (collapsedPaths.has(p)) collapsedPaths.delete(p); else collapsedPaths.add(p);
+    renderTree();
+    return;
+  }
+  const mvUp = e.target.closest("[data-move-up]");
+  if (mvUp) {
+    e.stopPropagation();
+    reorderSiblingNode(mvUp.dataset.moveUp, -1, false);
+    return;
+  }
+  const mvDn = e.target.closest("[data-move-down]");
+  if (mvDn) {
+    e.stopPropagation();
+    reorderSiblingNode(mvDn.dataset.moveDown, 1, false);
+    return;
+  }
+  const dup = e.target.closest("[data-dup-path]");
+  if (dup) {
+    e.stopPropagation();
+    duplicateTreeItem(dup.dataset.dupPath, dup);
+    return;
+  }
+  const delBtn = e.target.closest("[data-del-path]");
+  if (delBtn) {
+    e.stopPropagation();
+    requestDeleteTreeItem(delBtn.dataset.delPath);
+    return;
+  }
+  const unstageBtn = e.target.closest("[data-unstage-op]");
+  if (unstageBtn) {
+    e.stopPropagation();
+    const oid = unstageBtn.dataset.unstageOp;
+    stagedOps.delete(oid);
+    stagedDrafts.delete(oid);
+    if (currentItem && currentItem.rel_path === oid) currentItem = null;
+    updateStageButtons();
+    renderTree();
+    toast("已移除暫存項目");
+    return;
+  }
+  const stagedRow = e.target.closest("[data-open-staged]");
+  if (stagedRow) {
+    openStagedOp(stagedRow.dataset.openStaged, false);
+    return;
+  }
+  const row = e.target.closest("[data-open-path]");
+  if (row && row.dataset.openPath) {
+    const p = row.dataset.openPath;
+    if (selectedTreePath === p) {
+      selectedTreePath = "";
+      renderTree();
+    } else {
+      selectedTreePath = p;
+      selectItem(p, false);
+    }
+  }
+});
+
+let _dragTreePath = "";
+let _dragTreeBucket = "";
+$("treeContainer").addEventListener("dragstart", (e) => {
+  const row = e.target.closest(".tree-row[data-open-path]");
+  if (!row || !row.dataset.sortBucket) return;
+  _dragTreePath = row.dataset.openPath;
+  _dragTreeBucket = row.dataset.sortBucket;
+  row.classList.add("dragging");
+  e.dataTransfer.effectAllowed = "move";
+  try { e.dataTransfer.setData("text/plain", _dragTreePath); } catch {}
+});
+$("treeContainer").addEventListener("dragover", (e) => {
+  if (!_dragTreePath) return;
+  const row = e.target.closest(".tree-row[data-open-path]");
+  if (!row || row.dataset.sortBucket !== _dragTreeBucket || row.dataset.openPath === _dragTreePath) {
+    if (row && row.dataset.sortBucket !== _dragTreeBucket) e.dataTransfer.dropEffect = "none";
+    return;
+  }
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "move";
+  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
+  const rect = row.getBoundingClientRect();
+  const isAfter = (e.clientY - rect.top) > rect.height / 2;
+  row.classList.add(isAfter ? "drag-over-bottom" : "drag-over-top");
+});
+$("treeContainer").addEventListener("dragleave", (e) => {
+  const row = e.target.closest(".tree-row[data-open-path]");
+  if (row) row.classList.remove("drag-over-top", "drag-over-bottom");
+});
+$("treeContainer").addEventListener("drop", (e) => {
+  if (!_dragTreePath) return;
+  const row = e.target.closest(".tree-row[data-open-path]");
+  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "dragging"));
+  if (!row || row.dataset.sortBucket !== _dragTreeBucket || row.dataset.openPath === _dragTreePath) {
+    _dragTreePath = ""; _dragTreeBucket = "";
+    return;
+  }
+  e.preventDefault();
+  const rect = row.getBoundingClientRect();
+  const insertAfter = (e.clientY - rect.top) > rect.height / 2;
+  const srcPath = _dragTreePath;
+  const dstPath = row.dataset.openPath;
+  _dragTreePath = ""; _dragTreeBucket = "";
+  reorderSiblingNode(srcPath, { targetPath: dstPath, insertAfter }, true);
+});
+$("treeContainer").addEventListener("dragend", () => {
+  _dragTreePath = ""; _dragTreeBucket = "";
+  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "dragging"));
+});
+
+function _isDraftSameAsDisk(st) {
+  if (!st) return true;
+  return JSON.stringify(st.detail || {}) === JSON.stringify(st.origDetail || {}) && st.md === st.origMd;
+}
+
+function _applyOrderToDetail(detailObj, origDetailObj, relPath, newOrder) {
+  const folder = relPath.split("/").pop() || "";
+  const pm = parseFolderMetaJS(folder);
+  const origHadOrder = origDetailObj && Object.prototype.hasOwnProperty.call(origDetailObj, "order");
+  // 若原本 detail.json 沒寫 order 且目標序號剛好等於資料夾前綴，移除 order 以還原乾淨狀態
+  if (!origHadOrder && pm.hasPrefix && pm.order === newOrder) {
+    delete detailObj.order;
+  } else {
+    detailObj.order = newOrder;
+  }
+}
+
+function _snapshotDraftStateForPaths(paths) {
+  return paths.map((rp) => {
+    const st = stagedDrafts.get(rp);
+    return {
+      relPath: rp,
+      draft: st ? JSON.parse(JSON.stringify(st)) : null,
+    };
+  });
+}
+
+function _restoreBatchDraftSnapshot(entries) {
+  let touchedCurrent = false;
+  for (const e of entries) {
+    if (e.draft) {
+      stagedDrafts.set(e.relPath, JSON.parse(JSON.stringify(e.draft)));
+      saveLocalDraft(e.relPath, e.draft);
+    } else {
+      stagedDrafts.delete(e.relPath);
+      clearLocalDraft(e.relPath);
+    }
+    if (currentItem && !currentItem.is_staged_op && currentItem.rel_path === e.relPath) {
+      touchedCurrent = true;
+      draftDetail = e.draft
+        ? JSON.parse(JSON.stringify(e.draft.detail || {}))
+        : JSON.parse(JSON.stringify(currentItem.detail || {}));
+      lastSnapshot = snapshotStr();
+    }
+  }
+  if (touchedCurrent) {
+    populateEditor();
+    syncDirtyFromState();
+    if (isDirty) saveLocalDraft(); else clearLocalDraft();
+    pushPreview(-1, "已還原排序");
+  }
+  updateStageButtons();
+  updateUndoButtons();
+  renderTree();
+}
+
+async function stageNodeOrderChange(relPath, newOrder) {
+  if (currentItem && !currentItem.is_staged_op && currentItem.rel_path === relPath) {
+    const existing = stagedDrafts.get(relPath);
+    const origDet = existing ? existing.origDetail : (currentItem.detail || {});
+    _applyOrderToDetail(draftDetail, origDet, relPath, newOrder);
+    $("f_order").value = draftDetail.order ?? "";
+    syncDirtyFromState();
+    lastSnapshot = snapshotStr();
+    if (isDirty) saveLocalDraft(); else clearLocalDraft();
+    pushPreview(-1, `已調整排序：#${newOrder}`);
+    return;
+  }
+  let st = stagedDrafts.get(relPath);
+  if (!st) {
+    const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
+    if (!res.ok) throw new Error("讀取項目資料失敗");
+    const item = await res.json();
+    const det = JSON.parse(JSON.stringify(item.detail || {}));
+    st = {
+      title: det.title || relPath.split("/").pop(),
+      detail: det,
+      md: item.md_text,
+      origDetail: JSON.parse(JSON.stringify(item.detail || {})),
+      origMd: item.md_text,
+      autoCoverName: item.auto_cover_name || "",
+    };
+  }
+  _applyOrderToDetail(st.detail, st.origDetail, relPath, newOrder);
+  if (_isDraftSameAsDisk(st)) {
+    stagedDrafts.delete(relPath);
+    clearLocalDraft(relPath);
+  } else {
+    stagedDrafts.set(relPath, st);
+    saveLocalDraft(relPath, st);
+  }
+}
+
+async function reorderSiblingNode(relPath, targetOrDelta, isDrop = false) {
+  const info = findTreeNodeByPath(relPath);
+  if (!info) return;
+  let isDesc = false;
+  let bucket = [];
+  if (info.kind === "category") {
+    bucket = sortNodesLive(info.siblings, { includePinned: false, desc: false });
+  } else if (info.kind === "project") {
+    const samePin = info.siblings.filter((p) => Boolean(p.pinned) === Boolean(info.node.pinned));
+    bucket = sortNodesLive(samePin, { includePinned: true, desc: false });
+  } else {
+    isDesc = String(info.parentNode?.default_sort || "").trim().toLowerCase() === "desc";
+    const grpRank = info.node._group_rank ?? 9999;
+    const sameBucket = info.siblings.filter((a) => (a._group_rank ?? 9999) === grpRank && Boolean(a.pinned) === Boolean(info.node.pinned));
+    bucket = sortNodesLive(sameBucket, { includePinned: true, desc: isDesc, byGroup: true });
+  }
+  const fromIdx = bucket.findIndex((n) => n.rel_path === relPath);
+  if (fromIdx < 0 || bucket.length < 2) return;
+
+  let toIdx = fromIdx;
+  if (isDrop) {
+    const dstIdx = bucket.findIndex((n) => n.rel_path === targetOrDelta.targetPath);
+    if (dstIdx < 0) return;
+    toIdx = targetOrDelta.insertAfter ? dstIdx + 1 : dstIdx;
+    if (fromIdx < toIdx) toIdx--;
+  } else {
+    toIdx = fromIdx + targetOrDelta;
+  }
+  if (toIdx < 0 || toIdx >= bucket.length || toIdx === fromIdx) return;
+
+  let slots = bucket.map((n) => getEffectiveNodeOrder(n));
+  const hasTieOrUnordered = slots.some((v, idx) => idx > 0 && (isDesc ? v >= slots[idx - 1] : v <= slots[idx - 1])) || slots.some((v) => v === 999);
+  if (hasTieOrUnordered) {
+    slots = isDesc
+      ? bucket.map((_, idx) => bucket.length - idx)
+      : bucket.map((_, idx) => idx + 1);
+  }
+
+  const reordered = [...bucket];
+  const [moved] = reordered.splice(fromIdx, 1);
+  reordered.splice(toIdx, 0, moved);
+
+  const changes = [];
+  for (let i = 0; i < reordered.length; i++) {
+    const node = reordered[i];
+    const nextOrd = slots[i];
+    if (getEffectiveNodeOrder(node) !== nextOrd) {
+      changes.push({ relPath: node.rel_path, nextOrd });
+    }
+  }
+  if (!changes.length) return;
+
+  try {
+    commitHistory();
+    const affectedPaths = changes.map((c) => c.relPath);
+    const beforeSnap = _snapshotDraftStateForPaths(affectedPaths);
+    for (const c of changes) {
+      await stageNodeOrderChange(c.relPath, c.nextOrd);
+    }
+    const afterSnap = _snapshotDraftStateForPaths(affectedPaths);
+    undoStack.push({ __batchOrder: true, before: beforeSnap, after: afterSnap });
+    if (undoStack.length > MAX_HISTORY) undoStack.shift();
+    redoStack = [];
+    updateUndoButtons();
+    updateStageButtons();
+    renderTree();
+    toast(`已暫存排序調整（影響 ${changes.length} 筆，可 Ctrl+Z 完整復原）`);
+  } catch (err) {
+    toast(err.message || "調整排序失敗", true);
+  }
+}
+
+function findTreeNodeByPath(relPath) {
+  const cats = (treeData && treeData.categories) || [];
+  for (const c of cats) {
+    if (c.rel_path === relPath) return { node: c, kind: "category", parentRel: "", siblings: cats, projCount: (c.projects || []).length, artCount: (c.projects || []).reduce((n, p) => n + (p.articles || []).length, 0) };
+    const projs = c.projects || [];
+    for (const p of projs) {
+      if (p.rel_path === relPath) return { node: p, kind: "project", parentRel: c.rel_path, siblings: projs, projCount: 0, artCount: (p.articles || []).length };
+      const arts = p.articles || [];
+      for (const a of arts) {
+        if (a.rel_path === relPath) return { node: a, kind: "article", parentRel: p.rel_path, parentNode: p, siblings: arts, projCount: 0, artCount: 0 };
+      }
+    }
+  }
+  return null;
+}
+
+function getSiblingsInfo(kind, parentRel = "") {
+  let siblings = (treeData && treeData.categories) || [];
+  if (kind === "project") {
+    const c = siblings.find((x) => x.rel_path === parentRel);
+    siblings = (c && c.projects) || [];
+  } else if (kind === "article") {
+    for (const c of siblings) {
+      const p = (c.projects || []).find((x) => x.rel_path === parentRel);
+      if (p) { siblings = p.articles || []; break; }
+    }
+  }
+  return { kind, parentRel, siblings };
+}
+
+function getNextSiblingOrder(info) {
+  let maxOrd = 0;
+  const pushOrd = (val) => {
+    if (val === undefined || val === null || val === "" || typeof val === "boolean") return;
+    const n = Number(val);
+    if (Number.isFinite(n) && n !== 999 && n > maxOrd) maxOrd = Math.floor(n);
+  };
+  if (info && Array.isArray(info.siblings)) {
+    for (const sib of info.siblings) pushOrd(sib.order);
+  }
+  const parentRel = info ? (info.parentRel || "") : "";
+  const kind = info ? info.kind : "";
+  for (const op of stagedOps.values()) {
+    if (op.op !== "duplicate" && op.op !== "create") continue;
+    if (kind && op.kind !== kind) continue;
+    const opParent = op.parent_rel !== undefined ? op.parent_rel : (op.payload && op.payload.parent_rel) || "";
+    if (opParent !== parentRel) continue;
+    const draftOrd = stagedDrafts.get(op.id)?.detail?.order;
+    pushOrd(draftOrd !== undefined ? draftOrd : (op.defaultOrder ?? op.payload?.order));
+  }
+  return maxOrd + 1;
+}
+
+function duplicateTreeItem(relPath) {
+  if (!relPath) return;
+  const info = findTreeNodeByPath(relPath);
+  const title = info ? info.node.title : relPath.split("/").pop();
+  const kind = info ? info.kind : "article";
+  const parentRel = info ? (info.parentRel || "") : "";
+  const nextOrder = getNextSiblingOrder(info);
+  const srcFolder = relPath.split("/").pop() || "item";
+  const srcMeta = parseFolderMetaJS(srcFolder);
+  const defaultFolderName = `${formatOrderPrefix(nextOrder)}_${srcMeta.slug}_copy`;
+  const opId = `dup:${relPath}:${Date.now()}`;
+  stagedOps.set(opId, {
+    id: opId,
+    op: "duplicate",
+    kind,
+    parent_rel: parentRel,
+    defaultOrder: nextOrder,
+    customFolderName: defaultFolderName,
+    rel_path: relPath,
+    title: `${title} (複製)`,
+    payload: { rel_path: relPath, folder_name_override: defaultFolderName },
+    summary: `以末位前綴 ${defaultFolderName} 複製「${title}」（${kind === "article" ? "含 detail.json 與 Markdown 模板" : "複製 detail.json 與內容／積木，不附帶內部子項目"}）`,
+  });
+  selectedTreePath = "";
+  updateStageButtons();
+  renderTree();
+  openStagedOp(opId, false).then(() => {
+    const rowEl = document.querySelector(`[data-open-staged="${CSS.escape(opId)}"]`);
+    if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  });
+  toast(`已暫存複製「${title}」（序號 #${nextOrder}），已切換至複製項目`);
+}
+
+function requestDeleteTreeItem(relPath) {
+  if (!relPath) return;
+  const delKey = "del:" + relPath;
+  if (stagedOps.has(delKey)) {
+    stagedOps.delete(delKey);
+    updateStageButtons();
+    renderTree();
+    toast("已取消暫存刪除");
+    return;
+  }
+  const info = findTreeNodeByPath(relPath);
+  pendingDeleteNode = { relPath, info };
+  const title = info ? info.node.title : relPath;
+  const kindLabel = info ? ({ category: "分類", project: "專案", article: "文章" }[info.kind] || info.kind) : "項目";
+  $("deleteItemDesc").textContent = `確定要刪除${kindLabel}「${title}」嗎？`;
+  $("deleteItemPath").textContent = relPath;
+  let impact = "將連同該目錄內的檔案一併移除（套用前系統會先自動 ZIP 備份）。";
+  if (info && info.kind === "category") impact = `影響範圍：包含 ${info.projCount} 個專案、${info.artCount} 篇文章（套用前將自動 ZIP 備份）。`;
+  else if (info && info.kind === "project") impact = `影響範圍：包含 ${info.artCount} 篇文章（套用前將自動 ZIP 備份）。`;
+  $("deleteItemImpact").textContent = impact;
+  $("deleteItemModal").classList.add("open");
+}
+
+$("cancelDeleteBtn").addEventListener("click", () => {
+  pendingDeleteNode = null;
+  $("deleteItemModal").classList.remove("open");
+});
+$("deleteItemModal").addEventListener("click", (e) => {
+  if (e.target.id === "deleteItemModal") { pendingDeleteNode = null; $("deleteItemModal").classList.remove("open"); }
+});
+$("confirmDeleteBtn").addEventListener("click", () => {
+  if (!pendingDeleteNode) return;
+  const { relPath, info } = pendingDeleteNode;
+  const title = info ? info.node.title : relPath;
+  const kind = info ? info.kind : "article";
+  const delKey = "del:" + relPath;
+  stagedOps.set(delKey, {
+    id: delKey,
+    op: "delete",
+    kind,
+    rel_path: relPath,
+    title,
+    payload: { rel_path: relPath },
+    summary: `刪除 ${kind} 目錄「${relPath}」（正式套用前自動壓縮備份至 .backups/）`,
+  });
+  pendingDeleteNode = null;
+  $("deleteItemModal").classList.remove("open");
+  updateStageButtons();
+  renderTree();
+  toast(`已將「${title}」加入暫存刪除`);
+});
+
+$("treeContainer").addEventListener("dblclick", (e) => {
+  if (e.target.closest(".tree-row-actions") || e.target.closest("[data-chev-path]")) return;
+  const stagedRow = e.target.closest("[data-open-staged]");
+  if (stagedRow && stagedRow.dataset.openStaged) {
+    openStagedOp(stagedRow.dataset.openStaged, true);
+    return;
+  }
+  const row = e.target.closest("[data-open-path]");
+  if (row && row.dataset.openPath) {
+    selectedTreePath = row.dataset.openPath;
+    selectItem(row.dataset.openPath, true);
+  }
+});
+
+/* ---- Sensitive, Tags, Keys, Media ---- */
+function normalizeSensitiveMap(raw) {
+  if (!raw) return {};
+  if (typeof raw === "object" && !Array.isArray(raw)) {
+    const out = {};
+    for (const [k, v] of Object.entries(raw)) if (v !== false) out[k.trim().toUpperCase()] = v;
+    return out;
+  }
+  if (Array.isArray(raw)) {
+    const out = {};
+    raw.forEach((v) => { if (String(v).trim()) out[String(v).trim().toUpperCase()] = true; });
+    return out;
+  }
+  if (raw === true) return { DEFAULT: true };
+  const out = {};
+  String(raw).split(/[,+&]|\|\|/).forEach((v) => { if (v.trim()) out[v.trim().toUpperCase()] = true; });
+  return out;
+}
+function writeSensitiveMap(mapObj) {
+  if (!Object.keys(mapObj).length) delete draftDetail.sensitive;
+  else draftDetail.sensitive = mapObj;
+  renderSensitiveList(); markChanged(-1, "已更新敏感規則");
+}
+function parseSensitiveBypass(raw) {
+  const s = String(raw ?? "").trim();
+  if (!s) return true;
+  if (s.includes(",") && !s.includes("&&") && !s.includes("||")) {
+    const arr = s.split(",").map((x) => x.trim()).filter(Boolean);
+    return arr.length > 1 ? arr : (arr[0] || true);
+  }
+  return s;
+}
+function formatSensitiveBypass(v) {
+  if (v === true || v === null || v === undefined) return "";
+  if (Array.isArray(v)) return v.join(", ");
+  return String(v);
+}
+function buildSensitiveBypassOptions(currentSel) {
+  const keys = collectKnownKeys();
+  const opts = [`<option value="" ${currentSel === "" ? "selected" : ""}>一律警告（無略過條件）</option>`];
+  for (const k of keys) {
+    opts.push(`<option value="${esc(k)}" ${currentSel === k ? "selected" : ""}>金鑰：${esc(k)}</option>`);
+  }
+  opts.push(`<option value="__CUSTOM__" ${currentSel === "__CUSTOM__" ? "selected" : ""}>自訂條件...</option>`);
+  return opts.join("");
+}
+function syncSensBypassAddUI() {
+  const sel = $("sensBypassSelect");
+  const inp = $("sensBypassInput");
+  if (!sel || !inp) return;
+  const cur = sel.value || "";
+  sel.innerHTML = buildSensitiveBypassOptions(cur);
+  const isCustom = sel.value === "__CUSTOM__";
+  inp.style.display = isCustom ? "block" : "none";
+  if (!isCustom) inp.value = "";
+}
+function renderSensitiveList() {
+  const keys = collectKnownKeys();
+  const entries = Object.entries(normalizeSensitiveMap(draftDetail.sensitive));
+  $("sensList").innerHTML = entries.map(([k, v]) => {
+    const formatted = formatSensitiveBypass(v);
+    const selVal = !formatted ? "" : (keys.includes(formatted) ? formatted : "__CUSTOM__");
+    const isCustom = selVal === "__CUSTOM__";
+    return `
+    <div class="sens-row" style="flex-wrap:wrap;">
+      <strong style="color:#fbbf24;min-width:74px;">${svgIcon("warning", "")} ${esc(k)}</strong>
+      <select class="sel" data-edit-sens-sel="${esc(k)}" style="min-width:145px;padding:4px 8px;font-size:11.5px;">${buildSensitiveBypassOptions(selVal)}</select>
+      <input class="inp" list="knownKeysList" data-edit-sens-custom="${esc(k)}" value="${esc(isCustom ? formatted : "")}" placeholder="自訂金鑰（逗號=OR 或 && / ||）" style="flex:1;min-width:140px;padding:4px 8px;font-size:11.5px;display:${isCustom ? "block" : "none"};" />
+      <button type="button" class="btn small danger" data-del-sens="${esc(k)}">刪除</button>
+    </div>`;
+  }).join("") || '<div style="font-size:11.5px;color:var(--muted);">未設定敏感頁面警告</div>';
+  $("sensList").querySelectorAll("[data-edit-sens-sel]").forEach((sel) => {
+    sel.addEventListener("change", () => {
+      const k = sel.dataset.editSensSel;
+      const customInp = $("sensList").querySelector(`[data-edit-sens-custom="${CSS.escape(k)}"]`);
+      if (sel.value === "__CUSTOM__") {
+        if (customInp) { customInp.style.display = "block"; customInp.focus(); }
+        return;
+      }
+      if (customInp) { customInp.style.display = "none"; customInp.value = ""; }
+      const m = normalizeSensitiveMap(draftDetail.sensitive);
+      m[k] = parseSensitiveBypass(sel.value);
+      writeSensitiveMap(m);
+    });
+  });
+  $("sensList").querySelectorAll("[data-edit-sens-custom]").forEach((inp) => {
+    inp.addEventListener("change", () => {
+      const m = normalizeSensitiveMap(draftDetail.sensitive);
+      m[inp.dataset.editSensCustom] = parseSensitiveBypass(inp.value);
+      writeSensitiveMap(m);
+    });
+  });
+  $("sensList").querySelectorAll("[data-del-sens]").forEach((b) => {
+    b.addEventListener("click", () => {
+      const m = normalizeSensitiveMap(draftDetail.sensitive);
+      delete m[b.dataset.delSens];
+      writeSensitiveMap(m);
+    });
+  });
+  syncSensBypassAddUI();
+}
+
+function populateMetadataDropdowns() {
+  if (treeData) {
+    const tvi = treeData.tool_version_info || window.AZU_VERSION;
+    if (tvi && tvi.version) {
+      $("siteVersionPill").textContent = tvi.version;
+      $("siteVersionPill").title = `Content Studio 版本：${tvi.version}｜主站版號：${treeData.site_version || tvi.site_version || "-"}（${tvi.status}）`;
+    } else if (treeData.site_version) {
+      $("siteVersionPill").textContent = treeData.site_version;
+    }
+  }
+  const tags = Object.keys((treeData && treeData.status_tags) || {});
+  $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("") + '<option value="__CUSTOM__">自訂標籤...</option>';
+  syncTagInputState();
+  const keys = (treeData && treeData.known_keys) || [];
+  $("knownKeysList").innerHTML = keys.map((k) => `<option value="${esc(k)}"></option>`).join("");
+  const sensTpls = (treeData && treeData.sensitive_templates) || ["DEFAULT"];
+  $("sensSelect").innerHTML = sensTpls.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  renderPreviewKeyCheckboxes();
+}
+
+function collectKnownKeys() {
+  const keys = new Set((treeData && treeData.known_keys) || []);
+  const scanText = (txt) => {
+    if (typeof txt !== "string") return;
+    for (const m of txt.matchAll(/(?:::secret|::stealth|!!|\?\?)\[([^\]]+)\]/gi)) {
+      if (m[1].trim()) keys.add(m[1].trim());
+    }
+  };
+  if (draftDetail) {
+    const rk = draftDetail.required_key || draftDetail.key;
+    if (rk) String(rk).split(/\|\||[+&]/).forEach((k) => { if (k.trim()) keys.add(k.trim()); });
+    scanText(draftDetail.title);
+    scanText(draftDetail.description);
+  }
+  scanText(draftMd);
+  return Array.from(keys).sort();
+}
+
+function renderPreviewKeyCheckboxes() {
+  const arr = collectKnownKeys();
+  $("pvKeyChecks").innerHTML = arr.map((k) =>
+    `<label class="toggle" style="padding:2px 7px;font-size:11px;"><input type="checkbox" data-pv-key="${esc(k)}" ${unlockedCustomKeys.has(k) ? "checked" : ""}/> ${svgIcon("lockSm", "")} ${esc(k)}</label>`
+  ).join("") || '<span style="font-size:11px;color:var(--muted);">目前無偵測到金鑰</span>';
+  $("pvKeyChecks").querySelectorAll("[data-pv-key]").forEach((cb) => {
+    cb.addEventListener("change", () => {
+      if (cb.checked) unlockedCustomKeys.add(cb.dataset.pvKey);
+      else unlockedCustomKeys.delete(cb.dataset.pvKey);
+      pushPreview(-1, `金鑰預覽：${cb.dataset.pvKey}`);
+    });
+  });
+}
+
+function syncTagInputState() {
+  const val = $("tagSelect").value;
+  const isCustom = val === "__CUSTOM__";
+  const expList = (treeData && treeData.expirable_tags) || [];
+  const canDate = !isCustom && expList.includes(val);
+  $("tagCustomInput").style.display = isCustom ? "block" : "none";
+  $("tagDateInput").disabled = !canDate;
+  $("tagDateInput").placeholder = canDate ? "到期日 YYYY-MM-DD" : "此標籤不支援日期";
+  if (!canDate) $("tagDateInput").value = "";
+  $("addTagBtn").textContent = selectedTagIdx >= 0 ? "✓ 更新標籤" : "+ 新增標籤";
+}
+
+function renderTagPills() {
+  const tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+  if (selectedTagIdx >= tags.length) selectedTagIdx = -1;
+  const flagKeys = getMetaFlagKeys();
+  const activeFlagPills = [];
+  const activeFlagBases = new Set();
+  flagKeys.forEach((fk) => {
+    const val = draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()];
+    if (!val) return;
+    const upper = String(fk).toUpperCase();
+    const dt = typeof val === "string" ? val.trim() : "";
+    activeFlagBases.add(upper);
+    activeFlagPills.push({ fk, label: dt ? `${upper}:${dt}` : upper, base: upper, dt });
+  });
+  const flagHtml = activeFlagPills.map((fp) => `
+    <span class="tag-pill" style="background:${tagColor(fp.label)}" data-sel-flag="${esc(fp.fk)}" title="獨立狀態旗標（寫入頂層 ${esc(fp.fk)} 欄位，點此可修改日期或點 × 關閉）">
+      ${esc(fp.label)} <button type="button" data-del-flag="${esc(fp.fk)}">×</button>
+    </span>`).join("");
+  const customHtml = tags.map((t, i) => {
+    const base = String(t).split(":")[0].trim().toUpperCase();
+    if (activeFlagBases.has(base)) return "";
+    return `
+    <span class="tag-pill${i === selectedTagIdx ? " selected-pill" : ""}" style="background:${tagColor(t)}" data-sel-tag="${i}" title="點擊選取並在下方修改">
+      ${esc(t)} <button type="button" data-del-tag="${i}">×</button>
+    </span>`;
+  }).join("");
+  $("tagPills").innerHTML = (flagHtml + customHtml) || '<span style="font-size:11.5px;color:var(--muted);">尚未設定狀態標籤</span>';
+  $("tagPills").querySelectorAll("[data-del-flag]").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const fk = b.dataset.delFlag;
+      applyMetaFlagValue(fk, false, `已移除狀態旗標 ${fk}`);
+      renderMetaFlagTags();
+    });
+  });
+  const fillTagEditorInputs = (raw, base, dt) => {
+    const knownTags = Object.keys((treeData && treeData.status_tags) || {});
+    if (knownTags.includes(base)) {
+      $("tagSelect").value = base;
+      $("tagCustomInput").value = "";
+    } else {
+      $("tagSelect").value = "__CUSTOM__";
+      $("tagCustomInput").value = raw;
+    }
+    syncTagInputState();
+    if (!$("tagDateInput").disabled) $("tagDateInput").value = dt;
+  };
+  $("tagPills").querySelectorAll("[data-sel-flag]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const fp = activeFlagPills.find((x) => x.fk === pill.dataset.selFlag);
+      if (!fp) return;
+      selectedTagIdx = -1;
+      fillTagEditorInputs(fp.label, fp.base, fp.dt);
+      renderTagPills();
+    });
+  });
+  $("tagPills").querySelectorAll("[data-del-tag]").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const di = Number(b.dataset.delTag);
+      const removedTag = draftDetail.tags[di];
+      draftDetail.tags.splice(di, 1);
+      if (!draftDetail.tags.length) delete draftDetail.tags;
+      if (selectedTagIdx === di) selectedTagIdx = -1;
+      else if (selectedTagIdx > di) selectedTagIdx--;
+      clearFlagForRemovedTag(removedTag);
+      renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
+    });
+  });
+  $("tagPills").querySelectorAll("[data-sel-tag]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const idx = Number(pill.dataset.selTag);
+      if (selectedTagIdx === idx) {
+        selectedTagIdx = -1;
+        $("tagCustomInput").value = ""; $("tagDateInput").value = "";
+      } else {
+        selectedTagIdx = idx;
+        const raw = String(tags[idx] || "");
+        const colon = raw.indexOf(":");
+        fillTagEditorInputs(raw, colon >= 0 ? raw.slice(0, colon) : raw, colon >= 0 ? raw.slice(colon + 1) : "");
+      }
+      renderTagPills(); syncTagInputState();
+    });
+  });
+}
+
+function renderMediaGrid() {
+  const media = (currentItem && currentItem.media) || [];
+  $("mediaCountPill").textContent = `${media.length} 張`;
+  $("mediaGrid").innerHTML = media.map((m) => {
+    const isSel = (draftDetail.cover || "") === m.webp_name || (draftDetail.cover || "") === m.name;
+    const badge = m.is_ori
+      ? '<span class="media-badge ori">ORI 原圖</span>'
+      : (m.pending_webp ? '<span class="media-badge">待轉 WebP</span>' : '');
+    return `
+      <div class="media-card${isSel ? " selected" : ""}${m.is_ori ? " is-ori" : ""}" data-media-webp="${esc(m.webp_name)}" data-media-ori="${m.is_ori ? "1" : "0"}">
+        ${badge}
+        <button type="button" class="media-del" title="刪除圖片" data-del-media="${esc(m.name)}" data-del-ori="${m.is_ori ? "1" : "0"}">×</button>
+        <img src="${esc(m.url)}" alt="" loading="lazy" />
+        <div class="media-cap" title="${esc(m.name)}">${esc(m.name)}</div>
+      </div>`;
+  }).join("") || '<div style="font-size:12px;color:var(--muted);">此資料夾內目前沒有圖片。</div>';
+
+  $("mediaGrid").querySelectorAll(".media-card").forEach((card) => {
+    card.addEventListener("click", () => {
+      if (card.dataset.mediaOri === "1") { toast("含 _ori 的原圖受保護，不可設為公開封面", true); return; }
+      draftDetail.cover = card.dataset.mediaWebp;
+      $("f_cover").value = card.dataset.mediaWebp;
+      renderMediaGrid(); markChanged(-1, "已更換封面圖片");
+    });
+  });
+  $("mediaGrid").querySelectorAll("[data-del-media]").forEach((btn) => {
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const fname = btn.dataset.delMedia;
+      const warn = btn.dataset.delOri === "1" ? "警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
+      if (!confirm(warn + fname + " 嗎？")) return;
+      try {
+        const data = await apiPost("/api/media/delete", { rel_path: currentItem.rel_path, filename: fname });
+        currentItem.media = data.item.media; treeData = data.tree;
+        renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已刪除圖片");
+        toast("已刪除 " + fname);
+      } catch (err) { toast(err.message, true); }
+    });
+  });
+}
+
+async function handleUploadFiles(fileList) {
+  if (!currentItem || !fileList || !fileList.length) return;
+  const asOri = $("uploadAsOri").checked;
+  for (const file of Array.from(fileList)) {
+    try {
+      const b64 = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = reject;
+        fr.readAsDataURL(file);
+      });
+      const data = await apiPost("/api/media/upload", {
+        rel_path: currentItem.rel_path, filename: file.name, data_b64: b64, as_ori: asOri,
+      });
+      currentItem.media = data.item.media; treeData = data.tree;
+      toast("已加入圖片：" + data.filename);
+    } catch (err) { toast(err.message, true); }
+  }
+  renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已上傳新圖片");
+}
+
+/* ---- Editor Population & Preview Sync ---- */
+function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
+  if (newTree) treeData = newTree;
+  currentItem = item;
+  foldedBlockIndices.clear();
+  textBlockUiState.clear();
+  selectedBlockIdx = -1;
+  // Establish disk baseline first, then restore any staged edits for this item!
+  draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
+  draftMd = item.md_text;
+  resetHistory();
+  const staged = stagedDrafts.get(item.rel_path);
+  if (staged) {
+    draftDetail = JSON.parse(JSON.stringify(staged.detail));
+    draftMd = staged.md;
+    lastSnapshot = snapshotStr();
+    isDirty = (lastSnapshot !== savedSnapshot);
+  } else {
+    isDirty = false;
+  }
+  updateStageButtons();
+  if (newTree) populateMetadataDropdowns();
+  populateEditor();
+  renderTree();
+  pushPreview();
+  if (autoOpenPalette && (item.md_text !== null || item.kind === "project")) {
+    if (sidebarCollapsed) setSidebarCollapsed(false);
+    setSidebarMode("palette");
+  }
+}
+
+function populateEditor() {
+  if (!currentItem || !draftDetail) return;
+  $("editorEmpty").style.display = "none";
+  $("editorBody").style.display = "block";
+  const _segs = String(currentItem.rel_path || "").split("/").filter((s) => s && s !== "projects" && s !== "articles");
+  const _shortPath = _segs.length > 2 ? "…/" + _segs.slice(-2).join("/") : _segs.join("/");
+  $("activePathPill").textContent = _shortPath || currentItem.rel_path;
+  $("activePathPill").title = currentItem.rel_path;
+  $("kindPill").textContent = currentItem.kind;
+
+  $("f_title").value = draftDetail.title ?? "";
+  $("f_order").value = draftDetail.order ?? "";
+  const curOrigFolder = currentItem.is_staged_op
+    ? (stagedOps.get(currentItem.rel_path)?.customFolderName || currentItem.folder_name || "")
+    : (currentItem.rel_path.split("/").pop() || "");
+  const curRenOp = !currentItem.is_staged_op ? stagedOps.get("ren:" + currentItem.rel_path) : null;
+  const curFolderVal = curRenOp ? curRenOp.payload.new_folder_name : curOrigFolder;
+  $("f_folder_name").value = curFolderVal;
+  updateFolderAndOrderHints(curFolderVal, Boolean(curRenOp));
+  $("f_desc").value = draftDetail.description ?? "";
+  $("f_date").value = draftDetail.date ?? "";
+  $("f_version").value = draftDetail.version ?? "";
+  const grpWrap = $("f_group_wrap");
+  const grpSel = $("f_group");
+  const availGrps = currentItem.available_groups || {};
+  const grpKeys = Object.keys(availGrps);
+  if (currentItem.kind === "article" && (grpKeys.length || draftDetail.group)) {
+    grpWrap.style.display = "flex";
+    const defG = currentItem.default_group;
+    const defTitle = defG && availGrps[defG] ? (availGrps[defG].title || defG) : "";
+    const opts = [defG ? `<option value="">-- 沿用專案預設 (${esc(defTitle)}) --</option>` : '<option value="">-- 未指定群組 --</option>'];
+    grpKeys.forEach((gk) => {
+      const g = availGrps[gk] || {};
+      opts.push(`<option value="${esc(gk)}">${esc(g.title || gk)} (${esc(gk)})</option>`);
+    });
+    if (draftDetail.group && !availGrps[draftDetail.group]) {
+      opts.push(`<option value="${esc(draftDetail.group)}">${esc(draftDetail.group)} (未定義)</option>`);
+    }
+    grpSel.innerHTML = opts.join("");
+    grpSel.value = draftDetail.group || "";
+  } else {
+    grpWrap.style.display = "none";
+  }
+  $("f_meta").value = draftDetail.meta ?? "";
+  $("f_link").value = draftDetail.link ?? "";
+  $("f_hide_link_wrap").style.display = currentItem.kind === "project" ? "inline-flex" : "none";
+  $("f_hide_link").checked = Boolean(draftDetail.hide_link);
+  $("f_cover").value = draftDetail.cover ?? "";
+  $("f_cover").placeholder = currentItem.auto_cover_name ? `自動偵測：${currentItem.auto_cover_name}（留空沿用）` : "cover.webp";
+  $("f_watermark_wrap").style.display = currentItem.kind === "category" ? "flex" : "none";
+  $("f_watermark_url").value = draftDetail.watermark_url ?? "";
+  $("f_github_wrap").style.display = currentItem.kind === "project" ? "flex" : "none";
+  syncGithubControlsFromDraft();
+  $("f_lang").value = draftDetail.lang ?? "";
+  $("f_min_sys").value = draftDetail.min_sys_version ?? "";
+  $("f_default_sort_wrap").style.display = (currentItem.kind === "project" || currentItem.kind === "category") ? "flex" : "none";
+  $("f_default_sort").value = draftDetail.default_sort ?? "";
+  $("f_key").value = draftDetail.required_key ?? "";
+  $("f_lock_mode").value = draftDetail.lock_mode ?? "";
+  const rawGrant = draftDetail.key;
+  $("f_grant_key").value = Array.isArray(rawGrant) ? rawGrant.join(", ") : (rawGrant ?? "");
+  const pVal = draftDetail.pinned;
+  $("f_pinned").checked = Boolean(pVal);
+  $("f_pinned_date").disabled = !pVal;
+  $("f_pinned_date").value = typeof pVal === "string" ? pVal : "";
+  const hVal = draftDetail.hidden;
+  $("f_hidden").checked = Boolean(hVal);
+  $("f_hidden_date").disabled = !hVal;
+  $("f_hidden_date").value = typeof hVal === "string" ? hVal : "";
+  $("f_skip_exp").checked = Boolean(draftDetail.skip_expiration_reminders);
+  renderMetaFlagTags();
+  selectedTagIdx = -1;
+
+  renderTagPills();
+  renderSensitiveList();
+  renderMediaGrid();
+  renderPreviewKeyCheckboxes();
+  renderProjectGroupsEditor();
+  renderPalette();
+
+  const hasMd = currentItem.md_text !== null;
+  $("mdSection").style.display = hasMd ? "block" : "none";
+  if (hasMd) {
+    $("mdFileTitle").textContent = `文章積木編輯區（${currentItem.md_name}）`;
+    $("f_md").value = draftMd ?? "";
+    setMdMode(mdEditorMode);
+    checkDeprecatedSyntax();
+  }
+
+  const backups = currentItem.backups || [];
+  $("backupSelect").innerHTML = `<option value="">備份 (${backups.length})</option>` +
+    backups.map((b) => `<option value="${esc(b.name)}">${esc(b.modified)}</option>`).join("");
+  $("restoreBtn").disabled = backups.length === 0;
+}
+
+function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
+  if (!previewReady || !currentItem || !draftDetail) return;
+  const frame = $("previewFrame");
+  if (!frame || !frame.contentWindow) return;
+  const previewMdText = (typeof draftMd === "string" && mdEditorMode === "blocks")
+    ? serializeBlocksToMd(parsedBlocks, true)
+    : draftMd;
+  frame.contentWindow.postMessage({
+    type: "render-preview",
+    theme: previewTheme,
+    pwaMode: previewPwaMode,
+    restoreScrollY: pendingRestoreScrollY,
+    keyMode: $("pvKeyMode").value,
+    unlockedKeys: Array.from(unlockedCustomKeys),
+    relPath: currentItem.rel_path,
+    folder: currentItem.folder,
+    detail: draftDetail,
+    autoCoverName: currentItem.auto_cover_name || "",
+    mdText: draftMd,
+    previewMdText,
+    activeBlockIdx,
+    activeActionLabel,
+    statusTags: (treeData && treeData.status_tags) || {}, metadataFlagTags: (treeData && treeData.metadata_flag_tags) || ["new", "updated", "wip", "archived"],
+  }, window.location.origin);
+  pendingRestoreScrollY = 0;
+}
+
+window.addEventListener("message", async (ev) => {
+  if (ev.origin === window.location.origin && ev.data && ev.data.type === "preview-ready") {
+    previewReady = true;
+    pushPreview();
+    if (pvInspectOn) {
+      $("previewFrame").contentWindow.postMessage({ type: "set-inspect-mode", enabled: true }, window.location.origin);
+    }
+  } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "select-block") {
+    const idx = Number(ev.data.blockIdx);
+    if (!Number.isNaN(idx) && idx >= 0) {
+      if (mdEditorMode !== "blocks") setMdMode("blocks");
+      $("mdSection").classList.remove("collapsed");
+      selectVisualBlock(idx, true, false);
+      toast(`已跳轉並選取積木 #${idx + 1}`);
+    }
+  } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "select-group") {
+    const gid = String(ev.data.groupId || "");
+    if (gid && currentItem && currentItem.kind === "project") {
+      $("projectGroupsSection").classList.remove("collapsed");
+      collapsedProjGroups.delete(gid);
+      selectProjectGroupBlock(gid, true, false);
+      toast(`已跳轉並選取專案群組：${gid}`);
+    }
+  } else if (ev.data && ev.data.type === "azu-reconnected") {
+    await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
+  }
+});
+window.addEventListener("azu:reconnected", async () => {
+  await refreshSessionToken(); toast("已重新連線至本機服務，原有編輯進度已保留");
+});
+
+async function fetchTree(retry = 1) {
+  try {
+    const res = await fetch("/api/tree", { cache: "no-store" });
+    if (!res.ok) {
+      const errBody = await res.json().catch(() => ({}));
+      throw new Error(errBody.error || `載入目錄失敗 (HTTP ${res.status})`);
+    }
+    treeData = await res.json();
+    populateMetadataDropdowns();
+    renderTree();
+  } catch (err) {
+    if (retry > 0) {
+      await new Promise((r) => setTimeout(r, 450));
+      return fetchTree(retry - 1);
+    }
+    $("treeContainer").innerHTML = `<div style="color:#f87171;font-size:12px;">目錄載入錯誤：${esc(err.message)}</div>`;
+    toast(err.message, true);
+  }
+}
+
+async function selectItem(relPath, jumpToPalette = false) {
+  commitHistory();
+  try {
+    const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
+    const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
+    if (!res.ok) throw new Error(data.error || "載入失敗");
+    applyLoadedItem(data, null, jumpToPalette);
+  } catch (err) { toast(err.message, true); }
+}
+
+function setFieldVal(key, val, isNum = false) {
+  if (val === "" || val === null || val === undefined) delete draftDetail[key];
+  else draftDetail[key] = isNum ? Number(val) : val;
+  markChanged(-1, `已更新：${key}`);
+}
+
+function updateFolderAndOrderHints(folderName, isRenameStaged = false) {
+  const pm = parseFolderMetaJS(folderName);
+  const orderEl = $("f_order");
+  if (orderEl) {
+    orderEl.placeholder = pm.hasPrefix ? `跟隨資料夾：${pm.order}` : "未指定 (999)";
+  }
+  const hintEl = $("f_folder_hint");
+  if (hintEl) {
+    const base = pm.hasPrefix
+      ? `解析前綴 #${pm.order} · 識別名 ${pm.slug}`
+      : `無序號前綴 · 預設排序 999`;
+    hintEl.textContent = isRenameStaged ? `${base}（待改名）` : base;
+    hintEl.style.color = isRenameStaged ? "#fbbf24" : "var(--muted)";
+  }
+}
+
+$("f_folder_name").addEventListener("input", () => {
+  if (!currentItem) return;
+  const raw = $("f_folder_name").value.trim();
+  const pm = parseFolderMetaJS(raw);
+  if (currentItem.is_staged_op) {
+    const op = stagedOps.get(currentItem.rel_path);
+    if (op) {
+      op.customFolderName = raw;
+      op.defaultOrder = pm.hasPrefix ? pm.order : undefined;
+      if (op.op === "duplicate") {
+        op.payload = { ...op.payload, folder_name_override: raw };
+      } else if (op.op === "create") {
+        op.payload = { ...op.payload, folder_slug: raw, exact_folder_name: true };
+      }
+      updateFolderAndOrderHints(raw, false);
+      renderTree();
+    }
+    return;
+  }
+  const origFolder = currentItem.rel_path.split("/").pop() || "";
+  const renKey = "ren:" + currentItem.rel_path;
+  if (!raw || raw === origFolder) {
+    stagedOps.delete(renKey);
+    updateFolderAndOrderHints(origFolder, false);
+  } else {
+    stagedOps.set(renKey, {
+      id: renKey,
+      op: "rename",
+      kind: currentItem.kind,
+      rel_path: currentItem.rel_path,
+      title: `${origFolder} → ${raw}`,
+      payload: { rel_path: currentItem.rel_path, new_folder_name: raw },
+      summary: `重新命名資料夾：${origFolder} → ${raw}（套用後建議執行一次建置更新 all_projects.json）`,
+    });
+    updateFolderAndOrderHints(raw, true);
+  }
+  updateStageButtons();
+  renderTree();
+});
+
+$("padFolderPrefixBtn").addEventListener("click", () => {
+  if (!currentItem) return;
+  const curVal = $("f_folder_name").value.trim();
+  const pm = parseFolderMetaJS(curVal);
+  const slug = pm.slug || "item";
+  let info = null;
+  if (currentItem.is_staged_op) {
+    const op = stagedOps.get(currentItem.rel_path);
+    if (op && op.op === "duplicate") info = findTreeNodeByPath(op.rel_path);
+    else if (op && op.op === "create") info = getSiblingsInfo(op.kind, op.payload?.parent_rel || "");
+  } else {
+    info = findTreeNodeByPath(currentItem.rel_path);
+  }
+  const nextOrd = getNextSiblingOrder(info);
+  const padded = `${formatOrderPrefix(nextOrd)}_${slug}`;
+  $("f_folder_name").value = padded;
+  $("f_folder_name").dispatchEvent(new Event("input", { bubbles: true }));
+  toast(`已補上兩位數末位前綴：${padded}`);
+});
+
+function renderColorDiff(diffText) {
+  if (!diffText) return "";
+  const html = diffText.split("\n").map((line) => {
+    if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="diff-add">${esc(line)}</span>`;
+    if (line.startsWith("-") && !line.startsWith("---")) return `<span class="diff-del">${esc(line)}</span>`;
+    if (line.startsWith("@@") || line.startsWith("---") || line.startsWith("+++")) return `<span class="diff-hdr">${esc(line)}</span>`;
+    return esc(line);
+  }).join("\n");
+  return `<pre class="diff-pre">${html}</pre>`;
+}
+
+function _restoreAfterHistory(focusVbIdx, prevMainScroll, prevTaScroll, prevSelEnd) {
+  const mainCol = document.querySelector(".col-main");
+  if (mainCol) mainCol.scrollTop = prevMainScroll;
+  if (focusVbIdx !== null && focusVbIdx >= 0) {
+    const ta = vbMount.querySelector(`textarea[data-vb-i="${focusVbIdx}"]`);
+    if (ta) {
+      try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }
+      const pos = Math.min(ta.value.length, prevSelEnd ?? ta.value.length);
+      try { ta.setSelectionRange(pos, pos); } catch {}
+      ta.scrollTop = prevTaScroll || 0;
+    }
+  }
+}
+function performUndo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
+  commitHistory();
+  if (!undoStack.length) return;
+  const top = undoStack[undoStack.length - 1];
+  if (top && typeof top === "object" && top.__batchOrder) {
+    undoStack.pop();
+    redoStack.push(top);
+    _restoreBatchDraftSnapshot(top.before);
+    toast("已復原排序調整");
+    return;
+  }
+  const mainCol = document.querySelector(".col-main");
+  const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
+  const prev = undoStack.pop(); redoStack.push(lastSnapshot); lastSnapshot = prev;
+  const parsed = JSON.parse(prev); draftDetail = parsed.detail; draftMd = parsed.md;
+  populateEditor();
+  _restoreAfterHistory(focusVbIdx, prevMainScroll, prevTaScroll, prevSelEnd);
+  syncDirtyFromState(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); updateUndoButtons(); pushPreview(-1, "已復原上一步"); toast("已復原上一步");
+}
+function performRedo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
+  if (!redoStack.length) return;
+  const top = redoStack[redoStack.length - 1];
+  if (top && typeof top === "object" && top.__batchOrder) {
+    redoStack.pop();
+    undoStack.push(top);
+    _restoreBatchDraftSnapshot(top.after);
+    toast("已重做排序調整");
+    return;
+  }
+  const mainCol = document.querySelector(".col-main");
+  const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
+  const next = redoStack.pop(); undoStack.push(lastSnapshot); lastSnapshot = next;
+  const parsed = JSON.parse(next); draftDetail = parsed.detail; draftMd = parsed.md;
+  populateEditor();
+  _restoreAfterHistory(focusVbIdx, prevMainScroll, prevTaScroll, prevSelEnd);
+  syncDirtyFromState(); if (isDirty) saveLocalDraft(); else clearLocalDraft(); updateUndoButtons(); pushPreview(-1, "已重做"); toast("已重做");
+}
+
+/* ---- Unified Detail Field Bindings ---- */
+[
+  ["f_title", "title", false, false, renderPreviewKeyCheckboxes],
+  ["f_order", "order", true, false, () => renderTree()],
+  ["f_desc", "description", false, false, renderPreviewKeyCheckboxes],
+  ["f_date", "date", false, true, null],
+  ["f_version", "version", false, true, null],
+  ["f_meta", "meta", false, false, null],
+  ["f_link", "link", false, true, updateGithubRepoPlaceholder],
+  ["f_cover", "cover", false, true, renderMediaGrid],
+  ["f_watermark_url", "watermark_url", false, true, null],
+  ["f_lang", "lang", false, true, null],
+  ["f_min_sys", "min_sys_version", false, true, null],
+  ["f_key", "required_key", false, true, renderPreviewKeyCheckboxes],
+].forEach(([id, key, isNum, doTrim, hook]) => {
+  $(id).addEventListener("input", (e) => {
+    setFieldVal(key, doTrim ? e.target.value.trim() : e.target.value, isNum);
+    if (hook) hook();
+  });
+});
+$("f_lock_mode").addEventListener("change", (e) => setFieldVal("lock_mode", e.target.value));
+$("f_default_sort").addEventListener("change", (e) => setFieldVal("default_sort", e.target.value));
+$("f_hide_link").addEventListener("change", (e) => {
+  if (e.target.checked) draftDetail.hide_link = true; else delete draftDetail.hide_link;
+  markChanged(-1, "已切換 hide_link");
+});
+const GH_SYNC_KNOWN_FIELDS = ["version", "date", "updated", "description", "tags"];
+const GH_KNOWN_OBJ_KEYS = new Set(["repo", "sync", "date_source", "tags_mode", "branch", "source_file", "file"]);
+let ghRawMode = false;
+
+function parseGithubSlugFromLink(url) {
+  const m = String(url || "").trim().match(/^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s#?]+?)(?:\.git)?\/?$/i);
+  return m ? `${m[1]}/${m[2]}` : "";
+}
+
+function updateGithubRepoPlaceholder() {
+  const inp = $("f_gh_repo");
+  if (!inp) return;
+  const slug = parseGithubSlugFromLink(draftDetail?.link || $("f_link")?.value || "");
+  inp.placeholder = slug ? `留空自動沿用外部連結：${slug}` : "例如 AZUSTOCK/my-repo（留空沿用外部連結）";
+}
+
+function updateGithubPanelVisibility() {
+  const enabled = $("f_gh_enabled")?.checked;
+  const vis = $("f_gh_visual");
+  const rawWrap = $("f_gh_raw_wrap");
+  const btn = $("f_gh_mode_btn");
+  if (vis) vis.style.display = (!ghRawMode && enabled) ? "block" : "none";
+  if (rawWrap) rawWrap.style.display = ghRawMode ? "block" : "none";
+  if (btn) btn.textContent = ghRawMode ? "視覺設定" : "原始 JSON";
+}
+
+function syncGithubControlsFromDraft() {
+  updateGithubRepoPlaceholder();
+  const gh = draftDetail?.github;
+  $("f_github").value = gh ? (typeof gh === "string" ? gh : JSON.stringify(gh, null, 2)) : "";
+  const isEnabled = Boolean(gh && (typeof gh === "string" ? gh.trim() : (typeof gh === "object" && !Array.isArray(gh) && Object.keys(gh).length > 0)));
+  $("f_gh_enabled").checked = isEnabled;
+  const obj = typeof gh === "string" ? { repo: gh.trim() } : (gh && typeof gh === "object" && !Array.isArray(gh) ? gh : {});
+  $("f_gh_repo").value = obj.repo ?? "";
+  let syncFields;
+  if (!isEnabled) {
+    syncFields = ["version", "date"];
+  } else if (Array.isArray(obj.sync)) {
+    syncFields = obj.sync.map((s) => String(s).trim()).filter(Boolean);
+  } else if (obj.source_file) {
+    syncFields = [];
+  } else {
+    syncFields = ["version", "date"];
+  }
+  GH_SYNC_KNOWN_FIELDS.forEach((f) => {
+    const cb = $("f_gh_sync_" + f);
+    if (cb) cb.checked = syncFields.includes(f);
+  });
+  $("f_gh_sync_custom").value = syncFields.filter((f) => !GH_SYNC_KNOWN_FIELDS.includes(f)).join(", ");
+  const dateSource = String(obj.date_source || "release").trim().toLowerCase() === "push" ? "push" : "release";
+  const tagsMode = String(obj.tags_mode || "merge").trim().toLowerCase() === "replace" ? "replace" : "merge";
+  const branch = obj.branch ?? "";
+  const sourceFile = obj.source_file ?? "";
+  const targetFile = obj.file ?? "";
+  $("f_gh_date_source").value = dateSource;
+  $("f_gh_tags_mode").value = tagsMode;
+  $("f_gh_branch").value = branch;
+  $("f_gh_source_file").value = sourceFile;
+  $("f_gh_file").value = targetFile;
+  const hasAdv = isEnabled && (dateSource !== "release" || tagsMode !== "merge" || Boolean(branch || sourceFile || targetFile));
+  if ($("f_gh_adv")) $("f_gh_adv").open = hasAdv;
+  updateGithubPanelVisibility();
+}
+
+function commitGithubFromVisual(reason) {
+  if (!$("f_gh_enabled").checked) {
+    delete draftDetail.github;
+    $("f_github").value = "";
+    updateGithubPanelVisibility();
+    markChanged(-1, reason || "已停用 GitHub 同步");
+    return;
+  }
+  const obj = {};
+  if (draftDetail.github && typeof draftDetail.github === "object" && !Array.isArray(draftDetail.github)) {
+    Object.keys(draftDetail.github).forEach((k) => {
+      if (!GH_KNOWN_OBJ_KEYS.has(k)) obj[k] = draftDetail.github[k];
+    });
+  }
+  const repo = $("f_gh_repo").value.trim();
+  const knownChecked = GH_SYNC_KNOWN_FIELDS.filter((f) => $("f_gh_sync_" + f).checked);
+  const customFields = $("f_gh_sync_custom").value.split(",").map((s) => s.trim()).filter((s) => s && !GH_SYNC_KNOWN_FIELDS.includes(s));
+  const syncList = [...knownChecked, ...customFields];
+  const dateSource = $("f_gh_date_source").value;
+  const tagsMode = $("f_gh_tags_mode").value;
+  const branch = $("f_gh_branch").value.trim();
+  const sourceFile = $("f_gh_source_file").value.trim();
+  const targetFile = $("f_gh_file").value.trim();
+
+  if (repo) obj.repo = repo;
+  const isDefaultSync = syncList.length === 2 && syncList[0] === "version" && syncList[1] === "date";
+  if (sourceFile) {
+    if (syncList.length > 0) obj.sync = syncList;
+  } else if (!isDefaultSync) {
+    obj.sync = syncList;
+  }
+  if (dateSource !== "release") obj.date_source = dateSource;
+  if (tagsMode !== "merge") obj.tags_mode = tagsMode;
+  if (branch) obj.branch = branch;
+  if (sourceFile) obj.source_file = sourceFile;
+  if (targetFile) obj.file = targetFile;
+
+  const keys = Object.keys(obj);
+  if (keys.length === 1 && keys[0] === "repo") {
+    draftDetail.github = obj.repo;
+  } else if (keys.length === 0) {
+    draftDetail.github = { sync: ["version", "date"] };
+  } else {
+    draftDetail.github = obj;
+  }
+  $("f_github").value = typeof draftDetail.github === "string" ? draftDetail.github : JSON.stringify(draftDetail.github, null, 2);
+  updateGithubPanelVisibility();
+  markChanged(-1, reason || "已更新 GitHub 同步設定");
+}
+
+$("f_gh_mode_btn").addEventListener("click", () => {
+  ghRawMode = !ghRawMode;
+  updateGithubPanelVisibility();
+});
+$("f_gh_enabled").addEventListener("change", () => {
+  if ($("f_gh_enabled").checked) {
+    const anyChecked = GH_SYNC_KNOWN_FIELDS.some((f) => $("f_gh_sync_" + f).checked) || $("f_gh_sync_custom").value.trim();
+    if (!anyChecked && !$("f_gh_source_file").value.trim()) {
+      $("f_gh_sync_version").checked = true;
+      $("f_gh_sync_date").checked = true;
+    }
+    commitGithubFromVisual("已啟用 GitHub 同步");
+  } else {
+    commitGithubFromVisual("已停用 GitHub 同步");
+  }
+});
+GH_SYNC_KNOWN_FIELDS.forEach((f) => {
+  $("f_gh_sync_" + f).addEventListener("change", () => commitGithubFromVisual(`已更新 GitHub 同步欄位 (${f})`));
+});
+["f_gh_repo", "f_gh_sync_custom", "f_gh_branch", "f_gh_file", "f_gh_source_file"].forEach((id) => {
+  $(id).addEventListener("input", () => commitGithubFromVisual("已更新 GitHub 同步設定"));
+});
+["f_gh_date_source", "f_gh_tags_mode"].forEach((id) => {
+  $(id).addEventListener("change", () => commitGithubFromVisual("已更新 GitHub 同步設定"));
+});
+$("f_github").addEventListener("change", (e) => {
+  const raw = e.target.value.trim();
+  if (!raw) {
+    delete draftDetail.github;
+    syncGithubControlsFromDraft();
+    markChanged(-1, "已清除 github 設定");
+    return;
+  }
+  if (raw.startsWith("{") || raw.startsWith("[")) {
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { toast("github JSON 格式錯誤，請檢查括號或引號", true); return; }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      toast("github JSON 必須為物件格式 {...}", true);
+      return;
+    }
+    if (!Object.keys(parsed).length) {
+      delete draftDetail.github;
+      syncGithubControlsFromDraft();
+      markChanged(-1, "已清除空的 github 設定");
+      return;
+    }
+    draftDetail.github = parsed;
+  } else {
+    draftDetail.github = raw;
+  }
+  syncGithubControlsFromDraft();
+  markChanged(-1, "已更新 github 同步設定");
+});
+$("f_grant_key").addEventListener("input", (e) => {
+  const parts = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) delete draftDetail.key;
+  else draftDetail.key = parts.length === 1 ? parts[0] : parts;
+  markChanged(-1, "已更新授予金鑰");
+});
+[["f_pinned", "f_pinned_date", "pinned", "置頂"], ["f_hidden", "f_hidden_date", "hidden", "隱藏"]].forEach(([cbId, dtId, key, lbl]) => {
+  const syncFlag = () => {
+    const on = $(cbId).checked;
+    $(dtId).disabled = !on;
+    if (!on) { $(dtId).value = ""; delete draftDetail[key]; }
+    else { const dt = $(dtId).value.trim(); draftDetail[key] = dt || true; }
+    markChanged(-1, "已更新" + lbl);
+  };
+  $(cbId).addEventListener("change", syncFlag);
+  $(dtId).addEventListener("input", syncFlag);
+});
+function getMetaFlagKeys() {
+  return (treeData && treeData.metadata_flag_tags && treeData.metadata_flag_tags.length)
+    ? treeData.metadata_flag_tags : ["new", "updated", "wip", "archived"];
+}
+
+function syncTagFromFlag(flagKey) {
+  if (!draftDetail) return;
+  const upper = String(flagKey || "").toUpperCase();
+  if (!upper) return;
+  if (Array.isArray(draftDetail.tags)) {
+    const filtered = draftDetail.tags.filter((t) => String(t).split(":")[0].trim().toUpperCase() !== upper);
+    if (filtered.length) draftDetail.tags = filtered;
+    else delete draftDetail.tags;
+  }
+  renderTagPills();
+  syncTagInputState();
+}
+
+function clearFlagForRemovedTag(tagStr) {
+  if (!draftDetail || !tagStr) return;
+  const baseLower = String(tagStr).split(":")[0].trim().toLowerCase();
+  const matchKey = getMetaFlagKeys().find((k) => String(k).toLowerCase() === baseLower);
+  if (!matchKey) return;
+  delete draftDetail[matchKey.toUpperCase()];
+  delete draftDetail[matchKey];
+  renderMetaFlagTags();
+}
+
+function getLocalTodayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getItemReleaseDate() {
+  const fDate = $("f_date") ? $("f_date").value.trim() : "";
+  if (fDate) return fDate;
+  if (draftDetail && typeof draftDetail.date === "string" && draftDetail.date.trim()) return draftDetail.date.trim();
+  return getLocalTodayIso();
+}
+
+function isAutoFillFlagDateEnabled() {
+  try { return localStorage.getItem("azu_cs_mft_auto_date") === "1"; } catch { return false; }
+}
+
+function applyMetaFlagValue(fk, val, reason) {
+  if (!draftDetail) return;
+  delete draftDetail[fk.toUpperCase()];
+  if (val) draftDetail[fk] = val;
+  else delete draftDetail[fk];
+  syncTagFromFlag(fk);
+  markChanged(-1, reason);
+}
+
+function renderMetaFlagTags() {
+  const mount = $("metaFlagTagsMount");
+  if (!mount || !draftDetail) return;
+  const flagKeys = getMetaFlagKeys();
+  const curTags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+  const autoOn = isAutoFillFlagDateEnabled();
+  mount.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:2px;">
+      <span style="font-size:11px;color:var(--muted);">獨立狀態旗標（與上方 tags 雙向連動，可選填限期 YYYY-MM-DD）</span>
+      <label class="toggle" style="font-size:11px;padding:2px 8px;" title="勾選任一狀態旗標時，自動填入基本資料的日期 (date)（若留空則填今日）"><input type="checkbox" id="mftAutoDateCb" ${autoOn ? "checked" : ""} /> 勾選時自動帶入上方日期</label>
+    </div>` +
+    flagKeys.map((fk) => {
+      let val = draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()];
+      if (val === undefined) {
+        const hit = curTags.find((t) => String(t).split(":")[0].toLowerCase() === String(fk).toLowerCase());
+        if (hit) {
+          const ci = String(hit).indexOf(":");
+          val = ci >= 0 ? (String(hit).slice(ci + 1).trim() || true) : true;
+        }
+      }
+      const on = Boolean(val);
+      const dt = typeof val === "string" ? val : "";
+      return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label class="toggle" style="min-width:128px;"><input type="checkbox" data-mft-cb="${esc(fk)}" ${on ? "checked" : ""} /> ${esc(fk.toUpperCase())} (${esc(fk)})</label>
+        <input class="inp" data-mft-dt="${esc(fk)}" value="${esc(dt)}" style="width:165px;" placeholder="選填限期 YYYY-MM-DD" ${on ? "" : "disabled"} />
+        <button type="button" class="btn small" data-mft-fill-dt="${esc(fk)}" ${on ? "" : "disabled"} title="填入上方基本資料的日期 (date)">帶入日期</button>
+      </div>`;
+    }).join("");
+}
+$("metaFlagTagsMount").addEventListener("change", (e) => {
+  if (e.target && e.target.id === "mftAutoDateCb") {
+    try { localStorage.setItem("azu_cs_mft_auto_date", e.target.checked ? "1" : "0"); } catch {}
+    return;
+  }
+  const cb = e.target.closest("[data-mft-cb]");
+  if (!cb || !draftDetail) return;
+  const fk = cb.dataset.mftCb;
+  const dtInp = $("metaFlagTagsMount").querySelector(`[data-mft-dt="${CSS.escape(fk)}"]`);
+  const fillBtn = $("metaFlagTagsMount").querySelector(`[data-mft-fill-dt="${CSS.escape(fk)}"]`);
+  if (!cb.checked) {
+    if (dtInp) { dtInp.value = ""; dtInp.disabled = true; }
+    if (fillBtn) fillBtn.disabled = true;
+    applyMetaFlagValue(fk, false, `已更新狀態旗標 ${fk}`);
+  } else {
+    if (dtInp) dtInp.disabled = false;
+    if (fillBtn) fillBtn.disabled = false;
+    let dt = dtInp ? dtInp.value.trim() : "";
+    if (!dt && isAutoFillFlagDateEnabled()) {
+      dt = getItemReleaseDate();
+      if (dtInp) dtInp.value = dt;
+    }
+    applyMetaFlagValue(fk, dt || true, `已更新狀態旗標 ${fk}`);
+  }
+});
+$("metaFlagTagsMount").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mft-fill-dt]");
+  if (!btn || !draftDetail) return;
+  const fk = btn.dataset.mftFillDt;
+  const dtInp = $("metaFlagTagsMount").querySelector(`[data-mft-dt="${CSS.escape(fk)}"]`);
+  const dt = getItemReleaseDate();
+  if (dtInp) dtInp.value = dt;
+  applyMetaFlagValue(fk, dt, `已帶入狀態旗標日期 ${fk}`);
+});
+$("metaFlagTagsMount").addEventListener("input", (e) => {
+  const inp = e.target.closest("[data-mft-dt]");
+  if (!inp || !draftDetail) return;
+  const fk = inp.dataset.mftDt;
+  const cb = $("metaFlagTagsMount").querySelector(`[data-mft-cb="${CSS.escape(fk)}"]`);
+  if (!cb || !cb.checked) return;
+  applyMetaFlagValue(fk, inp.value.trim() || true, `已更新狀態旗標日期 ${fk}`);
+});
+$("f_skip_exp").addEventListener("change", (e) => {
+  if (e.target.checked) draftDetail.skip_expiration_reminders = true; else delete draftDetail.skip_expiration_reminders;
+  markChanged(-1, "已切換過期提醒設定");
+});
+document.querySelectorAll("[data-field-inline]").forEach((bar) => {
+  bar.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-fi-pre]");
+    if (!btn) return;
+    const inp = $(bar.dataset.fieldInline);
+    if (!inp) return;
+    const s = inp.selectionStart ?? inp.value.length;
+    const en = inp.selectionEnd ?? inp.value.length;
+    const sel = inp.value.slice(s, en);
+    const wrapped = btn.dataset.fiPre + (sel || btn.dataset.fiPh) + btn.dataset.fiSuf;
+    inp.value = inp.value.slice(0, s) + wrapped + inp.value.slice(en);
+    inp.dispatchEvent(new Event("input", { bubbles: true }));
+    inp.focus();
+  });
+});
+$("f_group").addEventListener("change", (e) => setFieldVal("group", e.target.value));
+$("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPreviewKeyCheckboxes(); markChanged(-1, "已編輯 Markdown"); });
+
+$("modeBlocksBtn").addEventListener("click", () => setMdMode("blocks"));
+$("modeRawBtn").addEventListener("click", () => setMdMode("raw"));
+
+$("tagSelect").addEventListener("change", syncTagInputState);
+$("addTagBtn").addEventListener("click", () => {
+  const sel = $("tagSelect").value;
+  let tag = "";
+  if (sel === "__CUSTOM__") {
+    tag = $("tagCustomInput").value.trim();
+    if (!tag) { toast("請輸入自訂標籤文字", true); return; }
+  } else {
+    if (!sel) return;
+    const dt = !$("tagDateInput").disabled ? $("tagDateInput").value.trim() : "";
+    tag = dt ? `${sel}:${dt}` : sel;
+  }
+  const newBase = tag.split(":")[0].trim().toUpperCase();
+  const matchFlagKey = getMetaFlagKeys().find((k) => String(k).toUpperCase() === newBase);
+  if (matchFlagKey) {
+    if (selectedTagIdx >= 0 && Array.isArray(draftDetail.tags) && selectedTagIdx < draftDetail.tags.length) {
+      draftDetail.tags.splice(selectedTagIdx, 1);
+      selectedTagIdx = -1;
+    }
+    const colon = tag.indexOf(":");
+    const dt = colon >= 0 ? tag.slice(colon + 1).trim() : "";
+    applyMetaFlagValue(matchFlagKey, dt || true, `已更新狀態旗標 ${matchFlagKey}`);
+    renderMetaFlagTags();
+    $("tagCustomInput").value = ""; $("tagDateInput").value = "";
+    return;
+  }
+  draftDetail.tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+  if (selectedTagIdx >= 0 && selectedTagIdx < draftDetail.tags.length) {
+    const prevTag = draftDetail.tags[selectedTagIdx];
+    draftDetail.tags[selectedTagIdx] = tag;
+    selectedTagIdx = -1;
+    if (prevTag && prevTag.split(":")[0].trim().toUpperCase() !== newBase) clearFlagForRemovedTag(prevTag);
+  } else if (!draftDetail.tags.includes(tag)) {
+    draftDetail.tags.push(tag);
+  }
+  $("tagCustomInput").value = ""; $("tagDateInput").value = "";
+  renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
+});
+
+$("sensBypassSelect").addEventListener("change", () => {
+  const isCustom = $("sensBypassSelect").value === "__CUSTOM__";
+  $("sensBypassInput").style.display = isCustom ? "block" : "none";
+  if (isCustom) $("sensBypassInput").focus();
+  else $("sensBypassInput").value = "";
+});
+$("addSensBtn").addEventListener("click", () => {
+  const st = $("sensSelect").value;
+  if (!st) return;
+  const selVal = $("sensBypassSelect").value;
+  const rawBypass = selVal === "__CUSTOM__" ? $("sensBypassInput").value : selVal;
+  const m = normalizeSensitiveMap(draftDetail.sensitive);
+  m[st] = parseSensitiveBypass(rawBypass);
+  $("sensBypassSelect").value = "";
+  $("sensBypassInput").value = "";
+  $("sensBypassInput").style.display = "none";
+  writeSensitiveMap(m);
+});
+
+$("uploadMediaBtn").addEventListener("click", () => $("mediaFileInput").click());
+$("mediaFileInput").addEventListener("change", (e) => { handleUploadFiles(e.target.files); e.target.value = ""; });
+const dz = $("mediaDropzone");
+dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
+dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
+dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); handleUploadFiles(e.dataTransfer.files); });
+
+$("pvKeyMode").addEventListener("change", () => {
+  $("pvKeyChecks").style.display = $("pvKeyMode").value === "custom" ? "flex" : "none";
+  pushPreview(-1, "切換金鑰預覽模式");
+});
+$("pvReloadBtn").addEventListener("click", () => {
+  try { pendingRestoreScrollY = $("previewFrame").contentWindow.scrollY || 0; } catch { pendingRestoreScrollY = 0; }
+  previewReady = false;
+  $("previewFrame").src = "/preview-frame?t=" + Date.now();
+  toast("已重新載入預覽並保持捲動位置");
+});
+$("pvPwaBtn").addEventListener("click", () => {
+  previewPwaMode = !previewPwaMode;
+  $("pvPwaBtn").classList.toggle("active-mode", previewPwaMode);
+  $("pvFrameStage").classList.toggle("pwa-sim", previewPwaMode);
+  pushPreview(-1, previewPwaMode ? "已切換為 PWA 行動測試模式" : "已切回桌面預覽模式");
+});
+$("pvThemeBtn").addEventListener("click", () => { previewTheme = previewTheme === "dark" ? "light" : "dark"; pushPreview(-1, "切換預覽主題"); });
+
+$("expandTreeBtn").addEventListener("click", () => { collapsedPaths.clear(); renderTree(); });
+$("collapseTreeBtn").addEventListener("click", () => {
+  if (!treeData) return;
+  for (const c of treeData.categories || []) {
+    collapsedPaths.add(c.rel_path);
+    for (const p of c.projects || []) collapsedPaths.add(p.rel_path);
+  }
+  renderTree();
+});
+
+function updateConfirmFooter() {
+  const acc = confirmDiffList.filter((d) => d.accept !== false).length;
+  const kept = confirmDiffList.length - acc;
+  const applyBtn = $("applyConfirmBtn");
+  if (applyBtn) {
+    applyBtn.textContent = kept > 0
+      ? `確認套用 (${acc} 項採用 / ${kept} 項保留原版)`
+      : `確認套用全部暫存修改 (${acc})`;
+  }
+  const entry = confirmDiffList[activeConfirmIdx];
+  const tog = $("diffToggleDecisionBtn");
+  if (tog && entry) {
+    const isAcc = entry.accept !== false;
+    tog.textContent = isAcc ? "目前：採用修改（點此保留原版）" : "目前：保留原版（點此改為採用）";
+    tog.style.borderColor = isAcc ? "rgba(34,197,94,0.6)" : "rgba(245,158,11,0.6)";
+    tog.style.color = isAcc ? "#86efac" : "#fbbf24";
+  }
+}
+
+let _diffSpyRaf = 0;
+
+function syncDiffSidebarHighlight(idx) {
+  if (idx < 0 || idx >= confirmDiffList.length) return;
+  activeConfirmIdx = idx;
+  const tabsEl = $("diffItemTabs");
+  if (!tabsEl) return;
+  tabsEl.querySelectorAll("[data-diff-idx]").forEach((el) => {
+    const isAct = Number(el.dataset.diffIdx) === activeConfirmIdx;
+    el.classList.toggle("active-mode", isAct);
+    if (isAct && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
+  });
+  const entry = confirmDiffList[activeConfirmIdx];
+  if (entry) {
+    $("diffTabPreviewBtn").disabled = entry.op !== "edit";
+    const opBadge = (op) => ({ create: "[新增]", duplicate: "[複製]", rename: "[改名]", delete: "[刪除]", edit: "[修改]" }[op] || "[修改]");
+    $("diffSummary").innerHTML = `目前焦點：<strong>${esc(opBadge(entry.op))} ${esc(entry.title || entry.rel_path)}</strong> — 共 ${confirmDiffList.length} 項暫存變更，可上下連續捲動審查。`;
+  }
+  updateConfirmFooter();
+}
+
+function renderConfirmActiveItem() {
+  if (!confirmDiffList.length) return;
+  if (activeConfirmIdx < 0 || activeConfirmIdx >= confirmDiffList.length) activeConfirmIdx = 0;
+  const opBadge = (op) => ({ create: "[新增]", duplicate: "[複製]", rename: "[改名]", delete: "[刪除]", edit: "[修改]" }[op] || "[修改]");
+
+  // 1. Render left sidebar list
+  $("diffItemTabs").innerHTML = confirmDiffList.map((d, idx) => {
+    const isAcc = d.accept !== false;
+    return `<div class="diff-side-item${idx === activeConfirmIdx ? " active-mode" : ""}${isAcc ? "" : " diff-tab-keep"}" data-diff-idx="${idx}" role="button" tabindex="0">
+      <div class="diff-side-top">
+        <span class="mini ${d.op === "delete" ? "del-tag" : (d.op === "create" ? "new-tag" : (d.op === "duplicate" ? "copy-tag" : "staged"))}">${esc(opBadge(d.op))}</span>
+        <span style="font-size:10.5px;color:${isAcc ? "#86efac" : "#fbbf24"};">${isAcc ? "採用 ✓" : "保留原版 ↩"}</span>
+      </div>
+      <div class="diff-side-title">${esc(d.title || d.rel_path)}</div>
+      <div class="diff-side-path">${esc(d.rel_path)}</div>
+    </div>`;
+  }).join("");
+
+  // 2. Render ALL staged items continuously in right scroll pane (Git diff style)
+  $("diffFieldsMount").innerHTML = "";
+  const cardsHtml = confirmDiffList.map((entry, idx) => {
+    const isAcc = entry.accept !== false;
+    let bodyHtml = "";
+    if (entry.op === "edit") {
+      const diff = entry.diff;
+      const summary = `<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
+        (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "") + `</div>`;
+      const fieldsTbl = (diff.field_changes && diff.field_changes.length)
+        ? `<table class="diff-table" style="margin-bottom:8px;"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
+          diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
+        : "";
+      bodyHtml = summary + fieldsTbl + renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
+    } else {
+      bodyHtml = `<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">${esc(entry.summary || entry.rel_path)}</div>` +
+        `<table class="diff-table"><thead><tr><th>屬性</th><th>內容</th></tr></thead><tbody>` +
+        `<tr><td>操作類型</td><td><code>${esc(entry.op)}</code></td></tr>` +
+        `<tr><td>目標路徑</td><td><code>${esc(entry.rel_path)}</code></td></tr>` +
+        `<tr><td>詳細參數</td><td><code>${esc(JSON.stringify(entry.payload || {}, null, 2))}</code></td></tr>` +
+        `</tbody></table>`;
+    }
+    return `<section class="diff-sec-card${isAcc ? "" : " kept"}" data-diff-sec="${idx}">
+      <div class="diff-sec-head">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <span class="mini ${entry.op === "delete" ? "del-tag" : (entry.op === "create" ? "new-tag" : (entry.op === "duplicate" ? "copy-tag" : "staged"))}">${esc(opBadge(entry.op))}</span>
+          <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(entry.title || entry.rel_path)}</strong>
+          <code style="font-size:11px;color:var(--muted);">${esc(entry.rel_path)}</code>
+        </div>
+        <button type="button" class="btn small" data-sec-toggle-idx="${idx}" style="border-color:${isAcc ? "rgba(34,197,94,0.55)" : "rgba(245,158,11,0.55)"};color:${isAcc ? "#86efac" : "#fbbf24"};">${isAcc ? "採用修改 ✓" : "保留原版 ↩"}</button>
+      </div>
+      <div class="diff-sec-body">${bodyHtml}</div>
+    </section>`;
+  }).join("");
+  $("diffRawMount").innerHTML = cardsHtml;
+
+  // Bind per-card toggle buttons
+  $("diffRawMount").querySelectorAll("[data-sec-toggle-idx]").forEach((btn) => {
+    btn.onclick = () => {
+      const i = Number(btn.dataset.secToggleIdx);
+      if (!confirmDiffList[i]) return;
+      confirmDiffList[i].accept = confirmDiffList[i].accept === false ? true : false;
+      activeConfirmIdx = i;
+      renderConfirmActiveItem();
+    };
+  });
+
+  // Bind ScrollSpy on #diffMainScroll
+  const scroller = $("diffMainScroll");
+  if (scroller) {
+    scroller.onscroll = () => {
+      if ($("diffPreviewPane").style.display !== "none") return;
+      if (_diffSpyRaf) return;
+      _diffSpyRaf = requestAnimationFrame(() => {
+        _diffSpyRaf = 0;
+        const cards = Array.from(scroller.querySelectorAll("[data-diff-sec]"));
+        if (!cards.length) return;
+        const atBottom = (scroller.scrollTop + scroller.clientHeight) >= (scroller.scrollHeight - 16);
+        if (atBottom) {
+          syncDiffSidebarHighlight(Number(cards[cards.length - 1].dataset.diffSec));
+          return;
+        }
+        const baseTop = scroller.getBoundingClientRect().top;
+        let hit = cards[0];
+        for (const c of cards) {
+          if (c.getBoundingClientRect().top - baseTop <= 48) hit = c;
+          else break;
+        }
+        syncDiffSidebarHighlight(Number(hit.dataset.diffSec));
+      });
+    };
+  }
+  syncDiffSidebarHighlight(activeConfirmIdx);
+}
+
+function pushDiffSideBySidePreviews() {
+  const entry = confirmDiffList[activeConfirmIdx];
+  if (!entry || entry.op !== "edit") return;
+  const st = entry.staged;
+  const sendTo = (frameEl, det, md) => {
+    const payload = {
+      type: "render-preview", theme: previewTheme, keyMode: $("pvKeyMode").value,
+      unlockedKeys: Array.from(unlockedCustomKeys), relPath: entry.rel_path,
+      folder: entry.rel_path.split("/").pop() || "", detail: det, autoCoverName: st.autoCoverName || "",
+      mdText: md, previewMdText: md, statusTags: (treeData && treeData.status_tags) || {}, metadataFlagTags: (treeData && treeData.metadata_flag_tags) || ["new", "updated", "wip", "archived"],
+    };
+    const push = () => { try { frameEl.contentWindow.postMessage(payload, window.location.origin); } catch {} };
+    frameEl.onload = () => setTimeout(push, 180);
+    frameEl.src = "/preview-frame?cmp=" + Date.now();
+  };
+  sendTo($("diffBeforeFrame"), st.origDetail || {}, st.origMd);
+  sendTo($("diffAfterFrame"), st.detail || {}, st.md);
+}
+
+function setDiffModalTab(mode) {
+  const isCode = mode === "code";
+  $("diffTabCodeBtn").classList.toggle("active-mode", isCode);
+  $("diffTabPreviewBtn").classList.toggle("active-mode", !isCode);
+  $("diffCodePane").style.display = isCode ? "block" : "none";
+  $("diffPreviewPane").style.display = isCode ? "none" : "block";
+  if (!isCode) pushDiffSideBySidePreviews();
+}
+
+$("diffTabCodeBtn").addEventListener("click", () => setDiffModalTab("code"));
+$("diffTabPreviewBtn").addEventListener("click", () => setDiffModalTab("preview"));
+$("diffToggleDecisionBtn").addEventListener("click", () => {
+  const entry = confirmDiffList[activeConfirmIdx];
+  if (!entry) return;
+  entry.accept = entry.accept === false ? true : false;
+  renderConfirmActiveItem();
+});
+$("diffAcceptAllBtn").addEventListener("click", () => {
+  confirmDiffList.forEach((d) => { d.accept = true; });
+  renderConfirmActiveItem();
+});
+$("diffKeepAllBtn").addEventListener("click", () => {
+  confirmDiffList.forEach((d) => { d.accept = false; });
+  renderConfirmActiveItem();
+});
+$("diffItemTabs").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-diff-idx]");
+  if (!b) return;
+  const idx = Number(b.dataset.diffIdx);
+  syncDiffSidebarHighlight(idx);
+  if ($("diffPreviewPane").style.display !== "none") {
+    if (confirmDiffList[idx].op === "edit") pushDiffSideBySidePreviews();
+    else setDiffModalTab("code");
+  } else {
+    const sec = $("diffMainScroll") && $("diffMainScroll").querySelector(`[data-diff-sec="${idx}"]`);
+    if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+
+$("discardStageBtn").addEventListener("click", () => {
+  const hasCur = Boolean(currentItem && stagedDrafts.has(currentItem.rel_path));
+  if (hasCur) {
+    if (!confirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？")) return;
+    stagedDrafts.delete(currentItem.rel_path);
+    clearLocalDraft(currentItem.rel_path);
+    applyLoadedItem(currentItem, null, false);
+    toast("已放棄目前項目暫存變更");
+    return;
+  }
+  if (stagedOps.size > 0) {
+    if (!confirm(`確定要清空所有暫存的新增／複製／刪除操作（共 ${stagedOps.size} 項）嗎？`)) return;
+    stagedOps.clear();
+    updateStageButtons();
+    renderTree();
+    toast("已清空暫存操作");
+  }
+});
+
+$("saveBtn").addEventListener("click", async () => {
+  commitHistory();
+  if (!stagedDrafts.size && !stagedOps.size) { toast("目前沒有任何暫存變更"); return; }
+  try {
+    confirmDiffList = [];
+    for (const [relPath, st] of stagedDrafts.entries()) {
+      if (stagedOps.has(relPath)) continue;
+      const diff = await apiPost("/api/diff", { rel_path: relPath, detail: st.detail, md_text: st.md });
+      if (diff.has_changes) {
+        confirmDiffList.push({ op: "edit", accept: true, rel_path: relPath, title: st.title, staged: st, diff });
+      }
+    }
+    for (const opEntry of stagedOps.values()) {
+      const opDraft = stagedDrafts.get(opEntry.id) || null;
+      const effTitle = (opDraft && opDraft.detail && opDraft.detail.title) || opEntry.title;
+      const effOrder = (opDraft && opDraft.detail && opDraft.detail.order !== undefined && opDraft.detail.order !== "")
+        ? opDraft.detail.order
+        : (opEntry.defaultOrder ?? opEntry.payload?.order);
+      const effSummary = opDraft
+        ? `${opEntry.summary}（已包含暫存編輯內容${effOrder !== undefined ? `，序號 #${effOrder}` : ""}）`
+        : opEntry.summary;
+      confirmDiffList.push({
+        op: opEntry.op,
+        opId: opEntry.id,
+        accept: true,
+        rel_path: opEntry.rel_path,
+        title: effTitle,
+        payload: opEntry.payload,
+        stagedDraft: opDraft,
+        summary: effSummary,
+      });
+    }
+    if (!confirmDiffList.length) {
+      stagedDrafts.clear(); stagedOps.clear(); updateStageButtons(); renderTree();
+      toast("所有暫存項目皆與磁碟內容相同");
+      return;
+    }
+    activeConfirmIdx = 0;
+    setDiffModalTab("code");
+    renderConfirmActiveItem();
+    $("confirmModal").classList.add("open");
+  } catch (err) { toast(err.message, true); }
+});
+
+$("cancelConfirmBtn").addEventListener("click", () => $("confirmModal").classList.remove("open"));
+$("applyConfirmBtn").addEventListener("click", async () => {
+  $("confirmModal").classList.remove("open");
+  let lastTree = null;
+  let updatedCurrent = null;
+  let appliedCount = 0;
+  let revertedCount = 0;
+  let curDeleted = false;
+  try {
+    const execOrder = (op) => ({ edit: 1, rename: 2, create: 3, duplicate: 4, delete: 5 }[op] || 9);
+    const orderedDiffList = [...confirmDiffList].sort((a, b) => execOrder(a.op) - execOrder(b.op));
+    let anyRenamed = false;
+    for (const entry of orderedDiffList) {
+      if (entry.accept === false) {
+        // Keep original: discard staged change
+        if (entry.op === "edit") {
+          stagedDrafts.delete(entry.rel_path);
+          clearLocalDraft(entry.rel_path);
+          if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = currentItem;
+        } else if (entry.opId) {
+          stagedOps.delete(entry.opId);
+          stagedDrafts.delete(entry.opId);
+          clearLocalDraft(entry.opId);
+        }
+        revertedCount++;
+        continue;
+      }
+      if (entry.op === "edit") {
+        const data = await apiPost("/api/save", { rel_path: entry.rel_path, detail: entry.staged.detail, md_text: entry.staged.md });
+        stagedDrafts.delete(entry.rel_path);
+        clearLocalDraft(entry.rel_path);
+        lastTree = data.tree;
+        if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = data.item;
+        appliedCount++;
+      } else if (entry.op === "create") {
+        const createPayload = { ...entry.payload };
+        if (entry.stagedDraft && entry.stagedDraft.detail) {
+          if (entry.stagedDraft.detail.title) createPayload.title = entry.stagedDraft.detail.title;
+          if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") createPayload.order = entry.stagedDraft.detail.order;
+        }
+        let data = await apiPost("/api/create", createPayload);
+        if (entry.stagedDraft && data.item && data.item.rel_path) {
+          data = await apiPost("/api/save", { rel_path: data.item.rel_path, detail: entry.stagedDraft.detail, md_text: entry.stagedDraft.md });
+        }
+        stagedOps.delete(entry.opId);
+        stagedDrafts.delete(entry.opId);
+        clearLocalDraft(entry.opId);
+        lastTree = data.tree;
+        updatedCurrent = data.item;
+        appliedCount++;
+      } else if (entry.op === "rename") {
+        const data = await apiPost("/api/rename", entry.payload);
+        stagedOps.delete(entry.opId);
+        lastTree = data.tree;
+        if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = data.item;
+        anyRenamed = true;
+        appliedCount++;
+      } else if (entry.op === "duplicate") {
+        const dupPayload = { ...entry.payload };
+        if (entry.stagedDraft) {
+          if (entry.stagedDraft.detail) {
+            dupPayload.detail_override = entry.stagedDraft.detail;
+            if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") {
+              dupPayload.order = entry.stagedDraft.detail.order;
+            } else {
+              delete dupPayload.order;
+            }
+          }
+          if (typeof entry.stagedDraft.md === "string") {
+            dupPayload.md_text_override = entry.stagedDraft.md;
+          }
+        }
+        const data = await apiPost("/api/duplicate", dupPayload);
+        stagedOps.delete(entry.opId);
+        stagedDrafts.delete(entry.opId);
+        clearLocalDraft(entry.opId);
+        lastTree = data.tree;
+        updatedCurrent = data.item;
+        appliedCount++;
+      } else if (entry.op === "delete") {
+        const data = await apiPost("/api/delete", entry.payload);
+        stagedOps.delete(entry.opId);
+        stagedDrafts.delete(entry.rel_path);
+        clearLocalDraft(entry.rel_path);
+        lastTree = data.tree;
+        if (currentItem && (currentItem.rel_path === entry.rel_path || currentItem.rel_path.startsWith(entry.rel_path + "/"))) {
+          curDeleted = true;
+        }
+        appliedCount++;
+      }
+    }
+    if (curDeleted) {
+      currentItem = null;
+      if (lastTree) { treeData = lastTree; populateMetadataDropdowns(); }
+      renderTree(); updateStageButtons();
+    } else if (updatedCurrent) {
+      applyLoadedItem(updatedCurrent, lastTree, false);
+    } else if (lastTree) {
+      treeData = lastTree; populateMetadataDropdowns(); renderTree(); updateStageButtons();
+    } else {
+      renderTree(); updateStageButtons();
+    }
+    const parts = [];
+    if (appliedCount) {
+      undoStack = undoStack.filter((x) => !(x && typeof x === "object" && x.__batchOrder));
+      redoStack = redoStack.filter((x) => !(x && typeof x === "object" && x.__batchOrder));
+      updateUndoButtons();
+      parts.push(`已套用 ${appliedCount} 項變更`);
+    }
+    if (revertedCount) parts.push(`保留原版 ${revertedCount} 項`);
+    toast((parts.join("、") || "完成") + (anyRenamed ? "（資料夾已改名，請記得重新建置以更新索引）" : ""));
+  } catch (err) { toast(err.message, true); }
+});
+
+/* ---- Expand All / Collapse All Visual Blocks ---- */
+$("expandAllBlocksBtn").addEventListener("click", () => { foldedBlockIndices.clear(); renderVisualBlocks(); });
+$("collapseAllBlocksBtn").addEventListener("click", () => {
+  foldedBlockIndices.clear();
+  parsedBlocks.forEach((_, idx) => foldedBlockIndices.add(idx));
+  renderVisualBlocks();
+});
+
+/* ---- Create Category / Project / Article Wizard ---- */
+function refreshCreateGroupOptions() {
+  const kind = $("newKind").value;
+  const gField = $("newGroupField");
+  const gSel = $("newGroup");
+  if (kind !== "article") { gField.style.display = "none"; return; }
+  const pRel = $("newParent").value;
+  let proj = null;
+  for (const c of treeData?.categories || []) {
+    for (const p of c.projects || []) if (p.rel_path === pRel) proj = p;
+  }
+  const grps = (proj && proj.groups) || {};
+  const keys = Object.keys(grps);
+  if (!keys.length) { gField.style.display = "none"; gSel.innerHTML = '<option value="">-- 未指定群組 --</option>'; return; }
+  gField.style.display = "flex";
+  gSel.innerHTML = '<option value="">-- 未指定群組 --</option>' + keys.map((k) => `<option value="${esc(k)}">${esc(grps[k].title || k)} (${esc(k)})</option>`).join("");
+}
+function refreshCreateParentOptions() {
+  const kind = $("newKind").value;
+  const field = $("newParentField");
+  const sel = $("newParent");
+  $("newOrder").value = ""; // 預設留空 = 排在最後
+  if (kind === "category") {
+    field.style.display = "none";
+    $("newGroupField").style.display = "none";
+    return;
+  }
+  field.style.display = "flex";
+  if (kind === "project") {
+    $("newParentLabel").textContent = "上層分類 (category)";
+    sel.innerHTML = (treeData?.categories || []).map((c) => `<option value="${esc(c.rel_path)}">${esc(c.title)} (${esc(c.folder)})</option>`).join("");
+  } else {
+    $("newParentLabel").textContent = "上層專案 (project)";
+    const opts = [];
+    for (const c of treeData?.categories || []) {
+      for (const p of c.projects || []) opts.push(`<option value="${esc(p.rel_path)}">${esc(c.title)} / ${esc(p.title)}</option>`);
+    }
+    sel.innerHTML = opts.join("");
+  }
+  const refPath = selectedTreePath || (currentItem && currentItem.rel_path) || "";
+  if (refPath) {
+    const match = Array.from(sel.options).find((o) => refPath === o.value || refPath.startsWith(o.value + "/"));
+    if (match) sel.value = match.value;
+  }
+  refreshCreateGroupOptions();
+}
+$("newItemBtn").addEventListener("click", () => {
+  $("newFolderSlug").value = ""; $("newTitle").value = ""; $("newDesc").value = "";
+  refreshCreateParentOptions();
+  $("createItemModal").classList.add("open");
+});
+$("newKind").addEventListener("change", refreshCreateParentOptions);
+$("newParent").addEventListener("change", refreshCreateGroupOptions);
+$("cancelCreateBtn").addEventListener("click", () => $("createItemModal").classList.remove("open"));
+$("confirmCreateBtn").addEventListener("click", () => {
+  const kind = $("newKind").value;
+  const parent_rel = $("newParent").value;
+  const folder_slug = $("newFolderSlug").value.trim();
+  const title = $("newTitle").value.trim() || folder_slug;
+  const order = $("newOrder").value.trim();
+  const description = $("newDesc").value.trim();
+  const group = kind === "article" ? $("newGroup").value : "";
+  if (!folder_slug) { toast("請輸入資料夾名稱", true); return; }
+  const pmSlug = parseFolderMetaJS(folder_slug);
+  const siblingInfo = getSiblingsInfo(kind, parent_rel);
+  const nextOrd = order !== "" ? Number(order) : getNextSiblingOrder(siblingInfo);
+  const fullFolderName = pmSlug.hasPrefix ? folder_slug : `${formatOrderPrefix(nextOrd)}_${folder_slug}`;
+  const opId = `create:${kind}:${parent_rel}:${fullFolderName}:${Date.now()}`;
+  const previewPath = kind === "category" ? `projects/${fullFolderName}` : (kind === "project" ? `${parent_rel}/${fullFolderName}` : `${parent_rel}/articles/${fullFolderName}`);
+  stagedOps.set(opId, {
+    id: opId,
+    op: "create",
+    kind,
+    parent_rel,
+    defaultOrder: parseFolderMetaJS(fullFolderName).hasPrefix ? parseFolderMetaJS(fullFolderName).order : undefined,
+    customFolderName: fullFolderName,
+    rel_path: previewPath,
+    title,
+    payload: { kind, parent_rel, folder_slug: fullFolderName, title, order, description, group, exact_folder_name: true },
+    summary: `新增 ${kind}「${title}」於 ${previewPath}`,
+  });
+  $("createItemModal").classList.remove("open");
+  updateStageButtons();
+  renderTree();
+  toast(`已暫存新增「${title}」，按右上角「檢查並套用」即可確認建立`);
+});
+
+/* ---- Guide & Version Help Modal ---- */
+function renderGuideMarkdown(md) {
+  return window.azuRenderMarkdown(md, { headingPrefix: "help-h-" });
+}
+
+$("helpBtn").addEventListener("click", async () => {
+  $("helpModal").classList.add("open");
+  try {
+    const r = await fetch("/api/guide", { cache: "no-store" });
+    const d = await r.json();
+    $("helpModalTitle").textContent = `Azustock Content Studio 使用說明${d.version ? `（主站版本 ${d.version}）` : ""}`;
+    const { html, toc } = renderGuideMarkdown(d.markdown || "");
+    $("helpModalBody").innerHTML = html;
+    const tocEl = $("helpTocMount");
+    if (toc.length) {
+      tocEl.style.display = "flex";
+      tocEl.innerHTML = toc.map((x) => `<button type="button" data-help-jump="${x.id}">${esc(x.title)}</button>`).join("");
+    } else {
+      tocEl.style.display = "none";
+    }
+  } catch (err) {
+    $("helpModalBody").textContent = "載入說明失敗：" + err.message;
+  }
+});
+$("helpTocMount").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-help-jump]");
+  if (!b) return;
+  const target = document.getElementById(b.dataset.helpJump);
+  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("closeHelpBtn").addEventListener("click", () => $("helpModal").classList.remove("open"));
+
+$("restoreBtn").addEventListener("click", async () => {
+  const bname = $("backupSelect").value;
+  if (!bname || !confirm(`確定要還原備份 ${bname} 嗎？`)) return;
+  try {
+    const data = await apiPost("/api/restore", { rel_path: currentItem.rel_path, backup_name: bname });
+    clearLocalDraft(data.item.rel_path);
+    applyLoadedItem(data.item, data.tree, false);
+    toast("已還原備份並重新整理");
+  } catch (err) { toast(err.message, true); }
+});
+
+$("rebuildBtn").addEventListener("click", async () => {
+  $("rebuildBtn").disabled = true;
+  toast("正在執行 generate_projects.py --skip-github...");
+  try {
+    const data = await apiPost("/api/rebuild", {});
+    if (data.tree) { treeData = data.tree; renderTree(); }
+    if (currentItem) await selectItem(currentItem.rel_path);
+    toast(data.ok ? "快取與縮圖重建完成並已重新整理！" : "重建失敗", !data.ok);
+  } catch (err) { toast(err.message, true); }
+  finally { $("rebuildBtn").disabled = false; }
+});
+
+$("refreshBtn").addEventListener("click", async () => {
+  await setSidebarMode("tree");
+  fetchTree();
+  if (currentItem && !isDirty) await selectItem(currentItem.rel_path);
+  toast("已重新整理最新狀態");
+});
+
+$("undoBtn").addEventListener("click", performUndo);
+$("redoBtn").addEventListener("click", performRedo);
+document.addEventListener("keydown", (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k !== "z" && k !== "y") return;
+  const active = document.activeElement;
+  const tag = (active && active.tagName || "").toLowerCase();
+  if (tag === "textarea" && active.closest && active.closest("#visualBlocksMount") && active.dataset.vbI !== undefined) {
+    e.preventDefault();
+    const bi = Number(active.dataset.vbI);
+    const sc = active.scrollTop;
+    const sel = active.selectionEnd;
+    if (k === "z" && !e.shiftKey) performUndo(bi, sc, sel);
+    else performRedo(bi, sc, sel);
+    return;
+  }
+  if (tag === "input" || tag === "textarea") return;
+  if (k === "z" && !e.shiftKey) { e.preventDefault(); performUndo(); }
+  else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); performRedo(); }
+});
+
+$("treeSearch").addEventListener("input", renderTree);
+$("filterBar").querySelectorAll("[data-filter]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    activeFilter = btn.dataset.filter;
+    $("filterBar").querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b === btn));
+    renderTree();
+  });
+});
+
+
+/* ---- Preview Inspect Mode ---- */
+$("pvInspectBtn").addEventListener("click", () => {
+  pvInspectOn = !pvInspectOn;
+  $("pvInspectBtn").classList.toggle("active-mode", pvInspectOn);
+  const frame = $("previewFrame");
+  if (frame && frame.contentWindow) {
+    frame.contentWindow.postMessage({ type: "set-inspect-mode", enabled: pvInspectOn }, window.location.origin);
+  }
+  toast(pvInspectOn ? "已開啟預覽選取模式：點擊右側預覽區塊即可跳轉積木" : "已關閉預覽選取模式");
+});
+
+async function openStagedOp(opId, jumpToPalette = false) {
+  const op = stagedOps.get(opId);
+  if (!op) return;
+  commitHistory();
+  if (stagedDrafts.has(opId)) {
+    const saved = stagedDrafts.get(opId);
+    const mdText = saved.md !== undefined ? saved.md : (op._baseMdText ?? null);
+    applyLoadedItem({
+      rel_path: opId,
+      kind: op.kind,
+      detail: JSON.parse(JSON.stringify(saved.detail || {})),
+      md_text: mdText,
+      md_file: op._baseMdFile || (mdText !== null ? "index.md" : null),
+      images: op._baseImages || [],
+      backups: [],
+      is_staged_op: true,
+    }, null, jumpToPalette);
+    return;
+  }
+  let baseDetail = { title: op.title };
+  let baseMdText = op.kind === "article" ? `# ${op.title}\n\n` : null;
+  let baseMdFile = op.kind === "article" ? "index.md" : null;
+  let baseImages = [];
+  if (op.op === "duplicate" && op.rel_path) {
+    try {
+      const res = await fetch("/api/item?path=" + encodeURIComponent(op.rel_path), { cache: "no-store" });
+      if (res.ok) {
+        const src = await res.json();
+        baseDetail = { ...(src.detail || {}), title: op.title };
+        delete baseDetail.order; // 預設跟隨新資料夾前綴，不寫入 detail.json
+        if (op.kind === "article") baseDetail.date = new Date().toISOString().slice(0, 10);
+        if (src.md_text !== undefined && src.md_text !== null) {
+          baseMdText = src.md_text;
+          baseMdFile = src.md_file || "index.md";
+        }
+        baseImages = Array.isArray(src.images) ? src.images : [];
+      }
+    } catch {}
+  } else if (op.op === "create" && op.payload) {
+    baseDetail = { title: op.payload.title || op.title, ...(op.payload.detail || {}) };
+    if (op.payload.md_text !== undefined) baseMdText = op.payload.md_text;
+  }
+  op._baseMdText = baseMdText;
+  op._baseMdFile = baseMdFile;
+  op._baseImages = baseImages;
+  applyLoadedItem({
+    rel_path: opId,
+    kind: op.kind,
+    detail: baseDetail,
+    md_text: baseMdText,
+    md_file: baseMdFile,
+    images: baseImages,
+    backups: [],
+    is_staged_op: true,
+  }, null, jumpToPalette);
+}

@@ -1,8 +1,7 @@
 """Azustock Tools Hub：統一本機網頁控制台，整合所有網頁工具與建置／測試指令（stdlib only）。"""
 import argparse
 import atexit
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
+from http.server import ThreadingHTTPServer
 import os
 from pathlib import Path
 import re
@@ -21,7 +20,7 @@ if not __package__:
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
-from tools.common.web_server import LocalToolHandler, attach_auto_close
+from tools.common.web_server import CLI_TASK_WATCH_PATHS, LocalToolHandler, attach_auto_close, get_cached_tool_version, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
@@ -77,29 +76,39 @@ WEB_TOOLS = [
         'supports_port_and_no_open': True,
         'tag': '圖文管理',
     },
+    {
+        'id': 'text_inspector',
+        'num': '6',
+        'name': 'Text & Encoding Inspector',
+        'desc': '掃描主站 Markdown／JSON／程式碼的 NUL 位元組、UTF-16 混碼、亂碼與 BOM，支援備份後安全修復',
+        'module': 'tools.text_inspector',
+        'base_args': [],
+        'supports_port_and_no_open': True,
+        'tag': '編碼檢查',
+    },
 ]
 
 CLI_TASKS = {
     'site_config': {
-        'num': '5',
+        'num': '7',
         'name': '同步設定與圖示注入',
         'desc': '驗證 site_config.json / svgs.json 並同步注入 main.js、style.css、index_local.html 與 .min',
         'cmd': [sys.executable, '-u', '-m', 'tools.config.site_config'],
     },
     'build': {
-        'num': '6',
+        'num': '8',
         'name': '執行全站建置（略過 GitHub API）',
         'desc': '執行 generate_projects.py --skip-github（離線快速建置與壓縮）',
         'cmd': [sys.executable, '-u', 'generate_projects.py', '--skip-github'],
     },
     'test': {
-        'num': '7',
+        'num': '9',
         'name': '執行 Python 單元測試',
-        'desc': '執行 python -m unittest discover -s tools/tests -v',
-        'cmd': [sys.executable, '-u', '-m', 'unittest', 'discover', '-s', 'tools/tests', '-v'],
+        'desc': '執行 tools/tests 單元測試並以 cout / azucout 輸出分模組統計報表',
+        'cmd': [sys.executable, '-u', '-m', 'tools.tests.run_tests'],
     },
     'prepare': {
-        'num': '8',
+        'num': '10',
         'name': '公開站點驗證（不產出暫存目錄）',
         'desc': '執行 tools.deployment.prepare_public_site --no-stage 驗證發布完整性與排除規則（不建立 .gh-pages-temp）',
         'cmd': [sys.executable, '-u', '-m', 'tools.deployment.prepare_public_site', '--no-stage'],
@@ -114,6 +123,8 @@ CLI_SHORTCUTS = {
     'exif': 'check_exif',
     'content': 'content_studio',
     'cms': 'content_studio',
+    'text': 'text_inspector',
+    'lint': 'text_inspector',
 }
 
 MAX_TASK_OUTPUT_CHARS = 200_000
@@ -158,7 +169,7 @@ def _probe_help_flags(module: str, root: Path) -> set:
 
 
 class LauncherManager:
-    def __init__(self, root: Path = ROOT_DIR):
+    def __init__(self, root: Path = ROOT_DIR, *, warmup: bool = True):
         self.root = Path(root).resolve()
         self.token = secrets.token_hex(24)
         self.lock = threading.RLock()
@@ -181,7 +192,22 @@ class LauncherManager:
         }
         self._tool_map = {t['id']: t for t in WEB_TOOLS}
         self._help_cache = {}
+        if warmup:
+            threading.Thread(target=self._warmup_versions, daemon=True).start()
         atexit.register(self.stop_all)
+
+    def _warmup_versions(self):
+        try:
+            resolve_all_tool_versions(self.root)
+            for tid, paths in self._TASK_WATCH_PATHS.items():
+                resolve_tool_version(tid, self.root, watch_paths=paths)
+            guide_dir = self.root / 'guide'
+            if guide_dir.is_dir():
+                for p in guide_dir.iterdir():
+                    if p.is_file() and p.suffix.lower() == '.md':
+                        resolve_tool_version(f'guide:{p.name}', self.root, watch_paths=(f'guide/{p.name}',))
+        except Exception:
+            pass
 
     def _module_exists(self, module: str) -> bool:
         rel = Path(*module.split('.'))
@@ -191,7 +217,9 @@ class LauncherManager:
         entry = self.procs.get(tool_id)
         return bool(entry and entry['proc'].poll() is None)
 
-    def _serialize_task(self, task_id: str, *, include_output: bool = False) -> dict:
+    _TASK_WATCH_PATHS = CLI_TASK_WATCH_PATHS
+
+    def _serialize_task(self, task_id: str, *, include_output: bool = False, include_versions: bool = True) -> dict:
         st = self.task_states[task_id]
         elapsed = (
             round(time.perf_counter() - st['started_mono'], 2)
@@ -207,6 +235,7 @@ class LauncherManager:
             'running': st['status'] == 'running',
             'ok': st['status'] == 'ok',
             'returncode': st['returncode'],
+            'version_info': (resolve_tool_version(task_id, self.root, watch_paths=self._TASK_WATCH_PATHS.get(task_id)) if include_versions else get_cached_tool_version(task_id, self.root, watch_paths=self._TASK_WATCH_PATHS.get(task_id))),
             'elapsed': elapsed,
             'started_at': st['started_at'],
             'has_output': bool(st['output']),
@@ -215,13 +244,14 @@ class LauncherManager:
             out['output'] = st['output']
         return out
 
-    def get_status(self) -> dict:
+    def get_status(self, *, include_versions: bool = False) -> dict:
         with self.lock:
             tools_out = []
             for t in WEB_TOOLS:
                 tid = t['id']
                 running = self._is_alive(tid)
                 url = self.procs[tid]['url'] if running else ''
+                vinfo = resolve_tool_version(tid, self.root) if include_versions else get_cached_tool_version(tid, self.root)
                 tools_out.append({
                     'id': tid,
                     'num': t['num'],
@@ -231,69 +261,39 @@ class LauncherManager:
                     'available': self._module_exists(t['module']),
                     'running': running,
                     'url': url,
+                    'version_info': vinfo,
                 })
-            tasks_out = [self._serialize_task(k, include_output=False) for k in CLI_TASKS]
+            tasks_out = [self._serialize_task(k, include_output=False, include_versions=include_versions) for k in CLI_TASKS]
+            hub_ver = resolve_tool_version('hub', self.root) if include_versions else get_cached_tool_version('hub', self.root)
             return {
                 'token': self.token,
                 'root': str(self.root),
                 'tools': tools_out,
                 'tasks': tasks_out,
-                'guides': self.list_guides(),
+                'guides': list_guide_docs(self.root, include_versions=include_versions),
+                'hub_version': hub_ver,
             }
 
+    def get_all_versions(self) -> dict:
+        tools_ver = {t['id']: resolve_tool_version(t['id'], self.root) for t in WEB_TOOLS}
+        tasks_ver = {
+            tid: resolve_tool_version(tid, self.root, watch_paths=self._TASK_WATCH_PATHS.get(tid))
+            for tid in CLI_TASKS
+        }
+        guides_list = list_guide_docs(self.root, include_versions=True)
+        guides_ver = {g['file']: g['version_info'] for g in guides_list}
+        return {
+            'hub_version': resolve_tool_version('hub', self.root),
+            'tools': tools_ver,
+            'tasks': tasks_ver,
+            'guides': guides_ver,
+        }
+
     def list_guides(self) -> list:
-        guide_dir = self.root / 'guide'
-        if not guide_dir.is_dir():
-            return []
-        items = []
-        files = sorted(
-            (p for p in guide_dir.iterdir() if p.is_file() and p.suffix.lower() == '.md'),
-            key=lambda p: (0 if p.name.upper() == 'README.MD' else 1, p.name.lower()),
-        )
-        for p in files:
-            try:
-                raw = p.read_text(encoding='utf-8')
-            except OSError:
-                continue
-            title = p.stem
-            summary = ''
-            for line in raw.splitlines():
-                s = line.strip()
-                if not s:
-                    continue
-                if s.startswith('# ') and title == p.stem:
-                    title = s[2:].strip()
-                    continue
-                if not s.startswith('#') and not s.startswith('|') and not s.startswith('>') and not s.startswith('```'):
-                    summary = re.sub(r'[*`]', '', s)[:90]
-                    break
-            items.append({
-                'file': p.name,
-                'title': title,
-                'summary': summary or f'檢視 guide/{p.name}',
-            })
-        return items
+        return list_guide_docs(self.root)
 
     def get_guide(self, filename: str) -> dict:
-        clean = str(filename or '').strip()
-        if not clean or '/' in clean or '\\' in clean or '..' in clean or not clean.lower().endswith('.md'):
-            raise ValueError('無效的指南檔案名稱。')
-        guide_dir = (self.root / 'guide').resolve()
-        target = (guide_dir / clean).resolve()
-        try:
-            target.relative_to(guide_dir)
-        except ValueError as exc:
-            raise ValueError('只能讀取 guide/ 目錄內的文件。') from exc
-        if not target.is_file():
-            raise FileNotFoundError(f'找不到指南檔案：guide/{clean}')
-        raw = target.read_text(encoding='utf-8')
-        title = target.stem
-        for line in raw.splitlines():
-            s = line.strip()
-            if s.startswith('# '):
-                title = s[2:].strip()
-                break
-        return {'file': target.name, 'title': title, 'markdown': raw}
+        return read_guide_doc(self.root, filename)
 
     def get_task_status(self, task_id: str) -> dict:
         if task_id not in self.task_states:
@@ -517,9 +517,13 @@ def create_handler(manager: LauncherManager, html_path: Path):
             path = parsed.path
             try:
                 if path in ('/', '/index.html'):
-                    self._send_bytes(200, 'text/html; charset=utf-8', html_path.read_bytes())
+                    self._send_html(html_path.read_bytes())
                 elif path == '/api/status':
-                    self._send_json(200, manager.get_status())
+                    qs = parse_qs(parsed.query)
+                    inc_ver = (qs.get('versions') or ['0'])[0] == '1'
+                    self._send_json(200, manager.get_status(include_versions=inc_ver))
+                elif path == '/api/versions':
+                    self._send_json(200, manager.get_all_versions())
                 elif path == '/api/task-status':
                     qs = parse_qs(parsed.query)
                     tid = (qs.get('id') or [''])[0]
@@ -574,6 +578,8 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
     if not html_path.is_file():
         raise FileNotFoundError(f'找不到啟動頁介面：{html_path}')
     server = ThreadingHTTPServer(('127.0.0.1', port), create_handler(manager, html_path))
+    server._azu_tool_id = 'hub'
+    server._azu_root_dir = manager.root
     actual_port = server.server_address[1]
     query = f'?tool={initial_tool}' if initial_tool else ''
     url = f'http://127.0.0.1:{actual_port}/{query}'
@@ -582,7 +588,9 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
     cout.info('關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
     if open_browser and os.environ.get('AZUSTOCK_NO_BROWSER') != '1':
         attach_auto_close(server)
-        threading.Timer(0.3, lambda: webbrowser.open(url)).start()
+        _t = threading.Timer(0.3, lambda: webbrowser.open(url))
+        _t.daemon = True
+        _t.start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

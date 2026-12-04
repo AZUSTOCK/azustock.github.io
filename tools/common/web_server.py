@@ -1,7 +1,11 @@
-"""本機管理工具共用的 HTTP Server、安全標頭與 JSON 讀寫基礎設施。"""
+"""本機管理工具共用的 HTTP Server、安全標頭、SVG 圖示注入與斷線重連心跳基礎設施。"""
 from http.server import BaseHTTPRequestHandler
 import json
+import mimetypes
 import os
+import re
+import subprocess
+from pathlib import Path
 import secrets
 import threading
 import time
@@ -9,6 +13,584 @@ import webbrowser
 
 from tools.common.cout import cout
 from tools.common.json_utils import strict_json
+from tools.common.paths import ROOT_DIR
+
+SVGS_JSON_PATH = ROOT_DIR / 'tools' / 'config' / 'svgs.json'
+
+
+def load_site_svgs() -> dict:
+    """從 tools/config/svgs.json 讀取站點統一 SVG 圖示庫（單一真實來源）。"""
+    if not SVGS_JSON_PATH.is_file():
+        return {}
+    try:
+        data = json.loads(SVGS_JSON_PATH.read_text(encoding='utf-8-sig'))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+
+
+_RE_SEMVER = re.compile(r'^[A-Za-z]?(?P<maj>\d+)\.(?P<min>\d+)\.(?P<pat>\d+)(?:\.(?P<rev>\d+))?$')
+_VER_CACHE_TTL = 60.0
+_REPO_META_CACHE: dict[str, tuple[float, dict]] = {}
+_TOOL_VER_CACHE: dict[tuple[str, str, tuple[str, ...]], tuple[float, dict]] = {}
+
+
+def clear_version_cache() -> None:
+    _REPO_META_CACHE.clear()
+    _TOOL_VER_CACHE.clear()
+    try:
+        from tools.common.version_bridge import clear_bridge_cache
+        clear_bridge_cache()
+    except Exception:
+        pass
+
+
+CLI_TASK_WATCH_PATHS: dict[str, tuple[str, ...]] = {
+    'site_config': ('tools/config/site_config.py', 'tools/config/site_config.json', 'tools/config/svgs.json'),
+    'build': ('generate_projects.py', 'tools/build'),
+    'test': ('tools/tests',),
+    'prepare': ('tools/deployment',),
+}
+
+VERSION_SNAPSHOT_REL = 'tools/tool_versions.json'
+
+
+def _load_version_snapshot(root_dir: Path) -> dict:
+    snap_path = root_dir / VERSION_SNAPSHOT_REL
+    if not snap_path.is_file():
+        return {}
+    try:
+        data = json.loads(snap_path.read_text(encoding='utf-8-sig'))
+        if isinstance(data, dict) and isinstance(data.get('versions'), dict):
+            return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def _get_repo_meta(root: Path) -> dict:
+    key = str(root.resolve())
+    now = time.monotonic()
+    hit = _REPO_META_CACHE.get(key)
+    if hit and (now - hit[0]) < _VER_CACHE_TTL:
+        return hit[1]
+    in_git = _run_git(root, ['rev-parse', '--is-inside-work-tree']) == 'true'
+    log_ver = read_latest_log_version(root)
+    latest_tag = _read_latest_git_tag(root) if in_git else ''
+    dirty_files: list[str] = []
+    if in_git:
+        st_out = _run_git(root, ['status', '--porcelain']) or ''
+        for line in st_out.splitlines():
+            parts = line.strip().split(None, 1)
+            if len(parts) == 2:
+                fp = parts[1].strip().strip('"').replace('\\', '/')
+                if ' -> ' in fp:
+                    fp = fp.split(' -> ', 1)[1].strip().strip('"')
+                dirty_files.append(fp)
+    meta = {
+        'in_git': in_git,
+        'log_ver': log_ver,
+        'latest_tag': latest_tag,
+        'site_ver': log_ver or latest_tag or read_site_version(root) or 'dev',
+        'dirty_files': dirty_files,
+    }
+    _REPO_META_CACHE[key] = (now, meta)
+    return meta
+
+TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
+    'hub': ('tools/launcher.py', 'tools/launcher.html', 'azustock_tools.bat'),
+    'content_studio': ('tools/content_studio',),
+    'ui_studio': ('tools/ui_studio',),
+    'config_editor': (
+        'tools/config/site_config_editor.py',
+        'tools/config/site_config_editor.html',
+        'tools/config/start_config_editor.bat',
+    ),
+    'tracker': ('tools/tracker',),
+    'check_exif': ('tools/check_exif',),
+}
+
+
+def _semver_tuple(ver: str) -> tuple[int, int, int, int] | None:
+    m = _RE_SEMVER.match(str(ver or '').strip())
+    if not m:
+        return None
+    return (int(m.group('maj')), int(m.group('min')), int(m.group('pat')), int(m.group('rev') or 0))
+
+
+def _run_git(root_dir: Path, args: list[str]) -> str | None:
+    try:
+        r = subprocess.run(
+            ['git', '-c', 'core.quotepath=false', *args],
+            cwd=str(root_dir),
+            capture_output=True,
+            text=True,
+            encoding='utf-8',
+            errors='replace',
+            timeout=3,
+        )
+        if r.returncode != 0:
+            return None
+        return r.stdout.strip()
+    except Exception:
+        return None
+
+
+def read_latest_log_version(root_dir: Path | str | None = None) -> str:
+    """掃描 logs/ 目錄（優先排除 _archive），回傳語意化最高的日誌版號（如 U1.8.0）。"""
+    logs_dir = (Path(root_dir) if root_dir is not None else ROOT_DIR) / 'logs'
+    if not logs_dir.is_dir():
+        return ''
+    candidates: list[tuple[tuple[int, int, int], str]] = []
+    archived: list[tuple[tuple[int, int, int], str]] = []
+    for p in logs_dir.rglob('*'):
+        if not p.is_dir():
+            continue
+        tup = _semver_tuple(p.name)
+        if tup is None:
+            continue
+        if '_archive' in p.relative_to(logs_dir).parts:
+            archived.append((tup, p.name))
+        else:
+            candidates.append((tup, p.name))
+    pool = candidates or archived
+    if not pool:
+        return ''
+    pool.sort(key=lambda item: item[0])
+    return pool[-1][1]
+
+
+def _read_latest_git_tag(root_dir: Path) -> str:
+    out = _run_git(root_dir, ['tag', '--list', '--sort=-version:refname'])
+    if not out:
+        return ''
+    for line in out.splitlines():
+        t = line.strip()
+        if _semver_tuple(t) is not None:
+            return t
+    return ''
+
+
+def read_site_version(root_dir: Path | str | None = None) -> str:
+    """依序從 logs/ 最新日誌 → 最新 Git 版本 Tag → version.json 取得主站目前版號。"""
+    root = Path(root_dir) if root_dir is not None else ROOT_DIR
+    log_ver = read_latest_log_version(root)
+    if log_ver:
+        return log_ver
+    tag_ver = _read_latest_git_tag(root)
+    if tag_ver:
+        return tag_ver
+    vf = root / 'version.json'
+    if vf.is_file():
+        try:
+            data = json.loads(vf.read_text(encoding='utf-8-sig'))
+            return str(data.get('version') or '').strip() if isinstance(data, dict) else ''
+        except (OSError, ValueError):
+            pass
+    return ''
+
+
+
+def _build_path_commit_map(root_dir: Path) -> dict[str, str]:
+    """單次 git log 掃描所有檔案的最後提交雜湊，避免逐路徑重複啟動 git 子程序。"""
+    watch_roots = [d for d in ('tools', 'guide') if (root_dir / d).exists()]
+    cmd = ['log', '--format=__AZU_C__%H', '--name-only'] + (['--', *watch_roots] if watch_roots else [])
+    out = _run_git(root_dir, cmd)
+    if not out:
+        return {}
+    path_to_commit: dict[str, str] = {}
+    cur_commit = ''
+    for raw in out.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith('__AZU_C__'):
+            cur_commit = line[len('__AZU_C__'):].strip()
+        elif cur_commit and line not in path_to_commit:
+            path_to_commit[line] = cur_commit
+    return path_to_commit
+
+
+def _lookup_last_commit(meta: dict, root: Path, paths: tuple[str, ...]) -> str:
+    cmap = meta.get('path_commits')
+    if cmap is None:
+        cmap = _build_path_commit_map(root)
+        meta['path_commits'] = cmap
+    if cmap:
+        norm = [p.rstrip('/') for p in paths]
+        # Because git log is reverse-chronological, dict insertion order preserves newest commit first!
+        for file_path, commit_hash in cmap.items():
+            for np in norm:
+                if file_path == np or file_path.startswith(np + '/'):
+                    return commit_hash
+        return ''
+    return _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
+
+
+
+def _build_commit_earliest_tag_map(root_dir: Path) -> dict[str, str]:
+    """單次 git log 計算每個 commit 所屬的最早 semver Tag，避免逐一呼叫 git tag --contains。"""
+    raw = _run_git(root_dir, ['log', '--all', '--format=%H%x09%P%x09%D', '--decorate-refs=refs/tags/*'])
+    if not raw:
+        return {}
+    parents_map: dict[str, list[str]] = {}
+    tag_to_commit: list[tuple[tuple[int, int, int, int], str, str]] = []
+    for line in raw.splitlines():
+        parts = line.split('\t')
+        if not parts:
+            continue
+        chash = parts[0].strip()
+        if not chash:
+            continue
+        parents_map[chash] = parts[1].strip().split() if len(parts) > 1 and parts[1].strip() else []
+        if len(parts) > 2 and parts[2].strip():
+            for dec in parts[2].split(','):
+                dec = dec.strip()
+                if dec.startswith('tag:'):
+                    tname = dec[4:].strip()
+                    tup = _semver_tuple(tname)
+                    if tup is not None:
+                        tag_to_commit.append((tup, tname, chash))
+    tag_to_commit.sort(key=lambda x: x[0])
+    commit_tag: dict[str, str] = {}
+    for _, tname, start_hash in tag_to_commit:
+        stack = [start_hash]
+        while stack:
+            cur = stack.pop()
+            if cur in commit_tag:
+                continue
+            commit_tag[cur] = tname
+            for p in parents_map.get(cur) or ():
+                if p not in commit_tag:
+                    stack.append(p)
+    return commit_tag
+
+
+def _lookup_release_tag(meta: dict, root: Path, commit_hash: str) -> str:
+    tcache = meta.setdefault('tags_by_commit', {})
+    if not meta.get('_tags_map_built'):
+        tcache.update(_build_commit_earliest_tag_map(root))
+        meta['_tags_map_built'] = True
+    return tcache.get(commit_hash, '')
+
+
+def get_cached_tool_version(
+    tool_id: str,
+    root_dir: Path | str | None = None,
+    *,
+    watch_paths: tuple[str, ...] | list[str] | None = None,
+) -> dict | None:
+    root = Path(root_dir) if root_dir is not None else ROOT_DIR
+    paths = tuple(watch_paths) if watch_paths else tuple(TOOL_VERSION_WATCH_PATHS.get(tool_id, ()))
+    ckey = (str(root.resolve()), tool_id, paths)
+    hit = _TOOL_VER_CACHE.get(ckey)
+    if hit and (time.monotonic() - hit[0]) < _VER_CACHE_TTL:
+        return dict(hit[1])
+    return None
+
+
+def resolve_tool_version(
+    tool_id: str,
+    root_dir: Path | str | None = None,
+    *,
+    watch_paths: tuple[str, ...] | list[str] | None = None,
+) -> dict:
+    """方案 B 動態工具版本解析（含 60 秒記憶體快取，避免重複啟動 git 子程序拖慢速度）。"""
+    root = Path(root_dir) if root_dir is not None else ROOT_DIR
+    paths = tuple(watch_paths) if watch_paths else tuple(TOOL_VERSION_WATCH_PATHS.get(tool_id, ()))
+    ckey = (str(root.resolve()), tool_id, paths)
+    now = time.monotonic()
+    hit = _TOOL_VER_CACHE.get(ckey)
+    if hit and (now - hit[0]) < _VER_CACHE_TTL:
+        return dict(hit[1])
+
+    try:
+        from tools.common.version_bridge import resolve_via_azu_workflows
+        bridged = resolve_via_azu_workflows(root, tool_id)
+        if bridged:
+            _TOOL_VER_CACHE[ckey] = (now, bridged)
+            return dict(bridged)
+    except Exception:
+        pass
+
+    meta = _get_repo_meta(root)
+    log_ver = meta['log_ver']
+    site_ver = meta['site_ver']
+    if not meta['in_git'] or not paths or not meta['latest_tag']:
+        snap = meta.get('snapshot')
+        if snap is None:
+            snap = _load_version_snapshot(root)
+            meta['snapshot'] = snap
+        snap_versions = snap.get('versions') if isinstance(snap, dict) else None
+        if isinstance(snap_versions, dict) and tool_id in snap_versions:
+            sv = snap_versions[tool_id]
+            ver_str = sv.get('version') if isinstance(sv, dict) else str(sv)
+            if ver_str:
+                res = {
+                    'tool_id': tool_id,
+                    'version': ver_str,
+                    'site_version': site_ver or str(snap.get('site_version') or ''),
+                    'latest_tag': str(snap.get('release_tag') or snap.get('site_version') or ''),
+                    'status': 'snapshot',
+                }
+                _TOOL_VER_CACHE[ckey] = (now, res)
+                return dict(res)
+        if not meta['in_git'] or not paths:
+            res = {
+                'tool_id': tool_id,
+                'version': site_ver,
+                'site_version': site_ver,
+                'latest_tag': '',
+                'status': 'fallback',
+            }
+            _TOOL_VER_CACHE[ckey] = (now, res)
+            return dict(res)
+
+    latest_tag = meta['latest_tag']
+    norm_paths = [p.rstrip('/') for p in paths]
+    is_dirty = any(
+        df == np or df.startswith(np + '/')
+        for df in meta['dirty_files']
+        for np in norm_paths
+    )
+    if not is_dirty:
+        last_commit = _lookup_last_commit(meta, root, paths)
+    else:
+        last_commit = ''
+
+    if not is_dirty and last_commit:
+        rel_tag = _lookup_release_tag(meta, root, last_commit)
+        if rel_tag:
+            res = {
+                'tool_id': tool_id,
+                'version': rel_tag,
+                'site_version': site_ver,
+                'latest_tag': latest_tag,
+                'status': 'released',
+            }
+            _TOOL_VER_CACHE[ckey] = (now, res)
+            return dict(res)
+
+    log_tup = _semver_tuple(log_ver)
+    tag_tup = _semver_tuple(latest_tag)
+    if log_tup and (tag_tup is None or log_tup > tag_tup):
+        res = {
+            'tool_id': tool_id,
+            'version': f'{log_ver}-dev',
+            'site_version': site_ver,
+            'latest_tag': latest_tag,
+            'status': 'pending_release',
+        }
+        _TOOL_VER_CACHE[ckey] = (now, res)
+        return dict(res)
+    base_ver = latest_tag or log_ver or site_ver
+    res = {
+        'tool_id': tool_id,
+        'version': f'{base_ver}+dev',
+        'site_version': site_ver,
+        'latest_tag': latest_tag,
+        'status': 'dev',
+    }
+    _TOOL_VER_CACHE[ckey] = (now, res)
+    return dict(res)
+
+
+def resolve_all_tool_versions(root_dir: Path | str | None = None) -> dict[str, dict]:
+    """一次計算所有已登錄本機工具的動態版本資訊。"""
+    return {tid: resolve_tool_version(tid, root_dir) for tid in TOOL_VERSION_WATCH_PATHS}
+
+def write_version_snapshot(root_dir: Path | str | None = None, *, release_tag: str = '') -> Path:
+    """產生 tools/tool_versions.json 靜態版本快照，供 Download ZIP / 淺層 clone 還原各工具獨立版本。
+
+    若指定 release_tag（例如 U1.7.6），所有目前處於 dev / pending_release 的項目會寫入該發版號，
+    未修改的舊工具則保留各自最後發版的歷史 Tag。
+    """
+    root = Path(root_dir).resolve() if root_dir is not None else ROOT_DIR
+    rel_tag = str(release_tag or '').strip()
+    _REPO_META_CACHE.pop(str(root), None)
+    for k in [ck for ck in list(_TOOL_VER_CACHE) if ck[0] == str(root)]:
+        _TOOL_VER_CACHE.pop(k, None)
+
+    entries: dict[str, str] = {}
+
+    def _pick_ver(info: dict) -> str:
+        st = info.get('status') or ''
+        if rel_tag and st in ('dev', 'pending_release', 'fallback'):
+            return rel_tag
+        return str(info.get('version') or rel_tag or '')
+
+    for tid in sorted(TOOL_VERSION_WATCH_PATHS):
+        entries[tid] = _pick_ver(resolve_tool_version(tid, root))
+    for task_id, wpaths in sorted(CLI_TASK_WATCH_PATHS.items()):
+        entries[task_id] = _pick_ver(resolve_tool_version(task_id, root, watch_paths=wpaths))
+    guide_dir = root / 'guide'
+    if guide_dir.is_dir():
+        for p in sorted(guide_dir.iterdir(), key=lambda x: x.name.lower()):
+            if p.is_file() and p.suffix.lower() == '.md':
+                gid = f'guide:{p.name}'
+                entries[gid] = _pick_ver(resolve_tool_version(gid, root, watch_paths=(f'guide/{p.name}',)))
+
+    site_ver = rel_tag or read_site_version(root)
+    payload = {
+        'schema_version': 1,
+        'site_version': site_ver,
+        'release_tag': rel_tag or _read_latest_git_tag(root) or site_ver,
+        'versions': entries,
+    }
+    out_path = root / VERSION_SNAPSHOT_REL
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    rendered = json.dumps(payload, ensure_ascii=False, indent=2) + '\n'
+    if not (out_path.is_file() and out_path.read_text(encoding='utf-8') == rendered):
+        out_path.write_text(rendered, encoding='utf-8')
+    return out_path
+
+
+def sync_version_snapshot_for_build(root_dir: Path | str | None = None, *, target_version: str = '') -> tuple[bool, Path | None]:
+    """供 generate_projects.py 在本機建置時自動同步版本快照。
+
+    僅當 target_version（來自 logs/）大於目前最新 Git Tag 時，才會以該版號寫入 tools/tool_versions.json，
+    確保平時開發中不會誤將未發版異動覆蓋為舊 Tag，且改名 logs/U1.7.6 -> logs/U1.8.0 後重跑建置會自動更新為 U1.8.0。
+    """
+    root = Path(root_dir).resolve() if root_dir is not None else ROOT_DIR
+    try:
+        from tools.common.version_bridge import sync_snapshot_via_azu_workflows
+        bridged = sync_snapshot_via_azu_workflows(root, target_version=target_version)
+        if bridged is not None:
+            return bridged
+    except Exception:
+        pass
+    if not _run_git(root, ['rev-parse', '--is-inside-work-tree']):
+        return False, None
+    ver = str(target_version or read_latest_log_version(root) or '').strip()
+    latest_tag = _read_latest_git_tag(root)
+    ver_tup = _semver_tuple(ver)
+    tag_tup = _semver_tuple(latest_tag)
+    if not ver_tup or (tag_tup is not None and ver_tup <= tag_tup):
+        return False, None
+    out_path = root / VERSION_SNAPSHOT_REL
+    before = out_path.read_text(encoding='utf-8') if out_path.is_file() else ''
+    written = write_version_snapshot(root, release_tag=ver)
+    after = written.read_text(encoding='utf-8') if written.is_file() else ''
+    return (after != before), written
+
+
+
+_SHARED_CORE_CACHE = {'mtime': None, 'bytes': b''}
+
+
+def _build_shared_core_script_bytes() -> bytes:
+    core_path = Path(__file__).resolve().parent / 'assets' / 'tool_core.js'
+    try:
+        mtime = core_path.stat().st_mtime
+        if _SHARED_CORE_CACHE['mtime'] == mtime and _SHARED_CORE_CACHE['bytes']:
+            return _SHARED_CORE_CACHE['bytes']
+        js_src = core_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+        script = f'<script data-azu-shared="core">{js_src}</script>'.encode('utf-8')
+        _SHARED_CORE_CACHE['mtime'] = mtime
+        _SHARED_CORE_CACHE['bytes'] = script
+        return script
+    except Exception:
+        return b''
+
+
+def list_guide_docs(root_dir: Path | str | None = None, *, include_versions: bool = True) -> list[dict]:
+    root = Path(root_dir).resolve() if root_dir else ROOT_DIR
+    guide_dir = root / 'guide'
+    if not guide_dir.is_dir():
+        return []
+    items = []
+    files = sorted(
+        (p for p in guide_dir.iterdir() if p.is_file() and p.suffix.lower() == '.md'),
+        key=lambda p: (0 if p.name.upper() == 'README.MD' else 1, p.name.lower()),
+    )
+    for p in files:
+        try:
+            raw = p.read_text(encoding='utf-8')
+        except OSError:
+            continue
+        title = p.stem
+        summary = ''
+        for line in raw.splitlines():
+            s = line.strip()
+            if not s:
+                continue
+            if s.startswith('# ') and title == p.stem:
+                title = s[2:].strip()
+                continue
+            if not s.startswith('#') and not s.startswith('|') and not s.startswith('>') and not s.startswith('```'):
+                summary = re.sub(r'[*`]', '', s)[:90]
+                break
+        items.append({
+            'file': p.name,
+            'title': title,
+            'summary': summary or f'檢視 guide/{p.name}',
+            'version_info': (resolve_tool_version(f'guide:{p.name}', root, watch_paths=(f'guide/{p.name}',)) if include_versions else get_cached_tool_version(f'guide:{p.name}', root, watch_paths=(f'guide/{p.name}',))),
+        })
+    return items
+
+
+def read_guide_doc(root_dir: Path | str | None, filename: str) -> dict:
+    root = Path(root_dir).resolve() if root_dir else ROOT_DIR
+    clean = str(filename or '').strip()
+    if not clean or '/' in clean or '\\' in clean or '..' in clean or not clean.lower().endswith('.md'):
+        raise ValueError('無效的指南檔案名稱。')
+    guide_dir = (root / 'guide').resolve()
+    target = (guide_dir / clean).resolve()
+    try:
+        target.relative_to(guide_dir)
+    except ValueError as exc:
+        raise ValueError('只能讀取 guide/ 目錄內的文件。') from exc
+    if not target.is_file():
+        raise FileNotFoundError(f'找不到指南檔案：guide/{clean}')
+    raw = target.read_text(encoding='utf-8')
+    title = target.stem
+    for line in raw.splitlines():
+        s = line.strip()
+        if s.startswith('# '):
+            title = s[2:].strip()
+            break
+    return {
+        'file': target.name,
+        'title': title,
+        'markdown': raw,
+        'version_info': resolve_tool_version(f'guide:{target.name}', root, watch_paths=(f'guide/{target.name}',)),
+    }
+
+
+_SHARED_MD_CACHE = {'mtime': None, 'bytes': b''}
+
+
+def _build_shared_md_script_bytes() -> bytes:
+    md_path = Path(__file__).resolve().parent / 'assets' / 'markdown.js'
+    try:
+        mtime = md_path.stat().st_mtime
+        if _SHARED_MD_CACHE['mtime'] == mtime and _SHARED_MD_CACHE['bytes']:
+            return _SHARED_MD_CACHE['bytes']
+        js_src = md_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+        script = f'<script data-azu-shared="markdown">{js_src}</script>'.encode('utf-8')
+        _SHARED_MD_CACHE['mtime'] = mtime
+        _SHARED_MD_CACHE['bytes'] = script
+        return script
+    except Exception:
+        return b''
+
+
+
+def _build_shared_diff_script_bytes() -> bytes:
+    """回傳內聯的共用 Diff／Git 風格審查與視覺預覽模組（diff_ui.js）。"""
+    diff_path = Path(__file__).resolve().parent / 'diff_ui.js'
+    if not diff_path.is_file():
+        return b''
+    js_src = diff_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+    return f'<script data-azu-shared="diff-ui">{js_src}</script>'.encode('utf-8')
+
+
+def _build_svgs_script_bytes() -> bytes:
+    svgs = load_site_svgs()
+    payload = json.dumps(svgs, ensure_ascii=False).replace('</', '<\\/')
+    return f'<script>window.AZU_SVGS={payload};</script>'.encode('utf-8')
 
 
 def build_local_csp(*, allow_local_frame: bool = True, svg_sandbox: bool = False) -> str:
@@ -41,6 +623,13 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         *,
         extra_headers: dict | None = None,
     ):
+        if (
+            code == 200
+            and content_type.startswith('text/html')
+            and self.path.split('?', 1)[0] in ('/', '/index.html')
+            and b'data-azu-shared="theme"' not in data
+        ):
+            data = self._inject_version_snippet(data)
         self.send_response(code)
         self.send_header('Content-Type', content_type)
         self.send_header('Content-Length', str(len(data)))
@@ -64,7 +653,84 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             extra_headers=extra_headers,
         )
 
+    def _serve_static_dir(
+        self,
+        base_dir: Path,
+        rel_path: str,
+        *,
+        extra_headers: dict | None = None,
+    ) -> bool:
+        clean = str(rel_path or '').lstrip('/')
+        if not clean or '\\' in clean or '..' in clean.split('/'):
+            self._send_json(403, {'error': 'Forbidden'}, extra_headers=extra_headers)
+            return True
+        root_res = Path(base_dir).resolve()
+        target = (root_res / clean).resolve()
+        try:
+            target.relative_to(root_res)
+        except ValueError:
+            self._send_json(403, {'error': 'Forbidden'}, extra_headers=extra_headers)
+            return True
+        if not target.is_file():
+            self._send_json(404, {'error': f'Not Found: {clean}'}, extra_headers=extra_headers)
+            return True
+        ctype, _ = mimetypes.guess_type(str(target))
+        ctype = ctype or 'application/octet-stream'
+        if target.suffix == '.js':
+            ctype = 'application/javascript; charset=utf-8'
+        elif target.suffix == '.css':
+            ctype = 'text/css; charset=utf-8'
+        elif ctype.startswith('text/') or ctype in ('application/json', 'image/svg+xml'):
+            ctype = f'{ctype}; charset=utf-8'
+        self._send_bytes(200, ctype, target.read_bytes(), extra_headers=extra_headers)
+        return True
+
+    def _inject_version_snippet(self, html_bytes: bytes) -> bytes:
+        if b'data-azu-shared="theme"' in html_bytes:
+            return html_bytes
+        tool_id = getattr(self.server, '_azu_tool_id', '')
+        root_dir = getattr(self.server, '_azu_root_dir', None) or ROOT_DIR
+        ver_prefix = ''
+        if tool_id and b'window.AZU_VERSION=' not in html_bytes:
+            info = resolve_tool_version(tool_id, root_dir)
+            payload = json.dumps(info, ensure_ascii=False).replace('</', r'<\/')
+            ver_prefix = f'window.AZU_VERSION={payload};'
+        snippet = (
+            f'<script data-azu-shared="theme">{ver_prefix}'
+            '(function(){'
+            'var TKEY="azu_tools_ui_theme";'
+            'function applyToolTheme(t){if(t!=="light"&&t!=="dark")return;document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=t;window.dispatchEvent(new CustomEvent("azu:theme-change",{detail:t}));}'
+            'window.azuToolsTheme={get:function(){try{return localStorage.getItem(TKEY)||document.documentElement.getAttribute("data-theme")||"dark";}catch(e){return "dark";}},set:function(t){try{localStorage.setItem(TKEY,t);}catch(e){}applyToolTheme(t);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"azu-tool-theme",theme:t},"*");}catch(e){}document.querySelectorAll("iframe").forEach(function(f){try{f.contentWindow&&f.contentWindow.postMessage({type:"azu-tool-theme",theme:t},"*");}catch(e){}});},toggle:function(){this.set(this.get()==="dark"?"light":"dark");}};'
+            'try{var saved=localStorage.getItem(TKEY);if(saved==="light"||saved==="dark")applyToolTheme(saved);}catch(e){}'
+            'window.addEventListener("storage",function(e){if(e.key===TKEY&&(e.newValue==="light"||e.newValue==="dark"))applyToolTheme(e.newValue);});'
+            'window.addEventListener("message",function(e){if(e.data&&e.data.type==="azu-tool-theme"&&(e.data.theme==="light"||e.data.theme==="dark")){try{localStorage.setItem(TKEY,e.data.theme);}catch(err){}applyToolTheme(e.data.theme);}});'
+            'document.addEventListener("DOMContentLoaded",function(){'
+            'if(document.getElementById("siteVersionPill")||document.getElementById("hub-ver-pill"))return;'
+            'var v=window.AZU_VERSION;if(!v||!v.version)return;'
+            'var pill=document.createElement("span");pill.id="azu-hdr-ver-pill";'
+            'pill.title="工具版本："+v.version+"｜主站版號："+(v.site_version||"-")+"（"+(v.status||"-")+"）";'
+            'pill.style.cssText="display:inline-flex;align-items:center;padding:2px 8px;margin-left:8px;border-radius:999px;font:700 11px/1.35 ui-monospace,Consolas,monospace;background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.42);vertical-align:middle;white-space:nowrap;";'
+            'pill.textContent=v.version;'
+            'var target=document.querySelector("header h1, .top h1, .topbar .brand, h1");'
+            'if(target){if(target.tagName==="H1")target.appendChild(pill);else target.insertAdjacentElement("afterend",pill);}'
+            '});})();</script>'
+        ).encode('utf-8')
+        core_script = b'' if b'data-azu-shared="core"' in html_bytes else _build_shared_core_script_bytes()
+        md_script = b'' if b'data-azu-shared="markdown"' in html_bytes else _build_shared_md_script_bytes()
+        diff_script = b'' if b'data-azu-shared="diff-ui"' in html_bytes else _build_shared_diff_script_bytes()
+        bundle = snippet + core_script + md_script + diff_script
+        if b'</head>' in html_bytes:
+            return html_bytes.replace(b'</head>', bundle + b'</head>', 1)
+        return bundle + html_bytes
+
     def _send_html(self, html_bytes: bytes, *, code: int = 200, extra_headers: dict | None = None):
+        if b'window.AZU_SVGS=' not in html_bytes:
+            svg_script = _build_svgs_script_bytes()
+            if b'</head>' in html_bytes:
+                html_bytes = html_bytes.replace(b'</head>', svg_script + b'</head>', 1)
+            else:
+                html_bytes = svg_script + html_bytes
+        html_bytes = self._inject_version_snippet(html_bytes)
         if getattr(self.server, '_auto_close_enabled', False) and b'/__azu_heartbeat' not in html_bytes:
             if b'</body>' in html_bytes:
                 html_bytes = html_bytes.replace(b'</body>', _HEARTBEAT_SNIPPET + b'</body>', 1)
@@ -115,18 +781,48 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         return strict_json(raw) if strict else json.loads(raw)
 
 
-
 _HEARTBEAT_SNIPPET = (
-    b'<script>(function(){if(window.top!==window)return;'
-    b'var p=function(){fetch("/__azu_heartbeat",{method:"POST",keepalive:true}).catch(function(){});};'
-    b'p();setInterval(p,2000);'
-    b'window.addEventListener("pagehide",function(){try{navigator.sendBeacon("/__azu_bye","{}");}catch(e){}});'
-    b'})();</script>'
-)
+    '<script>(function(){if(window.top!==window)return;'
+    'var fail=0,down=false,bar=null,hideT=null;'
+    'function ico(k){var s=(window.AZU_SVGS&&window.AZU_SVGS[k])||"";'
+    'return s?"<span style=\\"display:inline-flex;width:15px;height:15px;align-items:center;justify-content:center;flex-shrink:0\\">"+s+"</span>":"";}'
+    'function ensureBar(){if(bar)return bar;'
+    'bar=document.createElement("div");bar.id="azu-conn-banner";'
+    'bar.style.cssText="position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:99999;display:none;align-items:center;gap:8px;padding:8px 14px;border-radius:10px;font:600 12.5px/1.4 system-ui,sans-serif;box-shadow:0 12px 30px rgba(0,0,0,.45);border:1px solid rgba(239,68,68,.55);background:#2a1215;color:#fecaca;max-width:92vw;";'
+    'document.body.appendChild(bar);return bar;}'
+    'function showDown(){var b=ensureBar();clearTimeout(hideT);'
+    'b.style.background="#2a1215";b.style.borderColor="rgba(239,68,68,.6)";b.style.color="#fecaca";b.style.display="flex";'
+    'b.innerHTML=ico("errorAlert")+"<span>與本機服務斷線（.bat 已關閉），目前編輯進度仍保留，正在等待重新連線...</span>"'
+    '+"<button type=\\"button\\" id=\\"azu-retry-btn\\" style=\\"display:inline-flex;align-items:center;gap:4px;padding:3px 9px;border-radius:6px;border:1px solid rgba(254,202,202,.4);background:rgba(239,68,68,.22);color:#fff;cursor:pointer;font:600 11.5px inherit;\\">"+ico("retrySm")+"立即重試</button>";'
+    'var btn=document.getElementById("azu-retry-btn");if(btn)btn.onclick=function(){ping(true);};}'
+    'function showUp(){var b=ensureBar();'
+    'b.style.background="#0d281f";b.style.borderColor="rgba(16,185,129,.6)";b.style.color="#a7f3d0";b.style.display="flex";'
+    'b.innerHTML=ico("checkBold14")+"<span>已重新連線至本機服務，原有進度已保留！</span>";'
+    'clearTimeout(hideT);hideT=setTimeout(function(){if(bar)bar.style.display="none";},3200);}'
+    'function notifyFrames(){'
+    'window.dispatchEvent(new CustomEvent("azu:reconnected"));'
+    'document.querySelectorAll("iframe").forEach(function(f){try{f.contentWindow&&f.contentWindow.postMessage({type:"azu-reconnected"},"*");}catch(e){}});}'
+    'var closing=false,hbTimer=null;'
+    'function ping(manual){if(closing)return;'
+    'fetch("/__azu_heartbeat",{method:"POST",keepalive:true,cache:"no-store"})'
+    '.then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.json();})'
+    '.then(function(){fail=0;if(down){down=false;showUp();notifyFrames();}})'
+    '.catch(function(){if(closing)return;fail++;if(manual||fail>=2){down=true;showDown();}});}'
+    'function sendBye(){if(closing)return;closing=true;if(hbTimer)clearInterval(hbTimer);'
+    'try{navigator.sendBeacon("/__azu_bye","{}");}catch(e){}'
+    'try{fetch("/__azu_bye",{method:"POST",body:"{}",keepalive:true,cache:"no-store"}).catch(function(){});}catch(e){}}'
+    'ping(false);hbTimer=setInterval(function(){ping(false);},3500);'
+    'document.addEventListener("visibilitychange",function(){if(!document.hidden&&!closing)ping(false);});'
+    'window.addEventListener("pagehide",sendBye);'
+    'window.addEventListener("beforeunload",sendBye);'
+    '})();</script>'
+).encode('utf-8')
 
-
-def attach_auto_close(server, *, startup_grace: float = 30.0, bye_grace: float = 2.2, idle_timeout: float = 5.5) -> None:
-    """附加瀏覽器心跳偵測：當獨立分頁關閉後自動優雅結束本機伺服器與 .bat 視窗。"""
+def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float = 3.0, idle_timeout: float = 600.0) -> None:
+    """附加瀏覽器心跳偵測：分頁切換時不誤關（長 idle_timeout），僅在實際關閉分頁（pagehide）後優雅結束 .bat。"""
+    if os.environ.get('AZU_HUB_MANAGED') == '1':
+        server._auto_close_enabled = False
+        return
     state = {
         'started_at': time.monotonic(),
         'last_seen': time.monotonic(),
@@ -139,24 +835,46 @@ def attach_auto_close(server, *, startup_grace: float = 30.0, bye_grace: float =
     base_cls = server.RequestHandlerClass
 
     class _AutoCloseHandler(base_cls):
-        def _touch_auto_close(self):
-            state['last_seen'] = time.monotonic()
+        def _touch_auto_close(self, *, cancel_bye: bool = False):
+            now = time.monotonic()
+            state['last_seen'] = now
             state['connected'] = True
+            if cancel_bye:
+                state['bye_at'] = 0.0
+
+        def _send_bytes(self, code: int, content_type: str, body: bytes, *, extra_headers: dict | None = None):
+            path_only = self.path.split('?', 1)[0]
+            if (
+                code == 200
+                and content_type.startswith('text/html')
+                and path_only in ('/', '/index.html')
+                and b'/__azu_heartbeat' not in body
+            ):
+                if hasattr(self, '_inject_version_snippet'):
+                    body = self._inject_version_snippet(body)
+                if b'</body>' in body:
+                    body = body.replace(b'</body>', _HEARTBEAT_SNIPPET + b'</body>', 1)
+                else:
+                    body = body + _HEARTBEAT_SNIPPET
+            return super()._send_bytes(code, content_type, body, extra_headers=extra_headers)
 
         def do_GET(self):
-            self._touch_auto_close()
+            path_only = self.path.split('?', 1)[0]
+            # 僅在真正重新載入主頁面（F5）時取消 bye_at，避免背景輪詢 /api/status 誤取消關閉！
+            self._touch_auto_close(cancel_bye=(path_only in ('/', '/index.html')))
             return super().do_GET()
 
         def do_POST(self):
-            if self.path == '/__azu_heartbeat':
-                self._touch_auto_close()
+            path_only = self.path.split('?', 1)[0]
+            if path_only == '/__azu_heartbeat':
+                self._touch_auto_close(cancel_bye=True)
                 self._send_json(200, {'ok': True})
                 return
-            if self.path == '/__azu_bye':
+            if path_only == '/__azu_bye':
                 state['bye_at'] = time.monotonic()
                 self._send_json(200, {'ok': True})
                 return
-            self._touch_auto_close()
+            self._touch_auto_close(cancel_bye=False)
             return super().do_POST()
 
     server.RequestHandlerClass = _AutoCloseHandler
@@ -172,7 +890,7 @@ def attach_auto_close(server, *, startup_grace: float = 30.0, bye_grace: float =
                 continue
             idle = now - state['last_seen']
             bye_at = state['bye_at']
-            if (bye_at > state['last_seen'] and now - bye_at > bye_grace) or idle > idle_timeout:
+            if (bye_at > 0.0 and now - bye_at >= bye_grace) or idle > idle_timeout:
                 cout.info('偵測到瀏覽器分頁已關閉，自動結束本機服務...', icon_key='clean')
                 server.shutdown()
                 return
@@ -188,6 +906,8 @@ def serve_local_http(
     open_browser: bool = True,
     banner_fn=None,
     stop_message: str = '',
+    tool_id: str = '',
+    root_dir: Path | str | None = None,
 ) -> int:
     """啟動本機 HTTP 服務、處理埠號回退、瀏覽器開啟與優雅結束。"""
     try:
@@ -198,6 +918,10 @@ def serve_local_http(
         cout.warn(f'連接埠 {port} 無法使用，改用可用連接埠。')
         server = server_factory(0)
 
+    if tool_id:
+        server._azu_tool_id = tool_id
+    if root_dir is not None:
+        server._azu_root_dir = Path(root_dir)
     url = f'http://127.0.0.1:{server.server_port}/'
     if banner_fn:
         banner_fn(server, url)
@@ -218,3 +942,25 @@ def serve_local_http(
     finally:
         server.server_close()
     return 0
+
+
+if __name__ == '__main__':
+    import argparse
+
+    _parser = argparse.ArgumentParser(description='Azustock 本機工具版本檢查器')
+    _parser.add_argument('--versions', action='store_true', help='列出全站 6 支工具目前的動態版本與狀態')
+    _parser.add_argument('--write-snapshot', action='store_true', help='產出 tools/tool_versions.json 版本快照（供 Download ZIP / Release 壓縮包使用）')
+    _parser.add_argument('--release-tag', default='', help='搭配 --write-snapshot：將本次異動中的項目預先定版為指定 Tag（如 U1.7.6）')
+    _parser.add_argument('--root', type=Path, default=ROOT_DIR, help='網站根目錄')
+    _args = _parser.parse_args()
+    if _args.write_snapshot:
+        _out = write_version_snapshot(_args.root, release_tag=_args.release_tag)
+        print(f'已寫入版本快照：{_out}')
+    if _args.versions:
+        _all = resolve_all_tool_versions(_args.root)
+        _site = read_site_version(_args.root)
+        print(f'主站最新日誌／版號：{_site}')
+        print(f'{"工具 ID":<16} {"工具版本":<16} {"狀態":<16} {"最新 Tag"}')
+        print('-' * 64)
+        for _tid, _info in _all.items():
+            print(f'{_tid:<16} {_info["version"]:<16} {_info["status"]:<16} {_info["latest_tag"] or "-"}')

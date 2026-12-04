@@ -26,7 +26,9 @@ if not __package__:
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
-from tools.tracker.tracker_common import (TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, location, print_unset_targets_list, source_path)
+from tools.tracker.tracker_common import (
+    build_location_record,
+    filter_grouped_records,TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, location, print_unset_targets_list, source_path)
 
 from tools.common.paths import ROOT_DIR
 PROJECTS_DIR = str(ROOT_DIR / "projects")
@@ -90,29 +92,20 @@ def detect_current_sys_version():
 def add_record(version_str, record_type, file_path, line_num, column, raw_str,
                context, title, target_id, proj_version=None, effective_version=None):
     entry = results.setdefault(version_str, {'projects': [], 'articles': []})
-    abs_path = os.path.abspath(file_path)
-    context = context.strip()
     sys_ver = scan_info.get('sys_version', 'UNKNOWN')
     higher_than_sys = (
         compare_versions(version_str, sys_ver) > 0
         if sys_ver != 'UNKNOWN' else False
     )
-    entry[record_type].append({
-        'file': str(file_path).replace('\\', '/'),
-        'line': line_num,
-        'column': column,
-        'raw': raw_str,
-        'context': context[:240] + ('…' if len(context) > 240 else ''),
-        'abs_path': urllib.parse.quote(abs_path.replace('\\', '/'), safe='/:'),
-        'raw_abs': abs_path,
-        'kind': record_type,
-        'title': title,
-        'target_id': target_id,
-        'version': version_str,
-        'proj_version': proj_version,
-        'effective_version': effective_version or version_str,
-        'higher_than_sys': higher_than_sys,
-    })
+    entry[record_type].append(build_location_record(
+        file_path, line_num, column, raw_str, context, record_type,
+        title=title,
+        target_id=target_id,
+        version=version_str,
+        proj_version=proj_version,
+        effective_version=effective_version or version_str,
+        higher_than_sys=higher_than_sys,
+    ))
 
 
 def collect_versions():
@@ -247,28 +240,19 @@ def version_state(ver_str):
 
 def search_records(query='', file_filter='', kind='all', exact=False, status_filter='all'):
     """版本名稱符合時顯示全部位置；否則僅顯示位置／標題／語法／內文符合的紀錄。"""
-    query_cf, file_cf = query.casefold(), file_filter.casefold()
-    found = {}
-    for ver in sorted(results, key=version_sort_key, reverse=True):
-        state = version_state(ver)
-        if status_filter != 'all' and state != status_filter:
-            continue
-        ver_match = ver.casefold() == query_cf if exact else query_cf in ver.casefold()
-        if exact and not ver_match:
-            continue
-        matches = {'projects': [], 'articles': []}
-        for record_type in ('projects', 'articles'):
-            if kind != 'all' and record_type != kind:
-                continue
-            for item in results[ver][record_type]:
-                if file_cf and file_cf not in item['file'].casefold() and file_cf not in item['target_id'].casefold():
-                    continue
-                if ver_match or any(query_cf in str(item[field]).casefold()
-                                    for field in ('file', 'raw', 'context', 'title', 'target_id')):
-                    matches[record_type].append(item)
-        if matches['projects'] or matches['articles']:
-            found[ver] = matches
-    return found
+    return filter_grouped_records(
+        results,
+        record_types=('projects', 'articles'),
+        query=query,
+        file_filter=file_filter,
+        kind=kind,
+        exact=exact,
+        sort_key=version_sort_key,
+        reverse=True,
+        key_filter=(None if status_filter == 'all' else (lambda ver, _e: version_state(ver) == status_filter)),
+        file_fields=('file', 'target_id'),
+        match_fields=('file', 'raw', 'context', 'title', 'target_id'),
+    )
 
 
 def print_query(query='', file_filter='', kind='all', exact=False, summary_only=False, status_filter='all'):

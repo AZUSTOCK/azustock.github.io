@@ -11,7 +11,6 @@ import re
 import threading
 import unicodedata
 from urllib.parse import parse_qs, urlsplit
-import webbrowser
 import xml.etree.ElementTree as ET
 
 from PIL import ExifTags, Image, ImageOps
@@ -539,6 +538,8 @@ def serve(root, port=8765, open_browser=True, folder_aliases=folder_terms):
         lambda p: CatalogServer(root, p, aliases=folder_aliases),
         port=port,
         open_browser=open_browser,
+        tool_id='check_exif',
+        root_dir=root,
         banner_fn=lambda srv, url: (cout.stage('EXIF Inspector', f'本機服務已啟動：{url}', icon_key='image'), cout.info(f'專案根目錄：{srv.catalog.root}', icon_key='folder'), cout.info('按 Ctrl+C 關閉。')),
         stop_message='\n已關閉圖片檢視介面。',
     )

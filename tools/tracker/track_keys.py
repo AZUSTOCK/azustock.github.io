@@ -14,7 +14,6 @@ import json
 import os
 import re
 import sys
-import urllib.parse
 from datetime import datetime
 from pathlib import Path
 
@@ -24,7 +23,9 @@ if not __package__:
     import sys as _sys
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
-from tools.tracker.tracker_common import (TrackerApp, styled, apply_changes, make_plan)
+from tools.tracker.tracker_common import (
+    build_location_record,
+    filter_grouped_records,TrackerApp, styled, apply_changes, make_plan)
 from tools.tracker.tracker_sensitive_rules import sensitive_bypass, valid_sensitive_condition, discover_sensitive_templates
 
 from tools.common.paths import ROOT_DIR
@@ -96,15 +97,10 @@ def parse_grant(raw, detail=False):
 
 def add_record(base_key, record_type, file_path, line_num, raw_str, context, column=1, silent=None):
     entry = results.setdefault(base_key, {'getters': [], 'locks': []})
-    abs_path = os.path.abspath(file_path)
-    context = context.strip()
-    entry[record_type].append({
-        'file': str(file_path).replace('\\', '/'), 'line': line_num, 'column': column,
-        'raw': raw_str, 'context': context[:240] + ('…' if len(context) > 240 else ''),
-        'abs_path': urllib.parse.quote(abs_path.replace('\\', '/'), safe='/:'),
-        'raw_abs': abs_path, 'kind': record_type,
-        'silent': bool(silent) if record_type == 'getters' else None,
-    })
+    entry[record_type].append(build_location_record(
+        file_path, line_num, column, raw_str, context, record_type,
+        silent=bool(silent) if record_type == 'getters' else None,
+    ))
 
 
 def json_field_positions(text, start=0):
@@ -432,28 +428,18 @@ def collect_keys():
 
 def search_records(query='', file_filter='', kind='all', exact=False, silent_filter='all'):
     """金鑰名稱符合時顯示全部位置；否則僅顯示位置／語法／內文符合的紀錄。"""
-    query, file_filter = query.casefold(), file_filter.casefold()
-    found = {}
-    for key in sorted(results, key=str.casefold):
-        key_match = key.casefold() == query if exact else query in key.casefold()
-        if exact and not key_match:
-            continue
-        matches = {'getters': [], 'locks': []}
-        for record_type in ('getters', 'locks'):
-            if kind != 'all' and record_type != kind:
-                continue
-            for item in results[key][record_type]:
-                if silent_filter != 'all' and (record_type != 'getters' or
-                        bool(item.get('silent')) != (silent_filter == 'on')):
-                    continue
-                if file_filter and file_filter not in item['file'].casefold():
-                    continue
-                if key_match or any(query in item[field].casefold()
-                                    for field in ('file', 'raw', 'context')):
-                    matches[record_type].append(item)
-        if matches['getters'] or matches['locks']:
-            found[key] = matches
-    return found
+    return filter_grouped_records(
+        results,
+        record_types=('getters', 'locks'),
+        query=query,
+        file_filter=file_filter,
+        kind=kind,
+        exact=exact,
+        item_filter=(
+            None if silent_filter == 'all'
+            else (lambda rt, item: rt == 'getters' and bool(item.get('silent')) == (silent_filter == 'on'))
+        ),
+    )
 
 
 def print_query(query='', file_filter='', kind='all', exact=False, summary_only=False, silent_filter='all'):

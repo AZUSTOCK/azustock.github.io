@@ -37,6 +37,7 @@ h2,h3,p{margin:0}
 .nav-btn{border:0;background:transparent;text-align:left;padding:9px 11px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px}
 .nav-btn small{font-size:11px;color:var(--muted)}
 .nav-btn.active{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.nav-btn.active:hover:enabled{background:var(--accent-hover);color:var(--accent-ink)}
 .nav-btn.active small{color:inherit;opacity:.8}
 .side-meta{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:11px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
 .main{overflow:auto;padding:24px 28px 40px;min-height:0}
@@ -176,6 +177,26 @@ function applyTheme(mode) {
 })();
 
 function showBanner(msg, type = 'ok') {
+    (function showFloatingToast(m, t) {
+      if (!m) return;
+      var isErr = (t === 'err' || t === 'error');
+      if (window.azuToast) { window.azuToast(m, isErr); return; }
+      var el = document.getElementById('azu-sce-toast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'azu-sce-toast';
+        el.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;max-width:420px;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.45);pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .2s ease,transform .2s ease;';
+        document.body.appendChild(el);
+      }
+      el.textContent = String(m);
+      el.style.background = isErr ? 'rgba(127,29,29,.96)' : 'rgba(15,23,42,.96)';
+      el.style.border = isErr ? '1px solid rgba(248,113,113,.65)' : '1px solid rgba(56,189,248,.55)';
+      el.style.color = isErr ? '#fecaca' : '#e0f2fe';
+      el.style.opacity = '1';
+      el.style.transform = 'translateY(0)';
+      clearTimeout(el._t);
+      el._t = setTimeout(function(){ el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; }, isErr ? 4200 : 2800);
+    })(msg, type);
   const b = $('banner');
   if (!msg) { b.hidden = true; return; }
   b.className = 'banner ' + type;
@@ -435,37 +456,166 @@ function renderSocial(root) {
 }
 
 function renderThemes(root) {
-  const themeNames = Object.keys(state.config.themes || {});
-  const keys = Object.keys(state.config.themes.dark || {});
+  const themesObj = state.config.themes || {};
+  const themeNames = Object.keys(themesObj);
+  if (!state.primaryTheme || !themesObj[state.primaryTheme]) state.primaryTheme = themeNames[0] || 'dark';
+  if (state.compareTheme === undefined) state.compareTheme = themeNames.find(n => n !== state.primaryTheme) || '';
+  if (state.compareTheme && !themesObj[state.compareTheme]) state.compareTheme = '';
+  if (state.themeDiffOnly === undefined) state.themeDiffOnly = false;
 
-  const search = h('input', { type: 'search', placeholder: '篩選變數名稱（如 --accent、--group、--bg）…', value: state.themeSearch, style: 'max-width:340px' });
-  search.addEventListener('input', () => { state.themeSearch = search.value; renderThemeRows(); });
+  const keySet = new Set();
+  themeNames.forEach(n => Object.keys(themesObj[n] || {}).forEach(k => keySet.add(k)));
+  const keys = Array.from(keySet);
 
+  const addThemeBtn = h('button', { type: 'button', style: 'padding:5px 10px;font-size:12px;' }, '+ 新增主題');
+  addThemeBtn.addEventListener('click', () => {
+    const raw = prompt('輸入新主題 ID（限小寫英數與連字號，例如 sepia、midnight）：');
+    if (!raw) return;
+    const id = raw.trim().toLowerCase();
+    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(id)) return alert('主題 ID 格式無效，請使用小寫英文字母開頭。');
+    if (themesObj[id]) return alert(`主題「${id}」已存在`);
+    const srcTheme = themesObj[state.primaryTheme] || themesObj.dark || {};
+    themesObj[id] = JSON.parse(JSON.stringify(srcTheme));
+    state.primaryTheme = id;
+    updateDirty();
+    render();
+  });
+  const delThemeBtn = h('button', { type: 'button', style: 'padding:5px 10px;font-size:12px;', disabled: state.primaryTheme === 'dark' || state.primaryTheme === 'light' }, '刪除主題');
+  delThemeBtn.addEventListener('click', () => {
+    const id = state.primaryTheme;
+    if (id === 'dark' || id === 'light') return;
+    if (!confirm(`確定要刪除自訂主題「${id}」嗎？`)) return;
+    delete themesObj[id];
+    if (state.config.theme_icons) delete state.config.theme_icons[id];
+    if (state.config.site && state.config.site.default_theme === id) state.config.site.default_theme = 'dark';
+    state.primaryTheme = 'dark';
+    if (state.compareTheme === id) state.compareTheme = 'light';
+    updateDirty();
+    render();
+  });
+
+  const primarySel = h('select', { style: 'min-width:130px' },
+    ...themeNames.map(n => h('option', { value: n, selected: state.primaryTheme === n }, `主編：${n}`))
+  );
+  const compareSel = h('select', { style: 'min-width:145px' },
+    h('option', { value: '', selected: !state.compareTheme }, '對照：無（單主題）'),
+    ...themeNames.map(n => h('option', { value: n, selected: state.compareTheme === n }, `對照：${n}`))
+  );
+  const diffCb = h('input', { type: 'checkbox', checked: state.themeDiffOnly });
+  const diffLabel = h('label', { style: 'display:inline-flex;align-items:center;gap:5px;font-size:12px;cursor:pointer;white-space:nowrap;' }, diffCb, '僅顯示差異');
+  const search = h('input', { type: 'search', placeholder: '篩選變數名稱（如 --accent、--bg）…', value: state.themeSearch, style: 'max-width:240px' });
+  const diffSummary = h('span', { style: 'font-size:12px;color:var(--muted);white-space:nowrap;' });
+
+  const theadRow = h('tr');
   const tbody = h('tbody');
+
   function renderThemeRows() {
+    theadRow.replaceChildren();
     tbody.replaceChildren();
-    const q = state.themeSearch.trim().toLowerCase();
-    keys.filter(k => !q || k.toLowerCase().includes(q)).forEach(key => {
-      const isColor = key !== 'color-scheme' && key !== '--cursor-link';
-      const cells = themeNames.map(name => {
-        const themeObj = state.config.themes[name];
-        const cell = isColor
-          ? colorEditor(themeObj[key], themeObj, v => themeObj[key] = v)
-          : h('input', { type: 'text', value: themeObj[key], class: 'mono', style: 'width:100%', onInput: e => { themeObj[key] = e.target.value; updateDirty(); } });
-        return h('td', {}, cell);
+    const pName = state.primaryTheme;
+    const cName = state.compareTheme && state.compareTheme !== pName ? state.compareTheme : '';
+    const pObj = themesObj[pName] || {};
+    const cObj = cName ? (themesObj[cName] || {}) : null;
+
+    theadRow.append(
+      h('th', { style: 'width:205px;padding-left:14px' }, 'CSS 變數'),
+      h('th', {}, pName.toUpperCase()),
+      ...(cName ? [h('th', {}, cName.toUpperCase()), h('th', { style: 'width:92px;text-align:center' }, '差異狀態')] : [])
+    );
+
+    if (!state.config.theme_icons || typeof state.config.theme_icons !== 'object') state.config.theme_icons = {};
+    const iconsObj = state.config.theme_icons;
+    const svgKeys = Object.keys(window.AZU_SVGS || {});
+    const makeIconEditor = (tName) => {
+      const wrap = h('div', { style: 'display:flex;align-items:center;gap:6px;flex-wrap:wrap;' });
+      const prev = h('span', { style: 'display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:6px;border:1px solid var(--border);background:rgba(15,23,42,.45);overflow:hidden;flex-shrink:0;' });
+      const inp = h('input', { type: 'text', class: 'mono', value: iconsObj[tName] || '', placeholder: './assets/dark.png 或 svg:iconKey', style: 'flex:1;min-width:130px;' });
+      const svgSel = h('select', { style: 'max-width:120px;font-size:11.5px;' },
+        h('option', { value: '' }, '選用 SVG...'),
+        ...svgKeys.map(k => h('option', { value: 'svg:' + k, selected: iconsObj[tName] === 'svg:' + k }, k))
+      );
+      function refreshIconPreview() {
+        const v = String(iconsObj[tName] || '').trim();
+        prev.innerHTML = '';
+        if (!v) { prev.textContent = '預設'; prev.style.fontSize = '9px'; return; }
+        if (v.startsWith('svg:') && window.AZU_SVGS && window.AZU_SVGS[v.slice(4)]) {
+          prev.innerHTML = window.AZU_SVGS[v.slice(4)];
+        } else if (v.startsWith('<svg')) {
+          prev.innerHTML = v;
+        } else {
+          prev.append(h('img', { src: v, alt: tName, style: 'width:18px;height:18px;object-fit:contain;' }));
+        }
+      }
+      inp.addEventListener('input', () => {
+        const v = inp.value.trim();
+        if (v) iconsObj[tName] = v; else delete iconsObj[tName];
+        updateDirty(); refreshIconPreview();
       });
-      tbody.append(h('tr', {}, h('td', { class: 'mono' }, key), ...cells));
+      svgSel.addEventListener('change', () => {
+        if (!svgSel.value) return;
+        inp.value = svgSel.value;
+        iconsObj[tName] = svgSel.value;
+        updateDirty(); refreshIconPreview();
+      });
+      refreshIconPreview();
+      wrap.append(prev, inp, svgSel);
+      return wrap;
+    };
+    const iconDiff = cName ? (String(iconsObj[pName] || '') !== String(iconsObj[cName] || '')) : false;
+    tbody.append(h('tr', { style: 'background:rgba(56,189,248,0.06);' },
+      h('td', { class: 'mono', title: '主站右上角 #theme-toggle 按鈕圖示（支援圖片路徑與 svg:<key>）' }, 'theme-btn 圖示'),
+      h('td', {}, makeIconEditor(pName)),
+      ...(cName ? [h('td', {}, makeIconEditor(cName)), h('td', { style: 'text-align:center' }, h('span', { style: 'font-size:11px;color:var(--muted);' }, iconDiff ? '≠ 差異' : '= 相同'))] : [])
+    ));
+    delThemeBtn.disabled = (pName === 'dark' || pName === 'light');
+    const q = state.themeSearch.trim().toLowerCase();
+    let totalDiff = 0;
+    keys.filter(k => !q || k.toLowerCase().includes(q)).forEach(key => {
+      const pVal = pObj[key] ?? '';
+      const cVal = cObj ? (cObj[key] ?? '') : '';
+      const isDiff = cObj ? (String(pVal).trim() !== String(cVal).trim()) : false;
+      if (isDiff) totalDiff++;
+      if (cObj && state.themeDiffOnly && !isDiff) return;
+
+      const isColor = key !== 'color-scheme' && key !== '--cursor-link';
+      const badgeCell = cObj ? h('td', { style: 'text-align:center' }) : null;
+      function updateBadge() {
+        if (!badgeCell || !cObj) return;
+        const diffNow = String(pObj[key] ?? '').trim() !== String(cObj[key] ?? '').trim();
+        badgeCell.replaceChildren(h('span', {
+          style: diffNow
+            ? 'display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;background:rgba(245,158,11,0.18);color:#fbbf24;border:1px solid rgba(245,158,11,0.45);'
+            : 'display:inline-block;padding:2px 7px;border-radius:999px;font-size:11px;color:var(--muted);border:1px solid var(--border);',
+        }, diffNow ? '≠ 差異' : '= 相同'));
+      }
+      updateBadge();
+
+      const makeEd = (obj) => isColor
+        ? colorEditor(obj[key] ?? '', obj, v => { obj[key] = v; updateBadge(); })
+        : h('input', { type: 'text', value: obj[key] ?? '', class: 'mono', style: 'width:100%', onInput: e => { obj[key] = e.target.value; updateDirty(); updateBadge(); } });
+
+      tbody.append(h('tr', { style: isDiff ? 'background:rgba(245,158,11,0.05);' : '' },
+        h('td', { class: 'mono' }, key),
+        h('td', {}, makeEd(pObj)),
+        ...(cObj ? [h('td', {}, makeEd(cObj)), badgeCell] : [])
+      ));
     });
+    diffSummary.textContent = cName ? `${pName} vs ${cName}：共 ${totalDiff} 項差異` : `共 ${themeNames.length} 套主題`;
   }
+
+  primarySel.addEventListener('change', () => { state.primaryTheme = primarySel.value; renderThemeRows(); });
+  compareSel.addEventListener('change', () => { state.compareTheme = compareSel.value; renderThemeRows(); });
+  diffCb.addEventListener('change', () => { state.themeDiffOnly = diffCb.checked; renderThemeRows(); });
+  search.addEventListener('input', () => { state.themeSearch = search.value; renderThemeRows(); });
   renderThemeRows();
 
   root.append(
-    h('div', { class: 'sec-head' }, h('h2', {}, `主題色盤 (${themeNames.join(' / ')})`), search),
+    h('div', { class: 'sec-head', style: 'flex-wrap:wrap;gap:8px;' },
+      h('h2', {}, `主題色盤（${themeNames.length} 套主題）`),
+      h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' }, primarySel, compareSel, addThemeBtn, delThemeBtn, diffLabel, diffSummary, search)
+    ),
     h('div', { class: 'card', style: 'padding:0;overflow:auto' },
-      h('table', { class: 'theme-table' },
-        h('thead', {}, h('tr', {}, h('th', { style: 'width:210px;padding-left:14px' }, 'CSS 變數'), ...themeNames.map(name => h('th', {}, name)))),
-        tbody
-      )
+      h('table', { class: 'theme-table' }, h('thead', {}, theadRow), tbody)
     )
   );
 }
@@ -720,7 +870,7 @@ function renderDebug(root) {
     ),
     h('p', { class: 'hint', style: 'margin-bottom:14px' }, '只修改本地 main.js 的測試開關，不動 site_config.json 與 version.json；下次一般建置或上 GitHub Actions 會自動歸零。'),
     h('div', { class: 'card' },
-      h('h3', {}, '⚡ 一鍵測試情境預設（點選後再按右上角「套用至 main.js」）'),
+      h('h3', {}, '一鍵測試情境預設（點選後再按右上角「套用至 main.js」）'),
       h('div', { class: 'actions' },
         preset('測載入膠囊取消 (3秒)', { delay_ms: 3000 }),
         preset('測逾時重試 (500ms 逾時)', { delay_ms: 1500, fetch_timeout_ms: 500 }),
@@ -768,11 +918,81 @@ function renderDiff(container, diffText) {
 
 async function openPreview() {
   state.pendingRestore = null;
-  $('preview-error').hidden = true;
-  $('preview-title').textContent = '驗證與變更預覽';
-  $('btn-save-confirm').textContent = '確認儲存';
   try {
     const res = await post('/api/validate', { config: state.config });
+    if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
+      const origObj = JSON.parse(state.originalJson || '{}');
+      const nextObj = state.config || {};
+      const keys = Array.from(new Set([...Object.keys(origObj), ...Object.keys(nextObj)]));
+      const items = [];
+      for (const k of keys) {
+        const bStr = JSON.stringify(origObj[k], null, 2) || '';
+        const aStr = JSON.stringify(nextObj[k], null, 2) || '';
+        if (bStr !== aStr) {
+          const diff = window.AzuDiffUI.buildLocalDiff(bStr, aStr, `site_config.json :: ${k}`);
+          items.push({
+            id: k,
+            op: !(k in origObj) ? 'create' : (!(k in nextObj) ? 'delete' : 'edit'),
+            title: `設定區塊：${k}`,
+            relPath: `tools/config/site_config.json (${k})`,
+            previewType: 'json',
+            beforeText: bStr,
+            afterText: aStr,
+            fileDiffs: [{ path: `site_config.json :: ${k}`, status: 'updated', diff: diff.diff }],
+          });
+        }
+      }
+      if (!items.length) {
+        items.push({
+          id: '__inject_only__',
+          op: 'edit',
+          title: 'site_config.json（無變動，可同步注入）',
+          relPath: 'tools/config/site_config.json',
+          previewType: 'json',
+          beforeText: state.originalJson || '{}',
+          afterText: JSON.stringify(nextObj, null, 2),
+          fileDiffs: [],
+        });
+      }
+      const review = await window.AzuDiffUI.openReviewModal({
+        title: 'Site Config — 驗證與變更審查（逐區塊採用／保留原版）',
+        items,
+        confirmText: '確認儲存並同步注入',
+        cancelText: '取消',
+      });
+      if (!review) return;
+      if (review.accepted.length === 0 && review.kept.length > 0) {
+        state.config = JSON.parse(state.originalJson || '{}');
+        updateDirty(); renderTab();
+        showBanner('已全部保留原版設定。', 'ok');
+        return;
+      }
+      // Merge only accepted sections onto original config
+      const merged = JSON.parse(state.originalJson || '{}');
+      for (const acc of review.accepted) {
+        if (acc.id === '__inject_only__') continue;
+        if (acc.id in nextObj) merged[acc.id] = JSON.parse(JSON.stringify(nextObj[acc.id]));
+        else delete merged[acc.id];
+      }
+      state.config = merged;
+      const runInject = $('chk-inject') ? $('chk-inject').checked : true;
+      const saveRes = await post('/api/save', { config: state.config, digest: state.digest, inject: runInject });
+      state.digest = saveRes.digest;
+      state.config = saveRes.config;
+      state.originalJson = JSON.stringify(saveRes.config, null, 2);
+      state.backups = saveRes.backups || [];
+      updateDirty(); renderTab();
+      const parts = [];
+      if (saveRes.saved) parts.push(`已套用 ${review.accepted.length} 個區塊變更`);
+      if (review.kept.length) parts.push(`保留原版 ${review.kept.length} 個區塊`);
+      if (saveRes.backup) parts.push(`已備份 ${saveRes.backup}`);
+      if (runInject) parts.push(saveRes.injected?.length ? `已注入 ${saveRes.injected.join(', ')}` : 'main.js / style.css 已是最新');
+      showBanner(parts.join('；') || '操作完成。', 'ok');
+      return;
+    }
+    $('preview-error').hidden = true;
+    $('preview-title').textContent = '驗證與變更預覽';
+    $('btn-save-confirm').textContent = '確認儲存';
     $('preview-summary').textContent = res.changed
       ? 'validate_config 驗證通過！以下為即將寫入 tools/config/site_config.json 的變更：'
       : 'validate_config 驗證通過！設定檔內容無變動（仍可直接執行注入）。';
@@ -851,8 +1071,13 @@ document.querySelectorAll('[data-close]').forEach(btn => {
   btn.addEventListener('click', () => $(btn.dataset.close).close());
 });
 $('theme-toggle').addEventListener('click', () => {
-  const cur = document.documentElement.getAttribute('data-theme');
-  applyTheme(cur === 'dark' ? 'light' : 'dark');
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  const next = cur === 'dark' ? 'light' : 'dark';
+  applyTheme(next);
+  if (window.azuToolsTheme) window.azuToolsTheme.set(next);
+});
+window.addEventListener('azu:theme-change', (e) => {
+  if (e.detail && typeof applyTheme === 'function') applyTheme(e.detail);
 });
 $('btn-reload').addEventListener('click', loadConfig);
 $('btn-backups').addEventListener('click', openBackups);

@@ -340,13 +340,18 @@ def render_themes(config):
 
 
 def build_theme_meta(config):
-    return {
-        mode: {
+    icons = config.get('theme_icons') if isinstance(config.get('theme_icons'), dict) else {}
+    out = {}
+    for mode, theme in config['themes'].items():
+        meta = {
             'bg': resolve_value(theme['--bg'], theme),
             'scheme': theme['color-scheme'],
         }
-        for mode, theme in config['themes'].items()
-    }
+        icon_val = str(icons.get(mode) or '').strip()
+        if icon_val:
+            meta['icon'] = icon_val
+        out[mode] = meta
+    return out
 
 
 def render_prepaint_map(config):

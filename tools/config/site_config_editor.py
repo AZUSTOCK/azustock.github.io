@@ -1,16 +1,13 @@
 """Site Config 本機網頁編輯器：視覺化檢視、驗證、Diff 預覽、備份還原並一鍵注入 main.js / style.css。"""
 import argparse
-from datetime import datetime, timezone
-import difflib
 import hashlib
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 import json
 from pathlib import Path
 import secrets
 import sys
 import threading
 from urllib.parse import urlsplit
-import webbrowser
 
 HERE = Path(__file__).resolve().parent
 if not __package__:
@@ -276,6 +273,8 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True):
         port=port,
         fallback_random_port=False,
         open_browser=open_browser,
+        tool_id='config_editor',
+        root_dir=root,
         banner_fn=lambda srv, url: (cout.stage('Site Config Editor', f'本機服務已啟動：{url}', icon_key='config'), cout.info(f'設定檔：{engine.config_path}', icon_key='folder'), cout.info('按 Ctrl+C 停止服務。')),
         stop_message='\n[Site Config Editor] 已停止服務。',
     )

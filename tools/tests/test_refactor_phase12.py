@@ -1,3 +1,5 @@
+import contextlib
+import io
 """Regression tests for Phase 1 & Phase 2 refactoring."""
 from copy import deepcopy
 from datetime import datetime, timedelta
@@ -155,7 +157,8 @@ class Phase12RefactorTests(unittest.TestCase):
         case = PublicSiteTests()
         case.setUp()
         try:
-            rc = pps.main(['--root', str(case.root), '--no-stage'])
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                rc = pps.main(['--root', str(case.root), '--no-stage'])
             self.assertEqual(rc, 0)
             self.assertFalse((case.root / '.gh-pages-temp').exists())
             self.assertTrue((case.root / 'tools' / 'public-site-inventory' / 'summary.md').is_file())

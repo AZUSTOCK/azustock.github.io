@@ -4,1143 +4,503 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Azustock Content Studio</title>
-<style>
-  :root {
-    color-scheme: dark;
-    --bg: #101319; --panel: #171b24; --field: #1e2430; --border: #2b3345;
-    --text: #eef2f7; --muted: #94a3b8; --accent: #38bdf8;
-    --ok: #10b981; --warn: #f59e0b; --err: #ef4444;
-    --scroll-track: #131720; --scroll-thumb: #384359; --scroll-thumb-hover: #52617f;
-  }
-  * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--scroll-thumb) var(--scroll-track); }
-  *::-webkit-scrollbar { width: 8px; height: 8px; }
-  *::-webkit-scrollbar-track { background: var(--scroll-track); }
-  *::-webkit-scrollbar-thumb { background: var(--scroll-thumb); border-radius: 999px; }
-  *::-webkit-scrollbar-thumb:hover { background: var(--scroll-thumb-hover); }
-
-  body {
-    margin: 0; background: var(--bg); color: var(--text);
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    height: 100vh; overflow: hidden; display: flex; flex-direction: column;
-  }
-
-  .topbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-    padding: 9px 16px; background: var(--panel); border-bottom: 1px solid var(--border); flex-shrink: 0;
-  }
-  .brand { display: flex; align-items: center; gap: 8px; }
-  .brand h1 { margin: 0; font-size: 15px; font-weight: 700; }
-  .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-
-  .pill {
-    font-size: 11px; padding: 2px 8px; border-radius: 999px; font-weight: 600;
-    background: var(--field); color: var(--muted); border: 1px solid var(--border);
-  }
-  .pill.dirty { background: rgba(245,158,11,0.16); color: #fbbf24; border-color: rgba(245,158,11,0.4); }
-  .pill.saved { background: rgba(16,185,129,0.16); color: #34d399; border-color: rgba(16,185,129,0.4); }
-
-  .btn, .sel {
-    font: 600 12px/1 inherit; padding: 7px 11px; border-radius: 7px;
-    border: 1px solid var(--border); background: var(--field); color: var(--text);
-    cursor: pointer; transition: border-color .15s, background .15s;
-  }
-  .btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: #06131f; }
-  .btn.primary:hover:not(:disabled) { opacity: .9; color: #06131f; }
-  .btn.danger { color: #fca5a5; border-color: rgba(239,68,68,0.4); background: rgba(239,68,68,0.1); }
-  .btn.small { padding: 4px 8px; font-size: 11.5px; }
-  .btn:disabled { opacity: .4; cursor: not-allowed; }
-
-  .workspace {
-    flex: 1; min-height: 0;
-    display: grid; grid-template-columns: 280px minmax(400px, 1.05fr) minmax(380px, 1fr);
-    overflow: hidden;
-  }
-  @media (max-width: 1120px) {
-    .workspace { grid-template-columns: 240px 1fr; }
-    .col-preview { display: none; }
-  }
-  .col { min-width: 0; height: 100%; overflow-y: auto; border-right: 1px solid var(--border); padding: 12px; }
-  .col:last-child { border-right: 0; }
-  .col-preview { display: flex; flex-direction: column; overflow: hidden; padding: 10px 12px; gap: 8px; }
-
-  /* Left Collapsible Tree */
-  .search {
-    width: 100%; padding: 7px 10px; border-radius: 7px; margin-bottom: 8px;
-    background: var(--field); color: var(--text); border: 1px solid var(--border); font: inherit; font-size: 12.5px;
-  }
-  .filter-bar { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; align-items: center; }
-  .chip {
-    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 600;
-    border: 1px solid var(--border); background: var(--field); color: var(--muted); cursor: pointer;
-  }
-  .chip.active { background: rgba(56,189,248,0.18); color: #7dd3fc; border-color: #38bdf8; }
-  .tree-group { margin-bottom: 6px; }
-  .tree-row {
-    display: flex; align-items: center; gap: 6px; padding: 5px 6px; border-radius: 7px;
-    cursor: pointer; border: 1px solid transparent; font-size: 12.5px;
-  }
-  .tree-row:hover { background: rgba(255,255,255,0.04); }
-  .tree-row.active { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.55); color: #fff; }
-  .tree-row.indent-1 { margin-left: 14px; }
-  .tree-row.indent-2 { margin-left: 30px; font-size: 12px; }
-  .tree-chev {
-    width: 16px; height: 16px; display: grid; place-items: center; flex-shrink: 0;
-    border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0; font-size: 11px;
-    transition: transform .15s;
-  }
-  .tree-chev.collapsed { transform: rotate(-90deg); }
-  .tree-children.collapsed { display: none; }
-  .tree-thumb {
-    width: 26px; height: 26px; border-radius: 5px; object-fit: cover; flex-shrink: 0;
-    background: #222938; border: 1px solid var(--border);
-  }
-  .tree-meta { flex: 1; min-width: 0; }
-  .tree-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
-  .tree-badges { display: flex; gap: 3px; flex-wrap: wrap; margin-top: 2px; }
-  .mini { font-size: 10px; padding: 0 5px; border-radius: 4px; background: var(--field); color: var(--muted); border: 1px solid var(--border); }
-
-  /* Middle Editor */
-  .sec { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 13px 14px; margin-bottom: 12px; }
-  .sec h3 { margin: 0 0 10px; font-size: 13px; color: var(--accent); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-  .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
-  .field { display: flex; flex-direction: column; gap: 4px; }
-  .field label { font-size: 11.5px; color: var(--muted); font-weight: 600; }
-  .inp, .ta {
-    width: 100%; padding: 6px 9px; border-radius: 7px; font: inherit; font-size: 12.5px;
-    background: var(--field); color: var(--text); border: 1px solid var(--border);
-  }
-  .ta { resize: vertical; min-height: 240px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.55; }
-  .inp:focus, .ta:focus { outline: none; border-color: var(--accent); }
-
-  .toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-  .toggle {
-    display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 7px;
-    background: var(--field); border: 1px solid var(--border); font-size: 12px; cursor: pointer;
-  }
-  .toggle input { accent-color: var(--accent); }
-
-  .pills-wrap { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
-  .tag-pill {
-    display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px;
-    font-size: 11.5px; font-weight: 700; color: #fff; background: #334155;
-  }
-  .tag-pill button { border: 0; background: transparent; color: inherit; cursor: pointer; padding: 0 2px; font-weight: 800; }
-
-  .sens-list { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
-  .sens-row {
-    display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 7px;
-    background: var(--field); border: 1px solid var(--border); font-size: 12px;
-  }
-
-  /* Media Grid + Dropzone */
-  .dropzone {
-    border: 1.5px dashed var(--border); border-radius: 8px; padding: 8px 10px; margin-bottom: 10px;
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    background: rgba(255,255,255,0.015); font-size: 12px; color: var(--muted);
-  }
-  .dropzone.dragover { border-color: var(--accent); background: rgba(56,189,248,0.1); color: #fff; }
-  .media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 8px; max-height: 220px; overflow-y: auto; padding-right: 4px; }
-  .media-card {
-    position: relative; border-radius: 8px; overflow: hidden; border: 2px solid var(--border);
-    background: var(--field); cursor: pointer;
-  }
-  .media-card.selected { border-color: var(--accent); }
-  .media-card.is-ori { border-color: rgba(168,85,247,0.55); }
-  .media-card img { display: block; width: 100%; height: 68px; object-fit: cover; background: #0d1117; }
-  .media-cap { padding: 4px 6px; font-size: 10.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .media-badge {
-    position: absolute; top: 4px; left: 4px; font-size: 9.5px; font-weight: 700;
-    padding: 1px 5px; border-radius: 4px; background: rgba(15,23,42,0.86); color: #fbbf24;
-  }
-  .media-badge.ori { color: #d8b4fe; }
-  .media-del {
-    position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; border-radius: 50%;
-    border: 0; background: rgba(127,29,29,0.88); color: #fecaca; font-size: 12px; font-weight: 800;
-    cursor: pointer; display: grid; place-items: center; line-height: 1;
-  }
-  .media-del:hover { background: #ef4444; color: #fff; }
-
-  /* Block Builder */
-  .builder-box {
-    background: var(--field); border: 1px solid var(--border); border-radius: 8px;
-    padding: 10px 12px; margin-bottom: 10px;
-  }
-  .builder-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
-  .builder-params { display: flex; flex-direction: column; gap: 8px; }
-  .fig-row {
-    display: grid; grid-template-columns: 1.2fr 0.9fr 1fr auto; gap: 6px; align-items: center;
-  }
-
-  /* Right Preview Iframe + Key Simulator */
-  .pv-toolbar {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 9px; padding: 8px 10px;
-    flex-shrink: 0;
-  }
-  .pv-key-checks { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; margin-top: 4px; }
-  iframe#previewFrame {
-    flex: 1; width: 100%; border: 1px solid var(--border); border-radius: 10px; background: #0f141c;
-  }
-
-  /* Confirmation Modal */
-  .modal-bg { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0.72); display: none; place-items: center; padding: 20px; }
-  .modal-bg.open { display: grid; }
-  .modal-box {
-    width: 100%; max-width: 740px; max-height: 86vh; overflow-y: auto;
-    background: var(--panel); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px;
-  }
-  .diff-table { width: 100%; border-collapse: collapse; font-size: 12px; margin: 10px 0; }
-  .diff-table th, .diff-table td { padding: 6px 8px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
-  .diff-table th { background: var(--field); }
-  .diff-pre {
-    margin: 8px 0 0; padding: 10px; border-radius: 8px; background: #0c1017; border: 1px solid var(--border);
-    font: 11.5px/1.5 ui-monospace, Consolas, monospace; overflow-x: auto; max-height: 260px; white-space: pre;
-  }
-  .diff-add { color: #34d399; } .diff-del { color: #f87171; } .diff-hdr { color: #38bdf8; }
-
-  .toast {
-    position: fixed; bottom: 16px; right: 18px; z-index: 99;
-    padding: 9px 14px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
-    background: #1f2937; border: 1px solid var(--border); color: #fff;
-    opacity: 0; transform: translateY(8px); transition: all .2s; pointer-events: none;
-  }
-  .toast.show { opacity: 1; transform: translateY(0); }
-  .toast.err { background: #7f1d1d; border-color: #ef4444; }
-</style>
+<link rel="stylesheet" href="/assets/studio.css" />
 </head>
 <body>
 <header class="topbar">
   <div class="brand">
+    <button class="btn small icon-btn" id="toggleSidebarBtn" title="收合／展開左側欄">
+      <span class="ico-svg" data-svg="chevronLeft"></span><span id="toggleSidebarLabel" class="sr-only">收合側欄</span>
+    </button>
+    <button class="btn small icon-btn" id="switchSidebarModeBtn" title="切換文章目錄／積木面板">
+      <span class="ico-svg" data-svg="folderOpen"></span><span id="switchSidebarModeLabel" class="sr-only">文章目錄</span>
+    </button>
     <h1>Azustock Content Studio</h1>
-    <span class="pill" id="activePathPill">請從左側選擇專案或文章</span>
+    <span class="pill" id="siteVersionPill" title="動態工具版本">v--</span>
+    <span class="pill" id="activePathPill" title="目前編輯項目路徑">請從左側選擇項目</span>
     <span class="pill saved" id="dirtyPill">已同步</span>
   </div>
   <div class="actions">
-    <button class="btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled>↶ 復原</button>
-    <button class="btn" id="redoBtn" title="重做 (Ctrl+Y)" disabled>↷ 重做</button>
-    <select class="sel" id="backupSelect"><option value="">備份 (0)</option></select>
-    <button class="btn" id="restoreBtn" disabled>還原備份</button>
-    <button class="btn" id="refreshBtn">↻ 重新整理</button>
-    <button class="btn" id="rebuildBtn" title="執行 generate_projects.py --skip-github">⚡ 重建快取</button>
-    <button class="btn primary" id="saveBtn" disabled>💾 檢查變更並套用</button>
+    <button class="btn icon-btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled><span class="ico-svg" data-svg="historyBack"></span></button>
+    <button class="btn icon-btn" id="redoBtn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled><span class="ico-svg" data-svg="historyBack" style="transform:scaleX(-1);"></span></button>
+    <select class="sel" id="backupSelect" title="選擇歷史備份"><option value="">備份 (0)</option></select>
+    <button class="btn icon-btn" id="restoreBtn" title="還原選取的備份" disabled><span class="ico-svg" data-svg="retrySm"></span></button>
+    <button class="btn icon-btn" id="refreshBtn" title="重新整理目錄"><span class="ico-svg" data-svg="refreshLg"></span></button>
+    <button class="btn icon-btn" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="sysControl"></span></button>
+    <button class="btn danger small" id="discardStageBtn" disabled title="放棄目前項目的暫存變更">放棄</button>
+    <button class="btn icon-btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span></button>
+    <button class="btn primary" id="saveBtn" disabled title="檢視差異並寫入硬碟"><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查並套用</span></button>
   </div>
 </header>
 
 <div class="workspace">
-  <!-- Left: Collapsible Tree -->
-  <aside class="col">
-    <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
-    <div class="filter-bar" id="filterBar">
-      <button class="chip active" data-filter="all">全部</button>
-      <button class="chip" data-filter="pinned">置頂</button>
-      <button class="chip" data-filter="hidden">隱藏</button>
-      <button class="chip" data-filter="locked">金鑰</button>
-      <button class="chip" data-filter="sensitive">敏感</button>
-      <span style="flex:1"></span>
-      <button class="btn small" id="expandTreeBtn" title="全部展開">+</button>
-      <button class="btn small" id="collapseTreeBtn" title="全部收合">−</button>
+  <!-- Left Sidebar: Dual Mode (Article Tree <-> Draggable Block Palette) -->
+  <aside class="col-left" id="leftSidebar">
+    <div class="col-left-inner">
+    <div class="left-mode-bar">
+      <button type="button" class="btn small active-mode" id="tabTreeBtn" style="flex:1;justify-content:center;">
+        <span class="ico-svg" data-svg="folderOpen"></span>文章目錄
+      </button>
+      <button type="button" class="btn small" id="tabPaletteBtn" style="flex:1;justify-content:center;">
+        <span class="ico-svg" data-svg="sysControl"></span>積木面板
+      </button>
     </div>
-    <div id="treeContainer">載入中...</div>
+
+    <div id="sidebarTreeView" class="sidebar-tree-wrap">
+      <div class="tree-sticky-header">
+        <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
+        <div class="filter-bar" id="filterBar">
+          <button class="chip active" data-filter="all">全部</button>
+          <button class="chip" data-filter="pinned">置頂</button>
+          <button class="chip" data-filter="hidden">隱藏</button>
+          <button class="chip" data-filter="locked">金鑰</button>
+          <button class="chip" data-filter="sensitive">敏感</button>
+          <span style="flex:1"></span>
+          <button class="btn small primary" id="newItemBtn" title="新增分類／專案／文章">+ 新增</button>
+          <button class="btn small" id="expandTreeBtn" title="全部展開">+</button>
+          <button class="btn small" id="collapseTreeBtn" title="全部收合">−</button>
+        </div>
+      </div>
+      <div id="treeContainer" class="tree-scroll-list">載入中...</div>
+    </div>
+
+    <div id="sidebarPaletteView" class="sidebar-scroll-pane" style="display:none;">
+      <div style="font-size:11px;color:var(--muted);line-height:1.45;">
+        拖曳積木到中間文章區插入，或點擊直接加入文末。
+      </div>
+      <div class="palette-list" id="paletteList"></div>
+    </div>
+    </div>
   </aside>
 
-  <!-- Middle: Editor + Block Builder -->
-  <main class="col">
+  <!-- Middle: Two Visually Distinct Collapsible Zones -->
+  <main class="col-main">
     <div id="editorEmpty" style="color:var(--muted);padding:32px;text-align:center;">
-      請從左側點選任一分類、專案或文章開始檢視與編輯。
+      請從左側「文章目錄」點選任一分類、專案或文章開始編輯。
     </div>
     <div id="editorBody" style="display:none;">
-      <section class="sec">
-        <h3><span>基本資訊（detail.json）</span><span class="pill" id="kindPill">project</span></h3>
-        <div class="grid-2">
-          <div class="field"><label>標題 (title)</label><input class="inp" id="f_title" /></div>
-          <div class="field"><label>排序 (order)</label><input class="inp" id="f_order" type="number" /></div>
-          <div class="field" style="grid-column:span 2;"><label>描述 (description)</label><input class="inp" id="f_desc" /></div>
-          <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
-          <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
-          <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><input class="inp" id="f_link" placeholder="https://..." /></div>
-          <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><input class="inp" id="f_cover" placeholder="cover.webp" /></div>
-        </div>
-      </section>
 
-      <section class="sec">
-        <h3><span>Key、Tag 與多重敏感警告（整合 Tracker）</span></h3>
-        <div class="pills-wrap" id="tagPills"></div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;">
-          <select class="sel" id="tagSelect"></select>
-          <input class="inp" id="tagDateInput" style="width:130px;" placeholder="到期日 YYYY-MM-DD" />
-          <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
+      <!-- TOP ZONE: Common Settings (Indigo Theme, Collapsible as a Whole + Per Sub-Section) -->
+      <div class="zone-card zone-common" id="zoneCommon">
+        <div class="zone-head">
+          <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="sysControl"></span>通用設定區（基本資訊・Key／Tag／敏感・媒體管理）</span>
+          <span class="pill" id="kindPill">project</span>
         </div>
+        <div class="zone-body">
+          <section class="sec" data-sec-id="basic">
+            <h3 class="sec-head">
+              <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>基本資訊（detail.json）</span>
+            </h3>
+            <div class="sec-body">
+              <div class="grid-2">
+                <div class="field">
+                  <div class="field-head">
+                    <label>標題 (title — 支援行內語法)</label>
+                    <div class="inline-bar" data-field-inline="f_title">
+                      <button type="button" data-fi-pre='??[KEY] "偽裝" ' data-fi-suf=" ??" data-fi-ph="真實">??偽裝</button>
+                      <button type="button" data-fi-pre='!![KEY] "LOCKED" ' data-fi-suf=" !!" data-fi-ph="機密">!!機密</button>
+                      <button type="button" data-fi-pre="||" data-fi-suf="||" data-fi-ph="防雷">||防雷</button>
+                    </div>
+                  </div>
+                  <input class="inp" id="f_title" />
+                </div>
+                <div class="field"><div class="field-head"><label>排序覆寫 (order — 留空跟隨資料夾前綴)</label></div><input class="inp" id="f_order" type="number" step="any" placeholder="跟隨資料夾前綴" /></div>
+                <div class="field" style="grid-column:span 2;">
+                  <div class="field-head">
+                    <label>資料夾名稱 (folder — 支援帶前綴或不帶前綴)</label>
+                    <span id="f_folder_hint" style="font-size:11px;color:var(--muted);"></span>
+                  </div>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <input class="inp" id="f_folder_name" placeholder="例如 09_my_post 或 my_post" style="flex:1;font-family:var(--mono);" />
+                    <button type="button" class="btn small" id="padFolderPrefixBtn" title="將目前資料夾名稱補上兩位數補零末位序號前綴">補末位前綴</button>
+                  </div>
+                </div>
+                <div class="field" style="grid-column:span 2;">
+                  <div class="field-head">
+                    <label>描述 (description — 支援行內語法)</label>
+                    <div class="inline-bar" data-field-inline="f_desc">
+                      <button type="button" data-fi-pre='??[KEY] "偽裝" ' data-fi-suf=" ??" data-fi-ph="真實">??偽裝</button>
+                      <button type="button" data-fi-pre='!![KEY] "LOCKED" ' data-fi-suf=" !!" data-fi-ph="機密">!!機密</button>
+                      <button type="button" data-fi-pre="||" data-fi-suf="||" data-fi-ph="防雷">||防雷</button>
+                      <button type="button" data-fi-pre="^^" data-fi-suf="(かんじ)^^" data-fi-ph="漢字">^^注音</button>
+                    </div>
+                  </div>
+                  <input class="inp" id="f_desc" />
+                </div>
+                <div class="field"><label>日期 (date)</label><input class="inp" id="f_date" placeholder="YYYY-MM-DD" /></div>
+                <div class="field"><label>版號 (version)</label><input class="inp" id="f_version" placeholder="v1.0.0" /></div>
+                <div class="field"><label>語系覆寫 (lang，選填)</label><input class="inp" id="f_lang" placeholder="如 ja / en / zh" /></div>
+                <div class="field"><label>最低系統版號 (min_sys_version)</label><input class="inp" id="f_min_sys" placeholder="如 U1.7.0" /></div>
+                <div class="field"><label>副標／註記文字 (meta，選填)</label><input class="inp" id="f_meta" placeholder="顯示於卡片或分類標頭的輔助文字" /></div>
+                <div class="field" id="f_default_sort_wrap" style="display:none;"><label>預設排序方向 (default_sort)</label><select class="sel" id="f_default_sort"><option value="">依系統預設</option><option value="asc">asc（升冪）</option><option value="desc">desc（降冪）</option></select></div>
+                <div class="field" id="f_group_wrap" style="display:none;grid-column:span 2;"><label>所屬群組 (group — 對應上層專案 groups 設定)</label><select class="sel" id="f_group"><option value="">-- 未指定群組 --</option></select></div>
+                <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><div style="display:flex;gap:8px;align-items:center;"><input class="inp" id="f_link" placeholder="https://..." style="flex:1;" /><label class="toggle" id="f_hide_link_wrap" style="display:none;flex-shrink:0;" title="不輸出外部連結至 all_projects.json"><input type="checkbox" id="f_hide_link" /> 隱藏連結 (hide_link)</label></div></div>
+                <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_cover" placeholder="cover.webp" style="flex:1;" /><button type="button" class="btn small" id="pickCoverBtn">選圖／製圖</button></div></div>
+                <div class="field" id="f_watermark_wrap" style="display:none;grid-column:span 2;"><label>分類浮水印圖片 (watermark_url — 選填)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_watermark_url" placeholder="如 watermark.webp 或 https://..." style="flex:1;" /><button type="button" class="btn small" id="pickWatermarkBtn">選圖／製圖</button></div></div>
+                <div class="field" id="f_github_wrap" style="display:none;grid-column:span 2;">
+                  <div class="tracker-subbox sub-gh" style="margin-bottom:0;">
+                    <div class="field-head" style="margin-bottom:4px;">
+                      <label class="toggle" style="margin:0;color:var(--text);font-weight:700;"><input type="checkbox" id="f_gh_enabled" /> 啟用 GitHub 同步 (github)</label>
+                      <button type="button" class="btn small" id="f_gh_mode_btn" title="切換視覺設定與原始 JSON 編輯模式">原始 JSON</button>
+                    </div>
+                    <div id="f_gh_visual" style="display:none;margin-top:8px;">
+                      <div class="field" style="margin-bottom:8px;">
+                        <label>儲存庫 (repo — 留空將自動從外部連結解析)</label>
+                        <input class="inp" id="f_gh_repo" placeholder="例如 AZUSTOCK/my-repo（留空沿用外部連結）" />
+                      </div>
+                      <div class="field" style="margin-bottom:8px;">
+                        <label>同步欄位 (sync)</label>
+                        <div class="toggles" style="margin-top:2px;">
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_version" /> version (版號)</label>
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_date" /> date (日期)</label>
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_updated" /> updated (更新日)</label>
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_description" /> description (描述)</label>
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_tags" /> tags (標籤)</label>
+                        </div>
+                        <input class="inp" id="f_gh_sync_custom" style="margin-top:6px;" placeholder="自訂同步欄位（逗號分隔，如 license, homepage，搭配 source_file 使用）" />
+                      </div>
+                      <details class="gh-adv-details" id="f_gh_adv">
+                        <summary>進階同步選項（date_source / tags_mode / branch / source_file / file）</summary>
+                        <div class="grid2" style="margin-top:8px;">
+                          <div class="field"><label>日期來源 (date_source)</label><select class="sel" id="f_gh_date_source"><option value="release">release（最新 Release，預設）</option><option value="push">push（最後 Push 時間）</option></select></div>
+                          <div class="field"><label>標籤模式 (tags_mode)</label><select class="sel" id="f_gh_tags_mode"><option value="merge">merge（與本地合併，預設）</option><option value="replace">replace（完全覆蓋本地）</option></select></div>
+                          <div class="field"><label>指定分支 (branch，選填)</label><input class="inp" id="f_gh_branch" placeholder="留空使用預設分支" /></div>
+                          <div class="field"><label>指定檔案日期 (file，選填)</label><input class="inp" id="f_gh_file" placeholder="如 README.md（取最後 commit 日）" /></div>
+                          <div class="field" style="grid-column:span 2;"><label>遠端 JSON 來源檔 (source_file，選填)</label><input class="inp" id="f_gh_source_file" placeholder="如 meta/detail.json（啟用遠端 JSON 同步模式）" /></div>
+                        </div>
+                      </details>
+                    </div>
+                    <div id="f_gh_raw_wrap" style="display:none;margin-top:8px;">
+                      <textarea class="ta compact" id="f_github" style="min-height:76px;font-family:var(--mono,monospace);" placeholder='例如 "AZUSTOCK/my-repo" 或 {"repo":"...","sync":["version","date"]}'></textarea>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
 
-        <div class="grid-2" style="margin-bottom:10px;">
-          <div class="field">
-            <label>存取金鑰 (required_key)</label>
-            <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開" />
-            <datalist id="knownKeysList"></datalist>
+          <section class="sec" data-sec-id="meta">
+            <h3 class="sec-head">
+              <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>Key、Tag 與多重敏感警告（整合 Tracker）</span>
+            </h3>
+            <div class="sec-body">
+              <div class="tracker-subbox">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="pinSmall"></span>狀態與自訂標籤 (tags)</div>
+                <div class="pills-wrap" id="tagPills"></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  <select class="sel" id="tagSelect"></select>
+                  <input class="inp" id="tagCustomInput" style="width:130px;display:none;" placeholder="輸入自訂標籤文字" />
+                  <input class="inp" id="tagDateInput" style="width:145px;" placeholder="日期 YYYY-MM-DD" />
+                  <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
+                </div>
+              </div>
+              <div class="tracker-subbox sub-flag">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="sysControl"></span>顯示排程與建置旗標 (pinned / hidden / skip)</div>
+                <div class="toggles" style="flex-direction:column;align-items:stretch;gap:6px;margin-top:0;">
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
+                    <input class="inp" id="f_pinned_date" style="width:175px;" placeholder="選填限期 YYYY-MM-DD" disabled />
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+                    <input class="inp" id="f_hidden_date" style="width:175px;" placeholder="選填定時解封 YYYY-MM-DD" disabled />
+                  </div>
+                  <div id="metaFlagTagsMount" style="display:flex;flex-direction:column;gap:5px;padding-top:4px;border-top:1px dashed var(--border);"></div>
+                  <div>
+                    <label class="toggle"><input type="checkbox" id="f_skip_exp" /> 跳過建置過期提醒 (skip_expiration_reminders)</label>
+                  </div>
+                </div>
+              </div>
+              <div class="tracker-subbox sub-key">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="lockSm"></span>金鑰鎖定與授予 (required_key / lock_mode / key)</div>
+                <div class="grid-2">
+                  <div class="field">
+                    <label>鎖定條件金鑰 (required_key)</label>
+                    <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開（支援 && / ||）" />
+                    <datalist id="knownKeysList"></datalist>
+                  </div>
+                  <div class="field">
+                    <label>鎖定模式 (lock_mode)</label>
+                    <select class="sel" id="f_lock_mode">
+                      <option value="">預設 (visible)</option>
+                      <option value="visible">visible（顯示鎖定項目）</option>
+                      <option value="hidden">hidden（解鎖前隱藏）</option>
+                    </select>
+                  </div>
+                  <div class="field" style="grid-column:span 2;">
+                    <label>進入授予金鑰 (key — 多個以逗號分隔，進入內容時自動獲得)</label>
+                    <input class="inp" id="f_grant_key" list="knownKeysList" placeholder="如 KEY_A, KEY_B#1~3/3|SILENT" />
+                  </div>
+                </div>
+              </div>
+              <div class="tracker-subbox sub-sens">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="warning"></span>多重敏感頁面警告 (sensitive，對齊 site_config.json)</div>
+                <div class="sens-list" id="sensList"></div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                  <select class="sel" id="sensSelect"></select>
+                  <select class="sel" id="sensBypassSelect" style="flex:1;min-width:150px;"></select>
+                  <input class="inp" id="sensBypassInput" list="knownKeysList" style="flex:1;min-width:160px;display:none;" placeholder="自訂金鑰（逗號=OR 陣列，或 KEY_A && KEY_B）" />
+                  <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section class="sec" data-sec-id="media">
+            <h3 class="sec-head">
+              <span class="sec-head-left"><span class="sec-chev" data-svg="detailsArrow"></span>資料夾媒體管理（加圖／刪圖／設為封面）</span>
+              <span class="pill" id="mediaCountPill">0 張</span>
+            </h3>
+            <div class="sec-body">
+              <div class="dropzone" id="mediaDropzone">
+                <span>拖曳圖片到此，或點擊上傳至目前資料夾</span>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <label class="toggle" style="padding:3px 8px;font-size:11px;"><input type="checkbox" id="uploadAsOri" /> 存為 _ori_ 原圖</label>
+                  <input type="file" id="mediaFileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.svg" multiple style="display:none;" />
+                  <button type="button" class="btn small primary" id="uploadMediaBtn">+ 加圖</button>
+                </div>
+              </div>
+              <div class="media-grid" id="mediaGrid"></div>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <!-- BOTTOM ZONE A: Project Groups Visual Blocks (shown when kind === 'project') -->
+      <div class="zone-card zone-blocks" id="projectGroupsSection" style="display:none;">
+        <div class="zone-head">
+          <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="folderOpen"></span>專案群組積木編輯區（groups — 排序即目錄顯示順序）</span>
+          <div style="display:flex;gap:6px;align-items:center;" onclick="event.stopPropagation()">
+            <button type="button" class="btn small" id="expandAllProjGroupsBtn" title="展開全部群組積木">全部展開</button>
+            <button type="button" class="btn small" id="collapseAllProjGroupsBtn" title="收合全部群組積木">全部收合</button>
+            <button type="button" class="btn small primary" id="addProjectGroupBtn">+ 新增群組</button>
           </div>
-          <div class="field">
-            <label>鎖定模式 (lock_mode)</label>
-            <input class="inp" id="f_lock_mode" placeholder="如 strict / soft" />
+        </div>
+        <div class="zone-body">
+          <div id="projectGroupsMount" class="visual-blocks-list" style="padding-bottom:8px;"></div>
+        </div>
+      </div>
+
+      <!-- BOTTOM ZONE: Article Visual Blocks (Cyan Theme, Collapsible) -->
+      <div class="zone-card zone-blocks" id="mdSection" style="display:none;">
+        <div class="zone-head">
+          <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="docIcon"></span><span id="mdFileTitle">文章積木編輯區（Markdown）</span></span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">
+            <div id="blockFoldGroup" style="display:inline-flex;gap:4px;">
+              <button type="button" class="btn small" id="expandAllBlocksBtn" title="展開全部積木">全部展開</button>
+              <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
+            </div>
+            <span class="ctrl-divider"></span>
+            <div class="seg-switch" role="tablist" aria-label="編輯模式切換">
+              <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
+              <button type="button" class="seg-btn" id="modeRawBtn" role="tab"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
+            </div>
           </div>
         </div>
-
-        <div style="margin-bottom:8px;">
-          <label style="font-size:11.5px;color:var(--muted);font-weight:600;display:block;margin-bottom:6px;">多重敏感頁面警告（sensitive，對齊 site_config.json）</label>
-          <div class="sens-list" id="sensList"></div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <select class="sel" id="sensSelect"></select>
-            <input class="inp" id="sensBypassInput" style="flex:1;min-width:140px;" placeholder="選填略過條件 bypass（留空=一律警告）" />
-            <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
-          </div>
+        <div class="zone-body">
+          <div id="syntaxMigrateBanner" style="display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.5);font-size:12px;color:#fde68a;"><span id="syntaxMigrateText"></span><button type="button" class="btn small primary" id="runSyntaxMigrateBtn">一鍵升級為新語法</button></div>
+          <div id="visualBlocksMount" class="visual-blocks-list"></div>
+          <textarea class="ta" id="f_md" style="display:none;"></textarea>
         </div>
+      </div>
 
-        <div class="toggles">
-          <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
-          <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
-        </div>
-      </section>
-
-      <section class="sec">
-        <h3><span>資料夾媒體管理（加圖／刪圖／設為封面）</span><span class="pill" id="mediaCountPill">0 張</span></h3>
-        <div class="dropzone" id="mediaDropzone">
-          <span>拖曳圖片到此，或點擊上傳至目前資料夾</span>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <label class="toggle" style="padding:3px 8px;font-size:11px;"><input type="checkbox" id="uploadAsOri" /> 存為 _ori_ 原圖</label>
-            <input type="file" id="mediaFileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,.svg" multiple style="display:none;" />
-            <button type="button" class="btn small primary" id="uploadMediaBtn">+ 加圖</button>
-          </div>
-        </div>
-        <div class="media-grid" id="mediaGrid"></div>
-      </section>
-
-      <section class="sec" id="mdSection" style="display:none;">
-        <h3><span id="mdFileTitle">文章內文（Markdown）</span></h3>
-        <!-- Modular Block Builder -->
-        <div class="builder-box">
-          <div class="builder-bar">
-            <strong style="font-size:12px;color:var(--accent);">🧩 積木工具箱</strong>
-            <select class="sel" id="blockTypeSelect">
-              <option value="image">圖片（支援 float-right / float-left / icon / badge）</option>
-              <option value="gallery">Gallery 圖庫（--g-width / --g-rows / --g-ratio）</option>
-              <option value="tabs">Tab 分頁區塊（自動含 .md-tab-end 區分內外部）</option>
-              <option value="tab_panel_inner">↳ 追加 Tab 內部分頁面板</option>
-              <option value="spoiler">劇透防雷 ||...||</option>
-              <option value="secret_block">區塊機密 :::secret[KEY]</option>
-              <option value="secret_inline">行內機密 !![KEY] ...!!</option>
-              <option value="stealth_inline">行內無痕偽裝 ??[KEY] ... ??</option>
-              <option value="stealth_block">區塊無痕偽裝 :::stealth[KEY]</option>
-              <option value="key_trigger">金鑰解鎖觸發 ++[KEY:ID]++</option>
-              <option value="highlight_inline">行內高光 ++[STATUS:DATE]++</option>
-              <option value="highlight_block">區塊高光 :::highlight[STATUS:DATE]</option>
-              <option value="details">摺疊區塊 :::details[標題]</option>
-              <option value="ruby">注音標記 ^^漢字(かんじ)^^</option>
-              <option value="lang">語系區塊 :::lang[ja]</option>
-              <option value="vertical">直書容器 vertical-wrapper</option>
-              <option value="mermaid">Mermaid 圖表區塊</option>
-            </select>
-            <button type="button" class="btn small primary" id="insertBlockBtn">插入至游標</button>
-          </div>
-          <div class="builder-params" id="blockParamsMount"></div>
-        </div>
-        <textarea class="ta" id="f_md"></textarea>
-      </section>
     </div>
   </main>
 
-  <!-- Right: Isolated Real-Parser Preview Iframe + Key Unlock Simulator -->
-  <section class="col col-preview">
+  <!-- Resizable Splitter -->
+  <div class="col-resizer" id="previewResizer" title="拖曳調整預覽區寬度"></div>
+
+  <!-- Right: Fixed & Resizable Real-Parser Preview Iframe -->
+  <section class="col-preview" id="previewCol">
     <div class="pv-toolbar">
       <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
         <strong style="font-size:12.5px;color:var(--accent);">真實主站即時預覽</strong>
         <select class="sel" id="pvKeyMode">
-          <option value="locked">🔑 全部鎖定</option>
-          <option value="unlocked">🔓 全部解鎖</option>
-          <option value="custom">🎛️ 自訂解鎖金鑰</option>
+          <option value="locked">全部鎖定</option>
+          <option value="unlocked">全部解鎖</option>
+          <option value="custom">自訂解鎖金鑰</option>
         </select>
+        <button class="btn small" id="pvInspectBtn" title="點擊預覽區塊跳轉至對應積木"><span class="ico-svg" data-svg="crosshair"></span>選取積木</button>
+        <button class="btn small" id="pvPwaBtn" title="切換 PWA 行動視窗測試模式">PWA 測試</button>
+        <button class="btn small" id="pvReloadBtn" title="重新載入預覽並保持捲動位置"><span class="ico-svg" data-svg="refreshLg"></span>重整</button>
         <button class="btn small" id="pvThemeBtn">深／淺主題</button>
       </div>
       <div class="pv-key-checks" id="pvKeyChecks" style="display:none;"></div>
     </div>
-    <iframe id="previewFrame" src="/preview-frame" title="Live Site Preview"></iframe>
+    <div class="pv-frame-stage" id="pvFrameStage">
+      <iframe id="previewFrame" src="/preview-frame" title="Live Site Preview"></iframe>
+    </div>
   </section>
 </div>
 
-<!-- Confirmation Diff Modal -->
+<!-- Confirmation Diff & Visual Before/After Preview Modal -->
 <div class="modal-bg" id="confirmModal">
-  <div class="modal-box">
-    <h3 style="margin:0 0 8px;font-size:15px;">確認套用修改（系統將自動建立備份）</h3>
-    <div id="diffSummary" style="font-size:12.5px;color:var(--muted);margin-bottom:8px;"></div>
-    <div id="diffFieldsMount"></div>
-    <div id="diffRawMount"></div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+  <div class="modal-box" style="max-width:1160px;height:86vh;display:flex;flex-direction:column;">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;">
+      <h3 style="margin:0;font-size:15px;">確認套用暫存修改（系統將自動為每個項目建立備份）</h3>
+      <div class="diff-tabs" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0;">
+        <button type="button" class="btn small active-mode" id="diffTabCodeBtn">程式碼差異 (連續 Diff)</button>
+        <button type="button" class="btn small" id="diffTabPreviewBtn">前後預覽對比 (Before / After)</button>
+        <button type="button" class="btn small" id="diffToggleDecisionBtn" title="切換目前焦點項目要採用修改或保留原版">目前：採用修改</button>
+        <button type="button" class="btn small" id="diffAcceptAllBtn">全部採用</button>
+        <button type="button" class="btn small" id="diffKeepAllBtn">全部保留原版</button>
+      </div>
+    </div>
+    <div id="diffSummary" style="font-size:12px;color:var(--muted);margin:6px 0 0;flex-shrink:0;"></div>
+    <div class="diff-review-shell">
+      <aside id="diffItemTabs" class="diff-sidebar" aria-label="暫存異動清單"></aside>
+      <div class="diff-main-col" id="diffMainScroll">
+        <div id="diffCodePane">
+          <div id="diffFieldsMount"></div>
+          <div id="diffRawMount"></div>
+        </div>
+        <div id="diffPreviewPane" style="display:none;flex:1;">
+          <div class="diff-preview-grid">
+            <div class="diff-preview-pane">
+              <div class="pill" style="align-self:flex-start;">修改前（磁碟原版）</div>
+              <iframe id="diffBeforeFrame" src="about:blank" title="Before Preview"></iframe>
+            </div>
+            <div class="diff-preview-pane">
+              <div class="pill dirty" style="align-self:flex-start;">修改後（暫存新版）</div>
+              <iframe id="diffAfterFrame" src="about:blank" title="After Preview"></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-shrink:0;">
       <button class="btn" id="cancelConfirmBtn">取消</button>
-      <button class="btn primary" id="applyConfirmBtn">確認套用修改</button>
+      <button class="btn primary" id="applyConfirmBtn">確認套用全部暫存修改</button>
+    </div>
+  </div>
+</div>
+
+<!-- Delete Confirmation Modal -->
+<div class="modal-bg" id="deleteItemModal">
+  <div class="modal-box" style="max-width:480px;">
+    <h3 style="margin:0 0 10px;font-size:15px;color:#fca5a5;">確認刪除項目</h3>
+    <p id="deleteItemDesc" style="margin:0 0 10px;font-size:13px;line-height:1.6;color:var(--text);"></p>
+    <div style="font-size:12px;color:var(--muted);background:var(--field);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin-bottom:12px;">
+      <div>路徑：<code id="deleteItemPath" style="color:#fca5a5;word-break:break-all;"></code></div>
+      <div id="deleteItemImpact" style="margin-top:4px;color:#fbbf24;"></div>
+    </div>
+    <p style="margin:0 0 14px;font-size:12px;color:var(--muted);">
+      此刪除操作會先加入<strong>暫存變更</strong>（不會立刻刪除磁碟檔案），你可以在最後按「檢查並套用」時決定是否正式刪除，或隨時按「復原」取消。
+    </p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button class="btn" id="cancelDeleteBtn">取消</button>
+      <button class="btn danger" id="confirmDeleteBtn">加入暫存刪除</button>
+    </div>
+  </div>
+</div>
+
+<!-- Create Category / Project / Article Modal -->
+<div class="modal-bg" id="createItemModal">
+  <div class="modal-box" style="max-width:520px;">
+    <h3 style="margin:0 0 12px;font-size:15px;color:var(--accent);">新增分類／專案／文章</h3>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <div class="grid-2">
+        <div class="field"><label>建立類型</label>
+          <select class="sel" id="newKind">
+            <option value="article">文章 (article)</option>
+            <option value="project">專案 (project)</option>
+            <option value="category">分類 (category)</option>
+          </select>
+        </div>
+        <div class="field"><label>排序 (order)</label><input class="inp" id="newOrder" type="number" step="any" placeholder="留空 = 排在最後" /></div>
+      </div>
+      <div class="field" id="newParentField"><label id="newParentLabel">上層專案</label><select class="sel" id="newParent"></select></div>
+      <div class="field" id="newGroupField" style="display:none;"><label>所屬群組 (group，選填)</label><select class="sel" id="newGroup"><option value="">-- 未指定群組 --</option></select></div>
+      <div class="field"><label>資料夾英文／識別名稱（自動補序號前綴）</label><input class="inp" id="newFolderSlug" placeholder="如 my_new_article" /></div>
+      <div class="field"><label>顯示標題 (title)</label><input class="inp" id="newTitle" placeholder="如 新文章標題" /></div>
+      <div class="field"><label>簡短描述 (description，選填)</label><input class="inp" id="newDesc" placeholder="文章或專案簡介" /></div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">
+      <button class="btn" id="cancelCreateBtn">取消</button>
+      <button class="btn primary" id="confirmCreateBtn">加入暫存新增</button>
+    </div>
+  </div>
+</div>
+
+<!-- Guide & Version Modal -->
+<div class="modal-bg" id="helpModal">
+  <div class="modal-box" style="max-width:720px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <h3 style="margin:0;font-size:15px;color:var(--accent);" id="helpModalTitle">使用說明</h3>
+      <button type="button" class="btn small" id="closeHelpBtn"><span class="ico-svg" data-svg="closeX"></span>關閉</button>
+    </div>
+    <div id="helpTocMount" class="help-toc" style="display:none;"></div>
+    <div id="helpModalBody" class="help-body" style="max-height:60vh;overflow-y:auto;padding-right:4px;">載入中...</div>
+  </div>
+</div>
+
+<!-- Media Picker & Crop/WebP Wizard Modal -->
+<div class="modal-bg" id="mediaPickerModal">
+  <div class="modal-box" style="max-width:780px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <h3 style="margin:0;font-size:15px;color:var(--accent);">圖片選擇器與裁切製圖精靈</h3>
+      <button type="button" class="btn small" id="closePickerBtn"><span class="ico-svg" data-svg="closeX"></span>關閉</button>
+    </div>
+    <div class="picker-tabs">
+      <button type="button" class="btn small active-mode" id="pickerTabBrowse"><span class="ico-svg" data-svg="folderOpen"></span>資料夾圖片庫（依子資料夾分類）</button>
+      <button type="button" class="btn small" id="pickerTabCrop"><span class="ico-svg" data-svg="zoomIcon"></span>匯入新圖・裁切縮放與 WebP 轉檔</button>
+    </div>
+
+    <!-- Tab 1: Browse by subfolder -->
+    <div id="pickerBrowsePane">
+      <input class="search" id="pickerSearch" placeholder="篩選檔名或子資料夾..." style="margin-bottom:8px;" />
+      <div id="pickerFoldersMount" style="max-height:56vh;overflow-y:auto;padding-right:4px;"></div>
+    </div>
+
+    <!-- Tab 2: Import + Crop/Resize + convert_webp.py -->
+    <div id="pickerCropPane" style="display:none;flex-direction:column;gap:10px;">
+      <div class="dropzone" id="cropDropzone" style="margin-bottom:0;">
+        <span>拖曳本機圖片到此，或點擊挑選要裁切／縮放的來源圖</span>
+        <div>
+          <input type="file" id="cropFileInput" accept=".png,.jpg,.jpeg,.webp,.gif,.bmp" style="display:none;" />
+          <button type="button" class="btn small primary" id="cropPickFileBtn">選擇來源圖片</button>
+        </div>
+      </div>
+      <div class="crop-canvas-wrap">
+        <canvas id="cropCanvas"></canvas>
+        <div id="cropEmptyHint" style="color:var(--muted);font-size:12px;">尚未載入圖片；載入後可在畫布上拖曳框選裁切範圍</div>
+      </div>
+      <div class="grid-3">
+        <div class="field"><label>目標子資料夾（留空=文章根目錄）</label><input class="inp" id="cropSubfolder" placeholder="如 clothing" /></div>
+        <div class="field"><label>自訂檔名（不含副檔名）</label><input class="inp" id="cropStem" placeholder="如 normal" /></div>
+        <div class="field"><label>裁切比例預設</label>
+          <select class="sel" id="cropAspect">
+            <option value="free">自由框選</option>
+            <option value="1">1:1（正方形）</option>
+            <option value="0.5625">9:16（直向立繪）</option>
+            <option value="1.7778">16:9（橫向寬幅）</option>
+            <option value="1.3333">4:3</option>
+            <option value="0.75">3:4</option>
+          </select>
+        </div>
+      </div>
+      <div class="grid-3">
+        <div class="field"><label>輸出最大寬度 px（留空=原尺寸）</label><input class="inp" id="cropMaxW" type="number" placeholder="如 1200" /></div>
+        <label class="toggle" style="align-self:end;"><input type="checkbox" id="cropConvertWebp" checked /> 存 PNG 並轉為 .webp</label>
+        <label class="toggle" style="align-self:end;"><input type="checkbox" id="cropAsOri" /> 存為 _ori_ 原圖（不轉檔）</label>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <span id="cropInfoText" style="font-size:11.5px;color:var(--muted);"></span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn small" id="cropResetBtn">重設裁切框</button>
+          <button type="button" class="btn primary" id="cropApplyBtn" disabled>儲存 PNG 並套用</button>
+        </div>
+      </div>
     </div>
   </div>
 </div>
 
 <div class="toast" id="toast"></div>
 
-<script>
-const CSRF = "__CSRF_TOKEN__";
-const $ = (id) => document.getElementById(id);
-
-let treeData = null;
-let currentItem = null;
-let draftDetail = null;
-let draftMd = null;
-let activeFilter = "all";
-let isDirty = false;
-let previewReady = false;
-let previewTheme = "dark";
-let collapsedPaths = new Set();
-let unlockedCustomKeys = new Set();
-
-let undoStack = [];
-let redoStack = [];
-let lastSnapshot = null;
-let histTimer = null;
-const MAX_HISTORY = 50;
-
-let galleryItems = [{ src: "./image.webp", alt: "img", caption: "圖說" }];
-
-function esc(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c])); }
-function toast(msg, isErr = false) {
-  const el = $("toast"); el.textContent = msg; el.className = "toast show" + (isErr ? " err" : "");
-  clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = "toast"; }, 2800);
-}
-function snapshotStr() { return JSON.stringify({ detail: draftDetail, md: draftMd }); }
-function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
-function resetHistory() { undoStack = []; redoStack = []; lastSnapshot = snapshotStr(); updateUndoButtons(); }
-function commitHistory() {
-  clearTimeout(histTimer);
-  if (!draftDetail) return;
-  const cur = snapshotStr();
-  if (lastSnapshot !== null && cur !== lastSnapshot) {
-    undoStack.push(lastSnapshot);
-    if (undoStack.length > MAX_HISTORY) undoStack.shift();
-    redoStack = [];
-    lastSnapshot = cur;
-    updateUndoButtons();
-  }
-}
-function scheduleHistory() { clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 250); }
-function setDirty(flag) {
-  isDirty = flag;
-  const pill = $("dirtyPill");
-  pill.textContent = flag ? "有未儲存變更" : "已同步";
-  pill.className = "pill " + (flag ? "dirty" : "saved");
-  $("saveBtn").disabled = !flag || !currentItem;
-}
-function markChanged() { setDirty(true); scheduleHistory(); pushPreview(); }
-
-function performUndo() {
-  commitHistory();
-  if (!undoStack.length) return;
-  const prev = undoStack.pop(); redoStack.push(lastSnapshot); lastSnapshot = prev;
-  const parsed = JSON.parse(prev); draftDetail = parsed.detail; draftMd = parsed.md;
-  populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(); toast("已復原上一步");
-}
-function performRedo() {
-  if (!redoStack.length) return;
-  const next = redoStack.pop(); undoStack.push(lastSnapshot); lastSnapshot = next;
-  const parsed = JSON.parse(next); draftDetail = parsed.detail; draftMd = parsed.md;
-  populateEditor(); setDirty(true); updateUndoButtons(); pushPreview(); toast("已重做");
-}
-
-function tagColor(rawTag) {
-  const base = String(rawTag || "").split(":")[0].toUpperCase();
-  const map = (treeData && treeData.status_tags) || {};
-  const entry = map[base];
-  if (typeof entry === "string" && entry.startsWith("#")) return entry;
-  if (entry && typeof entry.color === "string" && entry.color.startsWith("#")) return entry.color;
-  return "#334155";
-}
-
-/* ---- Collapsible Left Tree ---- */
-function matchesFilter(node) {
-  const q = $("treeSearch").value.trim().toLowerCase();
-  if (activeFilter === "pinned" && !node.pinned) return false;
-  if (activeFilter === "hidden" && !node.hidden) return false;
-  if (activeFilter === "locked" && !node.required_key) return false;
-  if (activeFilter === "sensitive" && !node.sensitive) return false;
-  if (!q) return true;
-  const hay = [node.title, node.folder, node.description, ...(node.tags || [])].join(" ").toLowerCase();
-  return hay.includes(q);
-}
-
-function renderRowHtml(node, indentCls, hasChildren) {
-  const active = currentItem && currentItem.rel_path === node.rel_path ? " active" : "";
-  const isCol = collapsedPaths.has(node.rel_path);
-  const chev = hasChildren
-    ? `<button type="button" class="tree-chev${isCol ? " collapsed" : ""}" data-chev-path="${esc(node.rel_path)}">▾</button>`
-    : `<span style="width:16px;flex-shrink:0;"></span>`;
-  const thumb = node.cover_url
-    ? `<img class="tree-thumb" src="${esc(node.cover_url)}" alt="" />`
-    : `<div class="tree-thumb" style="display:grid;place-items:center;font-size:10px;color:#64748b;">${node.kind === "article" ? "MD" : "DIR"}</div>`;
-  const badges = [];
-  if (node.pinned) badges.push('<span class="mini">📌</span>');
-  if (node.hidden) badges.push('<span class="mini">🙈</span>');
-  if (node.required_key) badges.push(`<span class="mini">🔑 ${esc(node.required_key)}</span>`);
-  if (node.sensitive) badges.push('<span class="mini">⚠</span>');
-  if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
-  return `
-    <div class="tree-row ${indentCls}${active}" data-open-path="${esc(node.rel_path)}">
-      ${chev}${thumb}
-      <div class="tree-meta">
-        <div class="tree-title">${esc(node.title)}</div>
-        ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
-      </div>
-    </div>`;
-}
-
-function renderTree() {
-  if (!treeData) return;
-  const chunks = [];
-  for (const cat of treeData.categories || []) {
-    const projBlocks = [];
-    for (const p of cat.projects || []) {
-      const arts = (p.articles || []).filter(matchesFilter);
-      const pCol = collapsedPaths.has(p.rel_path);
-      if (matchesFilter(p) || arts.length) {
-        const artHtml = arts.map((a) => renderRowHtml(a, "indent-2", false)).join("");
-        projBlocks.push(
-          renderRowHtml(p, "indent-1", (p.articles || []).length > 0) +
-          (artHtml ? `<div class="tree-children${pCol ? " collapsed" : ""}">${artHtml}</div>` : "")
-        );
-      }
-    }
-    if (activeFilter === "all" || projBlocks.length) {
-      const cCol = collapsedPaths.has(cat.rel_path);
-      chunks.push(
-        `<div class="tree-group">` +
-        renderRowHtml(cat, "", (cat.projects || []).length > 0) +
-        `<div class="tree-children${cCol ? " collapsed" : ""}">${projBlocks.join("")}</div>` +
-        `</div>`
-      );
-    }
-  }
-  $("treeContainer").innerHTML = chunks.join("") || '<div style="color:var(--muted);font-size:12px;">找不到符合條件的項目。</div>';
-  $("treeContainer").querySelectorAll("[data-chev-path]").forEach((btn) => {
-    btn.addEventListener("click", (e) => {
-      e.stopPropagation();
-      const p = btn.dataset.chevPath;
-      if (collapsedPaths.has(p)) collapsedPaths.delete(p); else collapsedPaths.add(p);
-      renderTree();
-    });
-  });
-  $("treeContainer").querySelectorAll("[data-open-path]").forEach((el) => {
-    el.addEventListener("click", () => selectItem(el.dataset.openPath));
-  });
-}
-
-/* ---- Multi-Sensitive Rules Editor ---- */
-function normalizeSensitiveMap(raw) {
-  if (!raw) return {};
-  if (typeof raw === "object" && !Array.isArray(raw)) {
-    const out = {};
-    for (const [k, v] of Object.entries(raw)) {
-      if (v !== false) out[k.trim().toUpperCase()] = v;
-    }
-    return out;
-  }
-  if (Array.isArray(raw)) {
-    const out = {};
-    raw.forEach((v) => { if (String(v).trim()) out[String(v).trim().toUpperCase()] = true; });
-    return out;
-  }
-  if (raw === true) return { DEFAULT: true };
-  const out = {};
-  String(raw).split(/[,+&]|\|\|/).forEach((v) => { if (v.trim()) out[v.trim().toUpperCase()] = true; });
-  return out;
-}
-
-function writeSensitiveMap(mapObj) {
-  const keys = Object.keys(mapObj);
-  if (!keys.length) delete draftDetail.sensitive;
-  else draftDetail.sensitive = mapObj;
-  renderSensitiveList();
-  markChanged();
-}
-
-function renderSensitiveList() {
-  const mapObj = normalizeSensitiveMap(draftDetail.sensitive);
-  const entries = Object.entries(mapObj);
-  $("sensList").innerHTML = entries.map(([k, v]) => `
-    <div class="sens-row">
-      <strong style="color:#fbbf24;">⚠ ${esc(k)}</strong>
-      <span style="flex:1;color:var(--muted);">${v === true ? "一律顯示警告" : "bypass: " + esc(JSON.stringify(v))}</span>
-      <button type="button" class="btn small danger" data-del-sens="${esc(k)}">刪除</button>
-    </div>`).join("") || '<div style="font-size:11.5px;color:var(--muted);">未設定敏感頁面警告</div>';
-  $("sensList").querySelectorAll("[data-del-sens]").forEach((b) => {
-    b.addEventListener("click", () => {
-      const m = normalizeSensitiveMap(draftDetail.sensitive);
-      delete m[b.dataset.delSens];
-      writeSensitiveMap(m);
-    });
-  });
-}
-
-/* ---- Controls, Tags & Media Upload/Delete ---- */
-function populateMetadataDropdowns() {
-  const tags = Object.keys((treeData && treeData.status_tags) || {});
-  $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
-  const keys = (treeData && treeData.known_keys) || [];
-  $("knownKeysList").innerHTML = keys.map((k) => `<option value="${esc(k)}"></option>`).join("");
-  const sensTpls = (treeData && treeData.sensitive_templates) || ["DEFAULT"];
-  $("sensSelect").innerHTML = sensTpls.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
-  renderPreviewKeyCheckboxes();
-}
-
-function renderPreviewKeyCheckboxes() {
-  const keys = new Set((treeData && treeData.known_keys) || []);
-  if (draftDetail && (draftDetail.required_key || draftDetail.key)) keys.add(draftDetail.required_key || draftDetail.key);
-  if (typeof draftMd === "string") {
-    for (const m of draftMd.matchAll(/(?:::secret|::stealth|!!|\?\?)\[([^\]]+)\]/gi)) {
-      if (m[1].trim()) keys.add(m[1].trim());
-    }
-  }
-  const arr = Array.from(keys).sort();
-  $("pvKeyChecks").innerHTML = arr.map((k) =>
-    `<label class="toggle" style="padding:2px 7px;font-size:11px;"><input type="checkbox" data-pv-key="${esc(k)}" ${unlockedCustomKeys.has(k) ? "checked" : ""}/> 🔑 ${esc(k)}</label>`
-  ).join("") || '<span style="font-size:11px;color:var(--muted);">目前無偵測到金鑰</span>';
-  $("pvKeyChecks").querySelectorAll("[data-pv-key]").forEach((cb) => {
-    cb.addEventListener("change", () => {
-      if (cb.checked) unlockedCustomKeys.add(cb.dataset.pvKey);
-      else unlockedCustomKeys.delete(cb.dataset.pvKey);
-      pushPreview();
-    });
-  });
-}
-
-function renderTagPills() {
-  const tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
-  $("tagPills").innerHTML = tags.map((t, i) => `
-    <span class="tag-pill" style="background:${tagColor(t)}">
-      ${esc(t)} <button type="button" data-del-tag="${i}">×</button>
-    </span>`).join("") || '<span style="font-size:11.5px;color:var(--muted);">尚未設定狀態標籤</span>';
-  $("tagPills").querySelectorAll("[data-del-tag]").forEach((b) => {
-    b.addEventListener("click", () => {
-      draftDetail.tags.splice(Number(b.dataset.delTag), 1);
-      if (!draftDetail.tags.length) delete draftDetail.tags;
-      renderTagPills(); markChanged();
-    });
-  });
-}
-
-function renderMediaGrid() {
-  const media = (currentItem && currentItem.media) || [];
-  $("mediaCountPill").textContent = `${media.length} 張`;
-  $("mediaGrid").innerHTML = media.map((m) => {
-    const isSel = (draftDetail.cover || "") === m.webp_name || (draftDetail.cover || "") === m.name;
-    const badge = m.is_ori
-      ? '<span class="media-badge ori">ORI 原圖</span>'
-      : (m.pending_webp ? '<span class="media-badge">待轉 WebP</span>' : '');
-    return `
-      <div class="media-card${isSel ? " selected" : ""}${m.is_ori ? " is-ori" : ""}" data-media-webp="${esc(m.webp_name)}" data-media-ori="${m.is_ori ? "1" : "0"}">
-        ${badge}
-        <button type="button" class="media-del" title="刪除圖片" data-del-media="${esc(m.name)}" data-del-ori="${m.is_ori ? "1" : "0"}">×</button>
-        <img src="${esc(m.url)}" alt="" loading="lazy" />
-        <div class="media-cap" title="${esc(m.name)}">${esc(m.name)}</div>
-      </div>`;
-  }).join("") || '<div style="font-size:12px;color:var(--muted);">此資料夾內目前沒有圖片。</div>';
-
-  $("mediaGrid").querySelectorAll(".media-card").forEach((card) => {
-    card.addEventListener("click", () => {
-      if (card.dataset.mediaOri === "1") { toast("含 _ori 的原圖受保護，不可設為公開封面", true); return; }
-      draftDetail.cover = card.dataset.mediaWebp;
-      $("f_cover").value = card.dataset.mediaWebp;
-      renderMediaGrid(); markChanged();
-    });
-  });
-  $("mediaGrid").querySelectorAll("[data-del-media]").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
-      e.stopPropagation();
-      const fname = btn.dataset.delMedia;
-      const warn = btn.dataset.delOri === "1" ? "⚠️ 警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
-      if (!confirm(warn + fname + " 嗎？")) return;
-      const res = await fetch("/api/media/delete", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-        body: JSON.stringify({ rel_path: currentItem.rel_path, filename: fname }),
-      });
-      const data = await res.json();
-      if (!res.ok) { toast(data.error || "刪除失敗", true); return; }
-      currentItem.media = data.item.media; treeData = data.tree;
-      renderMediaGrid(); renderTree(); renderBlockParams(); pushPreview();
-      toast("已刪除 " + fname);
-    });
-  });
-}
-
-async function handleUploadFiles(fileList) {
-  if (!currentItem || !fileList || !fileList.length) return;
-  const asOri = $("uploadAsOri").checked;
-  for (const file of Array.from(fileList)) {
-    const b64 = await new Promise((resolve, reject) => {
-      const fr = new FileReader();
-      fr.onload = () => resolve(fr.result);
-      fr.onerror = reject;
-      fr.readAsDataURL(file);
-    });
-    const res = await fetch("/api/media/upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-      body: JSON.stringify({ rel_path: currentItem.rel_path, filename: file.name, data_b64: b64, as_ori: asOri }),
-    });
-    const data = await res.json();
-    if (!res.ok) { toast(data.error || "上傳失敗", true); continue; }
-    currentItem.media = data.item.media; treeData = data.tree;
-    toast("已加入圖片：" + data.filename);
-  }
-  renderMediaGrid(); renderTree(); renderBlockParams(); pushPreview();
-}
-
-/* ---- Modular Block Builder (All 17+ Site Blocks) ---- */
-function mediaOptionsHtml() {
-  const media = ((currentItem && currentItem.media) || []).filter((m) => !m.is_ori);
-  if (!media.length) return '<option value="./image.webp">./image.webp</option>';
-  return media.map((m) => `<option value="./${esc(m.webp_name)}">./${esc(m.webp_name)}</option>`).join("");
-}
-
-function renderGalleryRows() {
-  const m = $("galRowsMount");
-  if (!m) return;
-  const opts = mediaOptionsHtml();
-  m.innerHTML = galleryItems.map((it, idx) => `
-    <div class="fig-row">
-      <input class="inp" data-gal-k="src" data-gal-i="${idx}" value="${esc(it.src)}" list="galMediaList" placeholder="./clothing/normal.webp" />
-      <input class="inp" data-gal-k="alt" data-gal-i="${idx}" value="${esc(it.alt)}" placeholder="alt" />
-      <input class="inp" data-gal-k="caption" data-gal-i="${idx}" value="${esc(it.caption)}" placeholder="figcaption" />
-      <button type="button" class="btn small danger" data-gal-del="${idx}">×</button>
-    </div>`).join("") + `<datalist id="galMediaList">${opts}</datalist>`;
-  m.querySelectorAll("[data-gal-k]").forEach((inp) => {
-    inp.addEventListener("input", () => { galleryItems[Number(inp.dataset.galI)][inp.dataset.galK] = inp.value; });
-  });
-  m.querySelectorAll("[data-gal-del]").forEach((b) => {
-    b.addEventListener("click", () => { galleryItems.splice(Number(b.dataset.galDel), 1); renderGalleryRows(); });
-  });
-}
-
-function renderBlockParams() {
-  const type = $("blockTypeSelect").value;
-  const mount = $("blockParamsMount");
-  const mOpts = mediaOptionsHtml();
-  const tagOpts = Object.keys((treeData && treeData.status_tags) || {}).map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("");
-
-  if (type === "image") {
-    mount.innerHTML = `
-      <div class="grid-3">
-        <div class="field"><label>圖片路徑 (.webp)</label><input class="inp" id="bp_src" list="bpImgList" value="${((currentItem && currentItem.media && currentItem.media.find(m=>!m.is_ori)) ? './' + currentItem.media.find(m=>!m.is_ori).webp_name : './image.webp')}" /><datalist id="bpImgList">${mOpts}</datalist></div>
-        <div class="field"><label>圖片屬性 (alt)</label>
-          <select class="sel" id="bp_attr">
-            <option value="">一般置中</option>
-            <option value="float-right">float-right（右浮動文繞圖）</option>
-            <option value="float-left">float-left（左浮動文繞圖）</option>
-            <option value="icon">icon（行內小圖示）</option>
-            <option value="badge">badge（徽章）</option>
-          </select>
-        </div>
-        <div class="field"><label>圖說 (選填)</label><input class="inp" id="bp_cap" placeholder="圖片說明" /></div>
-      </div>`;
-  } else if (type === "gallery") {
-    mount.innerHTML = `
-      <div class="grid-3">
-        <div class="field"><label>--g-width</label><input class="inp" id="bp_gw" value="200px" /></div>
-        <div class="field"><label>--g-rows</label><input class="inp" id="bp_gr" value="1" /></div>
-        <div class="field"><label>--g-ratio</label><input class="inp" id="bp_grat" value="9/16" /></div>
-      </div>
-      <div id="galRowsMount" style="display:flex;flex-direction:column;gap:6px;"></div>
-      <div><button type="button" class="btn small" id="addGalRowBtn">+ 新增圖庫圖片</button></div>`;
-    renderGalleryRows();
-    $("addGalRowBtn").addEventListener("click", () => { galleryItems.push({ src: "./image.webp", alt: "img", caption: "" }); renderGalleryRows(); });
-  } else if (type === "tabs") {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>群組名稱 (data-group)</label><input class="inp" id="bp_tgroup" value="tab-group-1" /></div>
-        <div class="field"><label>分頁標題（逗號分隔）</label><input class="inp" id="bp_ttitles" value="分頁一, 分頁二" /></div>
-      </div>
-      <div style="font-size:11px;color:#7dd3fc;">※ 會自動補齊結尾 <code>&lt;div class="md-tab-end"&gt;&lt;/div&gt;</code>，確保分頁外的正文不被誤包入內部。</div>`;
-  } else if (type === "tab_panel_inner") {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>對應群組 (data-group)</label><input class="inp" id="bp_tgroup" value="tab-group-1" /></div>
-        <div class="field"><label>面板 ID</label><input class="inp" id="bp_tid" value="panel-3" /></div>
-      </div>`;
-  } else if (["secret_block", "secret_inline", "stealth_inline", "stealth_block"].includes(type)) {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>金鑰 ID</label><input class="inp" id="bp_key" list="knownKeysList" value="KEY_01" /></div>
-        <div class="field"><label>封鎖／偽裝文字</label><input class="inp" id="bp_cover" value="${type.includes('stealth') ? '表面偽裝文字' : 'ENCRYPTED DATA'}" /></div>
-      </div>`;
-  } else if (type === "key_trigger") {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>解鎖金鑰 ID</label><input class="inp" id="bp_key" list="knownKeysList" value="KEY_01" /></div>
-        <div class="field"><label>觸發模式</label><select class="sel" id="bp_silent"><option value="">顯示高光文字</option><option value="|SILENT">隱形靜默解鎖 (|SILENT)</option></select></div>
-      </div>`;
-  } else if (type === "highlight_inline" || type === "highlight_block") {
-    mount.innerHTML = `
-      <div class="grid-3">
-        <div class="field"><label>狀態標籤</label><select class="sel" id="bp_hstat">${tagOpts}<option value="">無標籤</option></select></div>
-        <div class="field"><label>到期日 (選填)</label><input class="inp" id="bp_hdate" placeholder="YYYY-MM-DD" /></div>
-        <div class="field"><label>到期行為</label><select class="sel" id="bp_hhide"><option value="">退回普通文字</option><option value="|HIDE">到期隱藏 (|HIDE)</option></select></div>
-      </div>`;
-  } else if (type === "details") {
-    mount.innerHTML = `<div class="field"><label>摺疊標題</label><input class="inp" id="bp_dtitle" value="點擊展開詳細說明" /></div>`;
-  } else if (type === "ruby") {
-    mount.innerHTML = `
-      <div class="grid-3">
-        <div class="field"><label>主文字</label><input class="inp" id="bp_rkanji" value="漢字" /></div>
-        <div class="field"><label>注音</label><input class="inp" id="bp_rfuri" value="かんじ" /></div>
-        <div class="field"><label>語系 (選填)</label><input class="inp" id="bp_rlang" placeholder="預設 ja" /></div>
-      </div>`;
-  } else if (type === "lang") {
-    mount.innerHTML = `
-      <div class="grid-2">
-        <div class="field"><label>語系代碼</label><input class="inp" id="bp_lang" value="ja" /></div>
-        <div class="field"><label>排版模式</label><select class="sel" id="bp_lnofmt"><option value="">預設</option><option value="|no-format">|no-format</option></select></div>
-      </div>`;
-  } else if (type === "vertical") {
-    mount.innerHTML = `<label class="toggle"><input type="checkbox" id="bp_vindent" checked /> 啟用首行縮排 (data-indent="true")</label>`;
-  } else {
-    mount.innerHTML = `<div style="font-size:11.5px;color:var(--muted);">選取文字後點擊「插入至游標」即可包覆或插入積木。</div>`;
-  }
-}
-
-function buildBlockSnippet(selText) {
-  const type = $("blockTypeSelect").value;
-  const body = selText || "內容文字";
-  if (type === "image") {
-    const src = $("bp_src").value.trim() || "./image.webp";
-    const attr = $("bp_attr").value.trim();
-    const cap = $("bp_cap").value.trim();
-    return `![${attr}](${src}${cap ? ` "${cap}"` : ""})`;
-  }
-  if (type === "gallery") {
-    const w = $("bp_gw").value.trim() || "200px";
-    const r = $("bp_gr").value.trim() || "1";
-    const ratio = $("bp_grat").value.trim() || "9/16";
-    const figs = galleryItems.map((it) =>
-      `<figure><img src="${it.src}" alt="${it.alt}" loading="lazy" decoding="async">\n\n<figcaption>${it.caption}</figcaption></figure>`
-    ).join("\n\n");
-    return `\n<div class="gallery" style="--g-width: ${w}; --g-rows: ${r}; --g-ratio: ${ratio}">\n\n${figs}\n\n</div>\n`;
-  }
-  if (type === "tabs") {
-    const grp = $("bp_tgroup").value.trim() || "tab-group-1";
-    const titles = ($("bp_ttitles").value || "分頁一, 分頁二").split(",").map((s) => s.trim()).filter(Boolean);
-    const btns = titles.map((t, i) =>
-      `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${t}</button>`
-    ).join("\n");
-    const panels = titles.map((t, i) =>
-      `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${i > 0 ? ' style="display:none;"' : ""}>\n\n${t} 內容...\n\n</div>`
-    ).join("\n\n");
-    return `\n<div class="tab-buttons">\n${btns}\n</div>\n\n${panels}\n\n<div class="md-tab-end"></div>\n\n<!-- 外部正文請寫在 .md-tab-end 下方 -->\n`;
-  }
-  if (type === "tab_panel_inner") {
-    const grp = $("bp_tgroup").value.trim() || "tab-group-1";
-    const id = $("bp_tid").value.trim() || `${grp}-new`;
-    return `\n<div id="${id}" class="tab-panel" data-group="${grp}" style="display:none;">\n\n${body}\n\n</div>\n`;
-  }
-  if (type === "spoiler") return `||${body}||`;
-  if (type === "secret_block") return `\n:::secret[${$("bp_key").value.trim()}] "${$("bp_cover").value.trim()}"\n${body}\n:::\n`;
-  if (type === "secret_inline") return `!![${$("bp_key").value.trim()}] "${$("bp_cover").value.trim()}" ${body}!!`;
-  if (type === "stealth_inline") return `??[${$("bp_key").value.trim()}] "${$("bp_cover").value.trim()}" ${body} ??`;
-  if (type === "stealth_block") return `\n:::stealth[${$("bp_key").value.trim()}]\n${$("bp_cover").value.trim()}\n---\n${body}\n:::\n`;
-  if (type === "key_trigger") {
-    const sil = $("bp_silent").value;
-    return sil ? `++[KEY:${$("bp_key").value.trim()}${sil}]++` : `++[KEY:${$("bp_key").value.trim()}]${body}++`;
-  }
-  if (type === "highlight_inline" || type === "highlight_block") {
-    const st = $("bp_hstat").value;
-    const dt = $("bp_hdate").value.trim();
-    const hd = $("bp_hhide").value;
-    const badge = (st + (dt ? ":" + dt : "") + hd).replace(/^:/, "");
-    if (type === "highlight_inline") return `++${badge ? `[${badge}]` : ""}${body}++`;
-    return `\n:::highlight${badge ? `[${badge}]` : ""}\n${body}\n:::\n`;
-  }
-  if (type === "details") return `\n:::details[${$("bp_dtitle").value.trim()}]\n${body}\n:::\n`;
-  if (type === "ruby") {
-    const l = $("bp_rlang").value.trim();
-    return `^^${$("bp_rkanji").value.trim()}(${$("bp_rfuri").value.trim()})${l ? `[${l}]` : ""}^^`;
-  }
-  if (type === "lang") return `\n:::lang[${$("bp_lang").value.trim()}${$("bp_lnofmt").value}]\n${body}\n:::\n`;
-  if (type === "vertical") return `\n<div class="vertical-wrapper" data-indent="${$("bp_vindent").checked}">\n\n${body}\n\n</div>\n`;
-  if (type === "mermaid") return `\n\`\`\`mermaid\ngraph TD\n  A[Start] --> B[End]\n\`\`\`\n`;
-  return body;
-}
-
-/* ---- Populate Editor & Push Preview to Iframe ---- */
-function populateEditor() {
-  if (!currentItem || !draftDetail) return;
-  $("editorEmpty").style.display = "none";
-  $("editorBody").style.display = "block";
-  $("activePathPill").textContent = currentItem.rel_path;
-  $("kindPill").textContent = currentItem.kind;
-
-  $("f_title").value = draftDetail.title ?? "";
-  $("f_order").value = draftDetail.order ?? "";
-  $("f_desc").value = draftDetail.description ?? "";
-  $("f_date").value = draftDetail.date ?? "";
-  $("f_version").value = draftDetail.version ?? "";
-  $("f_link").value = draftDetail.link ?? "";
-  $("f_cover").value = draftDetail.cover ?? "";
-  $("f_key").value = draftDetail.required_key ?? draftDetail.key ?? "";
-  $("f_lock_mode").value = draftDetail.lock_mode ?? "";
-  $("f_pinned").checked = Boolean(draftDetail.pinned);
-  $("f_hidden").checked = Boolean(draftDetail.hidden);
-
-  renderTagPills();
-  renderSensitiveList();
-  renderMediaGrid();
-  renderPreviewKeyCheckboxes();
-
-  const hasMd = currentItem.md_text !== null;
-  $("mdSection").style.display = hasMd ? "block" : "none";
-  if (hasMd) {
-    $("mdFileTitle").textContent = `文章內文（${currentItem.md_name}）`;
-    $("f_md").value = draftMd ?? "";
-    renderBlockParams();
-  }
-
-  const bSel = $("backupSelect");
-  const backups = currentItem.backups || [];
-  bSel.innerHTML = `<option value="">備份 (${backups.length})</option>` +
-    backups.map((b) => `<option value="${esc(b.name)}">${esc(b.modified)}</option>`).join("");
-  $("restoreBtn").disabled = backups.length === 0;
-}
-
-function pushPreview() {
-  if (!previewReady || !currentItem || !draftDetail) return;
-  const frame = $("previewFrame");
-  if (!frame || !frame.contentWindow) return;
-  frame.contentWindow.postMessage({
-    type: "render-preview",
-    theme: previewTheme,
-    keyMode: $("pvKeyMode").value,
-    unlockedKeys: Array.from(unlockedCustomKeys),
-    relPath: currentItem.rel_path,
-    folder: currentItem.folder,
-    detail: draftDetail,
-    mdText: draftMd,
-    statusTags: (treeData && treeData.status_tags) || {},
-  }, window.location.origin);
-}
-
-window.addEventListener("message", (ev) => {
-  if (ev.origin === window.location.origin && ev.data && ev.data.type === "preview-ready") {
-    previewReady = true;
-    pushPreview();
-  }
-});
-
-async function fetchTree() {
-  const res = await fetch("/api/tree", { cache: "no-store" });
-  treeData = await res.json();
-  populateMetadataDropdowns();
-  renderTree();
-}
-
-async function selectItem(relPath) {
-  if (isDirty && !confirm("目前項目有未儲存的修改，確定要切換嗎？")) return;
-  const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
-  const data = await res.json();
-  if (!res.ok) { toast(data.error || "載入失敗", true); return; }
-  currentItem = data;
-  draftDetail = JSON.parse(JSON.stringify(data.detail || {}));
-  draftMd = data.md_text;
-  resetHistory(); setDirty(false); populateEditor(); renderTree(); pushPreview();
-}
-
-function setFieldVal(key, val, isNum = false) {
-  if (val === "" || val === null || val === undefined) delete draftDetail[key];
-  else draftDetail[key] = isNum ? Number(val) : val;
-  markChanged();
-}
-
-function renderColorDiff(diffText) {
-  if (!diffText) return "";
-  const html = diffText.split("\n").map((line) => {
-    if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="diff-add">${esc(line)}</span>`;
-    if (line.startsWith("-") && !line.startsWith("---")) return `<span class="diff-del">${esc(line)}</span>`;
-    if (line.startsWith("@@") || line.startsWith("---") || line.startsWith("+++")) return `<span class="diff-hdr">${esc(line)}</span>`;
-    return esc(line);
-  }).join("\n");
-  return `<pre class="diff-pre">${html}</pre>`;
-}
-
-/* ---- Event Bindings ---- */
-$("f_title").addEventListener("input", (e) => setFieldVal("title", e.target.value));
-$("f_order").addEventListener("input", (e) => setFieldVal("order", e.target.value, true));
-$("f_desc").addEventListener("input", (e) => setFieldVal("description", e.target.value));
-$("f_date").addEventListener("input", (e) => setFieldVal("date", e.target.value.trim()));
-$("f_version").addEventListener("input", (e) => setFieldVal("version", e.target.value.trim()));
-$("f_link").addEventListener("input", (e) => setFieldVal("link", e.target.value.trim()));
-$("f_cover").addEventListener("input", (e) => { setFieldVal("cover", e.target.value.trim()); renderMediaGrid(); });
-$("f_key").addEventListener("input", (e) => { delete draftDetail.key; setFieldVal("required_key", e.target.value.trim()); renderPreviewKeyCheckboxes(); });
-$("f_lock_mode").addEventListener("input", (e) => setFieldVal("lock_mode", e.target.value.trim()));
-$("f_pinned").addEventListener("change", (e) => { if (e.target.checked) draftDetail.pinned = true; else delete draftDetail.pinned; markChanged(); });
-$("f_hidden").addEventListener("change", (e) => { if (e.target.checked) draftDetail.hidden = true; else delete draftDetail.hidden; markChanged(); });
-$("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPreviewKeyCheckboxes(); markChanged(); });
-
-$("addTagBtn").addEventListener("click", () => {
-  const base = $("tagSelect").value; const dt = $("tagDateInput").value.trim();
-  if (!base) return;
-  const tag = dt ? `${base}:${dt}` : base;
-  draftDetail.tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
-  if (!draftDetail.tags.includes(tag)) draftDetail.tags.push(tag);
-  $("tagDateInput").value = ""; renderTagPills(); markChanged();
-});
-
-$("addSensBtn").addEventListener("click", () => {
-  const st = $("sensSelect").value;
-  if (!st) return;
-  const bp = $("sensBypassInput").value.trim();
-  const m = normalizeSensitiveMap(draftDetail.sensitive);
-  m[st] = bp ? bp : true;
-  $("sensBypassInput").value = "";
-  writeSensitiveMap(m);
-});
-
-$("uploadMediaBtn").addEventListener("click", () => $("mediaFileInput").click());
-$("mediaFileInput").addEventListener("change", (e) => { handleUploadFiles(e.target.files); e.target.value = ""; });
-const dz = $("mediaDropzone");
-dz.addEventListener("dragover", (e) => { e.preventDefault(); dz.classList.add("dragover"); });
-dz.addEventListener("dragleave", () => dz.classList.remove("dragover"));
-dz.addEventListener("drop", (e) => { e.preventDefault(); dz.classList.remove("dragover"); handleUploadFiles(e.dataTransfer.files); });
-
-$("blockTypeSelect").addEventListener("change", renderBlockParams);
-$("insertBlockBtn").addEventListener("click", () => {
-  const ta = $("f_md");
-  const start = ta.selectionStart ?? ta.value.length;
-  const end = ta.selectionEnd ?? ta.value.length;
-  const sel = ta.value.slice(start, end);
-  const snippet = buildBlockSnippet(sel);
-  ta.value = ta.value.slice(0, start) + snippet + ta.value.slice(end);
-  ta.focus();
-  ta.selectionStart = ta.selectionEnd = start + snippet.length;
-  draftMd = ta.value;
-  renderPreviewKeyCheckboxes();
-  markChanged();
-});
-
-$("pvKeyMode").addEventListener("change", () => {
-  $("pvKeyChecks").style.display = $("pvKeyMode").value === "custom" ? "flex" : "none";
-  pushPreview();
-});
-$("pvThemeBtn").addEventListener("click", () => {
-  previewTheme = previewTheme === "dark" ? "light" : "dark";
-  pushPreview();
-});
-
-$("expandTreeBtn").addEventListener("click", () => { collapsedPaths.clear(); renderTree(); });
-$("collapseTreeBtn").addEventListener("click", () => {
-  if (!treeData) return;
-  for (const c of treeData.categories || []) {
-    collapsedPaths.add(c.rel_path);
-    for (const p of c.projects || []) collapsedPaths.add(p.rel_path);
-  }
-  renderTree();
-});
-
-$("saveBtn").addEventListener("click", async () => {
-  commitHistory();
-  const res = await fetch("/api/diff", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-    body: JSON.stringify({ rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd }),
-  });
-  const diff = await res.json();
-  if (!res.ok) { toast(diff.error || "差異檢查失敗", true); return; }
-  if (!diff.has_changes) { setDirty(false); toast("檔案與磁碟內容相同"); return; }
-  $("diffSummary").innerHTML = `將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
-    (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "");
-  $("diffFieldsMount").innerHTML = (diff.field_changes && diff.field_changes.length)
-    ? `<table class="diff-table"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
-      diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
-    : "";
-  $("diffRawMount").innerHTML = renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
-  $("confirmModal").classList.add("open");
-});
-
-$("cancelConfirmBtn").addEventListener("click", () => $("confirmModal").classList.remove("open"));
-$("applyConfirmBtn").addEventListener("click", async () => {
-  $("confirmModal").classList.remove("open");
-  const res = await fetch("/api/save", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-    body: JSON.stringify({ rel_path: currentItem.rel_path, detail: draftDetail, md_text: draftMd }),
-  });
-  const data = await res.json();
-  if (!res.ok) { toast(data.error || "套用失敗", true); return; }
-  treeData = data.tree; currentItem = data.item;
-  draftDetail = JSON.parse(JSON.stringify(data.item.detail || {}));
-  draftMd = data.item.md_text;
-  resetHistory(); setDirty(false); populateMetadataDropdowns(); populateEditor(); renderTree(); pushPreview();
-  toast(`已套用並自動更新（備份：${data.backup_name}）`);
-});
-
-$("restoreBtn").addEventListener("click", async () => {
-  const bname = $("backupSelect").value;
-  if (!bname || !confirm(`確定要還原備份 ${bname} 嗎？`)) return;
-  const res = await fetch("/api/restore", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF },
-    body: JSON.stringify({ rel_path: currentItem.rel_path, backup_name: bname }),
-  });
-  const data = await res.json();
-  if (!res.ok) { toast(data.error || "還原失敗", true); return; }
-  treeData = data.tree; currentItem = data.item;
-  draftDetail = JSON.parse(JSON.stringify(data.item.detail || {}));
-  draftMd = data.item.md_text;
-  resetHistory(); setDirty(false); populateEditor(); renderTree(); pushPreview();
-  toast("已還原備份並重新整理");
-});
-
-$("rebuildBtn").addEventListener("click", async () => {
-  $("rebuildBtn").disabled = true;
-  toast("正在執行 generate_projects.py --skip-github...");
-  try {
-    const res = await fetch("/api/rebuild", {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Content-Studio-Token": CSRF }, body: "{}",
-    });
-    const data = await res.json();
-    if (data.tree) { treeData = data.tree; renderTree(); }
-    if (currentItem) await selectItem(currentItem.rel_path);
-    toast(data.ok ? "快取與縮圖重建完成並已重新整理！" : "重建失敗", !data.ok);
-  } finally { $("rebuildBtn").disabled = false; }
-});
-
-$("refreshBtn").addEventListener("click", async () => {
-  await fetchTree();
-  if (currentItem && !isDirty) await selectItem(currentItem.rel_path);
-  toast("已重新整理最新狀態");
-});
-
-$("undoBtn").addEventListener("click", performUndo);
-$("redoBtn").addEventListener("click", performRedo);
-document.addEventListener("keydown", (e) => {
-  const tag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
-  if (tag === "input" || tag === "textarea") return;
-  if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-    const k = e.key.toLowerCase();
-    if (k === "z" && !e.shiftKey) { e.preventDefault(); performUndo(); }
-    else if (k === "y" || (k === "z" && e.shiftKey)) { e.preventDefault(); performRedo(); }
-  }
-});
-
-$("treeSearch").addEventListener("input", renderTree);
-$("filterBar").querySelectorAll("[data-filter]").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    activeFilter = btn.dataset.filter;
-    $("filterBar").querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b === btn));
-    renderTree();
-  });
-});
-
-renderBlockParams();
-fetchTree();
-</script>
+<script>window.__AZU_CSRF_TOKEN__ = "__CSRF_TOKEN__";</script>
+<script src="/assets/app.js"></script>
+<script src="/assets/parser.js"></script>
+<script src="/assets/blocks.js"></script>
+<script src="/assets/media_crop.js"></script>
 </body>
 </html>
