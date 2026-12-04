@@ -1033,18 +1033,69 @@ function syncTagInputState() {
 function renderTagPills() {
   const tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
   if (selectedTagIdx >= tags.length) selectedTagIdx = -1;
-  $("tagPills").innerHTML = tags.map((t, i) => `
+  const flagKeys = getMetaFlagKeys();
+  const activeFlagPills = [];
+  const activeFlagBases = new Set();
+  flagKeys.forEach((fk) => {
+    const val = draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()];
+    if (!val) return;
+    const upper = String(fk).toUpperCase();
+    const dt = typeof val === "string" ? val.trim() : "";
+    activeFlagBases.add(upper);
+    activeFlagPills.push({ fk, label: dt ? `${upper}:${dt}` : upper, base: upper, dt });
+  });
+  const flagHtml = activeFlagPills.map((fp) => `
+    <span class="tag-pill" style="background:${tagColor(fp.label)}" data-sel-flag="${esc(fp.fk)}" title="獨立狀態旗標（寫入頂層 ${esc(fp.fk)} 欄位，點此可修改日期或點 × 關閉）">
+      ${esc(fp.label)} <button type="button" data-del-flag="${esc(fp.fk)}">×</button>
+    </span>`).join("");
+  const customHtml = tags.map((t, i) => {
+    const base = String(t).split(":")[0].trim().toUpperCase();
+    if (activeFlagBases.has(base)) return "";
+    return `
     <span class="tag-pill${i === selectedTagIdx ? " selected-pill" : ""}" style="background:${tagColor(t)}" data-sel-tag="${i}" title="點擊選取並在下方修改">
       ${esc(t)} <button type="button" data-del-tag="${i}">×</button>
-    </span>`).join("") || '<span style="font-size:11.5px;color:var(--muted);">尚未設定狀態標籤</span>';
+    </span>`;
+  }).join("");
+  $("tagPills").innerHTML = (flagHtml + customHtml) || '<span style="font-size:11.5px;color:var(--muted);">尚未設定狀態標籤</span>';
+  $("tagPills").querySelectorAll("[data-del-flag]").forEach((b) => {
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const fk = b.dataset.delFlag;
+      applyMetaFlagValue(fk, false, `已移除狀態旗標 ${fk}`);
+      renderMetaFlagTags();
+    });
+  });
+  const fillTagEditorInputs = (raw, base, dt) => {
+    const knownTags = Object.keys((treeData && treeData.status_tags) || {});
+    if (knownTags.includes(base)) {
+      $("tagSelect").value = base;
+      $("tagCustomInput").value = "";
+    } else {
+      $("tagSelect").value = "__CUSTOM__";
+      $("tagCustomInput").value = raw;
+    }
+    syncTagInputState();
+    if (!$("tagDateInput").disabled) $("tagDateInput").value = dt;
+  };
+  $("tagPills").querySelectorAll("[data-sel-flag]").forEach((pill) => {
+    pill.addEventListener("click", () => {
+      const fp = activeFlagPills.find((x) => x.fk === pill.dataset.selFlag);
+      if (!fp) return;
+      selectedTagIdx = -1;
+      fillTagEditorInputs(fp.label, fp.base, fp.dt);
+      renderTagPills();
+    });
+  });
   $("tagPills").querySelectorAll("[data-del-tag]").forEach((b) => {
     b.addEventListener("click", (e) => {
       e.stopPropagation();
       const di = Number(b.dataset.delTag);
+      const removedTag = draftDetail.tags[di];
       draftDetail.tags.splice(di, 1);
       if (!draftDetail.tags.length) delete draftDetail.tags;
       if (selectedTagIdx === di) selectedTagIdx = -1;
       else if (selectedTagIdx > di) selectedTagIdx--;
+      clearFlagForRemovedTag(removedTag);
       renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
     });
   });
@@ -1058,18 +1109,7 @@ function renderTagPills() {
         selectedTagIdx = idx;
         const raw = String(tags[idx] || "");
         const colon = raw.indexOf(":");
-        const base = colon >= 0 ? raw.slice(0, colon) : raw;
-        const dt = colon >= 0 ? raw.slice(colon + 1) : "";
-        const knownTags = Object.keys((treeData && treeData.status_tags) || {});
-        if (knownTags.includes(base)) {
-          $("tagSelect").value = base;
-          $("tagCustomInput").value = "";
-        } else {
-          $("tagSelect").value = "__CUSTOM__";
-          $("tagCustomInput").value = raw;
-        }
-        syncTagInputState();
-        if (!$("tagDateInput").disabled) $("tagDateInput").value = dt;
+        fillTagEditorInputs(raw, colon >= 0 ? raw.slice(0, colon) : raw, colon >= 0 ? raw.slice(colon + 1) : "");
       }
       renderTagPills(); syncTagInputState();
     });
@@ -1221,8 +1261,7 @@ function populateEditor() {
   $("f_watermark_wrap").style.display = currentItem.kind === "category" ? "flex" : "none";
   $("f_watermark_url").value = draftDetail.watermark_url ?? "";
   $("f_github_wrap").style.display = currentItem.kind === "project" ? "flex" : "none";
-  const ghVal = draftDetail.github;
-  $("f_github").value = ghVal ? (typeof ghVal === "string" ? ghVal : JSON.stringify(ghVal, null, 2)) : "";
+  syncGithubControlsFromDraft();
   $("f_lang").value = draftDetail.lang ?? "";
   $("f_min_sys").value = draftDetail.min_sys_version ?? "";
   $("f_default_sort_wrap").style.display = (currentItem.kind === "project" || currentItem.kind === "category") ? "flex" : "none";
@@ -1287,7 +1326,7 @@ function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
     previewMdText,
     activeBlockIdx,
     activeActionLabel,
-    statusTags: (treeData && treeData.status_tags) || {},
+    statusTags: (treeData && treeData.status_tags) || {}, metadataFlagTags: (treeData && treeData.metadata_flag_tags) || ["new", "updated", "wip", "archived"],
   }, window.location.origin);
   pendingRestoreScrollY = 0;
 }
@@ -1505,7 +1544,7 @@ function performRedo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
   ["f_date", "date", false, true, null],
   ["f_version", "version", false, true, null],
   ["f_meta", "meta", false, false, null],
-  ["f_link", "link", false, true, null],
+  ["f_link", "link", false, true, updateGithubRepoPlaceholder],
   ["f_cover", "cover", false, true, renderMediaGrid],
   ["f_watermark_url", "watermark_url", false, true, null],
   ["f_lang", "lang", false, true, null],
@@ -1523,14 +1562,171 @@ $("f_hide_link").addEventListener("change", (e) => {
   if (e.target.checked) draftDetail.hide_link = true; else delete draftDetail.hide_link;
   markChanged(-1, "已切換 hide_link");
 });
+const GH_SYNC_KNOWN_FIELDS = ["version", "date", "updated", "description", "tags"];
+const GH_KNOWN_OBJ_KEYS = new Set(["repo", "sync", "date_source", "tags_mode", "branch", "source_file", "file"]);
+let ghRawMode = false;
+
+function parseGithubSlugFromLink(url) {
+  const m = String(url || "").trim().match(/^https?:\/\/(?:www\.)?github\.com\/([^/\s]+)\/([^/\s#?]+?)(?:\.git)?\/?$/i);
+  return m ? `${m[1]}/${m[2]}` : "";
+}
+
+function updateGithubRepoPlaceholder() {
+  const inp = $("f_gh_repo");
+  if (!inp) return;
+  const slug = parseGithubSlugFromLink(draftDetail?.link || $("f_link")?.value || "");
+  inp.placeholder = slug ? `留空自動沿用外部連結：${slug}` : "例如 AZUSTOCK/my-repo（留空沿用外部連結）";
+}
+
+function updateGithubPanelVisibility() {
+  const enabled = $("f_gh_enabled")?.checked;
+  const vis = $("f_gh_visual");
+  const rawWrap = $("f_gh_raw_wrap");
+  const btn = $("f_gh_mode_btn");
+  if (vis) vis.style.display = (!ghRawMode && enabled) ? "block" : "none";
+  if (rawWrap) rawWrap.style.display = ghRawMode ? "block" : "none";
+  if (btn) btn.textContent = ghRawMode ? "視覺設定" : "原始 JSON";
+}
+
+function syncGithubControlsFromDraft() {
+  updateGithubRepoPlaceholder();
+  const gh = draftDetail?.github;
+  $("f_github").value = gh ? (typeof gh === "string" ? gh : JSON.stringify(gh, null, 2)) : "";
+  const isEnabled = Boolean(gh && (typeof gh === "string" ? gh.trim() : (typeof gh === "object" && !Array.isArray(gh) && Object.keys(gh).length > 0)));
+  $("f_gh_enabled").checked = isEnabled;
+  const obj = typeof gh === "string" ? { repo: gh.trim() } : (gh && typeof gh === "object" && !Array.isArray(gh) ? gh : {});
+  $("f_gh_repo").value = obj.repo ?? "";
+  let syncFields;
+  if (!isEnabled) {
+    syncFields = ["version", "date"];
+  } else if (Array.isArray(obj.sync)) {
+    syncFields = obj.sync.map((s) => String(s).trim()).filter(Boolean);
+  } else if (obj.source_file) {
+    syncFields = [];
+  } else {
+    syncFields = ["version", "date"];
+  }
+  GH_SYNC_KNOWN_FIELDS.forEach((f) => {
+    const cb = $("f_gh_sync_" + f);
+    if (cb) cb.checked = syncFields.includes(f);
+  });
+  $("f_gh_sync_custom").value = syncFields.filter((f) => !GH_SYNC_KNOWN_FIELDS.includes(f)).join(", ");
+  const dateSource = String(obj.date_source || "release").trim().toLowerCase() === "push" ? "push" : "release";
+  const tagsMode = String(obj.tags_mode || "merge").trim().toLowerCase() === "replace" ? "replace" : "merge";
+  const branch = obj.branch ?? "";
+  const sourceFile = obj.source_file ?? "";
+  const targetFile = obj.file ?? "";
+  $("f_gh_date_source").value = dateSource;
+  $("f_gh_tags_mode").value = tagsMode;
+  $("f_gh_branch").value = branch;
+  $("f_gh_source_file").value = sourceFile;
+  $("f_gh_file").value = targetFile;
+  const hasAdv = isEnabled && (dateSource !== "release" || tagsMode !== "merge" || Boolean(branch || sourceFile || targetFile));
+  if ($("f_gh_adv")) $("f_gh_adv").open = hasAdv;
+  updateGithubPanelVisibility();
+}
+
+function commitGithubFromVisual(reason) {
+  if (!$("f_gh_enabled").checked) {
+    delete draftDetail.github;
+    $("f_github").value = "";
+    updateGithubPanelVisibility();
+    markChanged(-1, reason || "已停用 GitHub 同步");
+    return;
+  }
+  const obj = {};
+  if (draftDetail.github && typeof draftDetail.github === "object" && !Array.isArray(draftDetail.github)) {
+    Object.keys(draftDetail.github).forEach((k) => {
+      if (!GH_KNOWN_OBJ_KEYS.has(k)) obj[k] = draftDetail.github[k];
+    });
+  }
+  const repo = $("f_gh_repo").value.trim();
+  const knownChecked = GH_SYNC_KNOWN_FIELDS.filter((f) => $("f_gh_sync_" + f).checked);
+  const customFields = $("f_gh_sync_custom").value.split(",").map((s) => s.trim()).filter((s) => s && !GH_SYNC_KNOWN_FIELDS.includes(s));
+  const syncList = [...knownChecked, ...customFields];
+  const dateSource = $("f_gh_date_source").value;
+  const tagsMode = $("f_gh_tags_mode").value;
+  const branch = $("f_gh_branch").value.trim();
+  const sourceFile = $("f_gh_source_file").value.trim();
+  const targetFile = $("f_gh_file").value.trim();
+
+  if (repo) obj.repo = repo;
+  const isDefaultSync = syncList.length === 2 && syncList[0] === "version" && syncList[1] === "date";
+  if (sourceFile) {
+    if (syncList.length > 0) obj.sync = syncList;
+  } else if (!isDefaultSync) {
+    obj.sync = syncList;
+  }
+  if (dateSource !== "release") obj.date_source = dateSource;
+  if (tagsMode !== "merge") obj.tags_mode = tagsMode;
+  if (branch) obj.branch = branch;
+  if (sourceFile) obj.source_file = sourceFile;
+  if (targetFile) obj.file = targetFile;
+
+  const keys = Object.keys(obj);
+  if (keys.length === 1 && keys[0] === "repo") {
+    draftDetail.github = obj.repo;
+  } else if (keys.length === 0) {
+    draftDetail.github = { sync: ["version", "date"] };
+  } else {
+    draftDetail.github = obj;
+  }
+  $("f_github").value = typeof draftDetail.github === "string" ? draftDetail.github : JSON.stringify(draftDetail.github, null, 2);
+  updateGithubPanelVisibility();
+  markChanged(-1, reason || "已更新 GitHub 同步設定");
+}
+
+$("f_gh_mode_btn").addEventListener("click", () => {
+  ghRawMode = !ghRawMode;
+  updateGithubPanelVisibility();
+});
+$("f_gh_enabled").addEventListener("change", () => {
+  if ($("f_gh_enabled").checked) {
+    const anyChecked = GH_SYNC_KNOWN_FIELDS.some((f) => $("f_gh_sync_" + f).checked) || $("f_gh_sync_custom").value.trim();
+    if (!anyChecked && !$("f_gh_source_file").value.trim()) {
+      $("f_gh_sync_version").checked = true;
+      $("f_gh_sync_date").checked = true;
+    }
+    commitGithubFromVisual("已啟用 GitHub 同步");
+  } else {
+    commitGithubFromVisual("已停用 GitHub 同步");
+  }
+});
+GH_SYNC_KNOWN_FIELDS.forEach((f) => {
+  $("f_gh_sync_" + f).addEventListener("change", () => commitGithubFromVisual(`已更新 GitHub 同步欄位 (${f})`));
+});
+["f_gh_repo", "f_gh_sync_custom", "f_gh_branch", "f_gh_file", "f_gh_source_file"].forEach((id) => {
+  $(id).addEventListener("input", () => commitGithubFromVisual("已更新 GitHub 同步設定"));
+});
+["f_gh_date_source", "f_gh_tags_mode"].forEach((id) => {
+  $(id).addEventListener("change", () => commitGithubFromVisual("已更新 GitHub 同步設定"));
+});
 $("f_github").addEventListener("change", (e) => {
   const raw = e.target.value.trim();
-  if (!raw) { delete draftDetail.github; markChanged(-1, "已清除 github 設定"); return; }
-  if (raw.startsWith("{")) {
-    try { draftDetail.github = JSON.parse(raw); } catch { toast("github JSON 格式錯誤，請檢查括號或引號", true); return; }
+  if (!raw) {
+    delete draftDetail.github;
+    syncGithubControlsFromDraft();
+    markChanged(-1, "已清除 github 設定");
+    return;
+  }
+  if (raw.startsWith("{") || raw.startsWith("[")) {
+    let parsed;
+    try { parsed = JSON.parse(raw); } catch { toast("github JSON 格式錯誤，請檢查括號或引號", true); return; }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      toast("github JSON 必須為物件格式 {...}", true);
+      return;
+    }
+    if (!Object.keys(parsed).length) {
+      delete draftDetail.github;
+      syncGithubControlsFromDraft();
+      markChanged(-1, "已清除空的 github 設定");
+      return;
+    }
+    draftDetail.github = parsed;
   } else {
     draftDetail.github = raw;
   }
+  syncGithubControlsFromDraft();
   markChanged(-1, "已更新 github 同步設定");
 });
 $("f_grant_key").addEventListener("input", (e) => {
@@ -1550,37 +1746,120 @@ $("f_grant_key").addEventListener("input", (e) => {
   $(cbId).addEventListener("change", syncFlag);
   $(dtId).addEventListener("input", syncFlag);
 });
+function getMetaFlagKeys() {
+  return (treeData && treeData.metadata_flag_tags && treeData.metadata_flag_tags.length)
+    ? treeData.metadata_flag_tags : ["new", "updated", "wip", "archived"];
+}
+
+function syncTagFromFlag(flagKey) {
+  if (!draftDetail) return;
+  const upper = String(flagKey || "").toUpperCase();
+  if (!upper) return;
+  if (Array.isArray(draftDetail.tags)) {
+    const filtered = draftDetail.tags.filter((t) => String(t).split(":")[0].trim().toUpperCase() !== upper);
+    if (filtered.length) draftDetail.tags = filtered;
+    else delete draftDetail.tags;
+  }
+  renderTagPills();
+  syncTagInputState();
+}
+
+function clearFlagForRemovedTag(tagStr) {
+  if (!draftDetail || !tagStr) return;
+  const baseLower = String(tagStr).split(":")[0].trim().toLowerCase();
+  const matchKey = getMetaFlagKeys().find((k) => String(k).toLowerCase() === baseLower);
+  if (!matchKey) return;
+  delete draftDetail[matchKey.toUpperCase()];
+  delete draftDetail[matchKey];
+  renderMetaFlagTags();
+}
+
+function getLocalTodayIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getItemReleaseDate() {
+  const fDate = $("f_date") ? $("f_date").value.trim() : "";
+  if (fDate) return fDate;
+  if (draftDetail && typeof draftDetail.date === "string" && draftDetail.date.trim()) return draftDetail.date.trim();
+  return getLocalTodayIso();
+}
+
+function isAutoFillFlagDateEnabled() {
+  try { return localStorage.getItem("azu_cs_mft_auto_date") === "1"; } catch { return false; }
+}
+
+function applyMetaFlagValue(fk, val, reason) {
+  if (!draftDetail) return;
+  delete draftDetail[fk.toUpperCase()];
+  if (val) draftDetail[fk] = val;
+  else delete draftDetail[fk];
+  syncTagFromFlag(fk);
+  markChanged(-1, reason);
+}
+
 function renderMetaFlagTags() {
   const mount = $("metaFlagTagsMount");
   if (!mount || !draftDetail) return;
-  const flagKeys = (treeData && treeData.metadata_flag_tags && treeData.metadata_flag_tags.length)
-    ? treeData.metadata_flag_tags : ["new", "updated", "wip", "archived"];
-  mount.innerHTML = `<div style="font-size:11px;color:var(--muted);margin-bottom:2px;">獨立狀態旗標（對齊 site_config.json metadata_flag_tags，可選填限期 YYYY-MM-DD）</div>` +
+  const flagKeys = getMetaFlagKeys();
+  const curTags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+  const autoOn = isAutoFillFlagDateEnabled();
+  mount.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:2px;">
+      <span style="font-size:11px;color:var(--muted);">獨立狀態旗標（與上方 tags 雙向連動，可選填限期 YYYY-MM-DD）</span>
+      <label class="toggle" style="font-size:11px;padding:2px 8px;" title="勾選任一狀態旗標時，自動填入基本資料的日期 (date)（若留空則填今日）"><input type="checkbox" id="mftAutoDateCb" ${autoOn ? "checked" : ""} /> 勾選時自動帶入上方日期</label>
+    </div>` +
     flagKeys.map((fk) => {
-      const val = draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()];
+      let val = draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()];
+      if (val === undefined) {
+        const hit = curTags.find((t) => String(t).split(":")[0].toLowerCase() === String(fk).toLowerCase());
+        if (hit) {
+          const ci = String(hit).indexOf(":");
+          val = ci >= 0 ? (String(hit).slice(ci + 1).trim() || true) : true;
+        }
+      }
       const on = Boolean(val);
       const dt = typeof val === "string" ? val : "";
       return `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <label class="toggle" style="min-width:128px;"><input type="checkbox" data-mft-cb="${esc(fk)}" ${on ? "checked" : ""} /> ${esc(fk.toUpperCase())} (${esc(fk)})</label>
-        <input class="inp" data-mft-dt="${esc(fk)}" value="${esc(dt)}" style="width:175px;" placeholder="選填限期 YYYY-MM-DD" ${on ? "" : "disabled"} />
+        <input class="inp" data-mft-dt="${esc(fk)}" value="${esc(dt)}" style="width:165px;" placeholder="選填限期 YYYY-MM-DD" ${on ? "" : "disabled"} />
+        <button type="button" class="btn small" data-mft-fill-dt="${esc(fk)}" ${on ? "" : "disabled"} title="填入上方基本資料的日期 (date)">帶入日期</button>
       </div>`;
     }).join("");
 }
 $("metaFlagTagsMount").addEventListener("change", (e) => {
+  if (e.target && e.target.id === "mftAutoDateCb") {
+    try { localStorage.setItem("azu_cs_mft_auto_date", e.target.checked ? "1" : "0"); } catch {}
+    return;
+  }
   const cb = e.target.closest("[data-mft-cb]");
   if (!cb || !draftDetail) return;
   const fk = cb.dataset.mftCb;
   const dtInp = $("metaFlagTagsMount").querySelector(`[data-mft-dt="${CSS.escape(fk)}"]`);
-  delete draftDetail[fk.toUpperCase()];
+  const fillBtn = $("metaFlagTagsMount").querySelector(`[data-mft-fill-dt="${CSS.escape(fk)}"]`);
   if (!cb.checked) {
     if (dtInp) { dtInp.value = ""; dtInp.disabled = true; }
-    delete draftDetail[fk];
+    if (fillBtn) fillBtn.disabled = true;
+    applyMetaFlagValue(fk, false, `已更新狀態旗標 ${fk}`);
   } else {
     if (dtInp) dtInp.disabled = false;
-    const dt = dtInp ? dtInp.value.trim() : "";
-    draftDetail[fk] = dt || true;
+    if (fillBtn) fillBtn.disabled = false;
+    let dt = dtInp ? dtInp.value.trim() : "";
+    if (!dt && isAutoFillFlagDateEnabled()) {
+      dt = getItemReleaseDate();
+      if (dtInp) dtInp.value = dt;
+    }
+    applyMetaFlagValue(fk, dt || true, `已更新狀態旗標 ${fk}`);
   }
-  markChanged(-1, `已更新狀態旗標 ${fk}`);
+});
+$("metaFlagTagsMount").addEventListener("click", (e) => {
+  const btn = e.target.closest("[data-mft-fill-dt]");
+  if (!btn || !draftDetail) return;
+  const fk = btn.dataset.mftFillDt;
+  const dtInp = $("metaFlagTagsMount").querySelector(`[data-mft-dt="${CSS.escape(fk)}"]`);
+  const dt = getItemReleaseDate();
+  if (dtInp) dtInp.value = dt;
+  applyMetaFlagValue(fk, dt, `已帶入狀態旗標日期 ${fk}`);
 });
 $("metaFlagTagsMount").addEventListener("input", (e) => {
   const inp = e.target.closest("[data-mft-dt]");
@@ -1588,9 +1867,7 @@ $("metaFlagTagsMount").addEventListener("input", (e) => {
   const fk = inp.dataset.mftDt;
   const cb = $("metaFlagTagsMount").querySelector(`[data-mft-cb="${CSS.escape(fk)}"]`);
   if (!cb || !cb.checked) return;
-  delete draftDetail[fk.toUpperCase()];
-  draftDetail[fk] = inp.value.trim() || true;
-  markChanged(-1, `已更新狀態旗標日期 ${fk}`);
+  applyMetaFlagValue(fk, inp.value.trim() || true, `已更新狀態旗標日期 ${fk}`);
 });
 $("f_skip_exp").addEventListener("change", (e) => {
   if (e.target.checked) draftDetail.skip_expiration_reminders = true; else delete draftDetail.skip_expiration_reminders;
@@ -1629,10 +1906,26 @@ $("addTagBtn").addEventListener("click", () => {
     const dt = !$("tagDateInput").disabled ? $("tagDateInput").value.trim() : "";
     tag = dt ? `${sel}:${dt}` : sel;
   }
+  const newBase = tag.split(":")[0].trim().toUpperCase();
+  const matchFlagKey = getMetaFlagKeys().find((k) => String(k).toUpperCase() === newBase);
+  if (matchFlagKey) {
+    if (selectedTagIdx >= 0 && Array.isArray(draftDetail.tags) && selectedTagIdx < draftDetail.tags.length) {
+      draftDetail.tags.splice(selectedTagIdx, 1);
+      selectedTagIdx = -1;
+    }
+    const colon = tag.indexOf(":");
+    const dt = colon >= 0 ? tag.slice(colon + 1).trim() : "";
+    applyMetaFlagValue(matchFlagKey, dt || true, `已更新狀態旗標 ${matchFlagKey}`);
+    renderMetaFlagTags();
+    $("tagCustomInput").value = ""; $("tagDateInput").value = "";
+    return;
+  }
   draftDetail.tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
   if (selectedTagIdx >= 0 && selectedTagIdx < draftDetail.tags.length) {
+    const prevTag = draftDetail.tags[selectedTagIdx];
     draftDetail.tags[selectedTagIdx] = tag;
     selectedTagIdx = -1;
+    if (prevTag && prevTag.split(":")[0].trim().toUpperCase() !== newBase) clearFlagForRemovedTag(prevTag);
   } else if (!draftDetail.tags.includes(tag)) {
     draftDetail.tags.push(tag);
   }
@@ -1836,7 +2129,7 @@ function pushDiffSideBySidePreviews() {
       type: "render-preview", theme: previewTheme, keyMode: $("pvKeyMode").value,
       unlockedKeys: Array.from(unlockedCustomKeys), relPath: entry.rel_path,
       folder: entry.rel_path.split("/").pop() || "", detail: det, autoCoverName: st.autoCoverName || "",
-      mdText: md, previewMdText: md, statusTags: (treeData && treeData.status_tags) || {},
+      mdText: md, previewMdText: md, statusTags: (treeData && treeData.status_tags) || {}, metadataFlagTags: (treeData && treeData.metadata_flag_tags) || ["new", "updated", "wip", "archived"],
     };
     const push = () => { try { frameEl.contentWindow.postMessage(payload, window.location.origin); } catch {} };
     frameEl.onload = () => setTimeout(push, 180);

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "brand": "AZUSTOCK SITE HUB",
   "title": "Azustock 主站工具中心",
-  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具、建置測試指令與技術指南。",
+  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 6 支本機工具、建置測試指令與技術指南。",
   "tools": [
     {
       "id": "ui_studio",
@@ -78,12 +78,26 @@
       "paths": [
         "tools/content_studio"
       ]
+    },
+    {
+      "id": "text_inspector",
+      "num": "6",
+      "name": "Text & Encoding Inspector",
+      "tag": "Lint",
+      "mode": "subprocess",
+      "module": "tools.text_inspector",
+      "base_args": [],
+      "port": 8786,
+      "desc": "掃描主站 Markdown／JSON／程式碼的 NUL 位元組、UTF-16 混碼、亂碼與 BOM，支援備份後安全修復（橋接 azu-workflows）。",
+      "paths": [
+        "tools/text_inspector.py"
+      ]
     }
   ],
   "tasks": [
     {
       "id": "site_config",
-      "num": "6",
+      "num": "7",
       "name": "同步設定與圖示注入 (site_config)",
       "cmd": [
         "-u",
@@ -94,7 +108,7 @@
     },
     {
       "id": "build",
-      "num": "7",
+      "num": "8",
       "name": "建置靜態網站 (generate_projects.py)",
       "cmd": [
         "generate_projects.py"
@@ -128,7 +142,7 @@
     },
     {
       "id": "test",
-      "num": "8",
+      "num": "9",
       "name": "執行主站單元測試",
       "cmd": [
         "-m",
@@ -159,7 +173,7 @@
     },
     {
       "id": "prepare",
-      "num": "9",
+      "num": "10",
       "name": "公開站點打包驗證 (prepare_public_site)",
       "cmd": [
         "-m",

@@ -784,7 +784,7 @@ def _rmtree_safe(target: Path) -> None:
 
 
 def delete_content_item(rel_path: str) -> dict:
-    """刪除指定分類／專案／文章目錄（刪除前自動壓縮備份至 .backups/）。"""
+    """刪除指定分類／專案／文章目錄（刪除前自動壓縮備份至 backups/）。"""
     target = _safe_rel_path(rel_path)
     projects_root = _ctx()[1].resolve()
     if not target.is_dir():
@@ -803,7 +803,7 @@ def delete_content_item(rel_path: str) -> dict:
         raise ValueError('僅支援刪除分類、專案或文章目錄。')
 
     # Auto-backup before deletion
-    bdir = _ctx()[0] / 'tools' / 'content_studio' / '.backups'
+    bdir = _ctx()[2]
     bdir.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime('%Y%m%d_%H%M%S')
     safe_tag = re.sub(r'[^A-Za-z0-9._-]+', '_', target.name)

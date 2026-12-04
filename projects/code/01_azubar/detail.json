@@ -4,15 +4,21 @@
   "category": "code",
   "meta": "A lite progress bar",
   "description": "一個小品進度條",
-  "tags": ["Python", "azubar", "Beta"],
+  "tags": [
+    "Python",
+    "Beta"
+  ],
+  "archived": true,
   "link": "https://github.com/AZUSTOCK/azubar",
   "cover": "./logo.webp",
   "date": "2026-06-08",
   "version": "0.0.4.1",
-  "pinned": true,
   "github": {
     "repo": "AZUSTOCK/azubar",
-    "sync": ["version", "date"],
+    "sync": [
+      "version",
+      "date"
+    ],
     "date_source": "release"
   }
 }

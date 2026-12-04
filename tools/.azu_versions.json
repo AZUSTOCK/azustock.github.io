@@ -15,7 +15,8 @@
       "paths": [
         "tools/launcher.py",
         "tools/launcher.html",
-        "azustock_tools.bat"
+        "azustock_tools.bat",
+        "tools/hub_config.json"
       ]
     },
     {
@@ -181,6 +182,13 @@
       "category": "guide",
       "paths": [
         "guide/ui_studio_guide.md"
+      ]
+    },
+    {
+      "id": "text_inspector",
+      "name": "Text & Encoding Inspector",
+      "paths": [
+        "tools/text_inspector.py"
       ]
     }
   ]

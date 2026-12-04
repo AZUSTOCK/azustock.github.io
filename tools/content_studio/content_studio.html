@@ -137,7 +137,44 @@
                 <div class="field" style="grid-column:span 2;"><label>外部連結 (link)</label><div style="display:flex;gap:8px;align-items:center;"><input class="inp" id="f_link" placeholder="https://..." style="flex:1;" /><label class="toggle" id="f_hide_link_wrap" style="display:none;flex-shrink:0;" title="不輸出外部連結至 all_projects.json"><input type="checkbox" id="f_hide_link" /> 隱藏連結 (hide_link)</label></div></div>
                 <div class="field" style="grid-column:span 2;"><label>封面圖片 (cover — 填 .webp，預覽自動 fallback 同名 .png)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_cover" placeholder="cover.webp" style="flex:1;" /><button type="button" class="btn small" id="pickCoverBtn">選圖／製圖</button></div></div>
                 <div class="field" id="f_watermark_wrap" style="display:none;grid-column:span 2;"><label>分類浮水印圖片 (watermark_url — 選填)</label><div style="display:flex;gap:6px;"><input class="inp" id="f_watermark_url" placeholder="如 watermark.webp 或 https://..." style="flex:1;" /><button type="button" class="btn small" id="pickWatermarkBtn">選圖／製圖</button></div></div>
-                <div class="field" id="f_github_wrap" style="display:none;grid-column:span 2;"><label>GitHub 同步設定 (github — 可填 repo 字串如 owner/repo 或 JSON 物件)</label><textarea class="ta compact" id="f_github" style="min-height:58px;" placeholder='例如 "AZUSTOCK/my-repo" 或 {"repo":"...","sync":["version","date"]}'></textarea></div>
+                <div class="field" id="f_github_wrap" style="display:none;grid-column:span 2;">
+                  <div class="tracker-subbox sub-gh" style="margin-bottom:0;">
+                    <div class="field-head" style="margin-bottom:4px;">
+                      <label class="toggle" style="margin:0;color:var(--text);font-weight:700;"><input type="checkbox" id="f_gh_enabled" /> 啟用 GitHub 同步 (github)</label>
+                      <button type="button" class="btn small" id="f_gh_mode_btn" title="切換視覺設定與原始 JSON 編輯模式">原始 JSON</button>
+                    </div>
+                    <div id="f_gh_visual" style="display:none;margin-top:8px;">
+                      <div class="field" style="margin-bottom:8px;">
+                        <label>儲存庫 (repo — 留空將自動從外部連結解析)</label>
+                        <input class="inp" id="f_gh_repo" placeholder="例如 AZUSTOCK/my-repo（留空沿用外部連結）" />
+                      </div>
+                      <div class="field" style="margin-bottom:8px;">
+                        <label>同步欄位 (sync)</label>
+                        <div class="toggles" style="margin-top:2px;">
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_version" /> version (版號)</label>
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_date" /> date (日期)</label>
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_updated" /> updated (更新日)</label>
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_description" /> description (描述)</label>
+                          <label class="toggle"><input type="checkbox" id="f_gh_sync_tags" /> tags (標籤)</label>
+                        </div>
+                        <input class="inp" id="f_gh_sync_custom" style="margin-top:6px;" placeholder="自訂同步欄位（逗號分隔，如 license, homepage，搭配 source_file 使用）" />
+                      </div>
+                      <details class="gh-adv-details" id="f_gh_adv">
+                        <summary>進階同步選項（date_source / tags_mode / branch / source_file / file）</summary>
+                        <div class="grid2" style="margin-top:8px;">
+                          <div class="field"><label>日期來源 (date_source)</label><select class="sel" id="f_gh_date_source"><option value="release">release（最新 Release，預設）</option><option value="push">push（最後 Push 時間）</option></select></div>
+                          <div class="field"><label>標籤模式 (tags_mode)</label><select class="sel" id="f_gh_tags_mode"><option value="merge">merge（與本地合併，預設）</option><option value="replace">replace（完全覆蓋本地）</option></select></div>
+                          <div class="field"><label>指定分支 (branch，選填)</label><input class="inp" id="f_gh_branch" placeholder="留空使用預設分支" /></div>
+                          <div class="field"><label>指定檔案日期 (file，選填)</label><input class="inp" id="f_gh_file" placeholder="如 README.md（取最後 commit 日）" /></div>
+                          <div class="field" style="grid-column:span 2;"><label>遠端 JSON 來源檔 (source_file，選填)</label><input class="inp" id="f_gh_source_file" placeholder="如 meta/detail.json（啟用遠端 JSON 同步模式）" /></div>
+                        </div>
+                      </details>
+                    </div>
+                    <div id="f_gh_raw_wrap" style="display:none;margin-top:8px;">
+                      <textarea class="ta compact" id="f_github" style="min-height:76px;font-family:var(--mono,monospace);" placeholder='例如 "AZUSTOCK/my-repo" 或 {"repo":"...","sync":["version","date"]}'></textarea>
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -155,6 +192,23 @@
                   <input class="inp" id="tagCustomInput" style="width:130px;display:none;" placeholder="輸入自訂標籤文字" />
                   <input class="inp" id="tagDateInput" style="width:145px;" placeholder="日期 YYYY-MM-DD" />
                   <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
+                </div>
+              </div>
+              <div class="tracker-subbox sub-flag">
+                <div class="tracker-sub-title"><span class="ico-svg" data-svg="sysControl"></span>顯示排程與建置旗標 (pinned / hidden / skip)</div>
+                <div class="toggles" style="flex-direction:column;align-items:stretch;gap:6px;margin-top:0;">
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
+                    <input class="inp" id="f_pinned_date" style="width:175px;" placeholder="選填限期 YYYY-MM-DD" disabled />
+                  </div>
+                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+                    <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
+                    <input class="inp" id="f_hidden_date" style="width:175px;" placeholder="選填定時解封 YYYY-MM-DD" disabled />
+                  </div>
+                  <div id="metaFlagTagsMount" style="display:flex;flex-direction:column;gap:5px;padding-top:4px;border-top:1px dashed var(--border);"></div>
+                  <div>
+                    <label class="toggle"><input type="checkbox" id="f_skip_exp" /> 跳過建置過期提醒 (skip_expiration_reminders)</label>
+                  </div>
                 </div>
               </div>
               <div class="tracker-subbox sub-key">
@@ -187,23 +241,6 @@
                   <select class="sel" id="sensBypassSelect" style="flex:1;min-width:150px;"></select>
                   <input class="inp" id="sensBypassInput" list="knownKeysList" style="flex:1;min-width:160px;display:none;" placeholder="自訂金鑰（逗號=OR 陣列，或 KEY_A && KEY_B）" />
                   <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
-                </div>
-              </div>
-              <div class="tracker-subbox sub-flag">
-                <div class="tracker-sub-title"><span class="ico-svg" data-svg="sysControl"></span>顯示排程與建置旗標 (pinned / hidden / skip)</div>
-                <div class="toggles" style="flex-direction:column;align-items:stretch;gap:6px;margin-top:0;">
-                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    <label class="toggle"><input type="checkbox" id="f_pinned" /> 置頂 (pinned)</label>
-                    <input class="inp" id="f_pinned_date" style="width:175px;" placeholder="選填限期 YYYY-MM-DD" disabled />
-                  </div>
-                  <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-                    <label class="toggle"><input type="checkbox" id="f_hidden" /> 隱藏 (hidden)</label>
-                    <input class="inp" id="f_hidden_date" style="width:175px;" placeholder="選填定時解封 YYYY-MM-DD" disabled />
-                  </div>
-                  <div id="metaFlagTagsMount" style="display:flex;flex-direction:column;gap:5px;padding-top:4px;border-top:1px dashed var(--border);"></div>
-                  <div>
-                    <label class="toggle"><input type="checkbox" id="f_skip_exp" /> 跳過建置過期提醒 (skip_expiration_reminders)</label>
-                  </div>
                 </div>
               </div>
             </div>

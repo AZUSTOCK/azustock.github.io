@@ -276,7 +276,31 @@
     const effCover = detail.cover || msg.autoCoverName || '';
     const coverUrl = effCover ? resolveMediaUrl(effCover, relPath) : '';
 
-    const tagsHtml = (Array.isArray(detail.tags) ? detail.tags : []).map(t => {
+    const flagKeys = Array.isArray(msg.metadataFlagTags) && msg.metadataFlagTags.length
+      ? msg.metadataFlagTags : ['new', 'updated', 'wip', 'archived'];
+    const _now = new Date();
+    const todayIso = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
+    const isExpiredDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.trim()) && s.trim() < todayIso;
+    const mergedTags = [];
+    const seenBase = new Set();
+    for (const fk of flagKeys) {
+      const rawVal = detail[fk] !== undefined ? detail[fk] : detail[String(fk).toUpperCase()];
+      if (!rawVal) continue;
+      const upper = String(fk).toUpperCase();
+      seenBase.add(upper);
+      if (isExpiredDate(rawVal)) continue;
+      mergedTags.push(upper);
+    }
+    for (const t of (Array.isArray(detail.tags) ? detail.tags : [])) {
+      const raw = String(t);
+      const colon = raw.indexOf(':');
+      const base = (colon >= 0 ? raw.slice(0, colon) : raw).trim().toUpperCase();
+      if (seenBase.has(base)) continue;
+      seenBase.add(base);
+      if (colon >= 0 && isExpiredDate(raw.slice(colon + 1))) continue;
+      mergedTags.push(t);
+    }
+    const tagsHtml = mergedTags.map(t => {
       const base = String(t).split(':')[0].toUpperCase();
       const cfg = statusTags[base];
       const col = (typeof cfg === 'string' && cfg.startsWith('#')) ? cfg : ((cfg && cfg.color && cfg.color.startsWith('#')) ? cfg.color : '#334155');
@@ -329,7 +353,10 @@
           ${metaHtml}
           <div style="font-size:16px;font-weight:800;margin-bottom:4px;">${renderCardInline(detail.title || msg.folder || '')}</div>
           <div style="font-size:12.5px;opacity:.82;margin-bottom:6px;">${renderCardInline(detail.description || '')}</div>
-          ${flags ? `<div style="font-size:11px;opacity:.75;">${flags}</div>` : ''}
+          ${(detail.link && !detail.hide_link)
+          ? `<div style="margin-bottom:6px;"><a href="${esc(detail.link)}" target="_blank" rel="noopener noreferrer" style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--accent,#38bdf8);text-decoration:none;word-break:break-all;">↗ ${esc(detail.link)}</a></div>`
+          : (detail.link && detail.hide_link ? `<div style="font-size:11px;opacity:.55;margin-bottom:6px;">[已隱藏外部連結]</div>` : '')}
+        ${flags ? `<div style="font-size:11px;opacity:.75;">${flags}</div>` : ''}
         </div>
       </div>`;
     if (typeof window.revealUnlockedSecretNodes === 'function') window.revealUnlockedSecretNodes(cardMount);

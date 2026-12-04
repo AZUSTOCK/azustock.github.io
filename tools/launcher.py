@@ -76,29 +76,39 @@ WEB_TOOLS = [
         'supports_port_and_no_open': True,
         'tag': '圖文管理',
     },
+    {
+        'id': 'text_inspector',
+        'num': '6',
+        'name': 'Text & Encoding Inspector',
+        'desc': '掃描主站 Markdown／JSON／程式碼的 NUL 位元組、UTF-16 混碼、亂碼與 BOM，支援備份後安全修復',
+        'module': 'tools.text_inspector',
+        'base_args': [],
+        'supports_port_and_no_open': True,
+        'tag': '編碼檢查',
+    },
 ]
 
 CLI_TASKS = {
     'site_config': {
-        'num': '6',
+        'num': '7',
         'name': '同步設定與圖示注入',
         'desc': '驗證 site_config.json / svgs.json 並同步注入 main.js、style.css、index_local.html 與 .min',
         'cmd': [sys.executable, '-u', '-m', 'tools.config.site_config'],
     },
     'build': {
-        'num': '7',
+        'num': '8',
         'name': '執行全站建置（略過 GitHub API）',
         'desc': '執行 generate_projects.py --skip-github（離線快速建置與壓縮）',
         'cmd': [sys.executable, '-u', 'generate_projects.py', '--skip-github'],
     },
     'test': {
-        'num': '8',
+        'num': '9',
         'name': '執行 Python 單元測試',
         'desc': '執行 tools/tests 單元測試並以 cout / azucout 輸出分模組統計報表',
         'cmd': [sys.executable, '-u', '-m', 'tools.tests.run_tests'],
     },
     'prepare': {
-        'num': '9',
+        'num': '10',
         'name': '公開站點驗證（不產出暫存目錄）',
         'desc': '執行 tools.deployment.prepare_public_site --no-stage 驗證發布完整性與排除規則（不建立 .gh-pages-temp）',
         'cmd': [sys.executable, '-u', '-m', 'tools.deployment.prepare_public_site', '--no-stage'],
@@ -113,6 +123,8 @@ CLI_SHORTCUTS = {
     'exif': 'check_exif',
     'content': 'content_studio',
     'cms': 'content_studio',
+    'text': 'text_inspector',
+    'lint': 'text_inspector',
 }
 
 MAX_TASK_OUTPUT_CHARS = 200_000

@@ -23,6 +23,7 @@
     "guide:github_sync_token_guide.md": "U1.7.5",
     "guide:js_architecture_guide.md": "U1.7.5",
     "guide:theme_and_color_guide.md": "U1.7.5",
-    "guide:ui_studio_guide.md": "U1.7.4"
+    "guide:ui_studio_guide.md": "U1.7.4",
+    "text_inspector": "U1.7.6"
   }
 }
