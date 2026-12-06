@@ -1,0 +1,7 @@
+{
+  "version": "U1.7.8",
+  "status": "REFACTOR",
+  "date": "2026-12-06",
+  "description": "對齊 azu-workflows Shared Library 混合模式同步、強化橋接快取與 CI 共用工具沿用",
+  "discord_description": "Aligned Shared Library Hybrid Sync, Cached Dynamic Bridge, and CI Shared Tools Reuse"
+}

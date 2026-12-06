@@ -54,7 +54,7 @@ $("runSyntaxMigrateBtn").addEventListener("click", () => {
   }
   if (!changed) return;
   draftMd = nextMd;
-  $("f_md").value = draftMd;
+  $("f_md").value = draftMd; if ($("f_md")._csMdHl) $("f_md")._csMdHl.sync();
   if (mdEditorMode === "blocks") { parsedBlocks = parseMdToBlocks(draftMd); renderVisualBlocks(); }
   checkDeprecatedSyntax();
   markChanged(-1, `已升級 ${changed} 處過時語法`);
@@ -638,7 +638,7 @@ function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
 
 function syncFromVisualBlocks(activeIdx = -1, actionLabel = "", reparseUi = false) {
   draftMd = serializeBlocksToMd(parsedBlocks, false);
-  $("f_md").value = draftMd;
+  $("f_md").value = draftMd; if ($("f_md")._csMdHl) $("f_md")._csMdHl.sync();
   if (reparseUi && mdEditorMode === "blocks") {
     parsedBlocks = parseMdToBlocks(draftMd);
     renderVisualBlocks();

@@ -11,24 +11,22 @@ const renderer = new marked.Renderer();
 // ✨ 輔助函數：渲染影音標籤 (Video / Audio)
 // ==========================================
 function renderMediaTag(cleanMediaUrl, ext, isVideo, posterUrl, altText, imgTitle, ar = '') {
-    const displayTitle = altText || imgTitle || (isVideo ? '影片播放' : '音樂播放');
+    const esc = window.escapeHtml;
+    const displayTitle = esc(altText || imgTitle || (isVideo ? '影片播放' : '音樂播放'));
     const iconSvg = isVideo ? GLOBAL_SVGS.videoIcon : GLOBAL_SVGS.audioIcon;
-    const posterAttr = (isVideo && posterUrl) ? ` poster="${posterUrl}"` : '';
-    // 🔥 如果有算好的比例就用，沒有的話影片預設回退到 16/9
-    const aspectStyle = ar ? ` style="aspect-ratio: ${ar}; width: 100%;"` : (isVideo ? ` style="aspect-ratio: 16/9; width: 100%;"` : '');
-    
-    // 🔥 注入 aspectStyle 到 video 標籤裡
-    const mediaTag = isVideo 
-        ? `<video preload="metadata" controls playsinline${posterAttr} class="md-video"${aspectStyle}><source src="${cleanMediaUrl}" type="video/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援影片標籤。</video>`
-        : `<audio preload="metadata" controls class="md-audio"><source src="${cleanMediaUrl}" type="audio/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援音樂標籤。</audio>`;
+    const styleBody = ar ? `aspect-ratio: ${ar}; width: 100%;` : (isVideo ? 'aspect-ratio: 16/9; width: 100%;' : '');
+    const mediaTag = window.buildMediaElementHtml({
+        src: cleanMediaUrl,
+        ext,
+        isVideo,
+        poster: (isVideo && posterUrl) ? posterUrl : '',
+        aspectStyle: styleBody,
+    });
 
-    // ✨ 影音專屬：重載腳本 (加上時間戳防快取)
-    const reloadScript = `event.stopPropagation(); const media = this.closest('.media-container-wrapper').querySelector('.md-video, .md-audio'); const source = media.querySelector('source'); source.src = window.withRetryParam(source.src); media.load();`;
-
-    // ✨ 注入重新整理按鈕，並在有全螢幕按鈕時加入分隔線
+    // ✨ 注入重新整理按鈕（破圖時自動委派 retryMedia），並在有全螢幕按鈕時加入分隔線
     const actionBtns = `
         <div style="display: flex; gap: 0.5rem; align-items: center;">
-            <button class="mermaid-btn" data-tooltip="重新整理" onclick="${reloadScript}">${GLOBAL_SVGS.mermaidReload}</button>
+            <button class="mermaid-btn" data-tooltip="重新整理" onclick="event.stopPropagation(); window.reloadMediaContainer(this);">${GLOBAL_SVGS.mermaidReload}</button>
             ${isVideo ? `
             <div style="width: 1px; height: 16px; background: var(--card-border); margin: 0 2px; align-self: center;"></div>
             <button class="mermaid-btn" data-tooltip="全螢幕檢視" onclick="window.toggleWebFullscreen(this.closest('.media-container-wrapper').querySelector('video'))">${GLOBAL_SVGS.mermaidFull}</button>
@@ -116,7 +114,10 @@ renderer.image = function(token_or_href, title, text) {
     const sizeAttr = (w && h) ? `width="${w}" height="${h}" style="aspect-ratio: ${w}/${h};" ` : '';
 
     // 🔥 替換 imgTag，注入真實尺寸
-    const imgTag = `<img src="${srcUrl}" data-full="${fullUrl}" alt="${altText || ''}" class="is-loading" ${sizeAttr}loading="lazy" onload="this.classList.remove('is-loading')" onerror="window.handleImageError(this)">`;
+    const escImg = window.escapeHtml;
+    const safeSrcUrl = window.isSafeHref(srcUrl) ? escImg(srcUrl) : '';
+    const safeFullUrl = window.isSafeHref(fullUrl) ? escImg(fullUrl) : safeSrcUrl;
+    const imgTag = `<img src="${safeSrcUrl}" data-full="${safeFullUrl}" alt="${escImg(altText || '')}" class="is-loading" ${sizeAttr}loading="lazy" onload="this.classList.remove('is-loading')" onerror="window.handleImageError(this)">`;
     const zoomBtnHtml = `<button class="zoom-btn" data-tooltip="放大檢視" onclick="window.openLightbox(this, event)">${GLOBAL_SVGS.zoomIcon}</button>`;
     const floatingZoomBtnHtml = `<button class="zoom-btn floating" data-tooltip="放大檢視" onclick="window.openLightbox(this, event)">${GLOBAL_SVGS.zoomIcon}</button>`;
 
@@ -202,15 +203,18 @@ renderer.code = function(token_or_code, language, isEscaped) {
         fileName = titleMatch[1].trim();
     }
     
-    const cleanLang = fullLang ? fullLang.split('[')[0].trim() : 'text'; // 容錯處理，預設為 text
-    const escapedText = rawText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const cleanLang = (fullLang ? fullLang.split('[')[0].trim() : '') || 'text'; // 容錯處理，預設為 text
+    const safeLang = window.escapeHtml(cleanLang);
+    const safeFileName = fileName ? window.escapeHtml(fileName) : '';
+    const codeClassLang = window.escapeHtml(cleanLang.replace(/[^a-zA-Z0-9_+-]/g, '') || 'text');
+    const escapedText = window.escapeHtml(rawText);
 
     const copyIcon = GLOBAL_SVGS.copy;
 
     // ✨ 核心修復：將語言與檔案名稱合併，中間加個分隔線，徹底解決重疊！
-    const labelContent = fileName 
-        ? `${cleanLang} <span style="opacity: 0.3; margin: 0 6px;">|</span> <span style="text-transform: none; color: var(--accent-2);">${fileName}</span>` 
-        : cleanLang;
+    const labelContent = safeFileName 
+        ? `${safeLang} <span style="opacity: 0.3; margin: 0 6px;">|</span> <span style="text-transform: none; color: var(--accent-2);">${safeFileName}</span>` 
+        : safeLang;
 
     return `
     <div class="code-block-wrapper" style="position: relative;">
@@ -219,7 +223,7 @@ renderer.code = function(token_or_code, language, isEscaped) {
         <button class="code-copy-btn" onclick="window.copyCodeBlock(this)">
             ${copyIcon} <span class="copy-text">Copy</span>
         </button>
-        <pre><code class="language-${cleanLang}">${escapedText}</code></pre>
+        <pre><code class="language-${codeClassLang}">${escapedText}</code></pre>
     </div>`;
 };
 
@@ -274,39 +278,41 @@ renderer.link = function(token_or_href, title, text) {
         }
     }
 
+    const esc = window.escapeHtml;
+    const titleAttr = linkTitle ? ` title="${esc(linkTitle)}"` : '';
+    if (!href || !window.isSafeHref(href)) {
+        return `<a${titleAttr} style="font-weight: 600;">${linkText}</a>`;
+    }
+    const escHref = esc(href);
+
     // ✨ 魔法 1：支援多重樣式按鈕！只要 title 是以 btn 開頭，就直接把它當作 class 塞入
     if (linkTitle && linkTitle.toLowerCase().startsWith('btn')) {
-        const btnClasses = linkTitle.toLowerCase(); // 例如 "btn btn-fill" 或 "btn btn-danger"
-        return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="${btnClasses}" style="margin: 0.5rem 0.5rem 0.5rem 0; text-decoration: none; display: inline-flex;">${linkText}</a>`;
+        const btnClasses = esc(linkTitle.toLowerCase().replace(/[^a-z0-9_\s-]/g, '').trim() || 'btn');
+        return `<a href="${escHref}" target="_blank" rel="noopener noreferrer" class="${btnClasses}" style="margin: 0.5rem 0.5rem 0.5rem 0; text-decoration: none; display: inline-flex;">${linkText}</a>`;
     }
-
-    const titleAttr = linkTitle ? ` title="${linkTitle}"` : '';
-    if (!href) return `<a${titleAttr} style="font-weight: 600;">${linkText}</a>`;
 
     // ✨ 魔法 2：智慧判斷如果連結裡面包的是圖片 (例如 GitHub 小徽章 Badge)，拔除外部箭頭與文字粗體
     const isImageLink = linkText.includes('<img');
     const baseStyle = isImageLink ? 'display: inline-block; vertical-align: middle; transition: transform 0.2s ease;' : 'font-weight: 600;';
     const hoverFx = isImageLink ? ' onmouseover="this.style.transform=\'scale(1.05)\'" onmouseout="this.style.transform=\'none\'"' : '';
 
-    // 攔截內部 SPA 跳轉
-    if (href.includes('?p=') && !href.startsWith('http')) {
-        const safeHref = href.replace(/'/g, "\\'");
-        return `<a href="${href}" onclick="window.handleSpaLink(event, '${safeHref}')"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+    // 攔截內部 SPA 跳轉（透過 this.getAttribute 避免 inline JS 引號與反斜線注入）
+    if (href.includes('?p=') && !/^https?:/i.test(href)) {
+        return `<a href="${escHref}" onclick="window.handleSpaLink(event, this.getAttribute('href'))"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
     }
 
     // 攔截內部錨點跳轉
     if (href.startsWith('#')) {
-        const safeHref = href.replace(/'/g, "\\'");
-        return `<a href="${href}" onclick="window.scrollToAnchor(event, '${safeHref}')"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
-    }
-    
-    // 外部連結 (替換小圖示)
-    if (href.startsWith('http')) {
-        const extIcon = isImageLink ? '' : GLOBAL_SVGS.extLinkSm;
-        return `<a href="${href}" target="_blank" rel="noopener noreferrer"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}${extIcon}</a>`;
+        return `<a href="${escHref}" onclick="window.scrollToAnchor(event, this.getAttribute('href'))"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
     }
 
-    return `<a href="${href}"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+    // 外部連結 (替換小圖示)
+    if (/^https?:/i.test(href)) {
+        const extIcon = isImageLink ? '' : GLOBAL_SVGS.extLinkSm;
+        return `<a href="${escHref}" target="_blank" rel="noopener noreferrer"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}${extIcon}</a>`;
+    }
+
+    return `<a href="${escHref}"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
 };
 
 // 4. ✨ 攔截 Markdown 標題，同時用全域陣列記住最新出現的標題文字
@@ -927,7 +933,7 @@ window.switchBilingualTab = function(lang, btn) {
         if (el) el.style.display = (l === normalizedLang) ? 'block' : 'none';
     });
     // 2. 更新按鈕的 active 狀態
-    const targetBtn = btn || document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${normalizedLang}"]`);
+    const targetBtn = btn || document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${window.escapeCssAttrValue(normalizedLang)}"]`);
     if (targetBtn) {
         const tabs = targetBtn.closest('.lang-tabs');
         if (tabs) {
@@ -947,7 +953,7 @@ window.switchBilingualTab = function(lang, btn) {
 // ==========================================
 window.switchTabPanel = function(panelId, btn, groupName) {
     const container = btn.closest('.markdown-body') || document;
-    container.querySelectorAll(`.tab-panel[data-group="${groupName}"]`).forEach(el => {
+    container.querySelectorAll(`.tab-panel[data-group="${window.escapeCssAttrValue(groupName)}"]`).forEach(el => {
         el.style.display = 'none';
     });
 

@@ -23,15 +23,19 @@ if os.name == 'nt':
 USE_COLOR = sys.stdout.isatty() and 'NO_COLOR' not in os.environ
 
 
-def styled(value, *styles):
-    codes = {
-        'cyan': '36', 'green': '32', 'yellow': '33', 'red': '31',
-        'magenta': '35', 'blue': '34', 'gray': '90', 'bold': '1', 'dim': '2'
-    }
-    clean_val = re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]', '', str(value))
-    if not USE_COLOR or not styles:
+ANSI_STYLE_CODES = {
+    'cyan': '36', 'green': '32', 'yellow': '33', 'red': '31',
+    'magenta': '35', 'blue': '34', 'gray': '90', 'bold': '1', 'dim': '2',
+}
+_RE_CTRL_CHARS = re.compile(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]')
+
+
+def styled(value, *styles, use_color=None):
+    clean_val = _RE_CTRL_CHARS.sub('', str(value))
+    enabled = USE_COLOR if use_color is None else bool(use_color)
+    if not enabled or not styles:
         return clean_val
-    seq = ';'.join(codes[s] for s in styles if s in codes)
+    seq = ';'.join(ANSI_STYLE_CODES[s] for s in styles if s in ANSI_STYLE_CODES)
     return '\033[' + seq + 'm' + clean_val + '\033[0m' if seq else clean_val
 
 

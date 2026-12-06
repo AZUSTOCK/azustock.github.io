@@ -547,11 +547,11 @@ function setMdMode(mode) {
     parsedBlocks = parseMdToBlocks(draftMd);
     renderVisualBlocks();
     $("visualBlocksMount").style.display = "flex";
-    $("f_md").style.display = "none";
+    if ($("f_md")._csMdHl) $("f_md")._csMdHl.setVisible(false); else $("f_md").style.display = "none";
   } else {
     $("f_md").value = draftMd ?? "";
     $("visualBlocksMount").style.display = "none";
-    $("f_md").style.display = "block";
+    if ($("f_md")._csMdHl) $("f_md")._csMdHl.setVisible(true); else $("f_md").style.display = "block";
   }
 }
 

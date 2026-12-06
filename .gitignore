@@ -12,11 +12,20 @@ private/
 # === Secrets ===
 /.github_sync.json
 /tools/.secrets.json
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
 
 # === Original project images ===
 /projects/**/*.png
 /projects/**/*.jpg
 /projects/**/*.jpeg
+*_ori.*
+*_ori_*.*
+*_ori-*.*
+*_ori[0-9]*.*
 
 # === Generated website ===
 /api/
@@ -43,7 +52,15 @@ private/
 /tools/.cache/webp_manifest.json.lock
 /tools/.cache/site_build.lock
 
-# AZUSTOCK local log template
+# AZUSTOCK local log template & interpreter pin
 logs/_template/
+/tools/.azu_python
 
+# === Local tool backups ===
+.azu-backups/
+**/.backups/
+**/backups/
 tools/content_studio/backups/
+
+# Azu Version & Log Manager (local only)
+azu_log_manager.bat

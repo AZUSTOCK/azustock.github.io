@@ -15,9 +15,9 @@ from pathlib import Path, PurePosixPath
 from tools.deployment.release_validation import SITE_URL, CORE_FILES, validate_release
 from tools.common.build_cache import file_hash
 from tools.common.cout import cout
-from tools.common.paths import ROOT_DIR
+from tools.common.paths import INVENTORY_REL, ROOT_DIR, is_ori_stem
 STAGING = ".gh-pages-temp"
-REPORT_DIR = "tools/public-site-inventory"
+REPORT_DIR = INVENTORY_REL.as_posix()
 LEGACY_REPORT_DIR = "public-site-inventory"
 ARTIFACT_NAME = "public-site-inventory"
 WORKFLOW = "deploy.yml"
@@ -31,11 +31,16 @@ ROOT_EXCLUDED = frozenset({
 ROOT_EXCLUDED_SUFFIXES = (".bat", ".zip")
 # All dotfiles/dotdirs (.git, .github, .gh-pages-temp, .env, .secrets.json,
 # .github_sync.json, .DS_Store, etc.) are excluded by p.startswith(".").
-ANYWHERE_EXCLUDED = frozenset({"private", "node_modules", "__pycache__"})
+ANYWHERE_EXCLUDED = frozenset({"private", "node_modules", "__pycache__", "backups"})
+ORI_MEDIA_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".bmp", ".tif", ".tiff", ".psd", ".clip"})
 SCOPED_EXCLUDED = {
     "api": frozenset({"meta.json"}),
     "assets": frozenset({"og_base.png"}),
     "projects": frozenset({"detail.json", "index.md"}),
+}
+# 對齊 .gitignore 的 /projects/**/*.{png,jpg,jpeg}，避免本機 staging 帶入未轉檔原圖
+SCOPED_EXCLUDED_SUFFIXES = {
+    "projects": frozenset({".png", ".jpg", ".jpeg"}),
 }
 REQUIRED_FILES = CORE_FILES
 REQUIRED_DIRS = ("api",)
@@ -52,6 +57,12 @@ def should_exclude(relative):
     if parts[0] in ROOT_EXCLUDED:
         return True
     if len(parts) == 1 and parts[0].lower().endswith(ROOT_EXCLUDED_SUFFIXES):
+        return True
+    leaf = PurePosixPath(parts[-1])
+    suffix = leaf.suffix.lower()
+    if suffix in ORI_MEDIA_EXTS and is_ori_stem(leaf.stem):
+        return True
+    if suffix in SCOPED_EXCLUDED_SUFFIXES.get(parts[0], ()):
         return True
     return any(p in SCOPED_EXCLUDED.get(parts[0], ()) for p in parts[1:])
 

@@ -6,7 +6,7 @@ import re
 
 from tools.common.build_cache import atomic_write, file_lock
 from tools.common.cout import cout
-from tools.common.paths import ROOT_DIR
+from tools.common.paths import BUILD_LOCK_REL, ROOT_DIR
 from tools.config import site_config as sc
 
 BOOL_DEBUG_FLAGS = (
@@ -25,7 +25,7 @@ def read_real_version(root=ROOT_DIR) -> str:
             data = json.loads(ver_path.read_text(encoding='utf-8-sig'))
             if isinstance(data, dict) and isinstance(data.get('version'), str) and data['version'].strip():
                 return data['version'].strip()
-        except Exception:
+        except (OSError, ValueError):
             pass
     return ''
 
@@ -162,7 +162,7 @@ def apply_local_debug_overrides(
 def apply_and_maybe_minify(root, body: dict, *, lock_path=None, config_path=None):
     root = Path(root)
     jp = root / 'main.js'
-    lock = Path(lock_path) if lock_path else (root / 'tools' / '.cache' / 'site_build.lock')
+    lock = Path(lock_path) if lock_path else (root / BUILD_LOCK_REL)
     minified = False
     minify_note = ''
     with file_lock(lock):

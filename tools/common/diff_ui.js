@@ -2,11 +2,13 @@
   if (window.AzuDiffUI && window.AzuSaveGuard) return;
 
   function esc(s) {
+    if (typeof window.azuEsc === "function") return window.azuEsc(s);
     return String(s ?? "")
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function ensureStyles() {
@@ -243,7 +245,13 @@
     if (confirmBtn && typeof opts.onConfirm === "function") {
       confirmBtn.addEventListener("click", async () => {
         confirmBtn.disabled = true;
-        try { await opts.onConfirm(); } finally { close(); }
+        try {
+          await opts.onConfirm();
+        } catch (err) {
+          if (window.azuToast) window.azuToast((err && err.message) || "Action failed", true);
+        } finally {
+          close();
+        }
       });
     }
   }

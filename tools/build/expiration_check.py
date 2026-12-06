@@ -3,73 +3,22 @@ import re
 from datetime import datetime, timedelta
 
 from tools.common.cout import cout
+from tools.common.markdown_code import (
+    mask_markdown_code,
+    transform_markdown_outside_code as _transform_markdown_outside_code,
+)
+from tools.common.paths import RE_DATE_ISO as RE_DATE_STR, RE_DATE_YMD as RE_HIGHLIGHT_PURE_DATE
 from tools.config.site_config import EXPIRABLE_TAGS, METADATA_FLAG_TAGS, TAG_EXPIRE_DAYS
 
 RE_TAG_EXPIRE = re.compile(
     r'^(' + ('|'.join(map(re.escape, sorted(EXPIRABLE_TAGS))) or '(?!)') + r'):\s*(\d{4}[-/]\d{1,2}[-/]\d{1,2})$',
     re.IGNORECASE,
 )
-RE_DATE_STR = re.compile(r'^\d{4}[-/]\d{2}[-/]\d{2}$')
 RE_HIGHLIGHT_BLOCK_OPEN = re.compile(r'^[ \t]*:::\s*highlight\[(.*?)\][ \t]*$', re.IGNORECASE | re.MULTILINE)
 RE_HIGHLIGHT_INLINE = re.compile(r'\+\+\[(.*?)\][\s\S]*?\+\+')
-RE_HIGHLIGHT_PURE_DATE = re.compile(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$')
 RE_HIGHLIGHT_SUFFIX_DATE = re.compile(r'^(.*?):\s*(\d{4})[-/](\d{1,2})[-/](\d{1,2})$')
 RE_HIGHLIGHT_HIDE_FLAG = re.compile(r'^EXPIRED?$', re.IGNORECASE)
 
-_RE_INLINE_CODE = re.compile(r'(`+)[^\n]*?\1')
-_RE_QUOTE_PREFIX = re.compile(r'^\s*(?:>\s*)*')
-_RE_FENCE_MARKER = re.compile(r'(`{3,}|~{3,})(.*)$')
-
-
-def _scan_markdown_code(text, *, on_text=None, on_code_line=None, on_inline_code=None):
-    """掃描 Markdown 的圍欄程式碼區塊與行內程式碼，分別回呼純文字與程式碼片段。"""
-    out = []
-    fence = None
-    for line in text.splitlines(keepends=True):
-        body = line.rstrip('\r\n')
-        eol = line[len(body):]
-        stripped = _RE_QUOTE_PREFIX.sub('', body)
-        marker = _RE_FENCE_MARKER.match(stripped)
-        if fence:
-            out.append(on_code_line(body, eol) if on_code_line else line)
-            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
-                fence = None
-            continue
-        if marker and not (marker[1][0] == '`' and '`' in marker[2]):
-            fence = marker[1]
-            out.append(on_code_line(body, eol) if on_code_line else line)
-            continue
-        parts = []
-        last = 0
-        for match in _RE_INLINE_CODE.finditer(body):
-            if match.start() > last:
-                chunk = body[last:match.start()]
-                parts.append(on_text(chunk) if on_text else chunk)
-            code_span = match.group(0)
-            parts.append(on_inline_code(code_span) if on_inline_code else code_span)
-            last = match.end()
-        if last < len(body):
-            chunk = body[last:]
-            parts.append(on_text(chunk) if on_text else chunk)
-        out.append(''.join(parts) + eol)
-    return ''.join(out)
-
-
-def _transform_markdown_outside_code(text, transform_fn):
-    """僅對 Markdown 程式碼區塊與行內程式碼以外的段落套用轉換函式。"""
-    return _scan_markdown_code(text, on_text=transform_fn)
-
-
-def mask_markdown_code(text):
-    """將 Markdown 程式碼區塊與行內程式碼替換為等長空白並保留換行，避免範例語法誤報。"""
-    return _scan_markdown_code(
-        text,
-        on_code_line=lambda body, eol: (' ' * len(body)) + eol,
-        on_inline_code=lambda span: ' ' * len(span),
-    )
-
-
-_mask_markdown_code_preserve_lines = mask_markdown_code
 
 
 def is_date_expired(date_value, expire_days=None, *, now=None):
@@ -195,7 +144,7 @@ def check_markdown_highlight_expirations(item_title, md_content, md_path, days=N
         days = TAG_EXPIRE_DAYS
     now = datetime.now()
     expire_delta = timedelta(days=days)
-    masked = _mask_markdown_code_preserve_lines(md_content)
+    masked = mask_markdown_code(md_content)
 
     matches = []
     for m in RE_HIGHLIGHT_BLOCK_OPEN.finditer(masked):

@@ -123,7 +123,7 @@ class Phase12RefactorTests(unittest.TestCase):
         from tools.build.bundle_frontend import assemble_js, has_js_modules, list_js_modules
         from tools.deployment.prepare_public_site import should_exclude
         self.assertTrue(has_js_modules(cfg.ROOT_DIR))
-        self.assertEqual(len(list_js_modules(cfg.ROOT_DIR)), 9)
+        self.assertEqual(len(list_js_modules(cfg.ROOT_DIR)), 10)
         self.assertEqual(assemble_js(cfg.ROOT_DIR), (cfg.ROOT_DIR / 'main.js').read_text(encoding='utf-8'))
         self.assertTrue(should_exclude('src/js/01_config.js'))
 

@@ -126,48 +126,41 @@ def load_svgs(path=SVGS_PATH):
     return validate_svgs(json.loads(p.read_text(encoding='utf-8-sig'), object_pairs_hook=unique_object))
 
 
-def validate_config(config, svgs=None):
-    site = config['site']; frontend = config['frontend']; status = config['status']
+def _validate_site(site):
     url = urlsplit(site['url'])
     if url.scheme != 'https' or not url.hostname or url.path or url.query or url.fragment or url.username or url.password:
         raise ValueError('site.url must be an HTTPS origin without trailing slash')
     banner = site['banner']
     if not isinstance(banner, str) or not banner.startswith('assets/') or any(p in ('', '.', '..') for p in banner.split('/')) or any(c in banner for c in '\\?#'):
         raise ValueError('site.banner must be a relative assets path')
-    resources = config.get('resources')
+
+
+def _validate_resources(resources):
     if not isinstance(resources, dict) or not set(LEGACY_RESOURCE_PATHS).issubset(resources):
         raise ValueError('Missing required resource identifiers')
     for key, value in resources.items():
         if not isinstance(key, str) or not re.fullmatch(r'[a-z][a-z0-9_]*', key):
             raise ValueError(f'Invalid resource identifier: {key!r}')
+        if not isinstance(value, str):
+            raise ValueError(f'Invalid public resource path: {key}')
         if key == 'mermaid_styles':
-            valid_location = isinstance(value, str) and value.startswith('config/') and value.endswith('.txt')
+            valid_location = value.startswith('config/') and value.endswith('.txt')
         elif key == 'copyright':
-            valid_location = isinstance(value, str) and value.endswith('.md') and (
-                value.startswith('content/') or '/' not in value
-            )
+            valid_location = value.endswith('.md') and (value.startswith('content/') or '/' not in value)
         elif key in LEGACY_RESOURCE_PATHS:
-            valid_location = isinstance(value, str) and value.startswith('content/') and value.endswith('.md')
+            valid_location = value.startswith('content/') and value.endswith('.md')
         else:
-            valid_location = isinstance(value, str) and (
-                (value.startswith('content/') and value.endswith('.md'))
-                or (value.startswith('config/') and value.endswith('.txt'))
-            )
-        if (not valid_location
-                or any(not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', part)
-                       or part.lower() in {'private', 'node_modules', '__pycache__'}
-                       for part in value.split('/'))):
+            valid_location = (value.startswith('content/') and value.endswith('.md')) or (value.startswith('config/') and value.endswith('.txt'))
+        if not valid_location or any(
+            not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_.-]*', part) or part.lower() in {'private', 'node_modules', '__pycache__'}
+            for part in value.split('/')
+        ):
             raise ValueError(f'Invalid public resource path: {key}')
     if len({v.lower() for v in resources.values()}) != len(resources):
         raise ValueError('Duplicate public resource path')
-    themes = config.get('themes')
-    if not isinstance(themes, dict) or not set(CORE_THEMES).issubset(themes):
-        raise ValueError(f"themes must include at least 'dark' and 'light' (got: {', '.join(sorted(themes)) if isinstance(themes, dict) else type(themes).__name__})")
-    for mode in themes:
-        if not isinstance(mode, str) or not THEME_ID.fullmatch(mode):
-            raise ValueError(f'Invalid theme id: {mode!r}')
-    if site['default_theme'] not in themes:
-        raise ValueError(f"Invalid default theme: {site['default_theme']!r}")
+
+
+def _validate_frontend(frontend):
     for name in ('MARQUEE_SPEED', 'DEBUG_FETCH_DELAY'):
         n = frontend[name]
         if type(n) is not int or n < (1 if name == 'MARQUEE_SPEED' else 0):
@@ -177,17 +170,20 @@ def validate_config(config, svgs=None):
             raise ValueError(f'Invalid {name}')
     if frontend['DATA_SOURCE'] != './all_projects.json':
         raise ValueError('DATA_SOURCE must match the current generated all_projects.json contract')
-    if set(frontend) != {'MARQUEE_SPEED','DEBUG_FETCH_DELAY','FAVICON_LIGHT','FAVICON_DARK','DATA_SOURCE'}:
+    if set(frontend) != {'MARQUEE_SPEED', 'DEBUG_FETCH_DELAY', 'FAVICON_LIGHT', 'FAVICON_DARK', 'DATA_SOURCE'}:
         raise ValueError('Unknown or missing frontend configuration')
+
+
+def _validate_status(status):
     if type(status['expire_days']) is not int or status['expire_days'] <= 0:
         raise ValueError('Invalid expire_days')
     groups = status['groups']
-    if not isinstance(groups, list) or not groups or any(not isinstance(g,list) or not g for g in groups):
+    if not isinstance(groups, list) or not groups or any(not isinstance(g, list) or not g for g in groups):
         raise ValueError('Invalid status groups')
     names = [tag for group in groups for tag in group]
-    if any(not isinstance(n,str) or not NAME.fullmatch(n) for n in names) or len(names) != len(set(names)):
+    if any(not isinstance(n, str) or not NAME.fullmatch(n) for n in names) or len(names) != len(set(names)):
         raise ValueError('Invalid or duplicate status group member')
-    tags = status['tags']; aliases = status['color_aliases']; discord = status['discord_aliases']
+    tags, aliases, discord = status['tags'], status['color_aliases'], status['discord_aliases']
     overlap = sorted(set(tags) & set(aliases))
     if overlap:
         raise ValueError(f"Status groups and color definitions differ (defined in both tags and color_aliases: {', '.join(overlap)})")
@@ -201,71 +197,89 @@ def validate_config(config, svgs=None):
         if extra_defs:
             parts.append('not in status.groups: ' + ', '.join(extra_defs))
         raise ValueError(f"Status groups and color definitions differ ({'; '.join(parts)})")
-    if set(discord) & set(names) or any(not NAME.fullmatch(k) or v not in names for k,v in discord.items()):
+    if set(discord) & set(names) or any(not NAME.fullmatch(k) or v not in names for k, v in discord.items()):
         raise ValueError('Invalid Discord-only alias')
     expiry = status['expirable_tags']
-    if not isinstance(expiry,list) or len(expiry) != len(set(expiry)) or not set(expiry) <= set(names):
+    if not isinstance(expiry, list) or len(expiry) != len(set(expiry)) or not set(expiry) <= set(names):
         raise ValueError('Invalid expirable tags')
     flags = status['metadata_flag_tags']
-    if not isinstance(flags,list) or len(flags) != len(set(flags)) or not set(flags) <= set(names):
+    if not isinstance(flags, list) or len(flags) != len(set(flags)) or not set(flags) <= set(names):
         raise ValueError('Invalid metadata flag tags')
     if not HEX.fullmatch(status['discord_default_color']):
         raise ValueError('Invalid Discord default color')
-    base_keys = set(themes['dark'])
-    for mode, theme in themes.items():
-        if not isinstance(theme, dict):
-            raise ValueError(f'Theme {mode!r} must be an object')
-        missing_keys = sorted(base_keys - set(theme))
-        extra_keys = sorted(set(theme) - base_keys)
-        if missing_keys or extra_keys:
-            parts = []
-            if missing_keys:
-                parts.append(f'{mode} 缺少: ' + ', '.join(missing_keys))
-            if extra_keys:
-                parts.append(f'{mode} 多出: ' + ', '.join(extra_keys))
-            raise ValueError(f"Theme variables must match ({'; '.join(parts)})")
-        if theme.get('color-scheme') not in CORE_THEMES:
-            raise ValueError(f"Theme color-scheme must be 'dark' or 'light' (theme={mode}, got={theme.get('color-scheme')!r})")
-        for key, value in theme.items():
-            if not isinstance(value,str) or not (key == 'color-scheme' or re.fullmatch(r'--[\w-]+',key)) or any(c in value for c in '\r\n{}') or '/*' in value:
-                raise ValueError(f'Invalid theme declaration [{mode}] {key}')
-            if key not in ('color-scheme','--cursor-link'):
-                resolved = resolve_value(value,theme)
-                if not valid_css_color(resolved):
-                    raise ValueError(f'Invalid theme color [{mode}] {key}: {value} (resolved: {resolved})')
-        if not HEX.fullmatch(resolve_value(theme['--error-color'],theme)):
-            raise ValueError(f"Cursor error color must resolve to RGB hex ([{mode}] --error-color={theme['--error-color']!r})")
-        for tag in names:
-            spec = tag_definition(config,tag)
-            if set(spec) != {'color','shadow'}:
-                raise ValueError(f'Invalid tag definition: {tag}')
-            if not HEX.fullmatch(resolve_status_color(tag,mode,config)):
-                raise ValueError(f"Invalid tag color: {tag} (theme={mode}, value={spec['color']!r})")
-            shadow = resolve_value(spec['shadow'],theme)
-            if not valid_css_color(shadow):
-                raise ValueError(f"Invalid tag shadow: {tag} (theme={mode}, value={spec['shadow']!r})")
-    templates = config['sensitive_templates']
+    return names
+
+
+def _validate_theme_headers(themes, default_theme):
+    if not isinstance(themes, dict) or not set(CORE_THEMES).issubset(themes):
+        got = ', '.join(sorted(themes)) if isinstance(themes, dict) else type(themes).__name__
+        raise ValueError(f"themes must include at least 'dark' and 'light' (got: {got})")
+    for mode in themes:
+        if not isinstance(mode, str) or not THEME_ID.fullmatch(mode):
+            raise ValueError(f'Invalid theme id: {mode!r}')
+    if default_theme not in themes:
+        raise ValueError(f"Invalid default theme: {default_theme!r}")
+
+
+def _validate_single_theme(config, mode, theme, base_keys, status_names):
+    if not isinstance(theme, dict):
+        raise ValueError(f'Theme {mode!r} must be an object')
+    missing_keys = sorted(base_keys - set(theme))
+    extra_keys = sorted(set(theme) - base_keys)
+    if missing_keys or extra_keys:
+        parts = []
+        if missing_keys:
+            parts.append(f'{mode} 缺少: ' + ', '.join(missing_keys))
+        if extra_keys:
+            parts.append(f'{mode} 多出: ' + ', '.join(extra_keys))
+        raise ValueError(f"Theme variables must match ({'; '.join(parts)})")
+    if theme.get('color-scheme') not in CORE_THEMES:
+        raise ValueError(f"Theme color-scheme must be 'dark' or 'light' (theme={mode}, got={theme.get('color-scheme')!r})")
+    for key, value in theme.items():
+        if not isinstance(value, str) or not (key == 'color-scheme' or re.fullmatch(r'--[\w-]+', key)) or any(c in value for c in '\r\n{}') or '/*' in value:
+            raise ValueError(f'Invalid theme declaration [{mode}] {key}')
+        if key not in ('color-scheme', '--cursor-link'):
+            resolved = resolve_value(value, theme)
+            if not valid_css_color(resolved):
+                raise ValueError(f'Invalid theme color [{mode}] {key}: {value} (resolved: {resolved})')
+    if not HEX.fullmatch(resolve_value(theme['--error-color'], theme)):
+        raise ValueError(f"Cursor error color must resolve to RGB hex ([{mode}] --error-color={theme['--error-color']!r})")
+    for tag in status_names:
+        spec = tag_definition(config, tag)
+        if set(spec) != {'color', 'shadow'}:
+            raise ValueError(f'Invalid tag definition: {tag}')
+        if not HEX.fullmatch(resolve_status_color(tag, mode, config)):
+            raise ValueError(f"Invalid tag color: {tag} (theme={mode}, value={spec['color']!r})")
+        shadow = resolve_value(spec['shadow'], theme)
+        if not valid_css_color(shadow):
+            raise ValueError(f"Invalid tag shadow: {tag} (theme={mode}, value={spec['shadow']!r})")
+
+
+def _validate_sensitive_templates(templates, themes):
     if not isinstance(templates, dict) or 'DEFAULT' not in templates:
         raise ValueError("Required sensitive template missing: DEFAULT")
-    _tpl_required = {'title', 'desc', 'btn_text', 'color'}
-    _tpl_optional_bool = {'project_scope', 'show_jump_card'}
+    required = {'title', 'desc', 'btn_text', 'color'}
+    optional_bool = {'project_scope', 'show_jump_card'}
     for name, template in templates.items():
         if not NAME.fullmatch(name) or not isinstance(template, dict):
             raise ValueError(f'Invalid sensitive template {name}')
         keys = set(template)
-        if not _tpl_required.issubset(keys) or not keys.issubset(_tpl_required | _tpl_optional_bool):
+        if not required.issubset(keys) or not keys.issubset(required | optional_bool):
             raise ValueError(f'Invalid sensitive template {name}')
-        if any(not isinstance(template[k], str) for k in _tpl_required):
+        if any(not isinstance(template[k], str) for k in required):
             raise ValueError(f'Invalid sensitive template {name}')
-        if any(not isinstance(template[k], bool) for k in keys & _tpl_optional_bool):
+        if any(not isinstance(template[k], bool) for k in keys & optional_bool):
             raise ValueError(f'Invalid sensitive template flag in {name}')
         for mode, theme in themes.items():
-            if not HEX.fullmatch(resolve_value(template['color'],theme)):
+            if not HEX.fullmatch(resolve_value(template['color'], theme)):
                 raise ValueError(f"Invalid sensitive template color {name} (theme={mode}, value={template['color']!r})")
+
+
+def _validate_social_links(social_links, svgs):
     known_svgs = svgs if svgs is not None else (load_svgs() if SVGS_PATH.is_file() else None)
-    for idx, link in enumerate(config['social_links'], 1):
+    for idx, link in enumerate(social_links, 1):
         label = link.get('name') or f'#{idx}'
-        if not isinstance(link.get('name'),str) or not isinstance(link.get('icon'),str) or sum(k in link for k in ('url','copyUrl','copy_site_url')) != 1:
+        if not isinstance(link.get('name'), str) or not isinstance(link.get('icon'), str) or sum(k in link for k in ('url', 'copyUrl', 'copy_site_url')) != 1:
             raise ValueError(f'Invalid social link ({label})')
         icon_val = link['icon'].strip()
         if not icon_val:
@@ -274,11 +288,26 @@ def validate_config(config, svgs=None):
             _valid_svg_markup(icon_val, f'social_links[{label}].icon')
         elif known_svgs is not None and icon_val not in known_svgs:
             raise ValueError(f'Unknown social icon key ({label}): {icon_val!r} not found in svgs.json')
-        for key in ('url','copyUrl'):
-            if key in link and (not isinstance(link[key],str) or (link[key] and urlsplit(link[key]).scheme not in ('https','http'))):
+        for key in ('url', 'copyUrl'):
+            if key in link and (not isinstance(link[key], str) or (link[key] and urlsplit(link[key]).scheme not in ('https', 'http'))):
                 raise ValueError(f'Invalid social URL ({label}.{key}: {link[key]!r})')
         if 'copy_site_url' in link and link['copy_site_url'] is not True:
             raise ValueError(f'copy_site_url must be true ({label})')
+
+
+def validate_config(config, svgs=None):
+    site, frontend, status = config['site'], config['frontend'], config['status']
+    _validate_site(site)
+    _validate_resources(config.get('resources'))
+    themes = config.get('themes')
+    _validate_theme_headers(themes, site['default_theme'])
+    _validate_frontend(frontend)
+    status_names = _validate_status(status)
+    base_keys = set(themes['dark'])
+    for mode, theme in themes.items():
+        _validate_single_theme(config, mode, theme, base_keys, status_names)
+    _validate_sensitive_templates(config['sensitive_templates'], themes)
+    _validate_social_links(config['social_links'], svgs)
     return config
 
 
@@ -423,51 +452,65 @@ def minify_assets(root=ROOT_DIR, *, js_text=None, css_text=None):
 
 
 def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, svgs=None, minify=True):
-    root=Path(root)
+    root = Path(root)
     if svgs is None:
         root_svgs_path = root / 'tools' / 'config' / 'svgs.json'
         svgs = load_svgs(root_svgs_path) if root_svgs_path.is_file() else SVGS
     else:
         svgs = validate_svgs(svgs)
-    config=CONFIG if config is None else validate_config(config, svgs=svgs)
+    config = CONFIG if config is None else validate_config(config, svgs=svgs)
     from tools.build.bundle_frontend import JS_CONFIG_MODULE, JS_SRC_REL, assemble_js, has_js_modules
-    jp,cp=root/'main.js',root/'style.css'
+    jp, cp = root / 'main.js', root / 'style.css'
     modular_js = has_js_modules(root)
     cfg_jp = (root / JS_SRC_REL / JS_CONFIG_MODULE) if modular_js else jp
     cfg_js = cfg_jp.read_text(encoding='utf-8')
     main_js_old = jp.read_text(encoding='utf-8') if jp.is_file() else ''
-    css=cp.read_text(encoding='utf-8')
+    css = cp.read_text(encoding='utf-8')
     if version is None:
         version = extract_js_version(cfg_js)
-    if not isinstance(version,str) or not version or any(c.isspace() or c in '<>"\'&\\' for c in version):
+    if not isinstance(version, str) or not version or any(c.isspace() or c in '<>"\'&\\' for c in version):
         raise ValueError('Invalid system version')
-    generated_cfg_js=replace_region(cfg_js,'SITE CONFIG',render_js_config(config,version,ci))
-    generated_cfg_js=replace_region(generated_cfg_js,'SENSITIVE TEMPLATES','window.SENSITIVE_TEMPLATES = '+js_json(config['sensitive_templates'])+';')
-    generated_cfg_js=replace_region(generated_cfg_js,'STATUS GROUPS','window.STATUS_LIST = '+js_json(config['status']['groups'])+';')
+    generated_cfg_js = replace_region(cfg_js, 'SITE CONFIG', render_js_config(config, version, ci))
+    generated_cfg_js = replace_region(
+        generated_cfg_js,
+        'SENSITIVE TEMPLATES',
+        'window.SENSITIVE_TEMPLATES = ' + js_json(config['sensitive_templates']) + ';',
+    )
+    generated_cfg_js = replace_region(
+        generated_cfg_js,
+        'STATUS GROUPS',
+        'window.STATUS_LIST = ' + js_json(config['status']['groups']) + ';',
+    )
     if svgs is not None and '// BEGIN GENERATED GLOBAL SVGS' in generated_cfg_js:
-        generated_cfg_js=replace_region(generated_cfg_js,'GLOBAL SVGS',render_global_svgs(svgs))
+        generated_cfg_js = replace_region(generated_cfg_js, 'GLOBAL SVGS', render_global_svgs(svgs))
     generated_js = assemble_js(root, overrides={JS_CONFIG_MODULE: generated_cfg_js}) if modular_js else generated_cfg_js
-    generated_css=replace_region(css,'THEMES',render_themes(config),True)
-    generated_css=replace_region(generated_css,'STATUS PALETTE',render_palette(config),True)
-    targets=[(cfg_jp,cfg_js,generated_cfg_js),(jp,main_js_old,generated_js),(cp,css,generated_css)] if modular_js else [(jp,cfg_js,generated_js),(cp,css,generated_css)]
-    hp=root/'index_local.html'
+    generated_css = replace_region(css, 'THEMES', render_themes(config), True)
+    generated_css = replace_region(generated_css, 'STATUS PALETTE', render_palette(config), True)
+    targets = (
+        [(cfg_jp, cfg_js, generated_cfg_js), (jp, main_js_old, generated_js), (cp, css, generated_css)]
+        if modular_js
+        else [(jp, cfg_js, generated_js), (cp, css, generated_css)]
+    )
+    hp = root / 'index_local.html'
     if hp.is_file():
-        html=hp.read_text(encoding='utf-8')
+        html = hp.read_text(encoding='utf-8')
         if '// BEGIN GENERATED THEME PREPAINT' in html:
-            generated_html=replace_region(html,'THEME PREPAINT',render_prepaint_map(config))
-            generated_html=re.sub(
+            generated_html = replace_region(html, 'THEME PREPAINT', render_prepaint_map(config))
+            generated_html = re.sub(
                 r'(<html\b[^>]*\bdata-theme=")[^"]*(")',
                 lambda m: m.group(1) + config['site']['default_theme'] + m.group(2),
                 generated_html,
                 count=1,
             )
-            targets.append((hp,html,generated_html))
-    changes=[(p,new) for p,old,new in targets if new!=old]
+            targets.append((hp, html, generated_html))
+    changes = [(p, new) for p, old, new in targets if new != old]
     if check:
-        if changes: raise ValueError('Stale generated configuration: '+', '.join(p.name for p,_ in changes))
+        if changes:
+            raise ValueError('Stale generated configuration: ' + ', '.join(p.name for p, _ in changes))
         return []
-    for p,new in changes: atomic_write(p,new)
-    changed_names = [p.name for p,_ in changes]
+    for p, new in changes:
+        atomic_write(p, new)
+    changed_names = [p.name for p, _ in changes]
     if minify and changes:
         written_min, notes = minify_assets(
             root,
@@ -483,14 +526,14 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, s
 
 
 def main(argv=None):
-    parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--check',action='store_true',help='Check generated configuration without modifying files')
-    parser.add_argument('--no-minify',action='store_true',help='Skip automatic minification of main.min.js / style.min.css')
-    args=parser.parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--check', action='store_true', help='Check generated configuration without modifying files')
+    parser.add_argument('--no-minify', action='store_true', help='Skip automatic minification of main.min.js / style.min.css')
+    args = parser.parse_args(argv)
     from tools.common.cout import cout
     try:
         with file_lock(ROOT_DIR/'tools/.cache/site_build.lock'):
-            changed=inject(check=args.check, minify=not args.no_minify)
+            changed = inject(check=args.check, minify=not args.no_minify)
     except Exception as exc:
         cout.error(f'設定檢查或注入失敗：{exc}')
         return 1

@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 
 from tools.config.site_config import SITE_URL as SITE_ORIGIN, RESOURCE_PATHS, legacy_resource_locations
 from tools.common.json_utils import read_strict_json
+from tools.common.markdown_code import strip_markdown_code
 
 SITE_URL = SITE_ORIGIN + "/"
 HASH_HEX_LENGTH = 16
@@ -374,24 +375,6 @@ class Validator:
         value = re.sub(r'&(?:w|h)=\d+|&ar=[0-9.]+', '', value)
         for url in re.split(r'#(?:full|poster)=', value):
             self.resource(url, context, check_hash=True)
-
-
-def strip_markdown_code(text):
-    text = re.sub(r'<!--[\s\S]*?-->', '', text)
-    lines = []
-    fence = None
-    for line in text.splitlines():
-        stripped = re.sub(r'^\s*(?:>\s*)*', '', line)
-        marker = re.match(r'(`{3,}|~{3,})(.*)$', stripped)
-        if fence:
-            if marker and marker[1][0] == fence[0] and len(marker[1]) >= len(fence) and not marker[2].strip():
-                fence = None
-            continue
-        if marker and not (marker[1][0] == '`' and '`' in marker[2]):
-            fence = marker[1]
-            continue
-        lines.append(line)
-    return re.sub(r'(`+)[^\n]*?\1', '', '\n'.join(lines))
 
 
 class HomepageCheck(HTMLParser):

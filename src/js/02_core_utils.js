@@ -70,9 +70,27 @@ window.getResVersion = function(key) {
 
 // ✨ 共用輔助函式（由重複邏輯提取）
 window.withRetryParam = function(url, param = 'retry') {
-    const clean = String(url || '').replace(new RegExp(`([?&])${param}=[^&]*(&?)`, 'g'), (_, sep, trailing) => (sep === '?' && trailing ? '?' : trailing ? sep : '')).replace(/[?&]$/, '');
+    const raw = String(url || '');
+    const hashIdx = raw.indexOf('#');
+    const base = hashIdx >= 0 ? raw.slice(0, hashIdx) : raw;
+    const hash = hashIdx >= 0 ? raw.slice(hashIdx) : '';
+    const key = String(param || 'retry');
+    const safeParam = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const clean = base
+        .replace(new RegExp(`([?&])${safeParam}=[^&]*(&?)`, 'g'), (_, sep, trailing) => (sep === '?' && trailing ? '?' : trailing ? sep : ''))
+        .replace(/[?&]$/, '');
     const sep = clean.includes('?') ? '&' : '?';
-    return `${clean}${sep}${param}=${Date.now()}`;
+    return `${clean}${sep}${encodeURIComponent(key)}=${Date.now()}${hash}`;
+};
+
+window.isSafeHref = function(url) {
+    const raw = String(url || '').replace(/[\u0000-\u001f\u007f\s]+/g, '');
+    if (!raw) return false;
+    if (/^[/?#]/.test(raw) || raw.startsWith('./') || raw.startsWith('../')) return true;
+    const schemeMatch = raw.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+    if (!schemeMatch) return true;
+    const scheme = schemeMatch[1].toLowerCase();
+    return scheme === 'http' || scheme === 'https' || scheme === 'mailto' || scheme === 'tel';
 };
 
 window.reloadWithCacheBust = function(delayMs = 1200) {
@@ -350,6 +368,14 @@ window.stripHtml = function(str) {
 
 window.escapeJsSingleQuote = function(str) {
     return String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+};
+
+window.escapeCssAttrValue = function(str) {
+    const raw = String(str ?? '');
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(raw);
+    }
+    return raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, ' ');
 };
 
 // ==========================================

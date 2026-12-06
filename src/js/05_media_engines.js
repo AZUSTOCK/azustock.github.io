@@ -89,6 +89,18 @@ window.handleImageError = function(img) {
 // ==========================================
 // ✨ 全域影音破圖處理器 (Media Fallback & Retry Engine)
 // ==========================================
+window.buildMediaElementHtml = function({ src, ext, isVideo, poster = '', aspectStyle = '' }) {
+    const esc = window.escapeHtml;
+    const safeSrc = esc(src || '');
+    const safeExt = esc(String(ext || (isVideo ? 'mp4' : 'mp3')).replace(/[^a-zA-Z0-9.+-]/g, '') || (isVideo ? 'mp4' : 'mp3'));
+    if (isVideo) {
+        const posterAttr = poster ? ` poster="${esc(poster)}"` : '';
+        const styleAttr = aspectStyle ? ` style="${esc(aspectStyle)}"` : '';
+        return `<video preload="metadata" controls playsinline${posterAttr} class="md-video"${styleAttr}><source src="${safeSrc}" type="video/${safeExt}" onerror="window.handleMediaError(this)">您的瀏覽器不支援影片標籤。</video>`;
+    }
+    return `<audio preload="metadata" controls class="md-audio"><source src="${safeSrc}" type="audio/${safeExt}" onerror="window.handleMediaError(this)">您的瀏覽器不支援音樂標籤。</audio>`;
+};
+
 window.handleMediaError = function(sourceEl) {
     const wrapper = sourceEl.closest('.media-container-wrapper');
     if (!wrapper || wrapper.dataset.isBroken) return;
@@ -96,17 +108,24 @@ window.handleMediaError = function(sourceEl) {
 
     const isVideo = wrapper.querySelector('video') !== null;
     const mediaTag = wrapper.querySelector('.md-video, .md-audio');
-    
-    // 擷取副檔名與原網址
-    const origSrc = sourceEl.src;
-    const ext = sourceEl.type.split('/')[1] || (isVideo ? 'mp4' : 'mp3');
-    
-    const aspectStyle = isVideo ? "aspect-ratio: 16/9; min-height: 200px;" : "padding: 1rem 0;";
-    
-    // 拔除原本的媒體播放器，換成一顆巨大的互動式重試按鈕
+
+    // 擷取副檔名、原網址與原始樣式，改由 dataset 安全傳遞避免 inline JS 字串斷裂
+    const origSrc = sourceEl.getAttribute('src') || sourceEl.src || '';
+    const ext = (sourceEl.type || '').split('/')[1] || (isVideo ? 'mp4' : 'mp3');
+    const origPoster = mediaTag ? (mediaTag.getAttribute('poster') || '') : '';
+    const origStyle = mediaTag ? (mediaTag.getAttribute('style') || '') : '';
+    const fallbackStyle = isVideo ? "aspect-ratio: 16/9; min-height: 200px;" : "padding: 1rem 0;";
+
     if (mediaTag) {
+        const esc = window.escapeHtml;
         mediaTag.outerHTML = `
-            <div class="media-error-fallback" style="${aspectStyle}" onclick="window.retryMedia(this, '${origSrc}', '${ext}', ${isVideo})">
+            <div class="media-error-fallback" style="${fallbackStyle}"
+                 data-retry-src="${esc(origSrc)}"
+                 data-retry-ext="${esc(ext)}"
+                 data-retry-video="${isVideo ? '1' : '0'}"
+                 data-retry-poster="${esc(origPoster)}"
+                 data-retry-style="${esc(origStyle)}"
+                 onclick="window.retryMedia(this)">
                 ${GLOBAL_SVGS.mediaBroken}
                 <div class="media-error-title">MEDIA_NOT_FOUND</div>
                 <div class="retry-text">
@@ -117,23 +136,40 @@ window.handleMediaError = function(sourceEl) {
     }
 };
 
-// ✨ 新增：影音重試執行引擎
+// ✨ 影音重試執行引擎（優先讀取 dataset，保留舊版位置參數相容）
 window.retryMedia = function(btnEl, origSrc, ext, isVideo) {
-    const wrapper = btnEl.closest('.media-container-wrapper');
+    const wrapper = btnEl && btnEl.closest('.media-container-wrapper');
     if (!wrapper) return;
-    
-    // 清除破圖標記
     delete wrapper.dataset.isBroken;
-    
-    // 強制加上時間戳重抓 (繞過失敗的快取)
-    const retrySrc = window.withRetryParam(origSrc);
-    
-    const mediaTag = isVideo 
-        ? `<video preload="metadata" controls playsinline class="md-video"><source src="${retrySrc}" type="video/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援影片標籤。</video>`
-        : `<audio preload="metadata" controls class="md-audio"><source src="${retrySrc}" type="audio/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援音樂標籤。</audio>`;
-        
-    // 替換回去
-    btnEl.outerHTML = mediaTag;
+
+    const ds = btnEl.dataset || {};
+    const srcVal = origSrc !== undefined ? origSrc : (ds.retrySrc || '');
+    const isVidVal = isVideo !== undefined ? Boolean(isVideo) : (ds.retryVideo === '1');
+    const extVal = ext !== undefined ? ext : (ds.retryExt || (isVidVal ? 'mp4' : 'mp3'));
+    const retrySrc = window.withRetryParam(srcVal);
+
+    btnEl.outerHTML = window.buildMediaElementHtml({
+        src: retrySrc,
+        ext: extVal,
+        isVideo: isVidVal,
+        poster: ds.retryPoster || '',
+        aspectStyle: ds.retryStyle || '',
+    });
+};
+
+// ✨ 標題列重新整理按鈕（若已進入破圖 fallback 狀態，直接觸發重試避免 null TypeError）
+window.reloadMediaContainer = function(btnEl) {
+    const wrapper = btnEl && btnEl.closest('.media-container-wrapper');
+    if (!wrapper) return;
+    const media = wrapper.querySelector('.md-video, .md-audio');
+    const source = media ? media.querySelector('source') : null;
+    if (media && source) {
+        source.src = window.withRetryParam(source.getAttribute('src') || source.src || '');
+        media.load();
+        return;
+    }
+    const fallback = wrapper.querySelector('.media-error-fallback');
+    if (fallback) window.retryMedia(fallback);
 };
 
 // ==========================================
@@ -1117,23 +1153,18 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
     const hMatch = href.match(/[?&]h=(\d+)/i);
     if (hMatch) customHeight = hMatch[1] + "px";
     
-    const safeAltText = altText ? altText.replace(/'/g, "\\'") : "Document.pdf";
-    
-    // 🔥 修復 1：點擊事件升級！只有在遮罩「真的存在且沒被隱藏」時，才觸發銷毀與紀錄
-    const mobileClickHandler = `
-        event.stopPropagation();
-        const overlay = this.querySelector('.pdf-first-time-overlay');
-        if(overlay && window.getComputedStyle(overlay).display !== 'none' && window.dismissPdfHint) {
-            window.dismissPdfHint();
-        }
-        window.showPdfActionModal('${href}', '${safeAltText}');
-    `;
+    const esc = window.escapeHtml;
+    const safePdfHref = window.isSafeHref(href) ? String(href) : '';
+    const pdfTitle = String(altText || 'Document.pdf');
+    const escHref = esc(safePdfHref);
+    const escTitle = esc(pdfTitle);
+    const escPoster = posterUrl && window.isSafeHref(posterUrl) ? esc(posterUrl) : '';
 
-    const coverStyle = ar ? ` style="aspect-ratio: ${ar}; width: 100%; height: auto;"` : '';
-    const iframeStyle = `height: ${customHeight}; width: 100%; border: none; display: block; background: var(--bg);`;
+    const coverStyle = ar ? ` style="aspect-ratio: ${esc(ar)}; width: 100%; height: auto;"` : '';
+    const iframeStyle = `height: ${esc(customHeight)}; width: 100%; border: none; display: block; background: var(--bg);`;
 
-    const posterHtml = posterUrl 
-        ? `<img src="${posterUrl}" class="pdf-poster-img is-loading" alt="PDF Cover" onload="this.classList.remove('is-loading')" onerror="window.handlePdfPosterError(this)"${coverStyle}>` 
+    const posterHtml = escPoster
+        ? `<img src="${escPoster}" class="pdf-poster-img is-loading" alt="PDF Cover" onload="this.classList.remove('is-loading')" onerror="window.handlePdfPosterError(this)"${coverStyle}>`
         : '';
 
     // 🔥 修復 2：讓 Fallback 錯誤頁面框框也完美繼承算好的長寬比例！
@@ -1168,13 +1199,15 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
     ` : '';
 
     return `
-    <div class="pdf-container" 
-        onclick="if(document.body.classList.contains('is-touch-device')) { ${mobileClickHandler} }">
+    <div class="pdf-container"
+        data-pdf-href="${escHref}"
+        data-pdf-title="${escTitle}"
+        onclick="window.handlePdfContainerClick(this, event)">
         
         <div class="pdf-container-header" onclick="event.stopPropagation();">
             <div class="pdf-container-title">
                 ${GLOBAL_SVGS.docIcon}
-                <span style="transform: translateY(1px);">${altText || 'Document.pdf'}</span>
+                <span style="transform: translateY(1px);">${escTitle}</span>
             </div>
             
             <div style="display: flex; gap: 0.5rem; align-items: center;">
@@ -1182,13 +1215,13 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
                     ${GLOBAL_SVGS.mermaidReload}
                 </button>
                 <div class="action-btn-divider desktop-only"></div>
-                <button class="mermaid-btn desktop-only" data-tooltip="新分頁開啟" onclick="event.stopPropagation(); window.open('${href}', '_blank');">
+                <button class="mermaid-btn desktop-only" data-tooltip="新分頁開啟" onclick="window.openPdfInNewTab(this, event)">
                     ${GLOBAL_SVGS.newTab16}
                 </button>
             </div>
         </div>
         
-        <iframe class="pdf-iframe" src="${href}" style="${iframeStyle}">您的瀏覽器不支援 PDF 嵌入。</iframe>
+        <iframe class="pdf-iframe" src="${escHref}" style="${iframeStyle}">您的瀏覽器不支援 PDF 嵌入。</iframe>
         
         <div class="pdf-mobile-cover">
             ${posterHtml}
@@ -1198,6 +1231,25 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
         </div>
     </div>`;
 }
+
+window.handlePdfContainerClick = function(containerEl, event) {
+    if (!document.body.classList.contains('is-touch-device')) return;
+    if (event) event.stopPropagation();
+    const overlay = containerEl.querySelector('.pdf-first-time-overlay');
+    if (overlay && window.getComputedStyle(overlay).display !== 'none' && window.dismissPdfHint) {
+        window.dismissPdfHint();
+    }
+    const href = containerEl.dataset.pdfHref || '';
+    const title = containerEl.dataset.pdfTitle || 'Document.pdf';
+    if (href && window.isSafeHref(href)) window.showPdfActionModal(href, title);
+};
+
+window.openPdfInNewTab = function(btnEl, event) {
+    if (event) event.stopPropagation();
+    const containerEl = btnEl && btnEl.closest('.pdf-container');
+    const href = containerEl ? (containerEl.dataset.pdfHref || '') : '';
+    if (href && window.isSafeHref(href)) window.open(href, '_blank', 'noopener,noreferrer');
+};
 
 window.showPdfActionModal = function(href, title) {
     // ✨ 判斷是否為 PWA (Standalone) 模式
@@ -1211,7 +1263,7 @@ window.showPdfActionModal = function(href, title) {
     const { overlay, close } = openActionSheet(`
         <div class="pdf-action-sheet">
             <div class="pdf-drag-handle"></div>
-            <div class="pdf-sheet-title">${title}</div>
+            <div class="pdf-sheet-title">${window.escapeHtml(title || 'Document.pdf')}</div>
             <div class="pdf-sheet-subtitle">PDF DOCUMENT</div>
             <div class="pdf-btn-group">
                 <button id="pdf-view-btn" class="pdf-action-btn primary">

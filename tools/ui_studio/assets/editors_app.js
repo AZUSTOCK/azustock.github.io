@@ -387,7 +387,7 @@ function splitSlotBlocks(slotHtml) {
   return Array.from(tpl.content.children).map(el => el.outerHTML);
 }
 function escapeHtml(s) {
-  return typeof window.azuEscapeHtml === 'function' ? window.azuEscapeHtml(s) : String(s || '');
+  return typeof window.azuEscapeHtml === 'function' ? window.azuEscapeHtml(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 function renderSlotPanel() {
   const sel = document.getElementById('slot-select');
@@ -693,13 +693,13 @@ document.getElementById('copy-guide-btn').onclick = async () => {
   if (!cachedGuideMarkdown) return;
   try {
     await navigator.clipboard.writeText(cachedGuideMarkdown);
-    showToast('已複製 USER_GUIDE.md 原文');
+    showToast('已複製說明書 Markdown 原文');
   } catch {
     showToast('無法寫入剪貼簿', true);
   }
 };
 
-// Global Keyboard Shortcuts (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y / Esc)
+// Global Keyboard Shortcuts (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y / Esc; Ctrl+S via azuBindSaveGuard)
 window.addEventListener('keydown', (e) => {
   const guideOpen = document.getElementById('guide-overlay').classList.contains('open');
   if (e.key === 'Escape') {
@@ -827,10 +827,71 @@ document.getElementById('svg-lib-azusvg-btn').onclick = async () => {
   } catch (e) { showToast('初始化失敗：' + e.message, true); }
 })();
 
-document.addEventListener('DOMContentLoaded', () => {
-  const m = window.AZU_SVGS || {};
-  document.querySelectorAll('[data-ui-svg]').forEach((el) => {
-    const raw = m[el.dataset.uiSvg];
-    if (raw) el.innerHTML = raw;
+if (window.azuBindSaveGuard) {
+  window.azuBindSaveGuard({
+    isDirty: () => typeof isDirty === 'function' && isDirty(),
+    isBlocked: () => document.getElementById('guide-overlay').classList.contains('open') || Boolean(document.querySelector('dialog[open], .azu-diff-backdrop')),
+    onSave: () => {
+      if (typeof isDirty === 'function' && !isDirty()) {
+        showToast('目前沒有未寫入的變更');
+        return;
+      }
+      const saveBtn = document.getElementById('save-btn');
+      if (saveBtn && !saveBtn.disabled) saveBtn.click();
+    },
   });
+}
+
+(function initSidebarLayout() {
+  const sidebar = document.getElementById('studio-sidebar');
+  const toggleBtn = document.getElementById('toggle-sidebar-btn');
+  const resizer = document.getElementById('sidebar-resizer');
+  const W_KEY = 'azu_us_sidebar_w';
+  const applyWidth = (px) => {
+    const clamped = Math.max(300, Math.min(680, Math.round(px)));
+    document.documentElement.style.setProperty('--sidebar-w', clamped + 'px');
+    return clamped;
+  };
+  try {
+    const saved = Number(localStorage.getItem(W_KEY));
+    if (saved >= 300 && saved <= 680) applyWidth(saved);
+  } catch {}
+  if (toggleBtn && sidebar) {
+    toggleBtn.addEventListener('click', () => {
+      const collapsed = sidebar.classList.toggle('collapsed');
+      toggleBtn.textContent = collapsed ? '▶ 側欄' : '◀ 側欄';
+      toggleBtn.setAttribute('aria-expanded', String(!collapsed));
+    });
+  }
+  if (resizer && sidebar) {
+    let dragging = false;
+    resizer.addEventListener('mousedown', (e) => {
+      if (sidebar.classList.contains('collapsed')) return;
+      dragging = true;
+      resizer.classList.add('dragging');
+      document.body.classList.add('resizing-sidebar');
+      e.preventDefault();
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const w = applyWidth(e.clientX);
+      try { localStorage.setItem(W_KEY, String(w)); } catch {}
+    });
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      resizer.classList.remove('dragging');
+      document.body.classList.remove('resizing-sidebar');
+    });
+    resizer.addEventListener('dblclick', () => {
+      applyWidth(440);
+      try { localStorage.removeItem(W_KEY); } catch {}
+    });
+  }
+})();
+
+if (window.azuBindThemeBtn) window.azuBindThemeBtn('ui-theme-btn');
+
+document.addEventListener('DOMContentLoaded', () => {
+  if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(document, 'data-ui-svg');
 });

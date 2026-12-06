@@ -103,10 +103,19 @@ class PublicSiteTests(unittest.TestCase):
         site.verify_public_site(stage)
 
     def test_root_and_nested_rules(self):
-        for name in ("README.md", "projects/index.md", "projects/a/b/index.md", "api/meta.json", "api/a/meta.json"):
-            self.assertTrue(site.should_exclude(name))
-        for name in ("projects/README.md", "assets/index.md", "projects/a/meta.json", "api/detail.json"):
-            self.assertFalse(site.should_exclude(name))
+        for name in (
+            "README.md", "projects/index.md", "projects/a/b/index.md",
+            "projects/p/raw.png", "projects/p/sub/photo.JPG", "projects/p/pic.jpeg",
+            "assets/_ori_banner.webp", "assets/banner_ori.png", "assets/banner_ori2.webp",
+            "api/meta.json", "api/a/meta.json", "assets/og_base.png",
+        ):
+            self.assertTrue(site.should_exclude(name), msg=f"Expected excluded: {name}")
+        for name in (
+            "projects/README.md", "projects/p/cover.webp", "projects/p/photo_origin.webp",
+            "assets/index.md", "assets/icon.png", "assets/original.png",
+            "projects/a/meta.json", "api/detail.json",
+        ):
+            self.assertFalse(site.should_exclude(name), msg=f"Expected included: {name}")
 
     def test_stale_files_removed(self):
         self.put("old.txt")

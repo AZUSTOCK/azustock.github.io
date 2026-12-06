@@ -2,12 +2,22 @@
   'use strict';
 
   function escapeHtml(str) {
-    if (typeof global.azuEscapeHtml === 'function') return global.azuEscapeHtml(str);
-    return String(str || '')
+    if (typeof global.azuEsc === 'function') return global.azuEsc(str);
+    return String(str == null ? '' : str)
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function escapeAttrOnce(str) {
+    return String(str == null ? '' : str)
+      .replace(/&(?!(?:amp|lt|gt|quot|#39);)/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
   }
 
   function renderInline(text, opts) {
@@ -18,10 +28,10 @@
       const cleanHref = String(href || '').trim();
       if (opts.enableGuideLinks && /^\.?\/?[\w.-]+\.md$/i.test(cleanHref)) {
         const target = cleanHref.replace(/^\.\//, '');
-        return '<a href="#" data-guide-link="' + escapeHtml(target) + '">' + label + '</a>';
+        return '<a href="#" data-guide-link="' + escapeAttrOnce(target) + '">' + label + '</a>';
       }
       if (/^https?:\/\//i.test(cleanHref)) {
-        return '<a href="' + escapeHtml(cleanHref) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
+        return '<a href="' + escapeAttrOnce(cleanHref) + '" target="_blank" rel="noopener noreferrer">' + label + '</a>';
       }
       return '<span>' + label + '</span>';
     });

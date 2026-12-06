@@ -16,12 +16,12 @@ tools/config/site_config.json ─┤──▶ tools/config/site_config.py (注�
 tools/config/svgs.json ────────┘
 ```
 
-* **開發時編輯**：一律修改 `src/js/*.js`（共 9 支模組檔）。
+* **開發時編輯**：一律修改 `src/js/*.js`（共 10 支模組檔）。
 * **本地測試**：執行建置或合併後，輸出至根目錄 `main.js` 與 `main.min.js`，可直接使用 `index_local.html` 或 `index.html` 測試。
 * **公開發布**：`tools/deployment/prepare_public_site.py` 已將 `src/` 列入排除清單，GitHub Pages 只會發布壓縮後的 `main.min.js`，不暴露未合併原始碼。
 * **`style.css` 維持單檔**：為完整保留 **UI Live Studio** 的即時變數編輯、規則行號反查與快照還原相容性，`style.css` 目前不拆分。
 
-## 2. 九大模組職責對照
+## 2. 模組職責對照
 
 `src/js/` 依載入順序編號，合併結果與原單檔 `main.js` 逐位元組一致：
 
@@ -34,7 +34,8 @@ tools/config/svgs.json ────────┘
 | `05_media_engines.js` | 圖片／影音破圖重試、Lightbox 2.0 大圖預覽、Mermaid 動態載入與 PNG 匯出、PDF 嵌入框架與操作選單、影片網頁全螢幕 |
 | `06_markdown_tabs.js` | `marked` 渲染器、防雷／機密／高光過期／Ruby 注音／多語系／摺疊擴充、中文直書縮排、分頁切換與錨點平滑捲動 |
 | `07_homepage.js` | Header 社群圖示平衡換行、跑馬燈與言の箱（Kotoba）、System Override UI、首頁專案網格與標籤篩選 |
-| `08_routing_modals.js` | SPA 路由、專案目錄頁、文章閱讀器、歷史返回、系統 Markdown 彈窗（Credits／License）、系統日誌與背景靜默更新檢查 |
+| `08_routing_modals.js` | SPA 路由、專案目錄頁、文章閱讀器、歷史返回與 404 彈窗 |
+| `08b_system_modals.js` | 系統 Markdown 彈窗（Credits／License）、系統日誌、重啟畫面、背景靜默更新檢查與 System Memory |
 | `09_bootstrap.js` | 全域快捷鍵（`M`／`T`／`Esc` 等）、`popstate`/`hashchange`、網路離線／復線保護、統一 Resize 節流、`DOMContentLoaded` 啟動入口 |
 
 ## 3. 編輯與設定同步規範

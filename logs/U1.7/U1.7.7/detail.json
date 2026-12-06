@@ -1,0 +1,7 @@
+{
+  "version": "U1.7.7",
+  "status": "FEATURE",
+  "date": "2026-12-05",
+  "description": "共用媒體工具橋接、工具介面與快捷鍵升級、程式碼重構與精簡發版防護",
+  "discord_description": "Shared Media Bridges, Tool UX Upgrades, Codebase Refactor, and Slim CI-Guarded Releases"
+}

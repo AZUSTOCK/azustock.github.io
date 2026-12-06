@@ -24,11 +24,8 @@ python generate_projects.py
 ## 3. 執行自動化單元測試
 
 ```bash
-# Python 單元測試
-python -m unittest discover -s tools/tests
-
-# Node.js 前端與工具測試
-node --test tools/tests/*.cjs
+# Python 單元測試（已自動連帶執行全部 Node.js .cjs 測試）
+python -m unittest discover -s tools/tests -v
 ```
 
 - [ ] Python 單元測試全數通過（含通知模組與公開站點打包相關測試）
@@ -52,6 +49,7 @@ python -m tools.deployment.prepare_public_site
   - `api/**/meta.json`
   - `projects/**/detail.json`
   - `projects/**/index.md`
+  - `projects/**/*.{png,jpg,jpeg}` 與 `*_ori` 原圖
 
 ## 5. 本地預覽打包後的站點
 

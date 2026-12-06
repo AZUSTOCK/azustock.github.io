@@ -101,8 +101,8 @@ function renderStyleBreakdown(el, selector) {
       bodyEl.innerHTML = Object.entries(item.decls).map(([p, v]) => {
         const hex = toHexColor(v);
         const sw = hex ? `<span class="swatch" style="background:${hex}"></span>` : '';
-        const safeV = String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-        return `${p}: ${sw}${safeV};`;
+        const escFn = window.azuEscapeHtml || escapeHtml;
+        return `${escFn(p)}: ${sw}${escFn(v)};`;
       }).join('\n');
       div.querySelector('button').onclick = () => {
         loadRuleIntoEditor({ selector: item.selector, declarations: item.decls });
@@ -351,7 +351,7 @@ function renderBackups() {
 function renderDiffText(el, diffText) {
   if (!diffText) { el.textContent = '無變更'; return; }
   el.innerHTML = diffText.split('\n').map(line => {
-    const safe = line.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const safe = (window.azuEscapeHtml || escapeHtml)(line);
     if (line.startsWith('+') && !line.startsWith('+++')) return `<span class="diff-add">${safe}</span>`;
     if (line.startsWith('-') && !line.startsWith('---')) return `<span class="diff-del">${safe}</span>`;
     if (line.startsWith('@@')) return `<span class="diff-hunk">${safe}</span>`;

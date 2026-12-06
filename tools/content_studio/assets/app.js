@@ -40,7 +40,8 @@ const MAX_HISTORY = 50;
 
 /* ---- Unified Helpers ---- */
 function esc(s) {
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+  if (typeof window.azuEscapeHtml === "function") return window.azuEscapeHtml(s);
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 function svgIcon(key, fallback = "") {
   const raw = window.AZU_SVGS && window.AZU_SVGS[key];
@@ -48,15 +49,16 @@ function svgIcon(key, fallback = "") {
   return fallback;
 }
 function hydrateUserSvgs(root = document) {
-  const map = window.AZU_SVGS || {};
-  root.querySelectorAll("[data-svg]").forEach((el) => {
-    const raw = map[el.dataset.svg];
-    if (typeof raw === "string" && raw.trim().startsWith("<svg")) el.innerHTML = raw;
-  });
+  if (typeof window.azuHydrateSvgs === "function") window.azuHydrateSvgs(root, "data-svg");
 }
 function toast(msg, isErr = false) {
-  const el = $("toast"); el.textContent = msg; el.className = "toast show" + (isErr ? " err" : "");
+  if (typeof window.azuToast === "function") { window.azuToast(msg, isErr, 2800); return; }
+  const el = $("toast"); if (!el) return;
+  el.textContent = msg; el.className = "toast show" + (isErr ? " err" : "");
   clearTimeout(toast._t); toast._t = setTimeout(() => { el.className = "toast"; }, 2800);
+}
+function apiGet(path, cfg = {}) {
+  return window.azuFetchJson(path, { cache: "no-store" }, cfg);
 }
 async function refreshSessionToken() {
   try {
@@ -86,7 +88,25 @@ function saveLocalDraft() {
 function clearLocalDraft(relPath) {
   try { sessionStorage.removeItem(draftStoreKey(relPath || (currentItem && currentItem.rel_path))); } catch {}
 }
-function snapshotStr() { return JSON.stringify({ detail: draftDetail, md: draftMd }); }
+const DETAIL_KEY_ORDER = [
+  "title", "category", "order", "meta", "description", "date", "version",
+  "lang", "min_sys_version", "default_sort", "group", "groups",
+  "link", "hide_link", "cover", "watermark_url", "github",
+  "tags", "pinned", "hidden", "new", "updated", "wip", "archived",
+  "skip_expiration_reminders", "required_key", "lock_mode", "key", "sensitive",
+];
+function canonicalizeDetail(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
+  const out = {};
+  DETAIL_KEY_ORDER.forEach((k) => {
+    if (Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== undefined) out[k] = obj[k];
+  });
+  Object.keys(obj).sort().forEach((k) => {
+    if (!Object.prototype.hasOwnProperty.call(out, k) && obj[k] !== undefined) out[k] = obj[k];
+  });
+  return out;
+}
+function snapshotStr() { return JSON.stringify({ detail: canonicalizeDetail(draftDetail), md: draftMd }); }
 function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
 function resetHistory(clearBatch = false) {
   if (clearBatch) {
@@ -150,7 +170,6 @@ function setDirty(flag) {
     }
   }
   updateStageButtons();
-  setSidebarMode("tree");
   renderTree();
 }
 
@@ -178,31 +197,16 @@ function setSidebarMode(mode) {
   $("tabPaletteBtn").classList.toggle("active-mode", !isTree);
   $("sidebarTreeView").style.display = isTree ? "flex" : "none";
   $("sidebarPaletteView").style.display = isTree ? "none" : "flex";
-  const swBtn = $("switchSidebarModeBtn");
-  if (swBtn) {
-    swBtn.classList.toggle("mode-tree", isTree);
-    swBtn.classList.toggle("mode-palette", !isTree);
-    swBtn.title = isTree ? "目前：文章目錄（點擊切換至積木面板）" : "目前：積木面板（點擊切換至文章目錄）";
-    const ico = swBtn.querySelector(".ico-svg");
-    if (ico) {
-      ico.dataset.svg = isTree ? "folderOpen" : "sysControl";
-      ico.innerHTML = svgIcon(isTree ? "folderOpen" : "sysControl", "");
-    }
-  }
-  $("switchSidebarModeLabel").textContent = isTree ? "文章目錄" : "積木面板";
 }
 function setSidebarCollapsed(flag) {
   sidebarCollapsed = Boolean(flag);
   $("leftSidebar").classList.toggle("collapsed", sidebarCollapsed);
   $("toggleSidebarLabel").textContent = sidebarCollapsed ? "展開側欄" : "收合側欄";
+  $("toggleSidebarBtn").setAttribute("aria-expanded", String(!sidebarCollapsed));
   const ico = $("toggleSidebarBtn").querySelector(".ico-svg");
   if (ico) ico.style.transform = sidebarCollapsed ? "rotate(180deg)" : "";
 }
 $("toggleSidebarBtn").addEventListener("click", () => setSidebarCollapsed(!sidebarCollapsed));
-$("switchSidebarModeBtn").addEventListener("click", () => {
-  if (sidebarCollapsed) setSidebarCollapsed(false);
-  setSidebarMode(sidebarMode === "tree" ? "palette" : "tree");
-});
 $("tabTreeBtn").addEventListener("click", () => setSidebarMode("tree"));
 $("tabPaletteBtn").addEventListener("click", () => setSidebarMode("palette"));
 
@@ -549,7 +553,7 @@ $("treeContainer").addEventListener("dragend", () => {
 
 function _isDraftSameAsDisk(st) {
   if (!st) return true;
-  return JSON.stringify(st.detail || {}) === JSON.stringify(st.origDetail || {}) && st.md === st.origMd;
+  return JSON.stringify(canonicalizeDetail(st.detail)) === JSON.stringify(canonicalizeDetail(st.origDetail)) && st.md === st.origMd;
 }
 
 function _applyOrderToDetail(detailObj, origDetailObj, relPath, newOrder) {
@@ -617,9 +621,7 @@ async function stageNodeOrderChange(relPath, newOrder) {
   }
   let st = stagedDrafts.get(relPath);
   if (!st) {
-    const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
-    if (!res.ok) throw new Error("讀取項目資料失敗");
-    const item = await res.json();
+    const item = await apiGet("/api/item?path=" + encodeURIComponent(relPath), { defaultError: "讀取項目資料失敗" });
     const det = JSON.parse(JSON.stringify(item.detail || {}));
     st = {
       title: det.title || relPath.split("/").pop(),
@@ -1294,14 +1296,12 @@ function populateEditor() {
   if (hasMd) {
     $("mdFileTitle").textContent = `文章積木編輯區（${currentItem.md_name}）`;
     $("f_md").value = draftMd ?? "";
+    if ($("f_md")._csMdHl) $("f_md")._csMdHl.sync();
     setMdMode(mdEditorMode);
     checkDeprecatedSyntax();
   }
 
-  const backups = currentItem.backups || [];
-  $("backupSelect").innerHTML = `<option value="">備份 (${backups.length})</option>` +
-    backups.map((b) => `<option value="${esc(b.name)}">${esc(b.modified)}</option>`).join("");
-  $("restoreBtn").disabled = backups.length === 0;
+  renderBackupSelect(currentItem.backups || []);
 }
 
 function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
@@ -1364,12 +1364,7 @@ window.addEventListener("azu:reconnected", async () => {
 
 async function fetchTree(retry = 1) {
   try {
-    const res = await fetch("/api/tree", { cache: "no-store" });
-    if (!res.ok) {
-      const errBody = await res.json().catch(() => ({}));
-      throw new Error(errBody.error || `載入目錄失敗 (HTTP ${res.status})`);
-    }
-    treeData = await res.json();
+    treeData = await apiGet("/api/tree", { defaultError: "載入目錄失敗" });
     populateMetadataDropdowns();
     renderTree();
   } catch (err) {
@@ -1385,9 +1380,7 @@ async function fetchTree(retry = 1) {
 async function selectItem(relPath, jumpToPalette = false) {
   commitHistory();
   try {
-    const res = await fetch("/api/item?path=" + encodeURIComponent(relPath), { cache: "no-store" });
-    const data = await res.json().catch(() => ({ error: `HTTP ${res.status}` }));
-    if (!res.ok) throw new Error(data.error || "載入失敗");
+    const data = await apiGet("/api/item?path=" + encodeURIComponent(relPath), { defaultError: "載入失敗" });
     applyLoadedItem(data, null, jumpToPalette);
   } catch (err) { toast(err.message, true); }
 }
@@ -2458,8 +2451,7 @@ function renderGuideMarkdown(md) {
 $("helpBtn").addEventListener("click", async () => {
   $("helpModal").classList.add("open");
   try {
-    const r = await fetch("/api/guide", { cache: "no-store" });
-    const d = await r.json();
+    const d = await apiGet("/api/guide", { defaultError: "載入使用說明失敗" });
     $("helpModalTitle").textContent = `Azustock Content Studio 使用說明${d.version ? `（主站版本 ${d.version}）` : ""}`;
     const { html, toc } = renderGuideMarkdown(d.markdown || "");
     $("helpModalBody").innerHTML = html;
@@ -2505,9 +2497,48 @@ $("rebuildBtn").addEventListener("click", async () => {
   finally { $("rebuildBtn").disabled = false; }
 });
 
+$("normalizeAllBtn").addEventListener("click", async () => {
+  const btn = $("normalizeAllBtn");
+  if (isDirty) {
+    if (!confirm("目前有尚未儲存的暫存變更；批次整理只會處理硬碟上的 detail.json，且不會覆蓋你畫面中的未存稿。要繼續預覽嗎？")) return;
+  }
+  btn.disabled = true;
+  toast("正在掃描所有 detail.json...");
+  try {
+    const prev = await apiPost("/api/normalize-all/preview", {});
+    const items = prev.items || [];
+    const errs = prev.errors || [];
+    if (!items.length) {
+      const errNote = errs.length ? `（另有 ${errs.length} 筆 JSON 解析失敗）` : "";
+      toast(`已掃描 ${prev.scanned || 0} 筆，全部已符合標準格式${errNote}`);
+      return;
+    }
+    const reasonMap = (r) => {
+      if (r === "key_order") return "鍵序整理";
+      if (r === "utf8_bom") return "移除 BOM";
+      if (r === "formatting") return "縮排／換行";
+      if (r.startsWith("moved_flags:")) return `移出狀態標籤(${r.slice(12)})`;
+      if (r.startsWith("deduped_flags:")) return `去除重複旗標(${r.slice(14)})`;
+      return r;
+    };
+    const previewLines = items.slice(0, 12).map((it) => `• ${it.rel_path} [${(it.reasons || []).map(reasonMap).join("、")}]`);
+    if (items.length > 12) previewLines.push(`… 其餘 ${items.length - 12} 筆`);
+    const errLine = errs.length ? `\n\n注意：有 ${errs.length} 筆無法解析的 detail.json 將略過。` : "";
+    const msg = `共掃描 ${prev.scanned || 0} 筆，將整理 ${items.length} 筆 detail.json（寫入前皆會自動建立備份）：\n\n${previewLines.join("\n")}${errLine}\n\n確定套用嗎？`;
+    if (!confirm(msg)) return;
+    toast(`正在整理 ${items.length} 筆 detail.json...`);
+    const res = await apiPost("/api/normalize-all/apply", {});
+    if (res.tree) { treeData = res.tree; renderTree(); }
+    if (currentItem && !isDirty) await selectItem(currentItem.rel_path);
+    const errSuffix = (res.errors || []).length ? `（略過 ${res.errors.length} 筆錯誤）` : "";
+    toast(`已完成整理 ${res.updated_count || 0} 筆 detail.json，並已自動備份${errSuffix}`);
+  } catch (err) { toast(err.message, true); }
+  finally { btn.disabled = false; }
+});
+
 $("refreshBtn").addEventListener("click", async () => {
-  await setSidebarMode("tree");
-  fetchTree();
+  setSidebarMode("tree");
+  await fetchTree();
   if (currentItem && !isDirty) await selectItem(currentItem.rel_path);
   toast("已重新整理最新狀態");
 });
@@ -2580,9 +2611,8 @@ async function openStagedOp(opId, jumpToPalette = false) {
   let baseImages = [];
   if (op.op === "duplicate" && op.rel_path) {
     try {
-      const res = await fetch("/api/item?path=" + encodeURIComponent(op.rel_path), { cache: "no-store" });
-      if (res.ok) {
-        const src = await res.json();
+      const src = await apiGet("/api/item?path=" + encodeURIComponent(op.rel_path)).catch(() => null);
+      if (src) {
         baseDetail = { ...(src.detail || {}), title: op.title };
         delete baseDetail.order; // 預設跟隨新資料夾前綴，不寫入 detail.json
         if (op.kind === "article") baseDetail.date = new Date().toISOString().slice(0, 10);
@@ -2610,4 +2640,164 @@ async function openStagedOp(opId, jumpToPalette = false) {
     backups: [],
     is_staged_op: true,
   }, null, jumpToPalette);
+}
+
+/* ---- Content Studio Raw Markdown Syntax Highlighter + IDE Shortcuts ---- */
+function attachContentStudioMdHighlighter() {
+  const ta = $("f_md");
+  if (!ta || ta._csMdHl) return;
+  const wrap = document.createElement("div");
+  wrap.className = "cs-md-hl-wrap";
+  const backdrop = document.createElement("pre");
+  backdrop.className = "cs-md-hl-backdrop";
+  backdrop.setAttribute("aria-hidden", "true");
+  ta.parentNode.insertBefore(wrap, ta);
+  wrap.appendChild(backdrop);
+  wrap.appendChild(ta);
+  ta.classList.add("cs-md-hl-ta");
+
+  const escH = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const hlInline = (line) => {
+    let h = escH(line);
+    h = h.replace(/`([^`\n]+)`/g, '<span class="cs-syn-code">`$1`</span>');
+    h = h.replace(/(!?\[[^\]]*\]\([^)]+\))/g, '<span class="cs-syn-link">$1</span>');
+    h = h.replace(/(\*\*[^*\n]+\*\*)/g, '<span class="cs-syn-bold">$1</span>');
+    h = h.replace(/(\?\?[^?\n]+\?\?|!![^!\n]+!!)/g, '<span class="cs-syn-secret">$1</span>');
+    h = h.replace(/(\|\|[^|\n]+\|\||\^\^[^\^\n]+\^\^)/g, '<span class="cs-syn-spoiler">$1</span>');
+    h = h.replace(/(&lt;\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^&]*?)?\/?&gt;)/g, '<span class="cs-syn-html">$1</span>');
+    return h;
+  };
+  const hlMd = (text) => {
+    const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+    let inFence = false;
+    return lines.map((line) => {
+      if (/^\s*```/.test(line)) { inFence = !inFence; return `<span class="cs-syn-code">${escH(line)}</span>`; }
+      if (inFence) return `<span class="cs-syn-code">${escH(line)}</span>`;
+      if (/^#\s+/.test(line)) return `<span class="cs-syn-h1">${hlInline(line)}</span>`;
+      if (/^#{2,6}\s+/.test(line)) return `<span class="cs-syn-h2">${hlInline(line)}</span>`;
+      const lm = line.match(/^(\s*(?:\d+\.|[-*+])\s+)(.*)$/);
+      if (lm) return `<span class="cs-syn-list">${escH(lm[1])}</span>${hlInline(lm[2])}`;
+      return hlInline(line);
+    }).join("\n") + "\n";
+  };
+  const syncStyle = () => {
+    const cs = getComputedStyle(ta);
+    backdrop.style.padding = cs.padding;
+    backdrop.style.fontSize = cs.fontSize;
+    backdrop.style.lineHeight = cs.lineHeight;
+  };
+  const syncScroll = () => { backdrop.scrollTop = ta.scrollTop; backdrop.scrollLeft = ta.scrollLeft; };
+  const sync = () => { syncStyle(); backdrop.innerHTML = hlMd(ta.value); syncScroll(); };
+
+  ta.addEventListener("input", sync);
+  ta.addEventListener("scroll", syncScroll);
+  ta.addEventListener("keydown", (e) => {
+    const s = ta.selectionStart, en = ta.selectionEnd, val = ta.value;
+    if (e.key === "Tab") {
+      e.preventDefault();
+      if (e.shiftKey) {
+        const ls = val.lastIndexOf("\n", s - 1) + 1;
+        if (val.slice(ls, ls + 2) === "  ") {
+          ta.value = val.slice(0, ls) + val.slice(ls + 2);
+          ta.selectionStart = Math.max(ls, s - 2); ta.selectionEnd = Math.max(ls, en - 2);
+          ta.dispatchEvent(new Event("input", { bubbles: true }));
+        }
+      } else {
+        ta.value = val.slice(0, s) + "  " + val.slice(en);
+        ta.selectionStart = ta.selectionEnd = s + 2;
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+      return;
+    }
+    if (e.key === "Enter" && !e.shiftKey && !e.ctrlKey && !e.metaKey && s === en) {
+      const ls = val.lastIndexOf("\n", s - 1) + 1;
+      const cur = val.slice(ls, s);
+      const om = cur.match(/^(\s*)(\d+)\.\s+(.*)$/);
+      const bm = !om ? cur.match(/^(\s*[-*+]\s+)(.*)$/) : null;
+      if (om || bm) {
+        e.preventDefault();
+        const body = om ? om[3] : bm[2];
+        if (!body.trim()) {
+          ta.value = val.slice(0, ls) + val.slice(en);
+          ta.selectionStart = ta.selectionEnd = ls;
+        } else {
+          const pre = om ? `${om[1]}${Number(om[2]) + 1}. ` : bm[1];
+          ta.value = val.slice(0, s) + "\n" + pre + val.slice(en);
+          ta.selectionStart = ta.selectionEnd = s + 1 + pre.length;
+        }
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+        return;
+      }
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "b" || e.key === "B")) {
+      e.preventDefault();
+      const sel = val.slice(s, en) || "粗體";
+      ta.value = val.slice(0, s) + "**" + sel + "**" + val.slice(en);
+      ta.selectionStart = s + 2; ta.selectionEnd = s + 2 + sel.length;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    if ((e.ctrlKey || e.metaKey) && (e.key === "k" || e.key === "K")) {
+      e.preventDefault();
+      const ltxt = val.slice(s, en) || "連結文字";
+      ta.value = val.slice(0, s) + "[" + ltxt + "](https://)" + val.slice(en);
+      ta.selectionStart = s + ltxt.length + 3; ta.selectionEnd = s + ltxt.length + 11;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+      return;
+    }
+    if (e.key === "`" && s !== en && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault();
+      const sel = val.slice(s, en);
+      ta.value = val.slice(0, s) + "`" + sel + "`" + val.slice(en);
+      ta.selectionStart = s + 1; ta.selectionEnd = en + 1;
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  const setVisible = (vis) => {
+    wrap.style.display = vis ? "block" : "none";
+    ta.style.display = vis ? "block" : "none";
+    if (vis) sync();
+  };
+  ta._csMdHl = { wrap, sync, setVisible };
+  setVisible(ta.style.display !== "none");
+}
+attachContentStudioMdHighlighter();
+
+function renderBackupSelect(backups) {
+  const bks = Array.isArray(backups) ? backups : [];
+  $("backupSelect").innerHTML = `<option value="">備份 (${bks.length})</option>` +
+    bks.map((b) => `<option value="${esc(b.name)}">${esc(b.modified)}</option>`).join("");
+  $("restoreBtn").disabled = bks.length === 0;
+  if ($("delBackupBtn")) $("delBackupBtn").disabled = bks.length === 0;
+}
+
+if (window.azuBindThemeBtn) window.azuBindThemeBtn("uiThemeBtn");
+if (window.azuBindSaveGuard) {
+  window.azuBindSaveGuard({
+    isDirty: () => isDirty || stagedDrafts.size > 0 || stagedOps.size > 0,
+    isBlocked: () => Boolean(($("confirmModal") && $("confirmModal").classList.contains("open")) || document.querySelector(".azu-diff-backdrop")),
+    onSave: () => {
+      const sb = $("saveBtn");
+      if (sb && !sb.disabled) sb.click();
+      else toast("目前沒有未寫入的暫存變更");
+    },
+  });
+}
+
+if ($("delBackupBtn")) {
+  $("delBackupBtn").addEventListener("click", async () => {
+    const name = $("backupSelect").value;
+    if (!currentItem || !name) { toast("請先從下拉選單選擇要移除的備份", true); return; }
+    const isWin = /Win/i.test(navigator.platform || navigator.userAgent || "");
+    const cfm = isWin
+      ? `警告：確定要移除備份「${name}」嗎？\n（將移至 Windows 資源回收筒，可從回收筒還原）`
+      : `警告：即將永久刪除備份「${name}」（不會進入資源回收筒且無法復原）！\n確定要刪除嗎？`;
+    if (!window.confirm(cfm)) return;
+    try {
+      const data = await apiPost("/api/delete-backup", { rel_path: currentItem.rel_path, backup_name: name, use_trash: isWin });
+      currentItem.backups = data.item.backups || [];
+      renderBackupSelect(currentItem.backups);
+      toast(data.trashed ? "已將該筆備份移至 Windows 資源回收筒" : "已永久刪除該筆備份");
+    } catch (err) { toast(err.message, true); }
+  });
 }

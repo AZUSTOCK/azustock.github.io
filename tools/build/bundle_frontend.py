@@ -5,13 +5,21 @@ from pathlib import Path
 from tools.common.build_cache import atomic_write
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
+from tools.common.version_bridge import load_azu_workflows_tool
 
 JS_SRC_REL = Path('src') / 'js'
 JS_CONFIG_MODULE = '01_config.js'
 
 
+def _wf_bf():
+    return load_azu_workflows_tool(ROOT_DIR, 'bundle_frontend')
+
+
 def list_js_modules(root=ROOT_DIR) -> list[Path]:
-    """依檔名順序回傳 src/js/*.js 模組清單；若目錄不存在則回傳空陣列。"""
+    """依檔名順序回傳 src/js/*.js 模組清單；優先委派 azu-workflows（CI 無相鄰 repo 時降級）。"""
+    wf = _wf_bf()
+    if wf is not None and hasattr(wf, 'list_js_modules'):
+        return wf.list_js_modules(root, src_rel=JS_SRC_REL)
     src_dir = Path(root) / JS_SRC_REL
     if not src_dir.is_dir():
         return []
@@ -20,20 +28,28 @@ def list_js_modules(root=ROOT_DIR) -> list[Path]:
 
 def has_js_modules(root=ROOT_DIR) -> bool:
     """檢查專案是否啟用 src/js/ 多檔開發結構（需包含 01_config.js）。"""
+    wf = _wf_bf()
+    if wf is not None and hasattr(wf, 'has_js_modules'):
+        return wf.has_js_modules(root, src_rel=JS_SRC_REL, marker=JS_CONFIG_MODULE)
     return (Path(root) / JS_SRC_REL / JS_CONFIG_MODULE).is_file()
 
 
 def assemble_js(root=ROOT_DIR, *, overrides: dict | None = None) -> str:
-    """依序合併 src/js/*.js 內容；可透過 overrides 傳入尚未寫檔的模組文字。"""
+    """依序合併 src/js/*.js 內容；優先委派 azu-workflows（不插入額外標題註解）。"""
+    wf = _wf_bf()
+    if wf is not None and hasattr(wf, 'assemble_js'):
+        try:
+            return wf.assemble_js(root, src_rel=JS_SRC_REL, overrides=overrides, add_headers=False)
+        except TypeError:
+            pass
     modules = list_js_modules(root)
     if not modules:
         raise FileNotFoundError(f'找不到前端模組目錄或檔案：{Path(root) / JS_SRC_REL}')
     overrides = overrides or {}
-    chunks = []
-    for path in modules:
-        text = overrides[path.name] if path.name in overrides else path.read_text(encoding='utf-8')
-        chunks.append(text)
-    return ''.join(chunks)
+    return ''.join(
+        overrides[p.name] if p.name in overrides else p.read_text(encoding='utf-8')
+        for p in modules
+    )
 
 
 def bundle_js(root=ROOT_DIR, *, check: bool = False, hash_memo=None) -> bool:

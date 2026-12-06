@@ -1,0 +1,32 @@
+{
+  "schema": 2,
+  "source": "AZUSTOCK/azu-workflows",
+  "mode": "hybrid",
+  "base_version": "U0.0.2",
+  "target_dir": "tools/common",
+  "bridge_path": "tools/common/version_bridge.py",
+  "preserve_bridge": false,
+  "modules": [
+    "atomic_io",
+    "json_utils",
+    "diff_ui",
+    "markdown_ui"
+  ],
+  "packs": [
+    "core",
+    "markdown_ui"
+  ],
+  "path_map": {
+    "atomic_io.py": "tools/common/atomic_io.py",
+    "json_utils.py": "tools/common/json_utils.py",
+    "diff_ui.js": "tools/common/diff_ui.js",
+    "markdown.js": "tools/common/assets/markdown.js"
+  },
+  "files": {
+    "version_bridge.py": "22e7c28af343",
+    "atomic_io.py": "c510bb667eb9",
+    "json_utils.py": "1617db08e631",
+    "diff_ui.js": "946943df83f2",
+    "markdown.js": "d959efc6e54a"
+  }
+}

@@ -10,6 +10,8 @@
 """
 
 import bisect
+from tools.common.markdown_code import mask_fenced_code_chars
+from tools.common.paths import SKIP_SCAN_DIRS
 import json
 import os
 import re
@@ -180,20 +182,7 @@ def mask_markdown_code(text):
             if chars[i] not in '\r\n':
                 chars[i] = ' '
 
-    fence = None
-    fence_re = re.compile(r'^[ \t]*(?:>[ \t]*)*(?:(?:[-+*]|\d+[.)])[ \t]+)?(`{3,}|~{3,})([^\n]*)$')
-    offset = 0
-    for line in text.splitlines(keepends=True):
-        body = line.rstrip('\r\n')
-        match = fence_re.match(body)
-        if fence:
-            hide(offset, offset + len(line))
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= fence[1] and not match.group(2).strip():
-                fence = None
-        elif match:
-            fence = (match.group(1)[0], len(match.group(1)))
-            hide(offset, offset + len(line))
-        offset += len(line)
+    mask_fenced_code_chars(text, chars, allow_list_prefix=True)
 
     masked = ''.join(chars)
     html_code = re.compile(r'<!--[\s\S]*?(?:-->|$)|<(pre|script|style)\b[^>]*>[\s\S]*?(?:</\1\s*>|$)', re.IGNORECASE)
@@ -566,22 +555,28 @@ def plan_key_rename(old_key, new_key, file_filter=''):
         raise FileNotFoundError('找不到專案目錄：' + str(root.resolve()))
     pattern = re.compile(r'(?<![A-Za-z0-9_])' + re.escape(old_key) + r'(?![A-Za-z0-9_])')
     plans = []
-    for path in sorted(root.rglob('*')):
-        if not path.is_file() or path.is_symlink() or not (path.suffix.lower() == '.md' or path.name == 'detail.json'):
-            continue
-        if file_filter and file_filter.casefold() not in str(path).casefold():
-            continue
-        original = path.read_bytes()
-        text = original.decode('utf-8-sig')
-        modified, count = pattern.subn(lambda match: new_key, text)
-        if not count:
-            continue
-        if path.name == 'detail.json':
-            json.loads(modified)
-        change = dict(line=text.count('\n', 0, pattern.search(text).start()) + 1,
-                      column=1, before=old_key, after=f'{new_key}（{count} 處）')
-        item = dict(path=path, before=original, title=path.name, target_id='', kind='text')
-        plans.append(make_plan(item, modified, change))
+    skip_dirs = SKIP_SCAN_DIRS
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs and not d.startswith('.'))
+        for fname in sorted(filenames):
+            if not (fname.lower().endswith('.md') or fname == 'detail.json'):
+                continue
+            path = Path(dirpath) / fname
+            if path.is_symlink():
+                continue
+            if file_filter and file_filter.casefold() not in str(path).casefold():
+                continue
+            original = path.read_bytes()
+            text = original.decode('utf-8-sig')
+            modified, count = pattern.subn(lambda match: new_key, text)
+            if not count:
+                continue
+            if fname == 'detail.json':
+                json.loads(modified)
+            change = dict(line=text.count('\n', 0, pattern.search(text).start()) + 1,
+                          column=1, before=old_key, after=f'{new_key}（{count} 處）')
+            item = dict(path=path, before=original, title=path.name, target_id='', kind='text')
+            plans.append(make_plan(item, modified, change))
     return plans
 
 

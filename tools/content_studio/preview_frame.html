@@ -165,7 +165,11 @@
     if (_lastMsg) renderPreviewMsg(_lastMsg);
   }).catch(() => {});
 
-  function esc(s) { return window.escapeHtml ? window.escapeHtml(s) : String(s ?? ''); }
+  function esc(s) {
+    if (typeof window.escapeHtml === 'function') return window.escapeHtml(s);
+    if (typeof window.azuEscapeHtml === 'function') return window.azuEscapeHtml(s);
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
   function showHud(text) {
     if (!text) return;
     const el = document.getElementById('pv-hud');

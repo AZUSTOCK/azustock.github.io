@@ -5,8 +5,58 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AZUSTOCK Site Config 設定編輯器</title>
 <style>
-:root{color-scheme:light;--bg:#f1f3ed;--paper:#fffefa;--ink:#26352c;--muted:#748076;--line:#dce3d6;--accent:#30694e;--accent-hover:#24523b;--accent-ink:#ffffff;--soft:#e7efdf;--soft-border:#90aa8a;--surface-alt:#f1f4ec;--surface-code:#f7f8f3;--focus-ring:#9fb895;--warn:#a56a37;--danger:#ab4c45;--danger-border:#d5aaa1;--alert-bg:#fff5e5;--alert-border:#dcc7ad;--alert-ink:#865a30;--ok-bg:#e8f5ee;--ok-border:#9fd0b4;--ok-ink:#1e5638;--backdrop:#17261ec4}
-:root[data-theme='dark']{color-scheme:dark;--bg:#020617;--paper:#0b1220;--ink:#e5e7eb;--muted:#9ca3af;--line:rgba(255,255,255,.14);--accent:#38bdf8;--accent-hover:#f5d547;--accent-ink:#020617;--soft:rgba(34,211,238,.14);--soft-border:rgba(56,189,248,.45);--surface-alt:rgba(23,35,59,.65);--surface-code:#070d19;--focus-ring:rgba(56,189,248,.55);--warn:#f5d547;--danger:#ef4444;--danger-border:rgba(239,68,68,.45);--alert-bg:rgba(245,213,71,.12);--alert-border:rgba(245,213,71,.35);--alert-ink:#fde68a;--ok-bg:rgba(16,185,129,.14);--ok-border:rgba(16,185,129,.4);--ok-ink:#6ee7b7;--backdrop:rgba(2,6,23,.78)}
+:root {
+  color-scheme: light;
+  --bg: #f1f3ed;
+  --paper: #fffefa;
+  --ink: #26352c;
+  --muted: #748076;
+  --line: #dce3d6;
+  --accent: #30694e;
+  --accent-hover: #24523b;
+  --accent-ink: #ffffff;
+  --soft: #e7efdf;
+  --soft-border: #90aa8a;
+  --surface-alt: #f1f4ec;
+  --surface-code: #f7f8f3;
+  --focus-ring: #9fb895;
+  --warn: #a56a37;
+  --danger: #ab4c45;
+  --danger-border: #d5aaa1;
+  --alert-bg: #fff5e5;
+  --alert-border: #dcc7ad;
+  --alert-ink: #865a30;
+  --ok-bg: #e8f5ee;
+  --ok-border: #9fd0b4;
+  --ok-ink: #1e5638;
+  --backdrop: #17261ec4;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #020617;
+  --paper: #0b1220;
+  --ink: #e5e7eb;
+  --muted: #9ca3af;
+  --line: rgba(255,255,255,.14);
+  --accent: #38bdf8;
+  --accent-hover: #f5d547;
+  --accent-ink: #020617;
+  --soft: rgba(34,211,238,.14);
+  --soft-border: rgba(56,189,248,.45);
+  --surface-alt: rgba(23,35,59,.65);
+  --surface-code: #070d19;
+  --focus-ring: rgba(56,189,248,.55);
+  --warn: #f5d547;
+  --danger: #ef4444;
+  --danger-border: rgba(239,68,68,.45);
+  --alert-bg: rgba(245,213,71,.12);
+  --alert-border: rgba(245,213,71,.35);
+  --alert-ink: #fde68a;
+  --ok-bg: rgba(16,185,129,.14);
+  --ok-border: rgba(16,185,129,.4);
+  --ok-ink: #6ee7b7;
+  --backdrop: rgba(2,6,23,.78);
+}
 *{box-sizing:border-box}
 html{height:100%;overflow:hidden}
 body{height:100vh;height:100dvh;overflow:hidden;margin:0;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,'Microsoft JhengHei',sans-serif;transition:background-color .25s ease,color .25s ease}
@@ -92,7 +142,7 @@ h2,h3,p{margin:0}
     <button id="btn-reload" type="button">↻ 重新讀取</button>
     <button id="btn-backups" type="button">備份還原</button>
     <button id="btn-inject" type="button">僅執行注入</button>
-    <button id="btn-preview" class="primary" type="button">驗證並預覽變更 →</button>
+    <button id="btn-preview" class="primary" type="button" title="驗證並預覽變更 (Ctrl+S)">驗證並預覽變更 →</button>
   </div>
 </header>
 <div id="banner" class="banner" hidden></div>
@@ -147,7 +197,6 @@ h2,h3,p{margin:0}
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const THEME_KEY = 'azustock_config_editor_theme';
 const state = {
   tab: 'general',
   token: '',
@@ -163,40 +212,8 @@ const state = {
 
 const KNOWN_SOCIAL_ICONS = ['socialGithub','socialYoutube','socialPiapro','socialPixiv','socialX','socialDiscord','socialNiconico','socialShare','linkLg'];
 
-function applyTheme(mode) {
-  const m = mode === 'dark' ? 'dark' : 'light';
-  document.documentElement.setAttribute('data-theme', m);
-  try { localStorage.setItem(THEME_KEY, m); } catch {}
-  $('theme-toggle').textContent = m === 'dark' ? '☀ 淺色' : '☾ 深色';
-}
-(() => {
-  let saved = '';
-  try { saved = localStorage.getItem(THEME_KEY) || ''; } catch {}
-  const init = (saved === 'dark' || saved === 'light') ? saved : (window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-  applyTheme(init);
-})();
-
 function showBanner(msg, type = 'ok') {
-    (function showFloatingToast(m, t) {
-      if (!m) return;
-      var isErr = (t === 'err' || t === 'error');
-      if (window.azuToast) { window.azuToast(m, isErr); return; }
-      var el = document.getElementById('azu-sce-toast');
-      if (!el) {
-        el = document.createElement('div');
-        el.id = 'azu-sce-toast';
-        el.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:2147483000;max-width:420px;padding:10px 16px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 10px 28px rgba(0,0,0,.45);pointer-events:none;opacity:0;transform:translateY(10px);transition:opacity .2s ease,transform .2s ease;';
-        document.body.appendChild(el);
-      }
-      el.textContent = String(m);
-      el.style.background = isErr ? 'rgba(127,29,29,.96)' : 'rgba(15,23,42,.96)';
-      el.style.border = isErr ? '1px solid rgba(248,113,113,.65)' : '1px solid rgba(56,189,248,.55)';
-      el.style.color = isErr ? '#fecaca' : '#e0f2fe';
-      el.style.opacity = '1';
-      el.style.transform = 'translateY(0)';
-      clearTimeout(el._t);
-      el._t = setTimeout(function(){ el.style.opacity = '0'; el.style.transform = 'translateY(10px)'; }, isErr ? 4200 : 2800);
-    })(msg, type);
+  if (msg && window.azuToast) window.azuToast(msg, type === 'err' || type === 'error');
   const b = $('banner');
   if (!msg) { b.hidden = true; return; }
   b.className = 'banner ' + type;
@@ -204,11 +221,15 @@ function showBanner(msg, type = 'ok') {
   b.hidden = false;
 }
 
+function isConfigDirty() {
+  if (!state.config) return false;
+  return JSON.stringify(state.config, null, 2) !== state.originalJson;
+}
+
 function updateDirty() {
   const el = $('dirty-status');
   if (!state.config) return;
-  const cur = JSON.stringify(state.config, null, 2);
-  const dirty = cur !== state.originalJson;
+  const dirty = isConfigDirty();
   el.textContent = dirty ? '● 尚有未儲存變更' : '已與磁碟同步';
   el.classList.toggle('dirty', dirty);
   $('cnt-social').textContent = String((state.config.social_links || []).length);
@@ -218,19 +239,8 @@ function updateDirty() {
   $('cnt-resources').textContent = String(Object.keys(state.config.resources || {}).length);
 }
 
-async function api(url, opts = {}) {
-  const res = await fetch(url, opts);
-  const data = await res.json().catch(() => ({ error: '無法解析伺服器回應' }));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
-}
-function post(url, body) {
-  return api(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Config-Token': state.token },
-    body: JSON.stringify(body)
-  });
-}
+function api(url, opts = {}) { return window.azuFetchJson(url, opts, { parseError: '無法解析伺服器回應' }); }
+function post(url, body) { return window.azuPostJson(url, body, { tokenHeader: 'X-Config-Token', token: state.token, parseError: '無法解析伺服器回應' }); }
 
 async function loadConfig() {
   showBanner('');
@@ -613,6 +623,9 @@ function renderThemes(root) {
     h('div', { class: 'sec-head', style: 'flex-wrap:wrap;gap:8px;' },
       h('h2', {}, `主題色盤（${themeNames.length} 套主題）`),
       h('div', { style: 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;' }, primarySel, compareSel, addThemeBtn, delThemeBtn, diffLabel, diffSummary, search)
+    ),
+    h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:12px;line-height:1.5;' },
+      '分工提示：此頁適合多主題色票表格比對與批次修改；若需即時預覽主站畫面、檢查對比度或調整元件樣式，建議改用 UI Live Studio。'
     ),
     h('div', { class: 'card', style: 'padding:0;overflow:auto' },
       h('table', { class: 'theme-table' }, h('thead', {}, theadRow), tbody)
@@ -1070,15 +1083,7 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
 document.querySelectorAll('[data-close]').forEach(btn => {
   btn.addEventListener('click', () => $(btn.dataset.close).close());
 });
-$('theme-toggle').addEventListener('click', () => {
-  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
-  const next = cur === 'dark' ? 'light' : 'dark';
-  applyTheme(next);
-  if (window.azuToolsTheme) window.azuToolsTheme.set(next);
-});
-window.addEventListener('azu:theme-change', (e) => {
-  if (e.detail && typeof applyTheme === 'function') applyTheme(e.detail);
-});
+if (window.azuBindThemeBtn) window.azuBindThemeBtn('theme-toggle');
 $('btn-reload').addEventListener('click', loadConfig);
 $('btn-backups').addEventListener('click', openBackups);
 $('btn-preview').addEventListener('click', openPreview);
@@ -1091,6 +1096,14 @@ $('btn-inject').addEventListener('click', async () => {
     showBanner('注入失敗：' + e.message, 'err');
   }
 });
+
+if (window.azuBindSaveGuard) {
+  window.azuBindSaveGuard({
+    isDirty: isConfigDirty,
+    isBlocked: () => Boolean($('preview-dialog')?.open || $('backups-dialog')?.open || document.querySelector('.azu-diff-backdrop')),
+    onSave: openPreview,
+  });
+}
 
 loadConfig();
 </script>

@@ -2,6 +2,7 @@
 import argparse
 import atexit
 from http.server import ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 import re
@@ -12,7 +13,6 @@ import sys
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
-import webbrowser
 
 HERE = Path(__file__).resolve().parent
 if not __package__:
@@ -20,100 +20,53 @@ if not __package__:
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
-from tools.common.web_server import CLI_TASK_WATCH_PATHS, LocalToolHandler, attach_auto_close, get_cached_tool_version, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version
+from tools.common.version_bridge import find_azu_workflows_root
+from tools.common.web_server import CLI_TASK_WATCH_PATHS, LocalToolHandler, get_cached_tool_version, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version, serve_local_http
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
+WORKFLOWS_BRIDGE_TOOLS = frozenset({'text_inspector', 'image_tool', 'webp_converter'})
 
-WEB_TOOLS = [
-    {
-        'id': 'ui_studio',
-        'num': '1',
-        'name': 'UI Live Studio',
-        'desc': '多主題調色、Motion 貝茲曲線、視覺滑桿、圖示庫（svgs.json）、靜態 UI 積木與 Ctrl+Z 復原',
-        'module': 'tools.ui_studio.ui_studio',
-        'base_args': [],
-        'supports_port_and_no_open': True,
-        'tag': '視覺調校',
-    },
-    {
-        'id': 'config_editor',
-        'num': '2',
-        'name': 'Site Config & Debug Console',
-        'desc': '編輯 site_config.json、社群連結、狀態色票、敏感模板，以及 7 項本機除錯開關',
-        'module': 'tools.config.site_config_editor',
-        'base_args': [],
-        'supports_port_and_no_open': True,
-        'tag': '核心設定',
-    },
-    {
-        'id': 'tracker',
-        'num': '3',
-        'name': 'Tracker 管理系統',
-        'desc': '管理金鑰、版號、敏感標記、狀態標籤、隱藏與置頂狀態',
-        'module': 'tools.tracker.tracker',
-        'base_args': ['--web'],
-        'supports_port_and_no_open': True,
-        'fallback_port': 8766,
-        'tag': '內容追蹤',
-    },
-    {
-        'id': 'check_exif',
-        'num': '4',
-        'name': 'EXIF Inspector',
-        'desc': '檢查與驗證專案圖片的 EXIF 與版權保護資訊',
-        'module': 'tools.check_exif.check_exif',
-        'base_args': ['--web'],
-        'supports_port_and_no_open': True,
-        'tag': '媒體檢查',
-    },
-    {
-        'id': 'content_studio',
-        'num': '5',
-        'name': 'Content Studio',
-        'desc': '文章與專案視覺化管理、封面縮圖挑選、Key/Tag 整合、真實 style.css 預覽與差異確認存檔',
-        'module': 'tools.content_studio.content_studio',
-        'base_args': [],
-        'supports_port_and_no_open': True,
-        'tag': '圖文管理',
-    },
-    {
-        'id': 'text_inspector',
-        'num': '6',
-        'name': 'Text & Encoding Inspector',
-        'desc': '掃描主站 Markdown／JSON／程式碼的 NUL 位元組、UTF-16 混碼、亂碼與 BOM，支援備份後安全修復',
-        'module': 'tools.text_inspector',
-        'base_args': [],
-        'supports_port_and_no_open': True,
-        'tag': '編碼檢查',
-    },
-]
+def _load_hub_definitions() -> tuple[list[dict], dict[str, dict]]:
+    """從 tools/hub_config.json 載入工具與指令清單（單一設定源，避免重複維護）。"""
+    cfg_path = HERE / 'hub_config.json'
+    if not cfg_path.is_file():
+        return [], {}
+    try:
+        data = json.loads(cfg_path.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        return [], {}
+    tools: list[dict] = []
+    for idx, t in enumerate(data.get('tools') or [], start=1):
+        if not isinstance(t, dict) or not t.get('id') or not t.get('module'):
+            continue
+        item = {
+            'id': str(t['id']),
+            'num': str(t.get('num') or idx),
+            'name': str(t.get('name') or t['id']),
+            'desc': str(t.get('desc') or ''),
+            'module': str(t['module']),
+            'base_args': list(t.get('base_args') or []),
+            'supports_port_and_no_open': True,
+            'tag': str(t.get('tag') or ''),
+        }
+        if t.get('port'):
+            item['fallback_port'] = int(t['port'])
+        tools.append(item)
+    tasks: dict[str, dict] = {}
+    for idx, task in enumerate(data.get('tasks') or [], start=len(tools) + 1):
+        if not isinstance(task, dict) or not task.get('id'):
+            continue
+        raw_cmd = list(task.get('cmd') or [])
+        tasks[str(task['id'])] = {
+            'num': str(task.get('num') or idx),
+            'name': str(task.get('name') or task['id']),
+            'desc': str(task.get('desc') or ''),
+            'cmd': [sys.executable, *raw_cmd] if raw_cmd else [sys.executable],
+        }
+    return tools, tasks
 
-CLI_TASKS = {
-    'site_config': {
-        'num': '7',
-        'name': '同步設定與圖示注入',
-        'desc': '驗證 site_config.json / svgs.json 並同步注入 main.js、style.css、index_local.html 與 .min',
-        'cmd': [sys.executable, '-u', '-m', 'tools.config.site_config'],
-    },
-    'build': {
-        'num': '8',
-        'name': '執行全站建置（略過 GitHub API）',
-        'desc': '執行 generate_projects.py --skip-github（離線快速建置與壓縮）',
-        'cmd': [sys.executable, '-u', 'generate_projects.py', '--skip-github'],
-    },
-    'test': {
-        'num': '9',
-        'name': '執行 Python 單元測試',
-        'desc': '執行 tools/tests 單元測試並以 cout / azucout 輸出分模組統計報表',
-        'cmd': [sys.executable, '-u', '-m', 'tools.tests.run_tests'],
-    },
-    'prepare': {
-        'num': '10',
-        'name': '公開站點驗證（不產出暫存目錄）',
-        'desc': '執行 tools.deployment.prepare_public_site --no-stage 驗證發布完整性與排除規則（不建立 .gh-pages-temp）',
-        'cmd': [sys.executable, '-u', '-m', 'tools.deployment.prepare_public_site', '--no-stage'],
-    },
-}
+
+WEB_TOOLS, CLI_TASKS = _load_hub_definitions()
 
 CLI_SHORTCUTS = {
     'ui': 'ui_studio',
@@ -245,6 +198,7 @@ class LauncherManager:
         return out
 
     def get_status(self, *, include_versions: bool = False) -> dict:
+        workflows_ok = find_azu_workflows_root(self.root) is not None
         with self.lock:
             tools_out = []
             for t in WEB_TOOLS:
@@ -252,6 +206,7 @@ class LauncherManager:
                 running = self._is_alive(tid)
                 url = self.procs[tid]['url'] if running else ''
                 vinfo = resolve_tool_version(tid, self.root) if include_versions else get_cached_tool_version(tid, self.root)
+                req_wf = tid in WORKFLOWS_BRIDGE_TOOLS
                 tools_out.append({
                     'id': tid,
                     'num': t['num'],
@@ -259,6 +214,8 @@ class LauncherManager:
                     'desc': t['desc'],
                     'tag': t['tag'],
                     'available': self._module_exists(t['module']),
+                    'requires_workflows': req_wf,
+                    'workflows_missing': req_wf and not workflows_ok,
                     'running': running,
                     'url': url,
                     'version_info': vinfo,
@@ -268,6 +225,7 @@ class LauncherManager:
             return {
                 'token': self.token,
                 'root': str(self.root),
+                'azu_workflows_available': workflows_ok,
                 'tools': tools_out,
                 'tasks': tasks_out,
                 'guides': list_guide_docs(self.root, include_versions=include_versions),
@@ -499,7 +457,7 @@ class LauncherManager:
                     except Exception:
                         try:
                             proc.kill()
-                        except Exception:
+                        except OSError:
                             pass
                     self.task_states[tid]['proc'] = None
 
@@ -577,27 +535,25 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
     html_path = HERE / 'launcher.html'
     if not html_path.is_file():
         raise FileNotFoundError(f'找不到啟動頁介面：{html_path}')
-    server = ThreadingHTTPServer(('127.0.0.1', port), create_handler(manager, html_path))
-    server._azu_tool_id = 'hub'
-    server._azu_root_dir = manager.root
-    actual_port = server.server_address[1]
-    query = f'?tool={initial_tool}' if initial_tool else ''
-    url = f'http://127.0.0.1:{actual_port}/{query}'
-    cout.stage('Azustock Tools Hub', f'本機工具中心已啟動：{url}', icon_key='rocket')
-    cout.info(f'專案目錄：{manager.root}', icon_key='folder')
-    cout.info('關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
-    if open_browser and os.environ.get('AZUSTOCK_NO_BROWSER') != '1':
-        attach_auto_close(server)
-        _t = threading.Timer(0.3, lambda: webbrowser.open(url))
-        _t.daemon = True
-        _t.start()
-    try:
-        server.serve_forever()
-    except KeyboardInterrupt:
-        cout.info('正在停止所有子工具並結束服務...', icon_key='clean')
-    finally:
-        manager.stop_all()
-        server.server_close()
+    handler_cls = create_handler(manager, html_path)
+
+    def _banner(_server, url):
+        cout.stage('Azustock Tools Hub', f'本機工具中心已啟動：{url}', icon_key='rocket')
+        cout.info(f'專案目錄：{manager.root}', icon_key='folder')
+        cout.info('關閉此視窗或按 Ctrl+C 將自動停止所有已啟動的子工具服務。')
+
+    serve_local_http(
+        lambda bind_port: ThreadingHTTPServer(('127.0.0.1', bind_port), handler_cls),
+        port=port,
+        fallback_random_port=False,
+        open_browser=open_browser,
+        banner_fn=_banner,
+        stop_message='正在停止所有子工具並結束服務...',
+        tool_id='hub',
+        root_dir=manager.root,
+        url_suffix=f'?tool={initial_tool}' if initial_tool else '',
+        on_close=manager.stop_all,
+    )
 
 
 def main(argv=None):

@@ -608,6 +608,9 @@ async function loadProjects() {
         // ✨ 核心資料載入：從記憶體快取取得 projects 的專屬 Hash 版號
         const projVersion = window.getResVersion('projects');
         const response = await fetch(`${CONFIG.DATA_SOURCE}?v=${projVersion}`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status} (${CONFIG.DATA_SOURCE})`);
+        }
         const db = await response.json();
         
         const categories = db.categories;

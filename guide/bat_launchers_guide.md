@@ -6,7 +6,7 @@
 
 | 檔案路徑 | 對應模組指令 | 預設埠號 | 常用參數與用途 |
 | :--- | :--- | :--- | :--- |
-| `azustock_tools.bat` | `python -m tools.launcher %*` | 隨機空埠 | **統一本機工具中心（推薦入口）**；支援捷徑參數 `ui`／`config`／`tracker`／`exif`／`content`、`--port`、`--no-open` |
+| `azu_project_hub.bat` | 橋接 `azu-workflows/tools/project_hub.py`（獨立模式：`python -m tools.launcher %*`） | 隨機空埠 | **統一本機專案工具中心（推薦入口）**；統一管理主站 8 支工具、建置測試與指南 |
 | `tools/content_studio/start_content_studio.bat` | `python -m tools.content_studio.content_studio %*` | 隨機空埠 | 獨立啟動 **Azustock Content Studio**（文章／專案積木編輯、媒體裁切與真實主站預覽）；支援 `--port`、`--no-open` |
 | `tools/ui_studio/start_ui_studio.bat` | `python -m tools.ui_studio.ui_studio %*` | 隨機空埠 | 獨立啟動 **UI Live Studio**（主題配色、Motion、圖示與靜態插槽）；支援 `--port`、`--no-open` |
 | `tools/config/start_config_editor.bat` | `python -m tools.config.site_config_editor %*` | 隨機空埠 | 獨立啟動 **Site Config Editor**（`site_config.json` 圖形設定器）；支援 `--port`、`--no-open` |
@@ -20,7 +20,7 @@
 1. **UTF-8 主控台編碼**：啟動時執行 `chcp 65001 >nul` 並設定 `PYTHONUTF8=1`，確保 Windows 終端機正確顯示中文與 `cout` 圖示，不產生 CP950 亂碼。
 2. **自動切換至專案根目錄**：使用 `cd /d "%~dp0"`（根目錄）或 `cd /d "%~dp0..\.."`（子工具目錄），即使跨磁碟機或從捷徑點擊也能正確載入 `tools.*` 模組。
 3. **Python 3 自動備援**：優先使用 `python`，若 `PATH` 未登錄則自動降級改用 Windows Python Launcher (`py -3`)；兩者皆缺失時顯示中文錯誤訊息並暫停視窗。
-4. **參數透傳 (`%*`)**：在命令列呼叫時可自由附加參數，例如 `azustock_tools.bat ui` 或 `start_content_studio.bat --port 9000`。
+4. **參數透傳 (`%*`)**：在命令列呼叫時可自由附加參數，例如 `azu_project_hub.bat --port 8780` 或 `start_content_studio.bat --port 9000`。
 5. **智慧結束與錯誤保留**：
    - 正常結束（`EXIT_CODE=0`，包含關閉網頁分頁觸發的自動關閉）：**自動關閉命令提示字元視窗**，不殘留黑視窗。
    - 異常中斷（`EXIT_CODE!=0`，例如缺少套件或語法錯誤）：**自動 `pause`** 保留畫面方便查看 traceback。

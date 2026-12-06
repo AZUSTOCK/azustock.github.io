@@ -25,6 +25,10 @@ from tools.tracker import tracker_common as common
 from tools.common.build_cache import atomic_write as _shared_atomic_write
 from tools.common.cout import cout
 from tools.common.json_utils import strict_json
+from tools.common.paths import (
+    folder_lookup_terms as aliases,
+    normalize_lookup_text as normalize,
+)
 from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
 
 ENGINE_LOCK = threading.RLock()
@@ -39,25 +43,6 @@ def now():
 
 def digest(data):
     return hashlib.sha256(data).hexdigest() if data is not None else None
-
-
-def normalize(text):
-    import unicodedata
-    return unicodedata.normalize('NFKC', str(text)).strip().casefold()
-
-
-def aliases(name):
-    text = normalize(name)
-    values = {text}
-    bracket = re.match(r'^\[([^\]]+)\]\s*(.*)$', text)
-    code = bracket[1] if bracket else text
-    values.add(code)
-    if bracket and bracket[2]:
-        values.add(bracket[2])
-    match = re.match(r'^(-?\d+)_+(.*)$', code)
-    if match:
-        values.update((match[1], str(int(match[1])), match[2]))
-    return values - {''}
 
 
 

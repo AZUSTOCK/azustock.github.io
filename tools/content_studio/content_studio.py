@@ -34,6 +34,9 @@ from tools.content_studio.studio_ops import (
     load_blocks_schema,
     load_item,
     process_media_file,
+    apply_normalize_all_details,
+    delete_item_backup,
+    preview_normalize_all_details,
     restore_item_backup,
     save_item,
     scan_content_tree,
@@ -200,6 +203,12 @@ def create_handler():
                     self._send_json(200, save_item(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))
                 elif parsed.path == '/api/restore':
                     self._send_json(200, restore_item_backup(body.get('rel_path', ''), body.get('backup_name', '')))
+                elif parsed.path == '/api/delete-backup':
+                    self._send_json(200, delete_item_backup(body.get('rel_path', ''), body.get('backup_name', ''), use_trash=bool(body.get('use_trash', True))))
+                elif parsed.path == '/api/normalize-all/preview':
+                    self._send_json(200, preview_normalize_all_details())
+                elif parsed.path == '/api/normalize-all/apply':
+                    self._send_json(200, apply_normalize_all_details())
                 elif parsed.path == '/api/media/upload':
                     self._send_json(200, upload_media_file(
                         body.get('rel_path', ''), body.get('filename', ''), body.get('data_b64', ''),

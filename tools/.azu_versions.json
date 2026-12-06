@@ -15,7 +15,7 @@
       "paths": [
         "tools/launcher.py",
         "tools/launcher.html",
-        "azustock_tools.bat",
+        "azu_project_hub.bat",
         "tools/hub_config.json"
       ]
     },
@@ -189,6 +189,21 @@
       "name": "Text & Encoding Inspector",
       "paths": [
         "tools/text_inspector.py"
+      ]
+    },
+    {
+      "id": "image_tool",
+      "name": "Image Crop & Resize",
+      "paths": [
+        "tools/media/image_tool.py"
+      ]
+    },
+    {
+      "id": "webp_converter",
+      "name": "WebP Batch Converter",
+      "paths": [
+        "tools/media/webp_converter.py",
+        "tools/media/convert_webp.py"
       ]
     }
   ]

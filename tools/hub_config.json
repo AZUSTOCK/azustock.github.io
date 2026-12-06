@@ -2,7 +2,7 @@
   "schema_version": 1,
   "brand": "AZUSTOCK SITE HUB",
   "title": "Azustock 主站工具中心",
-  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 6 支本機工具、建置測試指令與技術指南。",
+  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 8 支本機工具、建置測試指令與技術指南。",
   "tools": [
     {
       "id": "ui_studio",
@@ -60,7 +60,7 @@
         "--web"
       ],
       "port": 8784,
-      "desc": "掃描圖片 EXIF 資訊與批次清理隱私中繼資料。",
+      "desc": "掃描 JPEG／PNG／WebP／SVG 的 EXIF、GPS、XMP 與版權簽章，支援保留版權安全清理（優先橋接 azu-workflows）。",
       "paths": [
         "tools/check_exif"
       ]
@@ -92,12 +92,41 @@
       "paths": [
         "tools/text_inspector.py"
       ]
+    },
+    {
+      "id": "image_tool",
+      "num": "7",
+      "name": "Image Crop & Resize",
+      "tag": "Media",
+      "mode": "subprocess",
+      "module": "tools.media.image_tool",
+      "base_args": [],
+      "port": 8787,
+      "desc": "純離線圖片裁切、等比縮放與多格式匯出工具（橋接 azu-workflows）。",
+      "paths": [
+        "tools/media/image_tool.py"
+      ]
+    },
+    {
+      "id": "webp_converter",
+      "num": "8",
+      "name": "WebP Batch Converter",
+      "tag": "Media",
+      "mode": "subprocess",
+      "module": "tools.media.webp_converter",
+      "base_args": [],
+      "port": 8788,
+      "desc": "多核心平行將 PNG／JPG／JPEG 轉為 WebP，預設保護 _ori 原圖並自動備份（橋接 azu-workflows）。",
+      "paths": [
+        "tools/media/webp_converter.py",
+        "tools/media/convert_webp.py"
+      ]
     }
   ],
   "tasks": [
     {
       "id": "site_config",
-      "num": "7",
+      "num": "9",
       "name": "同步設定與圖示注入 (site_config)",
       "cmd": [
         "-u",
@@ -108,7 +137,7 @@
     },
     {
       "id": "build",
-      "num": "8",
+      "num": "10",
       "name": "建置靜態網站 (generate_projects.py)",
       "cmd": [
         "generate_projects.py"
@@ -142,7 +171,7 @@
     },
     {
       "id": "test",
-      "num": "9",
+      "num": "11",
       "name": "執行主站單元測試",
       "cmd": [
         "-m",
@@ -173,7 +202,7 @@
     },
     {
       "id": "prepare",
-      "num": "10",
+      "num": "12",
       "name": "公開站點打包驗證 (prepare_public_site)",
       "cmd": [
         "-m",

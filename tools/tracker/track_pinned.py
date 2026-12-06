@@ -117,15 +117,6 @@ class PinnedTracker(JsonFieldTracker):
 APP = PinnedTracker(globals())
 
 
-def collect_pinned():
-    APP.collect()
-    return results
-
-
-def scan_pinned(generate_html=True):
-    return APP.scan(generate_html)
-
-
 def write_dashboard():
     return APP.write_dashboard()
 

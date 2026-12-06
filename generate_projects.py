@@ -1,3 +1,4 @@
+import copy
 import os
 import sys
 import json
@@ -11,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, unquote, quote
 
-from tools.common.build_cache import stat_key, atomic_write, signature, file_lock
+from tools.common.build_cache import stat_key, atomic_write, signature, file_lock, file_hash
 from tools.media.convert_webp import generate_cover_thumbnail
 from tools.build.update_paths import update_extensions_to_webp
 from tools.build.github_sync import (
@@ -52,12 +53,12 @@ from tools.build.debug_overrides import (
 from tools.common.cout import cout
 try:
     from tools.config.site_config import (
-        SITE_URL, BANNER_PATH, SYS_TAGS, TAG_EXPIRE_DAYS, METADATA_FLAG_TAGS, inject, minify_js_css,
+        SITE_URL, BANNER_PATH, BANNER_URL, SYS_TAGS, TAG_EXPIRE_DAYS, METADATA_FLAG_TAGS, inject, minify_js_css,
     )
 except Exception as _cfg_err:
     cout.error(f"讀取或驗證 tools/config/site_config.json 失敗：{_cfg_err}")
     raise
-from tools.common.paths import ROOT_DIR
+from tools.common.paths import BUILD_LOCK_REL, CACHE_REL, RE_FOLDER_META, ROOT_DIR, SKIP_SCAN_DIRS, parse_folder_meta
 from tools.common.web_server import sync_version_snapshot_for_build
 from tools.deployment.release_validation import (
     HASH_HEX_LENGTH, DATA_VERSION_FILES, collect_log_entries,
@@ -84,7 +85,6 @@ META_FLAG_KEYS = ('pinned', *METADATA_FLAG_TAGS, 'hidden', 'sensitive', 'require
 
 RE_LANG_CODE = re.compile(r'[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*')
 RE_DYNAMIC_TEXT = re.compile(r'\?\?\[(.*?)\](?:[ \t]*"([^"]+)")?\s*([\s\S]*?)\s*\?\?')
-RE_FOLDER_META = re.compile(r'^(-?\d+)_+(.*)$')
 RE_MD_IMG = re.compile(r'(?<!\\)!\[([^\]]*)\]\(((?:[^()\n]|\([^()\n]*\))+)\)')
 RE_HTML_IMG = re.compile(r'(<img[^>]+src=["\'])([^"\']+)(["\'][^>]*>)')
 RE_IMG_TITLE = re.compile(r'(.*?)\s+(["\'])(.*?)\2$')
@@ -122,6 +122,7 @@ SHARE_HTML_TEMPLATE = """<!DOCTYPE html>
 </html>"""
 
 _FILE_HASH_MEMO = {}
+_DETAIL_JSON_MEMO = {}
 valid_api_files = set()
 stats = Counter()
 
@@ -173,7 +174,7 @@ class ShareHtmlTask:
                     self.proj_cover_local, f"{BASE_URL}/{quote(self.proj_cover_local, safe='/')}",
                 )
             else:
-                image_url = resolve_hashed_asset(BANNER_PATH, self.proj_img_base or f"{BASE_URL}/{BANNER_PATH}")
+                image_url = resolve_hashed_asset(BANNER_PATH, self.proj_img_base or BANNER_URL)
         title = clean_dynamic_text(self.title)
         if self.project_title is not _UNSET:
             title = f"{title} | {clean_dynamic_text(self.project_title)}"
@@ -299,11 +300,6 @@ def safe_int(val, default=999):
         return default
 
 
-def parse_folder_meta(folder_name):
-    match = RE_FOLDER_META.match(folder_name)
-    return (int(match.group(1)), match.group(2)) if match else (999, folder_name)
-
-
 def is_targeted(target_folders, *names):
     return bool(target_folders and any(n in target_folders for n in names if n))
 
@@ -316,9 +312,21 @@ def register_api_id(identifier, source_dir, seen_ids):
     seen_ids.add(identifier)
 
 
-def load_detail_json(json_path, *, required=False):
+def load_detail_json(json_path, *, required=False, use_cache=True):
+    absolute = os.path.abspath(json_path)
+    st_key = None
+    if use_cache:
+        try:
+            st_key = (absolute, *stat_key(absolute))
+        except FileNotFoundError:
+            if required:
+                raise
+            return {}
+        cached = _DETAIL_JSON_MEMO.get(st_key)
+        if cached is not None:
+            return copy.deepcopy(cached)
     try:
-        with open(json_path, encoding='utf-8') as stream:
+        with open(absolute, encoding='utf-8') as stream:
             data = json.load(stream)
     except FileNotFoundError:
         if required:
@@ -328,12 +336,14 @@ def load_detail_json(json_path, *, required=False):
         raise ValueError(f"無法解析 {json_path}：{error}") from error
     if not isinstance(data, dict):
         raise ValueError(f"{json_path} 的頂層必須是 JSON 物件")
+    if use_cache and st_key is not None:
+        _DETAIL_JSON_MEMO[st_key] = copy.deepcopy(data)
     return data
 
 
 def load_cache_json(json_path):
     try:
-        return load_detail_json(json_path)
+        return load_detail_json(json_path, use_cache=False)
     except (OSError, ValueError) as error:
         cout.warn(f"將重新產生 {json_path}（{error}）")
         return {}
@@ -402,15 +412,20 @@ def get_file_hash(filepath, logic_version=""):
     key = (absolute, *before, logic_version)
     if key in _FILE_HASH_MEMO:
         return _FILE_HASH_MEMO[key]
-    digest = hashlib.sha256()
-    with open(absolute, 'rb') as stream:
-        for chunk in iter(lambda: stream.read(HASH_CHUNK_SIZE), b''):
-            digest.update(chunk)
-    if before != stat_key(absolute):
-        raise OSError(f'計算 Hash 時檔案變動：{absolute}')
-    if logic_version:
+    if not logic_version:
+        full_hex = file_hash(absolute, chunk_size=HASH_CHUNK_SIZE)
+        if before != stat_key(absolute):
+            raise OSError(f'計算 Hash 時檔案變動：{absolute}')
+        result = full_hex[:HASH_HEX_LENGTH]
+    else:
+        digest = hashlib.sha256()
+        with open(absolute, 'rb') as stream:
+            for chunk in iter(lambda: stream.read(HASH_CHUNK_SIZE), b''):
+                digest.update(chunk)
+        if before != stat_key(absolute):
+            raise OSError(f'計算 Hash 時檔案變動：{absolute}')
         digest.update(b'\0' + logic_version.encode('utf-8'))
-    result = digest.hexdigest()[:HASH_HEX_LENGTH]
+        result = digest.hexdigest()[:HASH_HEX_LENGTH]
     _FILE_HASH_MEMO[key] = result
     return result
 
@@ -528,8 +543,13 @@ def render_release_homepage(latest_version):
         html,
     )
     html = re.sub(r'<!--[\s\S]*?-->', '', html)
-    html = re.sub(r'/\*[\s\S]*?\*/', '', html)
-    html = re.sub(r'^\s*//.*$', '', html, flags=re.MULTILINE)
+    def _strip_block_comments(match):
+        open_tag, body, close_tag = match.group(1), match.group(2), match.group(3)
+        cleaned = re.sub(r'/\*[\s\S]*?\*/', '', body)
+        if open_tag.lower().startswith('<script'):
+            cleaned = re.sub(r'^\s*//.*$', '', cleaned, flags=re.MULTILINE)
+        return open_tag + cleaned + close_tag
+    html = re.sub(r'(<(?:style|script)\b[^>]*>)([\s\S]*?)(</(?:style|script)\s*>)', _strip_block_comments, html, flags=re.IGNORECASE)
     return re.sub(r'\n\s*\n', '\n', html)
 
 
@@ -541,7 +561,7 @@ def minify_assets(latest_version=None):
         with open('style.css', 'r', encoding='utf-8') as f:
             css_content = f.read()
 
-        min_cache_path = os.path.join('tools', '.cache', 'minify_cache.json')
+        min_cache_path = str(CACHE_REL / 'minify_cache.json')
         min_cache = load_cache_json(min_cache_path)
         js_sig = get_file_hash('main.js')
         css_sig = get_file_hash('style.css')
@@ -551,7 +571,7 @@ def minify_assets(latest_version=None):
             cout.skip("main.js 與 style.css 內容未變更，略過重複壓縮。", indent=1)
         else:
             _, _, min_stats = minify_js_css(
-                ROOT_DIR,
+                os.getcwd(),
                 js_text=js_content if need_js else None,
                 css_text=css_content if need_css else None,
                 hash_memo=_FILE_HASH_MEMO,
@@ -753,10 +773,10 @@ def process_article(
             check_expiration_reminders(meta_title, "文章", sub_data, art_detail_path, expire_days, cout_obj=cout)
 
         rel_base = item_path.replace(os.sep, '/')
-        for sub_item in os.listdir(item_path):
-            if sub_item.endswith('.md'):
+        for sub_item in sorted(os.listdir(item_path)):
+            if sub_item.endswith('.md') and md_file_path is None:
                 md_file_path = os.path.join(item_path, sub_item)
-            elif not has_explicit_cover and sub_item.lower() in ('basic.webp', 'architecture.webp'):
+            elif not has_explicit_cover and meta_cover is None and sub_item.lower() in ('basic.webp', 'architecture.webp'):
                 meta_cover = sub_item
 
         if not md_file_path:
@@ -952,16 +972,20 @@ def process_article(
         art_thumb_local_path = os.path.join(art_dir, art_thumb_filename)
 
         if meta_cover:
-            if local_cover_path and not os.path.isfile(local_cover_path):
+            if not local_cover_path or not os.path.isfile(local_cover_path):
                 cout.warn(f"文章 {proj_folder}/{item} 指定的封面圖不存在：{meta_cover}")
-            if state.register_cover_pair(
-                src_path=local_cover_path, og_dest=og_local_path, thumb_dest=art_thumb_local_path,
-                bg_path=BANNER_PATH, context=f"{proj_id} / {art_id}",
-                og_tag="🖼️ [文章OG圖]", thumb_tag="🖼️ [文章縮圖]", thumb_profile_key='article_thumb',
-                cache_dict=art_cache, current_hashes=current_hashes,
-                overwrite_og=a_overwrite_og, overwrite_thumb=a_overwrite_thumb,
-            ):
-                art_needs_update = True
+                meta_cover = None
+                local_cover_path = None
+            else:
+                if state.register_cover_pair(
+                    src_path=local_cover_path, og_dest=og_local_path, thumb_dest=art_thumb_local_path,
+                    # 文章 OG 底圖刻意維持全站 banner (assets/og.png)
+                    bg_path=BANNER_PATH, context=f"{proj_id} / {art_id}",
+                    og_tag="🖼️ [文章OG圖]", thumb_tag="🖼️ [文章縮圖]", thumb_profile_key='article_thumb',
+                    cache_dict=art_cache, current_hashes=current_hashes,
+                    overwrite_og=a_overwrite_og, overwrite_thumb=a_overwrite_thumb,
+                ):
+                    art_needs_update = True
 
         grp_cover_dep = None
         if art_group and 'groups' in proj_data:
@@ -1037,6 +1061,79 @@ def process_article(
         return None
 
 
+def _resolve_category_cover(cat_path, cat_folder, cat_cover):
+    if not cat_cover:
+        return None
+    literal_path = os.path.join(cat_path, cat_cover)
+    if not os.path.isabs(cat_cover) and os.path.isfile(literal_path):
+        cat_cover = quote(literal_path.replace(os.sep, '/'), safe='/')
+    cat_cover_path, cover_url = resolve_media_reference(cat_cover, cat_path)
+    if cat_cover_path and not os.path.isfile(cat_cover_path):
+        cout.warn(f"分類 {cat_folder} 指定的封面圖不存在：{cat_cover}")
+    if cover_url.startswith('./'):
+        cover_url = cover_url[2:]
+    return get_hash_url(cat_cover_path, cover_url)
+
+
+def _process_project_groups(
+    raw_groups, *, state: BuildState, proj_path, proj_folder, proj_id,
+    proj_api_dir, proj_api_url, bg_image_path, proj_cache, current_proj_hashes,
+    p_overwrite_og, p_overwrite_thumb,
+):
+    processed_groups = {}
+    changed = False
+    for g_id, g_info in raw_groups.items():
+        group_obj = dict(g_info)
+        g_cover = g_info.get('cover')
+        if g_cover:
+            g_cover_local_path = os.path.normpath(os.path.join(proj_path, g_cover))
+            if not os.path.exists(g_cover_local_path):
+                cout.warn(f"專案 {proj_folder} 群組 '{g_id}' 指定的封面圖不存在：{g_cover}")
+            else:
+                thumb_dir = os.path.join(proj_api_dir, "thumbnails")
+                os.makedirs(thumb_dir, exist_ok=True)
+                thumb_filename = thumbnail_name(g_cover_local_path, proj_path, 'group_thumb')
+                thumb_local_path = os.path.join(thumb_dir, thumb_filename)
+                og_filename = thumbnail_name(g_cover_local_path, proj_path, 'group_og')
+                og_local_path = os.path.join(proj_api_dir, og_filename)
+                if state.register_cover_pair(
+                    src_path=g_cover_local_path, og_dest=og_local_path, thumb_dest=thumb_local_path,
+                    bg_path=bg_image_path, context=f"{proj_id} / {g_id}",
+                    og_tag="🖼️ [群組OG圖]", thumb_tag="🖼️ [群組縮圖]", thumb_profile_key='group_thumb',
+                    cache_dict=proj_cache, current_hashes=current_proj_hashes,
+                    overwrite_og=p_overwrite_og, overwrite_thumb=p_overwrite_thumb,
+                    og_stat_prefix="group_og", thumb_stat_prefix="group_thumb",
+                ):
+                    changed = True
+                state.deferred_asset_bindings.extend([
+                    (group_obj, 'cover_image', lambda p=thumb_local_path, u=f"./{proj_api_url}/thumbnails/{quote(thumb_filename, safe='/')}": get_hash_url(p, u)),
+                    (group_obj, 'og_image', lambda p=og_local_path, u=f"{BASE_URL}/{proj_api_url}/{quote(og_filename, safe='/')}": get_hash_url(p, u)),
+                ])
+        processed_groups[g_id] = group_obj
+    return processed_groups, changed
+
+
+def _sort_output_catalog(output_data, proj_has_order):
+    output_data["categories"].sort(key=lambda x: safe_int(x.get('order', 999)))
+    cat_order_map = {cat['id']: safe_int(cat.get('order', 999)) for cat in output_data["categories"]}
+    cat_sort_map = {cat['id']: cat.get('default_sort', 'asc') for cat in output_data["categories"]}
+
+    def project_sort_key(proj):
+        cat_id = proj.get('category')
+        sort_dir = cat_sort_map.get(cat_id, 'asc')
+        order_val = safe_int(proj.get('order', 999))
+        directed_order = -order_val if sort_dir == 'desc' else order_val
+        return (
+            cat_order_map.get(cat_id, 999),
+            -1 if proj.get('pinned', False) else 0,
+            0 if proj_has_order.get(proj.get('id'), False) else 1,
+            directed_order,
+            proj.get('id', ''),
+        )
+
+    output_data["projects"].sort(key=project_sort_key)
+
+
 # ==========================================
 # 🚀 主生成器邏輯
 # ==========================================
@@ -1045,17 +1142,19 @@ def generate_projects_json(
     overwrite_pdf_thumb=False, target_folders=None, expire_days=None,
 ):
     base_dir = 'projects'
-    cat_folders = sorted(os.listdir(base_dir))
+    cat_folders = sorted(os.listdir(base_dir)) if os.path.isdir(base_dir) else []
     target_folders = target_folders or set()
     if expire_days is None:
         expire_days = get_tag_expire_days()
 
     _FILE_HASH_MEMO.clear()
+    _DETAIL_JSON_MEMO.clear()
     clear_media_caches()
     clear_github_cache()
     if os.path.isdir(base_dir):
         _prefetch_items = []
         for _r, _d, _f in os.walk(base_dir):
+            _d[:] = [dn for dn in _d if dn not in SKIP_SCAN_DIRS]
             if 'detail.json' in _f:
                 _raw_d = load_detail_json(os.path.join(_r, 'detail.json'))
                 if isinstance(_raw_d, dict):
@@ -1081,19 +1180,7 @@ def generate_projects_json(
 
         default_order, clean_title = parse_folder_meta(cat_folder)
         cat_data = load_detail_json(os.path.join(cat_path, 'detail.json'))
-        cat_cover = cat_data.get('cover')
-
-        cat_cover_url = None
-        if cat_cover:
-            literal_path = os.path.join(cat_path, cat_cover)
-            if not os.path.isabs(cat_cover) and os.path.isfile(literal_path):
-                cat_cover = quote(literal_path.replace(os.sep, '/'), safe='/')
-            cat_cover_path, cover_url = resolve_media_reference(cat_cover, cat_path)
-            if cat_cover_path and not os.path.isfile(cat_cover_path):
-                cout.warn(f"分類 {cat_folder} 指定的封面圖不存在：{cat_cover}")
-            if cover_url.startswith('./'):
-                cover_url = cover_url[2:]
-            cat_cover_url = get_hash_url(cat_cover_path, cover_url)
+        cat_cover_url = _resolve_category_cover(cat_path, cat_folder, cat_data.get('cover'))
 
         output_data["categories"].append({
             "order": cat_data.get('order', default_order),
@@ -1108,8 +1195,7 @@ def generate_projects_json(
 
         proj_folders = []
         for root, dirs, files in os.walk(cat_path, onerror=raise_scan_error):
-            if 'articles' in dirs:
-                dirs.remove('articles')
+            dirs[:] = [d for d in dirs if d != 'articles' and d not in SKIP_SCAN_DIRS]
             if 'detail.json' in files and root != cat_path:
                 proj_folders.append(root)
 
@@ -1170,46 +1256,26 @@ def generate_projects_json(
             proj_needs_update = False
 
             if raw_proj_data.get('groups'):
-                processed_groups = {}
-                for g_id, g_info in raw_proj_data['groups'].items():
-                    group_obj = dict(g_info)
-                    g_cover = g_info.get('cover')
-                    if g_cover:
-                        g_cover_local_path = os.path.normpath(os.path.join(proj_path, g_cover))
-                        if not os.path.exists(g_cover_local_path):
-                            cout.warn(f"專案 {proj_folder} 群組 '{g_id}' 指定的封面圖不存在：{g_cover}")
-                        else:
-                            thumb_dir = os.path.join(proj_api_dir, "thumbnails")
-                            os.makedirs(thumb_dir, exist_ok=True)
-
-                            thumb_filename = thumbnail_name(g_cover_local_path, proj_path, 'group_thumb')
-                            thumb_local_path = os.path.join(thumb_dir, thumb_filename)
-                            og_filename = thumbnail_name(g_cover_local_path, proj_path, 'group_og')
-                            og_local_path = os.path.join(proj_api_dir, og_filename)
-                            if state.register_cover_pair(
-                                src_path=g_cover_local_path, og_dest=og_local_path, thumb_dest=thumb_local_path,
-                                bg_path=bg_image_path, context=f"{proj_id} / {g_id}",
-                                og_tag="🖼️ [群組OG圖]", thumb_tag="🖼️ [群組縮圖]", thumb_profile_key='group_thumb',
-                                cache_dict=proj_cache, current_hashes=current_proj_hashes,
-                                overwrite_og=p_overwrite_og, overwrite_thumb=p_overwrite_thumb,
-                                og_stat_prefix="group_og", thumb_stat_prefix="group_thumb",
-                            ):
-                                proj_needs_update = True
-                            state.deferred_asset_bindings.extend([
-                                (group_obj, 'cover_image', lambda p=thumb_local_path, u=f"./{proj_api_url}/thumbnails/{quote(thumb_filename, safe='/')}": get_hash_url(p, u)),
-                                (group_obj, 'og_image', lambda p=og_local_path, u=f"{BASE_URL}/{proj_api_url}/{quote(og_filename, safe='/')}": get_hash_url(p, u)),
-                            ])
-
-                    processed_groups[g_id] = group_obj
+                processed_groups, grp_changed = _process_project_groups(
+                    raw_proj_data['groups'],
+                    state=state, proj_path=proj_path, proj_folder=proj_folder, proj_id=proj_id,
+                    proj_api_dir=proj_api_dir, proj_api_url=proj_api_url, bg_image_path=bg_image_path,
+                    proj_cache=proj_cache, current_proj_hashes=current_proj_hashes,
+                    p_overwrite_og=p_overwrite_og, p_overwrite_thumb=p_overwrite_thumb,
+                )
+                if grp_changed:
+                    proj_needs_update = True
                 proj_data['groups'] = processed_groups
 
             proj_cover = raw_proj_data.get('cover')
             local_proj_cover = f"{proj_path.replace(os.sep, '/')}/{proj_cover}" if proj_cover else None
             proj_og_local_path = os.path.join(proj_api_dir, "og.webp")
 
+            if local_proj_cover and not os.path.isfile(local_proj_cover):
+                cout.warn(f"專案 {proj_folder} 指定的封面圖不存在：{proj_cover}")
+                local_proj_cover = None
+
             if local_proj_cover:
-                if not os.path.isfile(local_proj_cover):
-                    cout.warn(f"專案 {proj_folder} 指定的封面圖不存在：{proj_cover}")
                 proj_img_base = f"{BASE_URL}/{proj_api_url}/og.webp"
                 proj_thumb_filename = "cover_thumb.webp"
                 proj_thumb_local_path = os.path.join(proj_api_dir, proj_thumb_filename)
@@ -1227,7 +1293,7 @@ def generate_projects_json(
                         resolve_hashed_asset(t_l, t_u, o_c, quote(o_c, safe='/')),
                 ))
             else:
-                proj_img_base = f"{BASE_URL}/{BANNER_PATH}"
+                proj_img_base = BANNER_URL
 
             proj_html_path = os.path.join(proj_api_dir, "index.html")
             if state.schedule_share_html(
@@ -1258,10 +1324,11 @@ def generate_projects_json(
             articles_dir = os.path.join(proj_path, 'articles')
             if os.path.isdir(articles_dir):
                 seen_art_ids = set()
-                art_folders = [
-                    root for root, _, files in os.walk(articles_dir, onerror=raise_scan_error)
-                    if 'detail.json' in files
-                ]
+                art_folders = []
+                for root, dirs, files in os.walk(articles_dir, onerror=raise_scan_error):
+                    dirs[:] = [d for d in dirs if d not in SKIP_SCAN_DIRS]
+                    if 'detail.json' in files:
+                        art_folders.append(root)
                 for item_path in sorted(art_folders):
                     article_obj = process_article(
                         state=state, item_path=item_path, proj_path=proj_path,
@@ -1312,24 +1379,7 @@ def generate_projects_json(
     for path, hashes in state.deferred_meta_writes:
         atomic_write(path, json.dumps(hashes, ensure_ascii=False, sort_keys=True), _FILE_HASH_MEMO)
 
-    output_data["categories"].sort(key=lambda x: safe_int(x.get('order', 999)))
-    cat_order_map = {cat['id']: safe_int(cat.get('order', 999)) for cat in output_data["categories"]}
-    cat_sort_map = {cat['id']: cat.get('default_sort', 'asc') for cat in output_data["categories"]}
-
-    def project_sort_key(proj):
-        cat_id = proj.get('category')
-        sort_dir = cat_sort_map.get(cat_id, 'asc')
-        order_val = safe_int(proj.get('order', 999))
-        directed_order = -order_val if sort_dir == 'desc' else order_val
-        return (
-            cat_order_map.get(cat_id, 999),
-            -1 if proj.get('pinned', False) else 0,
-            0 if proj_has_order.get(proj.get('id'), False) else 1,
-            directed_order,
-            proj.get('id', ''),
-        )
-
-    output_data["projects"].sort(key=project_sort_key)
+    _sort_output_catalog(output_data, proj_has_order)
 
     cout.success(f"JSON 結構掃描與打包完成，包含 {len(output_data['projects'])} 個專案。")
     atomic_write('all_projects.json', json.dumps(output_data, ensure_ascii=False, indent=2), _FILE_HASH_MEMO)
@@ -1369,13 +1419,27 @@ def cleanup_old_api_files(api_dir=API_DIR, *, keep_dirs=()):
     cout.success(f"清理完成！共刪除 {deleted_files} 個檔案, {deleted_dirs} 個資料夾。")
 
 
+def resolve_build_mode_flags(hub_build_mode: str, debug_opts: dict) -> tuple[bool, dict]:
+    """合併 AZU_BUILD_MODE 與 CLI debug_opts，避免同時傳入 --skip-github 等旗標時忽略 force／fast。"""
+    mode = (hub_build_mode or "").strip().lower()
+    merged = dict(debug_opts)
+    force_all = False
+    if mode == "force":
+        force_all = True
+    elif mode == "skip_github":
+        merged["skip_github"] = True
+    elif mode == "fast":
+        merged["skip_github"] = True
+        merged["skip_minify"] = True
+    return force_all, merged
+
+
 if __name__ == "__main__":
     cli_args = parse_cli_args()
     os.chdir(ROOT_DIR)
     try:
-      with file_lock("tools/.cache/site_build.lock"):
+      with file_lock(BUILD_LOCK_REL):
         is_github_actions = os.getenv("GITHUB_ACTIONS") == "true"
-        cout.start_timer("full_build")
         from tools.build.bundle_frontend import bundle_js, has_js_modules, list_js_modules
         if has_js_modules(ROOT_DIR):
             cout.stage("前端模組合併", "從 src/js/*.js 合併輸出 main.js...", icon_key='stage')
@@ -1403,9 +1467,7 @@ if __name__ == "__main__":
         if is_github_actions:
             cout.stage("CI/CD 模式", "偵測到 GitHub Actions 環境", icon_key='bot')
             cout.info("自動停用互動提問，啟用【全域智慧跳過】以加速佈署流程 (僅更新修改過的檔案)。\n", indent=1, tree=True)
-        elif has_cli_test_flags:
-            cout.stage("本地測試模式 (CLI)", "已透過命令列參數啟用本地測試設定（自動套用智慧跳過）", icon_key='config')
-        elif hub_build_mode or is_non_interactive:
+        elif hub_build_mode or has_cli_test_flags or is_non_interactive:
             mode = hub_build_mode or "smart"
             mode_labels = {
                 "smart": "全域智慧跳過（僅更新異動項目）",
@@ -1413,14 +1475,15 @@ if __name__ == "__main__":
                 "skip_github": "全域智慧跳過＋略過 GitHub API 同步",
                 "fast": "快速建置（智慧跳過＋略過 GitHub 與壓縮）",
             }
-            cout.stage("非互動建置模式", mode_labels.get(mode, f"模式：{mode}"), icon_key='bot')
-            if mode == "force":
+            force_all, debug_opts = resolve_build_mode_flags(mode, debug_opts)
+            if force_all:
                 overwrite_webp = overwrite_json = overwrite_og = overwrite_thumb = overwrite_pdf_thumb = True
-            elif mode == "skip_github":
-                debug_opts['skip_github'] = True
-            elif mode == "fast":
-                debug_opts['skip_github'] = True
-                debug_opts['skip_minify'] = True
+            if has_cli_test_flags and hub_build_mode:
+                cout.stage("本地測試模式 (CLI + Hub)", f"{mode_labels.get(mode, mode)}，並套用命令列測試參數", icon_key='config')
+            elif has_cli_test_flags:
+                cout.stage("本地測試模式 (CLI)", "已透過命令列參數啟用本地測試設定（自動套用智慧跳過）", icon_key='config')
+            else:
+                cout.stage("非互動建置模式", mode_labels.get(mode, f"模式：{mode}"), icon_key='bot')
         else:
             choice = cout.menu(
                 "請選擇整體作業模式？ (包含圖片轉檔與 JSON 打包)",
@@ -1511,12 +1574,12 @@ if __name__ == "__main__":
         )
         if applied_debug:
             cout.action("本地測試覆寫已套用", "、".join(applied_debug) + "（不動 site_config.json）", icon_key='config', color='yellow', tree=False)
+            cout.warn("提醒：main.js 目前含本地測試覆寫（與 src/js/ 不同步）；執行單元測試或 git push 前請重跑一般建置或於 Site Config Editor 還原。")
 
         if debug_opts['skip_minify']:
-            cout.skip("已啟用 --skip-minify，略過 JS/CSS 壓縮與正式 index.html 輸出。", indent=0)
+            cout.skip("已啟用 --skip-minify，略過 JS/CSS 壓縮與正式 index.html 輸出（data_version.json 的 .min Hash 將維持舊值或空白，發布前請執行完整建置）。", indent=0)
         else:
             minify_assets(latest_version=latest_ver)
-        cout.end_timer("full_build", "全站建置總耗時")
         update_data_version()
 
         cout.flush_reminders("過期 tag / highlight 提示")

@@ -4,7 +4,8 @@
 真正需要轉檔時，沿用原版 convert_webp._convert_single_worker。
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from tools.common.build_cache import file_hash, file_lock
+from tools.common.build_cache import atomic_write, file_hash, file_lock
+from tools.common.paths import WEBP_MANIFEST_REL, is_ori_stem
 import json
 import os
 from pathlib import Path
@@ -40,20 +41,7 @@ def read_manifest(path):
 
 def write_manifest(path, manifest):
     content = json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + '\n'
-    if path.is_file() and path.read_text(encoding='utf-8') == content:
-        return
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='\n',
-                                         prefix='.webp-manifest-', dir=path.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            stream.write(content)
-        os.replace(temporary, path)
-        temporary = None
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
+    atomic_write(path, content)
 
 
 def _forced_target(relative, target_folders):
@@ -87,7 +75,7 @@ def _convert_local_webp_unlocked(directory='projects', quality=90, max_size=MAX_
     if not root.is_dir():
         raise FileNotFoundError('找不到專案目錄：' + str(root))
     path = (Path(manifest_path).resolve() if manifest_path is not None
-            else root.parent / 'tools' / '.cache' / 'webp_manifest.json')
+            else root.parent / WEBP_MANIFEST_REL)
     # 主程式只在本地呼叫本函式；本模組不以環境變數自行猜測執行模式。
     manifest = read_manifest(path)
     settings = dict(quality=quality, max_size=list(max_size), ratio=ratio, logic_version=str(logic_version))
@@ -113,7 +101,7 @@ def _convert_local_webp_unlocked(directory='projects', quality=90, max_size=MAX_
             source = Path(directory_path) / name
             if source.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
                 continue
-            if '_ori' in str(source.with_suffix('')):
+            if is_ori_stem(source.stem):
                 report['ignored'] += 1
                 continue
             if source.is_symlink():
@@ -203,7 +191,7 @@ def convert_local_webp(directory='projects', quality=90, max_size=MAX_SIZE, rati
     if not root.is_dir():
         raise FileNotFoundError('找不到專案目錄：' + str(root))
     path = (Path(manifest_path).resolve() if manifest_path is not None
-            else root.parent / 'tools' / '.cache' / 'webp_manifest.json')
+            else root.parent / WEBP_MANIFEST_REL)
     with _manifest_lock(path):
         return _convert_local_webp_unlocked(directory, quality, max_size, ratio, logic_version,
                                            force_overwrite, target_folders, path, max_workers)

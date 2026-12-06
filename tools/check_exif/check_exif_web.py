@@ -3,13 +3,18 @@ from datetime import datetime, timezone
 import hashlib
 from http.server import ThreadingHTTPServer
 from tools.common.cout import cout
+from tools.common.paths import (
+    ROOT_DIR as _REPO_ROOT,
+    folder_lookup_terms as folder_terms,
+    normalize_lookup_text as normalize,
+)
+from tools.common.version_bridge import load_azu_workflows_tool
 from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
 from io import BytesIO
 import json
 from pathlib import Path
 import re
 import threading
-import unicodedata
 from urllib.parse import parse_qs, urlsplit
 import xml.etree.ElementTree as ET
 
@@ -18,24 +23,6 @@ from PIL import ExifTags, Image, ImageOps
 IMAGE_EXTENSIONS = frozenset(('.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp',
                               '.tif', '.tiff', '.svg', '.ico', '.avif', '.heic',
                               '.heif', '.apng', '.jfif', '.jxl'))
-
-
-def normalize(value):
-    return unicodedata.normalize('NFKC', str(value)).strip().casefold()
-
-
-def folder_terms(name):
-    name = normalize(name)
-    terms = {name}
-    bracket = re.match(r'^\[([^\]]+)\]\s*(.*)$', name)
-    code = bracket[1] if bracket else name
-    terms.add(code)
-    if bracket and bracket[2]:
-        terms.add(bracket[2])
-    numbered = re.match(r'^(-?\d+)_+(.*)$', code)
-    if numbered:
-        terms.update((numbered[1], str(int(numbered[1])), numbered[2]))
-    return terms - {''}
 
 
 def match_term(query, terms):
@@ -47,6 +34,9 @@ def match_term(query, terms):
 
 
 def decode_text(value, utf16=False):
+    wf_ei = load_azu_workflows_tool(_REPO_ROOT, "exif_inspector")
+    if wf_ei is not None:
+        return wf_ei.decode_exif_text(value, utf16=utf16)
     if isinstance(value, (tuple, list)) and all(isinstance(v, int) and 0 <= v <= 255 for v in value):
         value = bytes(value)
     if isinstance(value, bytes):
@@ -67,7 +57,22 @@ def read_dc_fields(tree, result, source):
 
 
 def read_metadata(path):
-    """讀取 metadata，不呼叫 save，也不修改原檔。"""
+    """讀取 metadata，不呼叫 save，也不修改原檔（優先委派 azu-workflows/tools/exif_inspector.py）。"""
+    wf_ei = load_azu_workflows_tool(_REPO_ROOT, "exif_inspector")
+    if wf_ei is not None:
+        data = wf_ei.read_image_metadata(path)
+        return {
+            "author": data.get("author", ""),
+            "copyright": data.get("copyright", ""),
+            "author_source": data.get("author_source", ""),
+            "copyright_source": data.get("copyright_source", ""),
+            "width": data.get("width"),
+            "height": data.get("height"),
+            "format": data.get("format", Path(path).suffix.lstrip(".").upper()),
+            "exif": data.get("exif") or [],
+            "text_fields": data.get("text_fields") or [],
+            "error": f"無法讀取圖片資訊：{data['error']}" if data.get("error") else "",
+        }
     path = Path(path)
     result = dict(author='', copyright='', author_source='', copyright_source='',
                   width=None, height=None, format=path.suffix.lstrip('.').upper(),

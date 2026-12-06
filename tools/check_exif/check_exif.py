@@ -6,14 +6,17 @@ import re
 import sys
 from typing import Literal
 import unicodedata
-from PIL import Image
-
+try:
+    from PIL import Image  # type: ignore
+except Exception:
+    Image = None  # type: ignore
 # Preserve direct script execution / IDE Run as well as python -m.
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR
+from tools.common.version_bridge import load_azu_workflows_tool, run_azu_workflows_tool
 
 def _root(root_dir=None):
     if root_dir is not None:
@@ -39,26 +42,36 @@ def verify_signature(image_path):
         return
         
     try:
-        with Image.open(image_path) as img:
-            exif = img.getexif()
-            
-            # 讀取 Unicode 專用欄位 (40093, 40092)
-            artist_raw = exif.get(40093)
-            copyright_raw = exif.get(40092)
-            
-            # 如果有讀到資料，就用 utf-16le 解碼，並把結尾的空字元去掉
-            artist = artist_raw.decode('utf-16le').rstrip('\x00') if artist_raw else "未找到作者資訊"
-            copyright_info = copyright_raw.decode('utf-16le').rstrip('\x00') if copyright_raw else "未找到版權資訊"
-            
-            artist_color = 'green' if artist_raw else 'yellow'
-            copy_color = 'green' if copyright_raw else 'yellow'
+        wf_ei = load_azu_workflows_tool(ROOT_DIR, 'exif_inspector')
+        if wf_ei is not None:
+            if Path(image_path).suffix.lower() != '.svg' and not getattr(wf_ei, 'HAS_PIL', True):
+                raise RuntimeError('缺少 Pillow (PIL)，請執行 pip install Pillow')
+            meta = wf_ei.read_image_metadata(image_path)
+            if meta.get('error'):
+                raise ValueError(meta['error'])
+            a_val = meta.get('author') or ''
+            c_val = meta.get('copyright') or ''
+            artist = f"{a_val} [{meta['author_source']}]" if (a_val and meta.get('author_source')) else (a_val or '未找到作者資訊')
+            copyright_info = f"{c_val} [{meta['copyright_source']}]" if (c_val and meta.get('copyright_source')) else (c_val or '未找到版權資訊')
+            artist_color = 'green' if a_val else 'yellow'
+            copy_color = 'green' if c_val else 'yellow'
+        else:
+            if Image is None:
+                raise RuntimeError('缺少 Pillow (PIL)，請執行 pip install Pillow')
+            with Image.open(image_path) as img:
+                exif = img.getexif()
+                artist_raw = exif.get(40093)
+                copyright_raw = exif.get(40092)
+                artist = artist_raw.decode('utf-16le').rstrip('\x00') if artist_raw else '未找到作者資訊'
+                copyright_info = copyright_raw.decode('utf-16le').rstrip('\x00') if copyright_raw else '未找到版權資訊'
+                artist_color = 'green' if artist_raw else 'yellow'
+                copy_color = 'green' if copyright_raw else 'yellow'
 
-            cout.info(f"正在檢查: {cout.styled(os.path.basename(image_path), 'bold', 'cyan')}", icon_key='search')
-            with cout.indent():
-                cout.action("作者", artist, color=artist_color, tree=True, indent=-1)
-                cout.action("版權", copyright_info, color=copy_color, tree=True, indent=-1)
-            print()
-            
+        cout.info(f"正在檢查: {cout.styled(os.path.basename(image_path), 'bold', 'cyan')}", icon_key='search')
+        with cout.indent():
+            cout.action('作者', artist, color=artist_color, tree=True, indent=-1)
+            cout.action('版權', copyright_info, color=copy_color, tree=True, indent=-1)
+        print()
     except Exception as e:
         cout.error(f"讀取失敗 {image_path}: {e}")
 
@@ -345,6 +358,7 @@ def main(argv=None):
     parser.add_argument('--no-auto', action='store_true', help='停用 API 路徑轉換')
     parser.add_argument('--no-interactive', action='store_true', help='重名時直接跳過，不詢問')
     parser.add_argument('--web', action='store_true', help='啟動本機 HTML 圖片搜尋與版權檢視介面')
+    parser.add_argument('--legacy-web', action='store_true', help='強制使用主站舊版 check_exif_web 介面')
     parser.add_argument('--port', type=int, default=8765, help='HTML 介面的連接埠；0 表示自動選擇')
     parser.add_argument('--no-browser', '--no-open', dest='no_browser', action='store_true', help='啟動 HTML 介面時不自動開啟瀏覽器')
     args = parser.parse_args(argv)
@@ -354,11 +368,18 @@ def main(argv=None):
             parser.error('--web 的搜尋條件請在 HTML 介面輸入；可搭配 --root。')
         if not 0 <= args.port <= 65535:
             parser.error('--port 必須介於 0～65535。')
+        target_root = _root(args.root)
+        if not args.legacy_web and load_azu_workflows_tool(ROOT_DIR, 'exif_inspector') is not None:
+            default_scan = (target_root / 'projects') if (args.root is None and (target_root / 'projects').is_dir()) else target_root
+            wf_args = ['--root', str(default_scan), '--port', str(args.port)]
+            if args.no_browser:
+                wf_args.append('--no-open')
+            return run_azu_workflows_tool(ROOT_DIR, 'exif_inspector', argv=wf_args)
         try:
             serve = _load_web_serve()
         except (OSError, ImportError) as exc:
             parser.error(str(exc))
-        return serve(_root(args.root), port=args.port, open_browser=not args.no_browser,
+        return serve(target_root, port=args.port, open_browser=not args.no_browser,
                      folder_aliases=_aliases)
     selectors = (args.category, args.project, args.article, args.filename, args.inner_dir)
     if args.paths and any(value is not None for value in selectors):
