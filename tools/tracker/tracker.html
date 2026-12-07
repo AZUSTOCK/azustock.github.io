@@ -807,6 +807,39 @@ h2, h3, p {
     max-width: 45%;
   }
 }
+
+.phase3-panel { display: flex; flex-direction: column; gap: 14px; margin-top: 8px; }
+.phase3-panel[hidden] { display: none !important; }
+.p3-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.p3-kpi { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); color: var(--ink); cursor: pointer; text-align: left; }
+.p3-kpi.is-danger { border-color: var(--danger-border, var(--danger)); }
+.p3-kpi.is-warn { border-color: var(--warn); }
+.p3-kpi.is-active { outline: 2px solid var(--accent); outline-offset: -1px; }
+.p3-kpi-num { font-size: 1.35rem; font-weight: 700; font-variant-numeric: tabular-nums; display: block; }
+.p3-kpi-label { font-size: 0.78rem; color: var(--muted); }
+.p3-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.p3-bar-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.p3-svg-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-alt); color: var(--ink); padding: 10px; }
+.p3-svg-wrap svg { display: block; min-width: 520px; width: 100%; height: auto; }
+.p3-diag-list { display: flex; flex-direction: column; gap: 8px; }
+.p3-diag-card { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--paper); display: flex; flex-direction: column; gap: 6px; }
+.p3-diag-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-weight: 600; font-size: 0.9rem; }
+.p3-tag { font-size: 0.72rem; padding: 2px 7px; border-radius: 999px; border: 1px solid var(--line); }
+.p3-tag.danger { color: var(--danger); border-color: var(--danger-border, var(--danger)); }
+.p3-tag.warn { color: var(--warn); border-color: var(--warn); }
+.p3-tag.info { color: var(--accent); border-color: var(--soft-border, var(--accent)); }
+.p3-loc-btn { font-size: 0.78rem; padding: 3px 8px; border-radius: 6px; margin-right: 4px; margin-top: 2px; }
+.p3-media-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr)); gap: 10px; }
+.p3-media-card { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--paper); display: flex; flex-direction: column; }
+.p3-media-card.is-checked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.p3-thumb { height: 112px; display: grid; place-items: center; background: var(--surface-alt); overflow: hidden; }
+.p3-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.p3-thumb-ext { font-family: monospace; font-size: 1rem; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+.p3-media-meta { padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; }
+.p3-media-name { font-weight: 600; word-break: break-all; display: flex; align-items: flex-start; gap: 6px; }
+.p3-media-path { color: var(--muted); word-break: break-all; font-family: monospace; font-size: 0.72rem; }
+.p3-backup-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); font-size: 0.8rem; }
+.p3-notice { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--alert-border, var(--line)); background: var(--alert-bg, var(--surface-alt)); color: var(--alert-ink, var(--ink)); font-size: 0.8rem; }
 </style>
   </head>
   <body>
@@ -843,7 +876,7 @@ h2, h3, p {
         <div class="gallery-head">
           <h2 id="view-title">金鑰
           </h2>
-          <div class="view-tabs"><button id="records-mode" class="active" type="button">紀錄</button><button id="files-mode" type="button">檔案</button>
+          <div class="view-tabs"><button id="records-mode" class="active" type="button">紀錄</button><button id="files-mode" type="button">檔案</button><button id="graph-mode" type="button">金鑰圖</button><button id="media-mode" type="button">孤兒媒體</button>
           </div>
         </div>
         <form id="search-form" class="search"><input id="query" type="search" aria-label="搜尋紀錄或檔案" placeholder="搜尋名稱、標題、路徑或語法…">
@@ -863,6 +896,8 @@ h2, h3, p {
         </div>
         <div id="empty" class="empty" hidden>無符合項目，請調整篩選或重新掃描。
         </div>
+        <section id="key-graph-panel" class="phase3-panel" hidden aria-label="金鑰相依圖與診斷"></section>
+        <section id="media-cleaner-panel" class="phase3-panel" hidden aria-label="孤兒媒體清理器"></section>
         <div class="pagination"><span id="page-label">第 1 / 1 頁</span>
           <div class="actions"><button id="previous" type="button" disabled>上一頁</button><button id="next" type="button" disabled>下一頁</button>
           </div>
@@ -1057,14 +1092,27 @@ async function status() {
   return data;
 }
 function updateMode() {
+  const isGraph = state.mode === 'graph';
+  const isMedia = state.mode === 'media';
+  const isCustom = isGraph || isMedia;
   $('records-mode').classList.toggle('active', state.mode === 'records');
   $('files-mode').classList.toggle('active', state.mode === 'files');
-  $('view-title').textContent = state.mode === 'files'?'檔案':titles[state.tool];
-  $('special-filter').disabled = state.mode === 'files';
-  $('unset').disabled = state.mode === 'files';
+  $('graph-mode').classList.toggle('active', isGraph);
+  $('media-mode').classList.toggle('active', isMedia);
+  $('view-title').textContent = isGraph ? '金鑰相依圖' : isMedia ? '孤兒媒體清理' : state.mode === 'files' ? '檔案' : titles[state.tool];
+  $('special-filter').disabled = state.mode !== 'records';
+  $('unset').disabled = state.mode !== 'records';
+  $('records').hidden = isCustom;
+  $('key-graph-panel').hidden = !isGraph;
+  $('media-cleaner-panel').hidden = !isMedia;
+  const pager = $('previous')?.parentElement;
+  if (pager) pager.hidden = isCustom;
+  if (isCustom) $('empty').hidden = true;
 }
 async function load(reset = true) {
   clearTimeout(state.timer);
+  if (state.mode === 'graph') return loadKeyGraph();
+  if (state.mode === 'media') return loadMediaCleaner();
   if (reset) state.page = 1;
   state.controller?.abort();
   const controller = new AbortController();
@@ -1454,6 +1502,370 @@ $('files-mode').onclick = () => {
   state.badges = [];
   updateMode();
   load();
+};
+
+// Phase 3: 金鑰相依圖與孤兒媒體清理器前端邏輯
+const p3State = { graphFilter: 'all', graphData: null, mediaFilter: 'orphan', mediaData: null, mediaSelected: new Set() };
+
+function jumpToInspector(filePath, line, title, kindLabel) {
+  if (!filePath) return;
+  select({ edit_path: filePath, edit_line: line || 1, group: title || filePath, kind: kindLabel || '定位', badges: [] }, -1);
+}
+
+function buildKeyGraphSvg(graph, query) {
+  const q = (query || '').trim().toLowerCase();
+  const keyNodes = graph.nodes.filter(n => n.kind === 'key' && (!q || n.label.toLowerCase().includes(q)));
+  const shownKeyIds = new Set(keyNodes.map(n => n.id));
+  const relEdges = graph.edges.filter(e => shownKeyIds.has(e.to) || shownKeyIds.has(e.from));
+  const itemMap = new Map(graph.nodes.filter(n => n.kind !== 'key').map(n => [n.id, n]));
+  const grantItems = [];
+  const lockItems = [];
+  const seenG = new Set(), seenL = new Set();
+  for (const e of relEdges) {
+    if (e.kind === 'grants' && itemMap.has(e.from) && !seenG.has(e.from)) { seenG.add(e.from); grantItems.push(itemMap.get(e.from)); }
+    if (e.kind === 'requires' && itemMap.has(e.from) && !seenL.has(e.from)) { seenL.add(e.from); lockItems.push(itemMap.get(e.from)); }
+  }
+  const rowH = 38, padY = 34, colW = 190;
+  const maxRows = Math.max(1, grantItems.length, keyNodes.length, lockItems.length);
+  const h = Math.max(140, padY * 2 + maxRows * rowH);
+  const w = 780;
+  const xG = 20, xK = 295, xL = 570;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+
+  const mk = (tag, attrs, txt) => {
+    const el = document.createElementNS(ns, tag);
+    for (const [k, v] of Object.entries(attrs || {})) el.setAttribute(k, String(v));
+    if (txt !== undefined) el.textContent = txt;
+    return el;
+  };
+  const headerText = (x, text) => mk('text', { x: x + colW / 2, y: 18, 'text-anchor': 'middle', 'font-size': 12, fill: 'currentColor', opacity: 0.65 }, text);
+  svg.append(headerText(xG, `發放項目 (${grantItems.length})`), headerText(xK, `金鑰 (${keyNodes.length})`), headerText(xL, `上鎖項目 (${lockItems.length})`));
+
+  const posG = new Map(), posK = new Map(), posL = new Map();
+  grantItems.forEach((n, i) => posG.set(n.id, { x: xG, y: padY + i * rowH + 14 }));
+  keyNodes.forEach((n, i) => posK.set(n.id, { x: xK, y: padY + i * rowH + 14 }));
+  lockItems.forEach((n, i) => posL.set(n.id, { x: xL, y: padY + i * rowH + 14 }));
+
+  const colorByStatus = s => s === 'deadlock' || s === 'missing' ? 'var(--danger, #ef4444)' : s === 'unreachable' || s === 'orphan' ? 'var(--warn, #f59e0b)' : 'var(--accent, #38bdf8)';
+
+  for (const e of relEdges) {
+    if (e.kind === 'grants' && posG.has(e.from) && posK.has(e.to)) {
+      const a = posG.get(e.from), b = posK.get(e.to);
+      svg.append(mk('path', {
+        d: `M ${a.x + colW} ${a.y} C ${a.x + colW + 40} ${a.y}, ${b.x - 40} ${b.y}, ${b.x} ${b.y}`,
+        fill: 'none', stroke: e.silent ? '#94a3b8' : '#22c55e', 'stroke-width': 1.5, 'stroke-dasharray': e.silent ? '4 3' : '', opacity: 0.72
+      }));
+    } else if (e.kind === 'requires' && posL.has(e.from) && posK.has(e.to)) {
+      const a = posK.get(e.to), b = posL.get(e.from);
+      svg.append(mk('path', {
+        d: `M ${a.x + colW} ${a.y} C ${a.x + colW + 40} ${a.y}, ${b.x - 40} ${b.y}, ${b.x} ${b.y}`,
+        fill: 'none', stroke: e.blocking ? '#38bdf8' : '#a78bfa', 'stroke-width': e.blocking ? 1.6 : 1.1, 'stroke-dasharray': e.blocking ? '' : '3 3', opacity: 0.72
+      }));
+    }
+  }
+
+  const drawNodes = (list, posMap, isKey) => {
+    for (const n of list) {
+      const p = posMap.get(n.id);
+      const stroke = colorByStatus(n.status);
+      const g = mk('g', { style: 'cursor:pointer' });
+      g.append(mk('rect', {
+        x: p.x, y: p.y - 13, width: colW, height: 26, rx: isKey ? 13 : 7,
+        fill: 'var(--paper, #fffefa)', stroke, 'stroke-width': 1.25
+      }));
+      const txt = n.label.length > 20 ? n.label.slice(0, 19) + '…' : n.label;
+      g.append(mk('text', { x: p.x + colW / 2, y: p.y + 4, 'text-anchor': 'middle', 'font-size': 12, fill: 'currentColor' }, txt));
+      g.addEventListener('click', () => jumpToInspector(n.edit_path, n.edit_line, n.label, isKey ? '金鑰' : n.kind));
+      svg.append(g);
+    }
+  };
+  drawNodes(grantItems, posG, false);
+  drawNodes(keyNodes, posK, true);
+  drawNodes(lockItems, posL, false);
+  return svg;
+}
+
+async function loadKeyGraph() {
+  const panel = $('key-graph-panel');
+  error('alert');
+  $('summary').textContent = '載入金鑰相依圖…';
+  try {
+    const graph = await api('/api/keys/graph');
+    p3State.graphData = graph;
+    renderKeyGraph();
+  } catch (e) {
+    error('alert', e.message);
+    panel.replaceChildren(element('div', '無法載入金鑰相依圖：' + e.message, 'empty'));
+  }
+}
+
+function renderKeyGraph() {
+  const graph = p3State.graphData;
+  const panel = $('key-graph-panel');
+  if (!graph) return;
+  const s = graph.summary;
+  $('summary').textContent = `金鑰 ${s.total_keys} 個 · 項目 ${s.total_items} 個 · 關聯 ${s.total_edges} 條 · 靜默專用 ${s.silent_only_keys} 個`;
+  panel.replaceChildren();
+
+  const kpis = element('div', undefined, 'p3-kpis');
+  const cards = [
+    ['cycles', '循環依賴（死鎖）', s.cycles, s.cycles > 0 ? 'is-danger' : ''],
+    ['missing_sources', '無來源鑰匙', s.missing_sources, s.missing_sources > 0 ? 'is-danger' : ''],
+    ['unreachable_grants', '不可達授予點', s.unreachable_grants, s.unreachable_grants > 0 ? 'is-warn' : ''],
+    ['orphan_keys', '孤兒鑰匙', s.orphan_keys, s.orphan_keys > 0 ? 'is-warn' : ''],
+    ['all', '全部診斷', s.cycles + s.missing_sources + s.unreachable_grants + s.orphan_keys, ''],
+  ];
+  for (const [key, label, num, cls] of cards) {
+    const b = element('button', undefined, `p3-kpi ${cls} ${p3State.graphFilter === key ? 'is-active' : ''}`);
+    b.type = 'button';
+    b.append(element('span', String(num), 'p3-kpi-num'), element('span', label, 'p3-kpi-label'));
+    b.onclick = () => { p3State.graphFilter = key; renderKeyGraph(); };
+    kpis.append(b);
+  }
+  panel.append(kpis);
+
+  const bar = element('div', undefined, 'p3-bar');
+  bar.append(element('span', '點擊節點或位置按鈕可直接於右側檢視檔案與行號。', 'hint'));
+  const exportBtn = element('button', '匯出 JSON');
+  exportBtn.type = 'button';
+  exportBtn.onclick = () => {
+    const blob = new Blob([JSON.stringify(graph, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'key_dependency_graph.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 500);
+  };
+  bar.append(exportBtn);
+  panel.append(bar);
+
+  if (graph.nodes.length) {
+    const wrap = element('div', undefined, 'p3-svg-wrap');
+    wrap.append(buildKeyGraphSvg(graph, $('query').value));
+    panel.append(wrap);
+  }
+
+  const list = element('div', undefined, 'p3-diag-list');
+  const f = p3State.graphFilter;
+  const diag = graph.diagnostics;
+  const addLocBtns = (parent, locs, kindLabel) => {
+    const row = element('div');
+    for (const loc of locs) {
+      const btn = element('button', `${loc.file}:${loc.line}`, 'p3-loc-btn');
+      btn.type = 'button';
+      btn.onclick = () => jumpToInspector(loc.file, loc.line, loc.label || loc.key, kindLabel);
+      row.append(btn);
+    }
+    parent.append(row);
+  };
+  if (f === 'all' || f === 'cycles') {
+    for (const cyc of diag.cycles) {
+      const c = element('div', undefined, 'p3-diag-card');
+      const h = element('div', undefined, 'p3-diag-head');
+      h.append(element('span', `死鎖循環：${cyc.keys.join(' ↔ ')}`), element('span', '死鎖', 'p3-tag danger'));
+      c.append(h);
+      addLocBtns(c, cyc.items.filter(i => i.edit_path).map(i => ({ file: i.edit_path, line: 1, label: i.label })), '死鎖項目');
+      list.append(c);
+    }
+  }
+  if (f === 'all' || f === 'missing_sources') {
+    for (const m of diag.missing_sources) {
+      const c = element('div', undefined, 'p3-diag-card');
+      const h = element('div', undefined, 'p3-diag-head');
+      h.append(element('span', `${m.key}（${m.locks.length} 處上鎖，缺少發放點）`), element('span', '無來源', 'p3-tag danger'));
+      c.append(h);
+      addLocBtns(c, m.locks, '無來源鑰匙');
+      list.append(c);
+    }
+  }
+  if (f === 'all' || f === 'unreachable_grants') {
+    for (const g of diag.unreachable_grants) {
+      const c = element('div', undefined, 'p3-diag-card');
+      const h = element('div', undefined, 'p3-diag-head');
+      h.append(element('span', `${g.key} — 受阻於 ${g.blocked_by.join('、') || '前置項目'}`), element('span', '不可達', 'p3-tag warn'));
+      c.append(h);
+      addLocBtns(c, [g], '不可達授予點');
+      list.append(c);
+    }
+  }
+  if (f === 'all' || f === 'orphan_keys') {
+    for (const o of diag.orphan_keys) {
+      const c = element('div', undefined, 'p3-diag-card');
+      const h = element('div', undefined, 'p3-diag-head');
+      h.append(element('span', `${o.key}${o.silent_only ? '（SILENT）' : ''}（${o.getters.length} 處發放，尚無上鎖）`), element('span', '孤兒', 'p3-tag info'));
+      c.append(h);
+      addLocBtns(c, o.getters, '孤兒鑰匙');
+      list.append(c);
+    }
+  }
+  if (!list.children.length) {
+    list.append(element('div', '此篩選分類下沒有異常金鑰項目。', 'empty'));
+  }
+  panel.append(list);
+}
+
+async function loadMediaCleaner() {
+  const panel = $('media-cleaner-panel');
+  error('alert');
+  $('summary').textContent = '掃描孤兒媒體中…';
+  try {
+    const data = await api('/api/media/scan');
+    p3State.mediaData = data;
+    const validOrphans = new Set(data.orphans.map(o => o.path));
+    for (const p of Array.from(p3State.mediaSelected)) {
+      if (!validOrphans.has(p)) p3State.mediaSelected.delete(p);
+    }
+    renderMediaCleaner();
+  } catch (e) {
+    error('alert', e.message);
+    panel.replaceChildren(element('div', '無法掃描媒體：' + e.message, 'empty'));
+  }
+}
+
+function renderMediaCleaner() {
+  const data = p3State.mediaData;
+  const panel = $('media-cleaner-panel');
+  if (!data) return;
+  const s = data.summary;
+  $('summary').textContent = `媒體共 ${s.total} 檔 · 孤兒 ${s.orphan} 檔（可隔離 ${s.orphan_size_label}）· 已引用 ${s.referenced} 檔`;
+  panel.replaceChildren();
+
+  const kpis = element('div', undefined, 'p3-kpis');
+  const cats = [
+    ['orphan', `孤兒 (${s.orphan_size_label})`, s.orphan, s.orphan > 0 ? 'is-warn' : ''],
+    ['related_original', '_ori 關聯原圖', s.related_original, ''],
+    ['related_source', 'WebP 來源原圖', s.related_source, ''],
+    ['ignored', '規則忽略', s.ignored, ''],
+    ['referenced', '已引用', s.referenced, ''],
+  ];
+  for (const [st, label, num, cls] of cats) {
+    const b = element('button', undefined, `p3-kpi ${cls} ${p3State.mediaFilter === st ? 'is-active' : ''}`);
+    b.type = 'button';
+    b.append(element('span', String(num), 'p3-kpi-num'), element('span', label, 'p3-kpi-label'));
+    b.onclick = () => { p3State.mediaFilter = st; renderMediaCleaner(); };
+    kpis.append(b);
+  }
+  panel.append(kpis);
+
+  const q = ($('query').value || '').trim().toLowerCase();
+  const visible = data.items.filter(it => it.status === p3State.mediaFilter && (!q || it.path.toLowerCase().includes(q)));
+
+  if (p3State.mediaFilter === 'orphan') {
+    const bar = element('div', undefined, 'p3-bar');
+    const left = element('div', undefined, 'p3-bar-group');
+    const allBtn = element('button', '全選目前清單');
+    allBtn.type = 'button';
+    allBtn.onclick = () => { visible.forEach(i => p3State.mediaSelected.add(i.path)); renderMediaCleaner(); };
+    const noneBtn = element('button', '取消全選');
+    noneBtn.type = 'button';
+    noneBtn.onclick = () => { p3State.mediaSelected.clear(); renderMediaCleaner(); };
+    left.append(allBtn, noneBtn, element('span', `已勾選 ${p3State.mediaSelected.size} 檔`, 'hint'));
+
+    const qBtn = element('button', '打包隔離備份並移除原檔', 'primary');
+    qBtn.type = 'button';
+    qBtn.disabled = p3State.mediaSelected.size === 0;
+    qBtn.onclick = async () => {
+      try {
+        const preview = await post('/api/media/preview', { paths: Array.from(p3State.mediaSelected) });
+        const listText = preview.files.slice(0, 12).map(f => `- ${f.path} (${f.size_label})`).join('\n');
+        const more = preview.count > 12 ? `\n…另 ${preview.count - 12} 個檔案` : '';
+        if (!window.confirm(`確定將 ${preview.count} 個檔案（共 ${preview.total_size_label}）打包為 .zip 移入 tools/tracker/backups/media/ 並移除原檔？\n\n${listText}${more}`)) return;
+        const done = await post('/api/media/apply', { token: preview.token });
+        p3State.mediaSelected.clear();
+        window.alert(`已安全隔離 ${done.count} 個檔案（${done.total_size_label}）至 ${done.archive}。`);
+        await loadMediaCleaner();
+      } catch (e) { error('alert', e.message); }
+    };
+    bar.append(left, qBtn);
+    panel.append(bar);
+  }
+
+  if (!visible.length) {
+    panel.append(element('div', data.errors?.length ? data.errors.join('；') : '此分類下沒有符合條件的媒體檔案。', 'empty'));
+  } else {
+    if (visible.length > 120) {
+      const note = p3State.mediaFilter === 'orphan'
+        ? `目前僅預覽前 120 / ${visible.length} 筆；「全選目前清單」會勾選全部 ${visible.length} 筆符合項目，可先用上方搜尋欄縮小範圍。`
+        : `目前僅預覽前 120 / ${visible.length} 筆，可使用上方搜尋欄縮小範圍。`;
+      panel.append(element('div', note, 'p3-notice'));
+    }
+    const grid = element('div', undefined, 'p3-media-grid');
+    for (const item of visible.slice(0, 120)) {
+      const checked = p3State.mediaSelected.has(item.path);
+      const card = element('div', undefined, `p3-media-card ${checked ? 'is-checked' : ''}`);
+      const thumb = element('div', undefined, 'p3-thumb');
+      if (item.is_image) {
+        const img = document.createElement('img');
+        img.loading = 'lazy';
+        img.alt = item.name;
+        img.src = '/api/media/thumb?path=' + encodeURIComponent(item.path);
+        thumb.append(img);
+      } else {
+        thumb.append(element('span', item.ext.replace('.', ''), 'p3-thumb-ext'));
+      }
+      card.append(thumb);
+      const meta = element('div', undefined, 'p3-media-meta');
+      const nameRow = element('label', undefined, 'p3-media-name');
+      if (item.status === 'orphan') {
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.checked = checked;
+        cb.onchange = () => {
+          if (cb.checked) p3State.mediaSelected.add(item.path);
+          else p3State.mediaSelected.delete(item.path);
+          renderMediaCleaner();
+        };
+        nameRow.append(cb);
+      }
+      nameRow.append(element('span', item.name));
+      meta.append(nameRow, element('div', item.path, 'p3-media-path'), element('div', `${item.size_label} · ${item.reason}`, 'hint'));
+      card.append(meta);
+      grid.append(card);
+    }
+    panel.append(grid);
+  }
+
+  const backups = data.backups || [];
+  const details = document.createElement('details');
+  details.open = backups.length > 0 && p3State.mediaFilter === 'orphan';
+  details.append(element('summary', `隔離備份還原清單（${backups.length} 包）`));
+  if (!backups.length) {
+    details.append(element('p', '尚無隔離備份壓縮檔。', 'hint'));
+  } else {
+    const bList = element('div', undefined, 'p3-diag-list');
+    bList.style.marginTop = '8px';
+    for (const arc of backups) {
+      const row = element('div', undefined, 'p3-backup-row');
+      row.append(element('span', `${arc.archive} · ${arc.count} 檔 (${arc.total_size_label})`));
+      const rBtn = element('button', '還原');
+      rBtn.type = 'button';
+      rBtn.onclick = async () => {
+        if (!window.confirm(`確定從 ${arc.archive} 還原 ${arc.count} 個檔案？`)) return;
+        try {
+          const res = await post('/api/media/restore', { archive: arc.archive, overwrite: false });
+          window.alert(`已還原 ${res.count} 個檔案（${res.total_size_label}）。`);
+          await loadMediaCleaner();
+        } catch (e) { error('alert', e.message); }
+      };
+      row.append(rBtn);
+      bList.append(row);
+    }
+    details.append(bList);
+  }
+  panel.append(details);
+}
+
+$('graph-mode').onclick = () => {
+  state.mode = 'graph';
+  updateMode();
+  loadKeyGraph();
+};
+$('media-mode').onclick = () => {
+  state.mode = 'media';
+  updateMode();
+  loadMediaCleaner();
 };
 $('query').addEventListener('input', () => {
   clearTimeout(state.timer);

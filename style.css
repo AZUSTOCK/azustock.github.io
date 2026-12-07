@@ -146,12 +146,12 @@
 /* 1-5. 動畫可擴充模組化引擎 (預設：VisionOS 景深) */
 :root {
     --modal-origin: center top; --modal-out-opacity: 0;
-    --modal-transition: opacity 0.12s ease-out, transform 0.25s var(--ease-bounce), filter 0.12s ease-out;
-    --modal-will-change: opacity, transform, filter;
+    --modal-transition: opacity 0.14s ease-out, transform 0.25s var(--ease-smooth);
+    --modal-will-change: opacity, transform;
     --modal-out-transform: translate3d(0, 10px, 0) scale(0.92);
-    --modal-out-filter: blur(8px);
+    --modal-out-filter: none;
 }
-[data-modal-fx="vision-os"] { --modal-transition: opacity 0.12s ease-out, transform 0.25s var(--ease-bounce), filter 0.12s ease-out; --modal-will-change: opacity, transform, filter; --modal-out-transform: translate3d(0, 10px, 0) scale(0.92); --modal-out-filter: blur(8px); }
+[data-modal-fx="vision-os"] { --modal-transition: opacity 0.14s ease-out, transform 0.25s var(--ease-smooth); --modal-will-change: opacity, transform; --modal-out-transform: translate3d(0, 10px, 0) scale(0.92); --modal-out-filter: none; }
 [data-modal-fx="magnetic"] { --modal-transition: opacity 0.12s ease-out, transform 0.3s var(--ease-bounce); --modal-will-change: opacity, transform; --modal-out-transform: translate3d(15px, 0, 0); --modal-out-filter: none; }
 [data-modal-fx="fade"] { --modal-transition: opacity 0.3s ease; --modal-will-change: opacity; --modal-out-transform: none; --modal-out-filter: none; }
 
@@ -455,6 +455,181 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
 /* 隱藏 Chrome / Safari / Edge 的橫向捲軸 */
 .tab-buttons::-webkit-scrollbar {
     display: none;
+}
+
+/* ✨ 共用頁籤外殼：承接黏性定位、底線與毛玻璃，讓左側固定跳轉選單不被 overflow-x 裁切 */
+.tab-bar-shell {
+    position: sticky;
+    top: calc(var(--top-bar-height, 80px) - 1px);
+    z-index: 100;
+    display: flex;
+    align-items: stretch;
+    margin-bottom: 1.5rem;
+    padding-top: 0.5rem;
+    margin-left: -1rem;
+    margin-right: -1rem;
+    padding-left: 1rem;
+    padding-right: 1rem;
+    background: linear-gradient(to top, var(--card-border) 2px, transparent 2px), var(--glass-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    overflow: visible;
+}
+.tab-bar-shell.is-picker-open {
+    z-index: 140;
+}
+.tab-bar-shell > .tab-buttons {
+    position: relative;
+    top: auto;
+    z-index: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+}
+.tab-bar-shell > .tab-buttons:is(.has-scroll-left, .has-scroll-right) {
+    --tab-mask-left: #000;
+    --tab-mask-right: #000;
+    -webkit-mask-image: linear-gradient(to right, var(--tab-mask-left) 0, #000 28px, #000 calc(100% - 28px), var(--tab-mask-right) 100%);
+    mask-image: linear-gradient(to right, var(--tab-mask-left) 0, #000 28px, #000 calc(100% - 28px), var(--tab-mask-right) 100%);
+}
+.tab-bar-shell > .tab-buttons.has-scroll-left { --tab-mask-left: transparent; }
+.tab-bar-shell > .tab-buttons.has-scroll-right { --tab-mask-right: transparent; }
+
+/* 左側固定頁籤選單（僅在頁籤溢位時顯示） */
+.tab-picker-wrap {
+    display: none;
+    position: relative;
+    flex-shrink: 0;
+    align-items: stretch;
+    margin-right: 4px;
+    padding-right: 6px;
+}
+.tab-bar-shell.is-overflowing .tab-picker-wrap {
+    display: flex;
+}
+.tab-picker-wrap::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 1px;
+    height: 18px;
+    background: var(--card-border);
+    pointer-events: none;
+}
+.tab-picker-btn {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0.45rem 0.55rem;
+    background: transparent;
+    border: 2px solid transparent;
+    border-radius: 8px 8px 0 0;
+    color: var(--muted);
+    cursor: pointer;
+    flex-shrink: 0;
+    line-height: 1;
+    transform: translateZ(0);
+    transition: color 0.2s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+.tab-picker-btn:hover {
+    color: var(--accent-2);
+    background: color-mix(in srgb, var(--box-bg) 50%, transparent);
+}
+.tab-picker-btn[aria-expanded="true"] {
+    color: var(--accent);
+    background: var(--card);
+    border-color: var(--card-border);
+    border-bottom-color: var(--card);
+}
+.tab-picker-btn[aria-expanded="true"]::before,
+.tab-picker-btn[aria-expanded="true"]::after {
+    opacity: 0 !important;
+    pointer-events: none !important;
+}
+.tab-picker-caret {
+    transition: transform 0.2s ease;
+}
+.tab-picker-btn[aria-expanded="true"] .tab-picker-caret {
+    transform: rotate(180deg);
+}
+.tab-picker-menu {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    min-width: 190px;
+    max-width: min(300px, calc(100vw - 3rem));
+    max-height: min(46vh, 320px);
+    overflow-y: auto;
+    padding: 6px;
+    border-radius: 0.9rem;
+    background: var(--nav-bg);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid var(--card-border);
+    box-shadow: 0 10px 30px var(--shadow-base);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transform: translate3d(0, -6px, 0) scale(0.97);
+    transform-origin: top left;
+    transition: opacity 0.18s var(--ease-smooth), transform 0.18s var(--ease-smooth), visibility 0s linear 0.18s;
+    z-index: 150;
+}
+.tab-picker-menu.is-open {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+    transform: translate3d(0, 0, 0) scale(1);
+    transition-delay: 0s;
+}
+.tab-picker-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    padding: 0.48rem 0.72rem;
+    border: none;
+    border-radius: 0.55rem;
+    background: transparent;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.88rem;
+    font-weight: 500;
+    line-height: 1.35;
+    text-align: left;
+    cursor: pointer;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+.tab-picker-item:hover {
+    background: color-mix(in srgb, var(--accent) 14%, transparent);
+    color: var(--accent-hover);
+}
+.tab-picker-item.is-active {
+    background: color-mix(in srgb, var(--accent) 18%, transparent);
+    color: var(--accent);
+    font-weight: 700;
+}
+.tab-picker-item.is-active::after {
+    content: '✓';
+    font-size: 0.8rem;
+    flex-shrink: 0;
+}
+.tab-picker-item-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
 }
 
 /* 基礎頁籤樣式 */
@@ -1060,9 +1235,11 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
     display: inline-flex;
     align-items: center;
 }
-.marquee-content .tag {
-    margin-top: 0 !important;
-    margin-bottom: 0 !important;
+.marquee-sep {
+    color: var(--muted);
+    opacity: 0.5;
+    margin: 0 10rem;
+    cursor: default;
 }
 /* 把字體與顏色精準交給實際點擊的本體 */
 .clickable-ticker-tag { 
@@ -1077,8 +1254,8 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
 }
 .clickable-ticker-tag:hover, .clickable-ticker-tag.active-tag { color: var(--accent-2); text-shadow: 0 0 10px var(--accent-2); }
 
-.marquee-container:hover .marquee-content { animation-play-state: paused; }
-@keyframes marquee-seamless { 0% { transform: translateX(0); } 100% { transform: translateX(-100%); } }
+body:not(.is-touch-device) .marquee-container:hover .marquee-content { animation-play-state: paused; }
+@keyframes marquee-seamless { 0% { transform: translate3d(0, 0, 0); } 100% { transform: translate3d(-100%, 0, 0); } }
 .kotoba-whisper { font-style: italic; font-weight: 700; font-size: 0.95rem; color: var(--accent); letter-spacing: 0.08em; opacity: 0.8; transition: color 0.4s ease, text-shadow 0.4s ease, opacity 0.4s ease; cursor: pointer; }
 .kotoba-whisper:hover { color: var(--accent-2); text-shadow: 0 0 10px var(--glow-1); opacity: 1; }
 /* 點擊觸發的高光狀態 */
@@ -1095,14 +1272,15 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
 }
 [data-theme="dark"] .stock-up, [data-theme-scheme="dark"] .stock-up { color: #DB3069; } [data-theme="dark"] .stock-down, [data-theme-scheme="dark"] .stock-down { color: #44D4BE; }
 [data-theme="light"] .stock-up, [data-theme-scheme="light"] .stock-up { color: #F93435; } [data-theme="light"] .stock-down, [data-theme-scheme="light"] .stock-down { color: #333AFD; }
-.marquee-content.paused,
-body.has-scroll-lock .marquee-content { animation-play-state: paused !important; }
+body.has-scroll-lock .marquee-content,
+body.is-page-hidden .marquee-content { animation-play-state: paused !important; }
 
 /* 狀態徽章與特殊標籤特效 */
 @keyframes badge-sweep { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
 .status-badge, .tag.status-tag { display: inline-flex; align-items: center; font-size: 0.65rem; font-weight: bold; line-height: 1.5; padding: 2px 6px; border-radius: 4px; vertical-align: middle; cursor: default; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; transition: transform 0.4s ease, box-shadow 0.4s ease; background-image: linear-gradient(110deg, var(--s-color) 35%, rgba(255,255,255,0.4) 50%, var(--s-color) 65%) !important; background-color: var(--s-color) !important; background-size: 200% 100% !important; color: #fff !important; box-shadow: 0 0 8px var(--s-shadow); border: none !important; animation: badge-sweep 2.5s infinite linear; }
 /* 彈窗或全螢幕選單開啟時暫停背景主頁與跑馬燈徽章掃光，保留彈窗內徽章動畫 */
-body.has-scroll-lock :is(main, .marquee-container) :is(.status-badge, .tag.status-tag) { animation-play-state: paused !important; }
+body.has-scroll-lock :is(main, .marquee-container) :is(.status-badge, .tag.status-tag),
+body.is-page-hidden :is(.status-badge, .tag.status-tag) { animation-play-state: paused !important; }
 .title-badge { margin-left: 8px; text-shadow: none !important; }
 .article-li a.article-link .status-badge.title-badge { cursor: pointer; }
 .tag.status-tag { cursor: pointer; padding: 0.3rem 0.65rem; line-height: 1.4; border-radius: 999px; font-size: 0.72rem; margin-right: 0.3rem; margin-top: 0.3rem; box-shadow: none; transition: background-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease, transform 0.25s var(--ease-smooth); transform: translateY(0) translateZ(0); will-change: transform; -webkit-backface-visibility: hidden; backface-visibility: hidden; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
@@ -1205,6 +1383,85 @@ body.has-scroll-lock :is(main, .marquee-container) :is(.status-badge, .tag.statu
 
 .new-jump-toast svg { display: block; }
 @keyframes jump-arrow-bounce-down { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(4px); } }
+
+/* 文章續讀進度提示條 */
+.resume-reading-toast {
+    position: fixed;
+    bottom: max(65px, calc(var(--safe-bottom) + 65px));
+    left: 0;
+    right: 0;
+    margin: 0 auto;
+    width: max-content;
+    max-width: calc(100vw - 2rem);
+    transform: translate3d(0, 40px, 0);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 1068;
+    background: var(--nav-bg);
+    backdrop-filter: blur(15px);
+    -webkit-backdrop-filter: blur(15px);
+    border: 1px solid var(--glass-border);
+    color: var(--text);
+    padding: 0.42rem 0.55rem 0.42rem 1rem;
+    border-radius: 999px;
+    font-size: 0.88rem;
+    line-height: 1.2;
+    box-shadow: 0 10px 26px var(--shadow-base);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    transition: transform 0.32s var(--ease-smooth), opacity 0.28s var(--ease-smooth);
+}
+
+.resume-reading-toast.is-visible {
+    transform: translate3d(0, 0, 0);
+    opacity: 1;
+    pointer-events: auto;
+}
+
+.resume-toast-label {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-right: 4px;
+}
+
+.resume-toast-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--muted);
+    font-size: 0.84rem;
+    font-weight: 600;
+    line-height: 1;
+    padding: 0.36rem 0.72rem;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+}
+
+.resume-toast-btn.is-primary {
+    border-color: var(--glass-border);
+    background: var(--box-bg);
+    color: var(--accent);
+}
+
+.resume-toast-btn.is-primary:hover,
+.resume-toast-btn.is-primary:focus-visible {
+    outline: none;
+    border-color: var(--accent-2);
+    color: var(--accent-2);
+    background: var(--btn-hover-bg);
+}
+
+.resume-toast-btn.is-dismiss:hover,
+.resume-toast-btn.is-dismiss:focus-visible {
+    outline: none;
+    color: var(--text);
+    background: var(--box-bg);
+}
 @keyframes jump-arrow-bounce-up { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 
 
@@ -2011,12 +2268,18 @@ body:not(.system-override-active) .article-li.is-key-locked-item.simulate-hover 
 /* 📖 第五層：文章系統、目錄與彈窗 (Article, Index & Modals)                               */
 /* ========================================================================== */
 
+/* 靜止態維持合成層，避免切頁縮放結束降級重繪造成文字抖動 */
 #modal-body, #modal-top-left, #toc-mount-point { 
+    transform: translate3d(0, 0, 0);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     transition: var(--modal-transition) !important; 
     transform-origin: var(--modal-origin); 
 }
 
-/* 👇 2. 只有在切換文章的過場瞬間才啟用硬體加速 */
+/* 👇 2. 只有在切換文章的過場瞬間才提示 will-change */
 #modal-body.content-fade-out, #modal-top-left.content-fade-out, #toc-mount-point.content-fade-out { 
     will-change: var(--modal-will-change);
     opacity: var(--modal-out-opacity) !important; 
@@ -2244,6 +2507,9 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
 /* 5-3. 文章目錄系統 (TOC) */
 .toc-wrapper { 
     position: relative; display: flex; align-items: center; 
+    transform: translate3d(0, 0, 0);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
     transition: var(--modal-transition);
     transform-origin: var(--modal-origin);
 }
@@ -2517,6 +2783,11 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
     z-index: 30;
 }
 .modal-top-bar:has(.changelog-header-row, .index-header-container) #modal-top-left :is(.top-nav-stack, .changelog-meta, .index-header-title, .index-header-actions) {
+    transform: translate3d(0, 0, 0);
+    -webkit-backface-visibility: hidden;
+    backface-visibility: hidden;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     transition: var(--modal-transition) !important;
     transform-origin: var(--modal-origin);
 }
@@ -2965,19 +3236,6 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
     padding: 0;
 }
 
-/* 動態背景光暈動畫 (模仿首頁漢堡選單區塊跳轉效果) */
-@keyframes highlight-flash-glow {
-    0%, 100% { 
-        background-color: transparent; 
-        box-shadow: 0 0 0 0 transparent; 
-    }
-    30% { 
-        background-color: color-mix(in srgb, var(--accent) 10%, transparent); 
-        box-shadow: 0 0 30px 15px color-mix(in srgb, var(--accent) 15%, transparent); 
-        border-radius: 8px;
-    }
-}
-
 .highlight-flash,
 .highlight-flash *:not(.no-glow, .no-glow *) { 
     color: var(--accent-2) !important; 
@@ -3277,11 +3535,32 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
     line-height: 1.3; 
 }
 
+.article-meta-row {
+    display: inline-flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 0.2rem 0.65rem;
+}
+
 .article-date { 
     font-family: monospace; 
     font-size: 0.85rem; 
     color: var(--muted); 
     white-space: nowrap; /* 確保日期絕對不會被連字號切斷 */
+}
+
+.article-reading-stats {
+    font-size: 0.82rem;
+    color: var(--muted);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    opacity: 0.9;
+}
+
+.article-date + .article-reading-stats::before {
+    content: '·';
+    margin-right: 0.65rem;
+    opacity: 0.55;
 }
 
 .header-right { 
@@ -3929,36 +4208,20 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 #portfolio-sections .hint-right { right: calc(var(--grid-bleed) * -1); padding-right: 10px; }
 #portfolio-sections .hint-left.visible:hover { box-shadow: none; background: radial-gradient(64px 55% at 0% 50%, var(--tag-bg), transparent 78%) !important; }
 #portfolio-sections .hint-right.visible:hover { box-shadow: none; background: radial-gradient(64px 55% at 100% 50%, var(--tag-bg), transparent 78%) !important; }
-#portfolio-sections .grid.has-scroll-left:not(.has-scroll-right) {
+#portfolio-sections .grid:is(.has-scroll-left, .has-scroll-right) {
+    --mask-left: #000;
+    --mask-right: #000;
     -webkit-mask-image:
-        linear-gradient(to right, transparent 0, #000 var(--hint-fade), #000 100%),
+        linear-gradient(to right, var(--mask-left) 0, #000 var(--hint-fade), #000 calc(100% - var(--hint-fade)), var(--mask-right) 100%),
         linear-gradient(to bottom, transparent calc(100% - 18px), #000 calc(100% - 18px));
     -webkit-mask-composite: source-over;
     mask-image:
-        linear-gradient(to right, transparent 0, #000 var(--hint-fade), #000 100%),
+        linear-gradient(to right, var(--mask-left) 0, #000 var(--hint-fade), #000 calc(100% - var(--hint-fade)), var(--mask-right) 100%),
         linear-gradient(to bottom, transparent calc(100% - 18px), #000 calc(100% - 18px));
     mask-composite: add;
 }
-#portfolio-sections .grid.has-scroll-right:not(.has-scroll-left) {
-    -webkit-mask-image:
-        linear-gradient(to right, #000 0, #000 calc(100% - var(--hint-fade)), transparent 100%),
-        linear-gradient(to bottom, transparent calc(100% - 18px), #000 calc(100% - 18px));
-    -webkit-mask-composite: source-over;
-    mask-image:
-        linear-gradient(to right, #000 0, #000 calc(100% - var(--hint-fade)), transparent 100%),
-        linear-gradient(to bottom, transparent calc(100% - 18px), #000 calc(100% - 18px));
-    mask-composite: add;
-}
-#portfolio-sections .grid.has-scroll-left.has-scroll-right {
-    -webkit-mask-image:
-        linear-gradient(to right, transparent 0, #000 var(--hint-fade), #000 calc(100% - var(--hint-fade)), transparent 100%),
-        linear-gradient(to bottom, transparent calc(100% - 18px), #000 calc(100% - 18px));
-    -webkit-mask-composite: source-over;
-    mask-image:
-        linear-gradient(to right, transparent 0, #000 var(--hint-fade), #000 calc(100% - var(--hint-fade)), transparent 100%),
-        linear-gradient(to bottom, transparent calc(100% - 18px), #000 calc(100% - 18px));
-    mask-composite: add;
-}
+#portfolio-sections .grid.has-scroll-left { --mask-left: transparent; }
+#portfolio-sections .grid.has-scroll-right { --mask-right: transparent; }
 @media (max-width: 1160px) {
     #portfolio-sections .scroll-wrapper { --grid-bleed: 1.5rem; --hint-fade: 46px; }
 }
@@ -4783,7 +5046,8 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 }
 
 /* ✨ 移除 sticky 頁籤列的 margin-bottom，讓它能滑到底部 0px 處才解除吸附 */
-.markdown-body .tab-section-wrapper > .tab-buttons {
+.markdown-body .tab-section-wrapper > .tab-buttons,
+.markdown-body .tab-section-wrapper > .tab-bar-shell {
     margin-bottom: 0;
 }
 
@@ -4967,7 +5231,8 @@ body.is-touch-device .mermaid-btns .mermaid-btn:not([onclick*="fullscreenMermaid
     .toc-toggle-btn .bar { width: 14px; }
     .toc-dropdown { right: -0.2rem; width: min(260px, calc(100dvw - 4.5rem)); }
     #article-list-container { transition: opacity 0.2s ease; padding-bottom: 20px; }
-    .new-jump-toast {
+    .new-jump-toast,
+    .resume-reading-toast {
         bottom: max(40px, calc(var(--safe-bottom) + 40px));
     }
 
@@ -5551,5 +5816,38 @@ html.is-debug-pwa #pwa-status-bar-shield {
     .sys-end-marker.is-article-marker {
         left: 1.15rem;
         right: 1.15rem;
+    }
+}
+
+/* 系統「減少動態效果」無障礙與省電支援 */
+@media (prefers-reduced-motion: reduce) {
+    html, .grid, .modal-content {
+        scroll-behavior: auto !important;
+    }
+    .marquee-content,
+    .status-badge,
+    .tag.status-tag,
+    .markdown-body .marquee-text-track,
+    .initial-loading,
+    .scroll-hint::after {
+        animation-play-state: paused !important;
+    }
+    :root,
+    [data-modal-fx="vision-os"],
+    [data-modal-fx="magnetic"] {
+        --modal-transition: opacity 0.08s linear;
+        --modal-will-change: opacity;
+        --modal-out-transform: none;
+        --modal-out-filter: none;
+    }
+    .modal-content,
+    .modal-overlay,
+    .toc-dropdown,
+    .tab-picker-menu,
+    .filter-toast,
+    .new-jump-toast,
+    .resume-reading-toast,
+    #sys-loader {
+        transition-duration: 0.08s !important;
     }
 }

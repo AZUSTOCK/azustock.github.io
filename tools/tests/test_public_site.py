@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from tools.deployment import prepare_public_site as site
 from tools.deployment import release_validation as release
+from tools.build import seo_feeds
 from tools.config.site_config import SITE_URL, BANNER_PATH
 
 
@@ -25,6 +26,7 @@ class PublicSiteTests(unittest.TestCase):
         self.put("main.min.js", f'const CONFIG={{VERSION:"{self.version}",DEBUG_FETCH_DELAY:0}};')
         self.put("style.min.css", "body{color:#fff}")
         self.put("index.html", self.homepage())
+        self.put("404.html", '<!DOCTYPE html><html><head><meta name="robots" content="noindex"></head><body>404</body></html>')
         self.put("assets/favicon.svg", "<svg/>")
         self.put("assets/icon.png", "icon")
         self.put(BANNER_PATH, "og")
@@ -71,6 +73,12 @@ class PublicSiteTests(unittest.TestCase):
             })
         groups = release.load_log_groups(self.root / "logs")
         self.put("changelogs.json", json.dumps({"groups": groups, "logs": logs_index}, ensure_ascii=False))
+        self.sync_seo()
+
+    def sync_seo(self):
+        ap = json.loads((self.root / "all_projects.json").read_text(encoding="utf-8"))
+        cl = json.loads((self.root / "changelogs.json").read_text(encoding="utf-8"))
+        seo_feeds.generate_seo_files(self.root, ap, cl, SITE_URL)
 
     def refresh_hashes(self):
         self.put("data_version.json", json.dumps({key: hashlib.sha256((self.root / path).read_bytes()).hexdigest()[:16]
@@ -410,7 +418,11 @@ class PublicSiteTests(unittest.TestCase):
         db = json.loads((self.root / "all_projects.json").read_text(encoding="utf-8"))
         article = db["projects"][0]["articles"][0]
         article.update(is_hidden=True, cover_image="./projects/p/cover.webp")
+        self.put("api/p/a/index.html", f'<meta name="robots" content="noindex, nofollow">'
+                 f'<meta property="og:url" content="{SITE_URL}/api/p/a/index.html">'
+                 f'<meta property="og:image" content="{SITE_URL}/{BANNER_PATH}">')
         self.put("all_projects.json", json.dumps(db))
+        self.sync_seo()
         self.refresh_hashes()
         result = site.verify_public_site(self.stage())
         self.assertEqual(result["articles_checked"], 1)

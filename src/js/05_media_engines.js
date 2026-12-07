@@ -631,6 +631,23 @@ window.applyMermaidAspectRatio = function(mermaidDiv) {
 // ==========================================
 // ✨ 全域 Mermaid 渲染引擎 (自動修復大小自適應與高度裁切)
 // ==========================================
+function _clearMermaidPending(el) {
+    if (!el) return;
+    el.classList.remove('is-mermaid-pending');
+    el.style.minHeight = '';
+    el.style.maxHeight = '';
+}
+
+function _finalizeMermaidChart(el) {
+    _clearMermaidPending(el);
+    const svg = el.querySelector('svg');
+    if (svg) {
+        svg.style.maxWidth = '100%';
+        svg.style.height = 'auto';
+    }
+    window.applyMermaidAspectRatio(el);
+}
+
 window._mermaidRetryCount = 0;
 window.renderAllMermaidCharts = function(rootElement = document, onComplete = null) {
     if (window.mermaid) {
@@ -644,15 +661,7 @@ window.renderAllMermaidCharts = function(rootElement = document, onComplete = nu
         .catch(e => console.warn('Mermaid 語法錯誤:', e))
         .finally(() => {
             // ✨ 核心修復：強制 SVG 補上 height: auto，解決大小自適應錯亂
-            rootElement.querySelectorAll('.mermaid.is-mermaid-pending').forEach(el => {
-                el.classList.remove('is-mermaid-pending');
-                el.style.minHeight = '';
-                el.style.maxHeight = '';
-            });
-            rootElement.querySelectorAll('.mermaid svg').forEach(svg => {
-                svg.style.maxWidth = '100%'; svg.style.height = 'auto';
-            });
-            rootElement.querySelectorAll('.mermaid').forEach(el => window.applyMermaidAspectRatio(el));
+            rootElement.querySelectorAll('.mermaid').forEach(_finalizeMermaidChart);
             window.initMermaidDrag(rootElement);
             
             if (onComplete) onComplete();
@@ -668,31 +677,26 @@ window.renderAllMermaidCharts = function(rootElement = document, onComplete = nu
 // ✨ 序列單張渲染與捲近懶載入（避免多張圖同時阻塞首屏或並發呼叫 mermaid.run 衝突）
 window._mermaidRenderQueue = Promise.resolve();
 window._renderSingleMermaidChart = function(chartEl, onComplete = null) {
-    if (!chartEl || !chartEl.isConnected) {
+    const finishEarly = () => {
+        _clearMermaidPending(chartEl);
         if (onComplete) onComplete();
         return Promise.resolve();
-    }
-    if (chartEl.getAttribute('data-processed') === 'true') {
-        chartEl.classList.remove('is-mermaid-pending');
-        if (onComplete) onComplete();
-        return Promise.resolve();
+    };
+    if (!chartEl || !chartEl.isConnected || chartEl.getAttribute('data-processed') === 'true') {
+        return finishEarly();
     }
     const runTask = () => {
         if (!chartEl.isConnected || chartEl.getAttribute('data-processed') === 'true') {
-            chartEl.classList.remove('is-mermaid-pending');
-            if (onComplete) onComplete();
-            return Promise.resolve();
+            return finishEarly();
         }
         const runWithRetry = (attempt = 0) => {
-            if (!chartEl.isConnected) return Promise.resolve();
+            if (!chartEl.isConnected) return finishEarly();
             if (!window.mermaid) {
                 if (attempt < 10) {
                     return new Promise(resolve => setTimeout(() => resolve(runWithRetry(attempt + 1)), 300));
                 }
                 console.warn("Mermaid 引擎載入超時，放棄渲染。");
-                chartEl.classList.remove('is-mermaid-pending');
-                if (onComplete) onComplete();
-                return Promise.resolve();
+                return finishEarly();
             }
             const wrapper = chartEl.closest('.mermaid-wrapper');
             const scroller = chartEl.closest('.modal-content');
@@ -702,15 +706,7 @@ window._renderSingleMermaidChart = function(chartEl, onComplete = null) {
             return window.mermaid.run({ nodes: [chartEl] })
                 .catch(e => console.warn('Mermaid 語法錯誤:', e))
                 .finally(() => {
-                    chartEl.classList.remove('is-mermaid-pending');
-                    chartEl.style.minHeight = '';
-                    chartEl.style.maxHeight = '';
-                    const svg = chartEl.querySelector('svg');
-                    if (svg) {
-                        svg.style.maxWidth = '100%';
-                        svg.style.height = 'auto';
-                    }
-                    window.applyMermaidAspectRatio(chartEl);
+                    _finalizeMermaidChart(chartEl);
                     if (wrapper && scroller && prevHeight > 0 && !window._isAnchorScrollActive) {
                         const delta = wrapper.offsetHeight - prevHeight;
                         if (Math.abs(delta) >= 1) {
@@ -827,8 +823,8 @@ window.reloadMermaid = function(btn) {
             mermaidDiv.removeAttribute('data-processed');
             mermaidDiv.innerHTML = window.processMermaidCssVars(originalText);
             
-            // ✨ 直接呼叫全域引擎，利用 onComplete 進行完美收尾！
-            window.renderAllMermaidCharts(container, () => {
+            // ✨ 走序列單圖佇列避免與懶渲染並發呼叫 mermaid.run()
+            window._renderSingleMermaidChart(mermaidDiv, () => {
                 wrapper.style.minHeight = ''; 
                 mermaidDiv.style.opacity = '1';
                 mermaidDiv.style.transition = 'transform 0.15s var(--ease-smooth)';

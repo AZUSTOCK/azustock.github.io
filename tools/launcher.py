@@ -24,7 +24,6 @@ from tools.common.version_bridge import find_azu_workflows_root
 from tools.common.web_server import CLI_TASK_WATCH_PATHS, LocalToolHandler, get_cached_tool_version, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version, serve_local_http
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
-WORKFLOWS_BRIDGE_TOOLS = frozenset()
 
 def _load_hub_definitions() -> tuple[list[dict], dict[str, dict]]:
     """從 tools/hub_config.json 載入工具與指令清單（單一設定源，避免重複維護）。"""
@@ -204,7 +203,6 @@ class LauncherManager:
                 running = self._is_alive(tid)
                 url = self.procs[tid]['url'] if running else ''
                 vinfo = resolve_tool_version(tid, self.root) if include_versions else get_cached_tool_version(tid, self.root)
-                req_wf = tid in WORKFLOWS_BRIDGE_TOOLS
                 tools_out.append({
                     'id': tid,
                     'num': t['num'],
@@ -212,8 +210,8 @@ class LauncherManager:
                     'desc': t['desc'],
                     'tag': t['tag'],
                     'available': self._module_exists(t['module']),
-                    'requires_workflows': req_wf,
-                    'workflows_missing': req_wf and not workflows_ok,
+                    'requires_workflows': False,
+                    'workflows_missing': False,
                     'running': running,
                     'url': url,
                     'version_info': vinfo,

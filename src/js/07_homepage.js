@@ -199,7 +199,7 @@ window.syncProjectCardTags = function(card, proj) {
     if (card.dataset.tagSignature === signature) return;
     card.dataset.tagSignature = signature;
     card.setAttribute('data-tags', tags.join(','));
-    const statuses = new Set(window.STATUS_LIST.flat());
+    const statuses = _getStatusTagSet();
     container.replaceChildren(...tags.map(tag => {
         const el = document.createElement('span');
         el.className = statuses.has(tag) ? 'tag status-tag' : 'tag';
@@ -209,6 +209,103 @@ window.syncProjectCardTags = function(card, proj) {
         el.onclick = event => window.filterByTag(tag, event, el);
         return el;
     }));
+};
+
+let _cachedStatusListRef = null;
+let _cachedStatusTagSet = new Set();
+function _getStatusTagSet() {
+    if (_cachedStatusListRef !== window.STATUS_LIST) {
+        _cachedStatusListRef = window.STATUS_LIST;
+        _cachedStatusTagSet = new Set(Array.isArray(window.STATUS_LIST) ? window.STATUS_LIST.flat() : []);
+    }
+    return _cachedStatusTagSet;
+}
+
+function _shuffleArray(items) {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+}
+
+function _createMarqueeSeparator() {
+    const separator = document.createElement('span');
+    separator.className = 'marquee-sep';
+    separator.textContent = '|';
+    return separator;
+}
+
+function _stopMarqueeTrack(track, resetStyle = false) {
+    if (track.marqueePlayer) {
+        track.marqueePlayer.cancel();
+        track.marqueePlayer = null;
+    }
+    if (resetStyle) {
+        track.style.animation = '';
+        track.style.transform = '';
+        track.style.transition = '';
+        track.style.filter = '';
+    }
+}
+
+window.syncMarqueeDuration = function(captureBase = false) {
+    const first = document.querySelector('.marquee-content');
+    const baseSec = Number(CONFIG.MARQUEE_SPEED) > 0 ? Number(CONFIG.MARQUEE_SPEED) : 120;
+    const width = first ? first.offsetWidth : 0;
+    if (width <= 0) {
+        window._marqueeDurationSec = baseSec;
+        return baseSec;
+    }
+    if (captureBase || !window._marqueeBaseWidth) {
+        window._marqueeBaseWidth = width;
+    }
+    const scaled = Math.max(12, Number(((width / window._marqueeBaseWidth) * baseSec).toFixed(2)));
+    window._marqueeDurationSec = scaled;
+    document.documentElement.style.setProperty('--marquee-speed', `${scaled}s`);
+    return scaled;
+};
+
+window.resumeMarquee = function() {
+    const tracks = Array.from(document.querySelectorAll('.marquee-content'));
+    if (!tracks.length) return;
+    const durationSec = window.syncMarqueeDuration();
+    const baseWidth = tracks[0].offsetWidth;
+    if (baseWidth <= 0) {
+        tracks.forEach(m => _stopMarqueeTrack(m, true));
+        return;
+    }
+    // 必須先讀取當前動畫座標再 cancel()，避免 Web Animation 取消瞬間跳回舊靜態位置
+    const sharedX = window.getMarqueeCurrentX(tracks[0], baseWidth);
+    const remainingTime = Math.max(0, (durationSec * 1000) * (1 - (Math.abs(sharedX) / baseWidth)));
+    tracks.forEach(m => {
+        const width = m.offsetWidth || baseWidth;
+        const startX = width === baseWidth ? sharedX : window.getMarqueeCurrentX(m, width);
+        _stopMarqueeTrack(m);
+        if (remainingTime <= 16) {
+            _stopMarqueeTrack(m, true);
+            return;
+        }
+        m.style.transition = 'none';
+        m.style.animation = 'none';
+        m.style.transform = `translate3d(${startX}px, 0, 0)`;
+        const player = m.animate(
+            [
+                { transform: `translate3d(${startX}px, 0, 0)` },
+                { transform: `translate3d(-${width}px, 0, 0)` }
+            ],
+            { duration: remainingTime, easing: 'linear' }
+        );
+        m.marqueePlayer = player;
+        player.onfinish = () => {
+            if (m.marqueePlayer !== player) return;
+            _stopMarqueeTrack(m, true);
+        };
+        if (window.shouldPauseMarqueeTrack?.(m)) {
+            player.pause();
+        }
+    });
 };
 
 window.getVisibleMarqueeTags = function() {
@@ -221,7 +318,7 @@ window.createTickerTag = function(tag, index) {
     const ticker = document.createElement('span');
     ticker.className = 'clickable-ticker-tag';
     ticker.dataset.tag = tag;
-    if (window.STATUS_LIST.flat().includes(tag)) ticker.dataset.status = tag;
+    if (_getStatusTagSet().has(tag)) ticker.dataset.status = tag;
     ticker.onclick = event => window.filterByTag(tag, event);
     const name = document.createElement('span');
     name.className = 'ticker-name';
@@ -231,10 +328,7 @@ window.createTickerTag = function(tag, index) {
     change.className = up ? 'stock-up' : 'stock-down';
     change.textContent = `${up ? '▲ +' : '▼ -'}${(Math.random() * 3 + 0.1).toFixed(2)}%`;
     ticker.append(name, ' ', change);
-    const separator = document.createElement('span');
-    separator.style.cssText = 'color: var(--muted); opacity: 0.5; margin: 0 10rem; cursor: default;';
-    separator.textContent = '|';
-    wrapper.append(ticker, separator);
+    wrapper.append(ticker, _createMarqueeSeparator());
     return wrapper;
 };
 
@@ -249,8 +343,7 @@ window.syncVisibleMarqueeTags = function() {
     const added = [...wanted].filter(tag => !old.has(tag));
     const additions = added.map((tag, i) => window.createTickerTag(tag, current.length + i));
     tracks.forEach(track => {
-        if (track.marqueePlayer) { track.marqueePlayer.cancel(); track.marqueePlayer = null; }
-        track.style.animation = ''; track.style.transform = ''; track.style.transition = ''; track.style.filter = '';
+        _stopMarqueeTrack(track, true);
         for (const ticker of track.querySelectorAll('.clickable-ticker-tag')) {
             if (!wanted.has(ticker.dataset.tag)) ticker.closest('.marquee-tag-wrapper').remove();
         }
@@ -263,6 +356,7 @@ window.syncVisibleMarqueeTags = function() {
             node.addEventListener('animationend', () => node.classList.remove('ticker-unlock-flash'), { once: true });
         });
     });
+    window.syncMarqueeDuration();
     return true;
 };
 
@@ -401,9 +495,8 @@ window.updateFilterToast = function() {
     let count;
     if (kotoba) {
         // 跑馬燈有兩份相同的 DOM，但每則言葉只計一次；移除的舊言葉不算入現有總數。
-        const notes = new Set(window.cachedKotobaList || []);
-        const clicked = window.SysStorage.getSet('sys_clicked_kotoba');
-        count = `(${[...notes].filter(note => clicked.has(note)).length}/${notes.size})`;
+        const { unlocked, total: noteTotal } = window.getKotobaProgress(window.cachedKotobaList);
+        count = `(${unlocked}/${noteTotal})`;
     } else {
         count = `(${window.currentCardIndex + 1}/${total})`;
     }
@@ -439,7 +532,7 @@ window.centerKotobaTag = function(event) {
         return;
     }
     
-    window.clearFilter();
+    window.clearFilter(null, { resume: false });
     
     // ✨ 鎖定使用者實際點擊的那一顆言の箱元素
     const targetTagEl = event ? event.target.closest('.kotoba-whisper') : document.querySelector('.kotoba-whisper');
@@ -459,11 +552,12 @@ window.centerKotobaTag = function(event) {
     }
 };
 
-window.clearFilter = function(event) {
-    if (event) event.stopPropagation(); 
+window.clearFilter = function(event, options = {}) {
+    if (event) event.stopPropagation();
+    const shouldResume = options.resume !== false;
     window.currentActiveTag = null;
-    window.highlightedCards = []; 
-    window.currentCardIndex = 0;  
+    window.highlightedCards = [];
+    window.currentCardIndex = 0;
     window.isKotobaActive = false; // ✨ 重置言の箱狀態
     
     document.querySelectorAll('.card').forEach(c => c.classList.remove('highlighted', 'jump-bump'));
@@ -475,24 +569,14 @@ window.clearFilter = function(event) {
     });
 
     window.updateFilterToast();
-
-    document.querySelectorAll('.marquee-content').forEach(m => {
-        if (m.marqueePlayer) { m.marqueePlayer.cancel(); m.marqueePlayer = null; }
-        let currentX = window.getMarqueeCurrentX(m);
-      const remainingTime = (CONFIG.MARQUEE_SPEED * 1000) * (1 - (Math.abs(currentX) / m.offsetWidth));
-        m.style.transition = 'none';
-        m.style.animation = 'none';
-        
-        m.marqueePlayer = m.animate([{ transform: `translateX(${currentX}px)` }, { transform: `translateX(-${m.offsetWidth}px)` }], { duration: remainingTime, easing: 'linear' });
-        m.marqueePlayer.onfinish = () => { m.style.transform = ''; m.style.animation = ''; m.marqueePlayer = null; };
-    });
+    if (shouldResume) window.resumeMarquee();
 };
 
 window.filterByTag = function(targetTag, event, clickedElement) {
-    if (event) event.stopPropagation(); 
+    if (event) event.stopPropagation();
     if (window.currentActiveTag === targetTag) return window.clearFilter();
 
-    window.clearFilter();
+    window.clearFilter(null, { resume: false });
     window.currentActiveTag = targetTag;
     window.highlightedCards = []; 
     
@@ -540,20 +624,24 @@ window.filterByTag = function(targetTag, event, clickedElement) {
 // ✨ 抽出共用引擎：跑馬燈平滑定位動畫
 window.scrollMarqueeTo = function(targetX, contentWidth) {
     const tracks = Array.from(document.querySelectorAll('.marquee-content'));
+    if (!tracks.length || !contentWidth || contentWidth <= 0) return;
+    const reduced = Boolean(window.prefersReducedMotion?.());
+    // 先讀取當前座標再 cancel()，避免從 Web Animation 切入定位時瞬移
     const items = tracks.map(m => {
-        if (m.marqueePlayer) { m.marqueePlayer.cancel(); m.marqueePlayer = null; }
         const currentX = window.getMarqueeCurrentX(m, contentWidth);
-        return { m, currentX, duration: 0.8 + ((Math.abs(targetX - currentX) / contentWidth) * 0.7) };
+        _stopMarqueeTrack(m);
+        const duration = reduced ? 0.01 : (0.8 + ((Math.abs(targetX - currentX) / contentWidth) * 0.7));
+        return { m, currentX, duration };
     });
     items.forEach(({ m, currentX }) => {
         m.style.transition = 'none';
-        m.style.transform = `translateX(${currentX}px)`;
+        m.style.transform = `translate3d(${currentX}px, 0, 0)`;
         m.style.animation = 'none';
     });
-    if (tracks.length > 0) void tracks[0].offsetWidth;
+    void tracks[0].offsetWidth;
     items.forEach(({ m, duration }) => {
         m.style.transition = `transform ${duration}s cubic-bezier(0.22, 1, 0.36, 1)`;
-        m.style.transform = `translateX(${targetX}px)`;
+        m.style.transform = `translate3d(${targetX}px, 0, 0)`;
     });
 };
 
@@ -576,7 +664,7 @@ window.refreshUIAfterOverrideToggle = function() {
     window._listingRevision++;
     const changed = window.refreshHomeKeysUI();
     // 保留 Override 的光速注入動畫；不再依賴尚未顯示的機密 DOM 量測。
-    if (changed && window.isSystemOverrideActive() && !window.currentActiveTag && !window.isKotobaActive) {
+    if (changed && !window.prefersReducedMotion?.() && window.isSystemOverrideActive() && !window.currentActiveTag && !window.isKotobaActive) {
         tracks.forEach((track, i) => {
             const width = track.offsetWidth;
             if (!width) return;
@@ -584,16 +672,18 @@ window.refreshUIAfterOverrideToggle = function() {
             const distance = Math.abs(-width - start);
             const duration = Math.max(600, Math.min(1600, distance / width * 2000));
             track.style.animation = 'none';
-            track.marqueePlayer = track.animate([
-                { transform: `translateX(${start}px)`, filter: 'blur(0px)' },
-                { transform: `translateX(${start - distance * 0.5}px)`, filter: 'blur(3px)' },
-                { transform: `translateX(-${width}px)`, filter: 'blur(0px)' }
+            const player = track.animate([
+                { transform: `translate3d(${start}px, 0, 0)`, filter: 'blur(0px)' },
+                { transform: `translate3d(${start - distance * 0.5}px, 0, 0)`, filter: 'blur(3px)' },
+                { transform: `translate3d(-${width}px, 0, 0)`, filter: 'blur(0px)' }
             ], { duration, easing: 'ease-in-out' });
-            track.marqueePlayer.onfinish = () => {
-                track.style.transform = ''; track.style.filter = ''; track.style.animation = '';
-                track.marqueePlayer = null;
+            track.marqueePlayer = player;
+            player.onfinish = () => {
+                if (track.marqueePlayer !== player) return;
+                _stopMarqueeTrack(track, true);
             };
         });
+        window.syncMarqueePlayback?.();
     }
     window.dispatchEvent(new Event('resize'));
 };
@@ -672,7 +762,7 @@ async function loadProjects() {
         // 1. 只渲染當前可見的標籤；初始無標籤時也保留雙軌供之後解鎖使用。
         if (marquee) {
             const kotobaList = await window.getKotobaList();
-            const tags = window.getVisibleMarqueeTags().sort(() => Math.random() - 0.5);
+            const tags = _shuffleArray(window.getVisibleMarqueeTags());
             const nodes = tags.map(window.createTickerTag);
             window.currentKotobaNote = null;
             if (kotobaList.length) {
@@ -682,11 +772,8 @@ async function loadProjects() {
                 wrapper.className = 'marquee-tag-wrapper';
                 const whisper = document.createElement('span');
                 whisper.className = 'kotoba-whisper';
-                whisper.innerHTML = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
-                const separator = document.createElement('span');
-                separator.style.cssText = 'color: var(--muted); opacity: 0.5; margin: 0 10rem; cursor: default;';
-                separator.textContent = '|';
-                wrapper.append(whisper, separator);
+                whisper.textContent = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
+                wrapper.append(whisper, _createMarqueeSeparator());
                 nodes.splice(Math.floor(Math.random() * (nodes.length + 1)), 0, wrapper);
             }
             const container = marquee.parentElement;
@@ -704,14 +791,15 @@ async function loadProjects() {
                 return track;
             });
             container.replaceChildren(...tracks);
+            window.syncMarqueeDuration(true);
             container.onclick = e => {
                 if ((window.currentActiveTag || window.isKotobaActive) && !e.target.closest('.clickable-ticker-tag') && !e.target.closest('.kotoba-whisper')) window.clearFilter();
             };
-            container.onmouseenter = () => document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer) m.marqueePlayer.pause(); });
-            container.onmouseleave = () => {
-                if (document.body.classList.contains('has-scroll-lock')) return;
-                document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer && !m.classList.contains('paused')) m.marqueePlayer.play(); });
+            container.onmouseenter = () => {
+                if (document.body.classList.contains('is-touch-device')) return;
+                document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer) m.marqueePlayer.pause(); });
             };
+            container.onmouseleave = () => window.syncMarqueePlayback?.();
         } else {
             window.syncVisibleMarqueeTags();
         }

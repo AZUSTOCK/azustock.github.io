@@ -491,18 +491,19 @@ def inject(root=ROOT_DIR, *, version=None, ci=False, check=False, config=None, s
         if modular_js
         else [(jp, cfg_js, generated_js), (cp, css, generated_css)]
     )
-    hp = root / 'index_local.html'
-    if hp.is_file():
-        html = hp.read_text(encoding='utf-8')
-        if '// BEGIN GENERATED THEME PREPAINT' in html:
-            generated_html = replace_region(html, 'THEME PREPAINT', render_prepaint_map(config))
-            generated_html = re.sub(
-                r'(<html\b[^>]*\bdata-theme=")[^"]*(")',
-                lambda m: m.group(1) + config['site']['default_theme'] + m.group(2),
-                generated_html,
-                count=1,
-            )
-            targets.append((hp, html, generated_html))
+    for html_name in ('index_local.html', '404.html'):
+        hp = root / html_name
+        if hp.is_file():
+            html = hp.read_text(encoding='utf-8')
+            if '// BEGIN GENERATED THEME PREPAINT' in html:
+                generated_html = replace_region(html, 'THEME PREPAINT', render_prepaint_map(config))
+                generated_html = re.sub(
+                    r'(<html\b[^>]*\bdata-theme=")[^"]*(")',
+                    lambda m: m.group(1) + config['site']['default_theme'] + m.group(2),
+                    generated_html,
+                    count=1,
+                )
+                targets.append((hp, html, generated_html))
     changes = [(p, new) for p, old, new in targets if new != old]
     if check:
         if changes:
@@ -540,7 +541,7 @@ def main(argv=None):
     if changed:
         cout.success('已同步更新設定區塊：' + ', '.join(changed))
     else:
-        cout.skip('main.js、style.css 與 index_local.html 設定區塊已是最新，無須更新。', indent=0)
+        cout.skip('main.js、style.css、index_local.html 與 404.html 設定區塊已是最新，無須更新。', indent=0)
     return 0
 
 

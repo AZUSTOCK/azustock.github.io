@@ -117,7 +117,7 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
         },
         true,
         {
-            isHeavyHint: String(mdText || '').length >= 8000,
+            isHeavyHint: String(mdText || '').length >= (window.HEAVY_MARKDOWN_LENGTH || 8000),
             onReady: () => window.finishModalLoading(navigation)
         }
     );
@@ -164,6 +164,137 @@ window.showLicenseModal = (initialLang = 'zh') => {
 // ==========================================
 window.cachedChangelogs = null;
 window.cachedChangelogVersion = null;
+
+// ✨ 若更新日誌採用「頂層 ## 分組（內含 ### 類別）」的純 Markdown 結構，自動升格為互動頁籤（維持 GitHub／Discord 純文字相容）
+window.enhanceChangelogScopeTabs = function(markdownEl, modalBodyEl, onTabChange = null) {
+    if (!markdownEl) return false;
+    const children = Array.from(markdownEl.children);
+    const h2Indices = [];
+    children.forEach((el, idx) => {
+        if (el.tagName === 'H2') h2Indices.push(idx);
+    });
+    if (h2Indices.length < 2) return false;
+
+    const rawSections = h2Indices.map((startIdx, i) => {
+        const endIdx = i + 1 < h2Indices.length ? h2Indices[i + 1] : children.length;
+        const nodes = children.slice(startIdx, endIdx);
+        const heading = nodes[0];
+        const hasSubHeadings = nodes.slice(1).some(n => n.tagName === 'H3' || Boolean(n.querySelector?.('h3')));
+        return { heading, nodes, hasSubHeadings };
+    });
+    if (!rawSections.every(sec => sec.hasSubHeadings)) return false;
+
+    const formatScopeLabel = (rawTitle) => {
+        const clean = String(rawTitle || '').trim();
+        if (/^frontend\b/i.test(clean)) return 'Frontend';
+        if (/^(tooling|backend|build|pipeline|dev\s*tools)\b/i.test(clean)) return 'Tools & Build';
+        if (/^docs?\b/i.test(clean)) return 'Docs';
+        return clean.replace(/\s*\([^)]*\)\s*$/, '').trim() || clean;
+    };
+
+    const toSlug = (text, fallback) =>
+        String(text || '').trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
+
+    const usedIds = new Set();
+    const makeUniqueId = (base) => {
+        let candidate = base;
+        let seq = 2;
+        while (usedIds.has(candidate)) {
+            candidate = `${base}-${seq++}`;
+        }
+        usedIds.add(candidate);
+        return candidate;
+    };
+
+    const tabBar = document.createElement('div');
+    tabBar.className = 'tab-buttons';
+    tabBar.setAttribute('role', 'tablist');
+    tabBar.setAttribute('aria-label', '更新分類篩選');
+
+    const panels = [];
+    let totalItems = 0;
+
+    rawSections.forEach((sec, idx) => {
+        const rawTitle = (sec.heading.textContent || '').trim();
+        const slug = toSlug(rawTitle, `scope-${idx + 1}`);
+        const panel = document.createElement('div');
+        panel.className = 'changelog-scope-panel';
+        panel.dataset.scopeKey = slug;
+        panel.setAttribute('role', 'tabpanel');
+        panel.id = `changelog-scope-panel-${idx + 1}`;
+
+        sec.nodes.forEach(node => panel.appendChild(node));
+
+        // 避免多個分組內同名 ### add / ### fix 的 heading ID 碰撞
+        sec.heading.id = makeUniqueId(sec.heading.id || `md-sys-${slug}`);
+        panel.querySelectorAll('h3').forEach((h3, hIdx) => {
+            const rawSub = (h3.id || '').replace(/^md-sys-/, '')
+                || toSlug(h3.textContent, `item-${hIdx + 1}`);
+            h3.id = makeUniqueId(`md-sys-${slug}-${rawSub}`);
+        });
+
+        const itemCount = panel.querySelectorAll('ol > li, ul > li').length;
+        totalItems += itemCount;
+        panels.push({ key: slug, label: formatScopeLabel(rawTitle), count: itemCount, el: panel });
+    });
+
+    markdownEl.appendChild(tabBar);
+    panels.forEach(p => markdownEl.appendChild(p.el));
+
+    const tabSpecs = [
+        { key: 'all', label: 'All', count: totalItems, controls: panels.map(p => p.el.id).join(' ') },
+        ...panels.map(p => ({ key: p.key, label: p.label, count: p.count, controls: p.el.id })),
+    ];
+
+    const buttons = tabSpecs.map((spec, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = idx === 0 ? 'tab-btn active' : 'tab-btn';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', idx === 0 ? 'true' : 'false');
+        btn.setAttribute('aria-controls', spec.controls);
+        btn.dataset.scopeKey = spec.key;
+        const countSuffix = spec.count > 0 ? ` (${spec.count})` : '';
+        btn.textContent = `${spec.label}${countSuffix}`;
+        btn.addEventListener('click', () => activateTab(spec.key, btn));
+        tabBar.appendChild(btn);
+        return btn;
+    });
+
+    const activateTab = (key, activeBtn) => {
+        buttons.forEach(b => {
+            const isSel = b === activeBtn;
+            b.classList.toggle('active', isSel);
+            b.setAttribute('aria-selected', isSel ? 'true' : 'false');
+        });
+        panels.forEach(p => {
+            const visible = key === 'all' || p.key === key;
+            p.el.hidden = !visible;
+            p.el.style.display = visible ? '' : 'none';
+        });
+        window.scrollTabButtonToStart?.(tabBar, activeBtn, 'smooth');
+        tabBar._syncTabBarShell?.();
+        const scroller = document.querySelector('.modal-content');
+        if (scroller) {
+            const topBar = scroller.querySelector('.modal-top-bar');
+            const stickyBarEl = tabBar.parentElement?.classList?.contains('tab-bar-shell') ? tabBar.parentElement : tabBar;
+            const firstVisible = panels.find(p => !p.el.hidden)?.el;
+            if (firstVisible) {
+                const panelTop = window.getRelativeOffsetTop ? window.getRelativeOffsetTop(firstVisible, scroller) : firstVisible.offsetTop;
+                const barTop = panelTop - (topBar ? topBar.offsetHeight : 0) - stickyBarEl.offsetHeight;
+                if (scroller.scrollTop > barTop) {
+                    scroller.scrollTo({ top: Math.max(0, barTop), behavior: 'auto' });
+                }
+            }
+            scroller.dispatchEvent(new Event('scroll'));
+        }
+        if (typeof onTabChange === 'function') onTabChange(key);
+        window.syncEndMarkers?.(modalBodyEl || markdownEl);
+    };
+
+    window.enhanceScrollableTabBar?.(tabBar);
+    return true;
+};
 
 window.showChangelogModal = async function(isSystemFallback = false, targetLogId = null, forceRetry = false) {
     const navigation = window.beginModalNavigation();
@@ -530,7 +661,12 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                     : '';
                 modalBody.innerHTML = `${renderedBody}${navCardsHtml}${endMarkerHtml}`;
 
-                window.buildHeadingTocMenu(contentLoadError ? null : modalBody.querySelector('.markdown-body'), '本頁目錄', 'changelog-heading');
+                const mdEl = contentLoadError ? null : modalBody.querySelector('.markdown-body');
+                const refreshChangelogToc = () => window.buildHeadingTocMenu(mdEl, '本頁目錄', 'changelog-heading');
+                if (mdEl && typeof window.enhanceChangelogScopeTabs === 'function') {
+                    window.enhanceChangelogScopeTabs(mdEl, modalBody, refreshChangelogToc);
+                }
+                refreshChangelogToc();
 
                 // ✨ 核心修復：閱讀進度條改為監聽真正的捲動容器 modalContainer
                 const modalOverlay = document.getElementById('md-modal');
@@ -552,7 +688,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
             },
             animateTopBar,
             {
-                isHeavyHint: String(logContent || '').length >= 8000,
+                isHeavyHint: String(logContent || '').length >= (window.HEAVY_MARKDOWN_LENGTH || 8000),
                 onReady: detailNav !== null ? () => window.finishModalLoading(detailNav) : null
             }
         );

@@ -15,6 +15,8 @@ from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, unquote, qu
 from tools.common.build_cache import stat_key, atomic_write, signature, file_lock, file_hash
 from tools.media.convert_webp import generate_cover_thumbnail
 from tools.build.update_paths import update_extensions_to_webp
+from tools.build.seo_feeds import generate_seo_files, is_public_indexable
+from tools.build.reading_stats import estimate_reading_stats
 from tools.build.github_sync import (
     clear_github_cache,
     set_skip_github_sync,
@@ -69,7 +71,7 @@ from tools.deployment.release_validation import (
 # 🧠 細項 Hash 快取與版本控制設定
 # ==========================================
 API_LOGIC_VERSION = "U2026-11-18"
-HTML_LOGIC_VERSION = "U2026-11-25"
+HTML_LOGIC_VERSION = "U2026-12-07"
 IMAGE_LOGIC_VERSION = "U2026-09-24"
 
 BASE_URL = SITE_URL
@@ -94,7 +96,7 @@ SHARE_HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{title}</title>
+{robots_meta}    <title>{title}</title>
     <meta property="og:type" content="article">
     <meta property="og:url" content="{share_url}">
     <meta property="og:title" content="{title}">
@@ -157,6 +159,7 @@ class ShareHtmlTask:
     proj_cover_local: Optional[str] = None
     proj_img_base: Optional[str] = None
     project_title: object = _UNSET
+    noindex: bool = False
 
     def render(self):
         if self.og_local and self.og_url:
@@ -178,7 +181,9 @@ class ShareHtmlTask:
         title = clean_dynamic_text(self.title)
         if self.project_title is not _UNSET:
             title = f"{title} | {clean_dynamic_text(self.project_title)}"
+        robots_meta = '    <meta name="robots" content="noindex, nofollow">\n' if self.noindex else ''
         return SHARE_HTML_TEMPLATE.format(
+            robots_meta=robots_meta,
             title=html_lib.escape(str(title or ''), quote=True),
             description=html_lib.escape(str(clean_dynamic_text(self.description) or ''), quote=True),
             image=html_lib.escape(str(image_url), quote=True),
@@ -269,7 +274,11 @@ class BuildState:
         task_kwargs,
     ):
         """統一檢查分享頁 HTML 快取、排程寫入並更新 new/updated/skipped 計數。"""
-        html_settings = {'template': SHARE_HTML_TEMPLATE, 'base_url': BASE_URL}
+        html_settings = {
+            'template': SHARE_HTML_TEMPLATE,
+            'base_url': BASE_URL,
+            'noindex': bool(task_kwargs.get('noindex', False)),
+        }
         if github_synced:
             html_settings['github_sync'] = github_synced
         html_status, detail_hash = check_hash_status(
@@ -696,6 +705,37 @@ def generate_changelogs_json(overwrite_json=False, target_folders=None):
     return latest
 
 
+def generate_seo_outputs(projects_doc=None, logs_doc=None, root_dir='.'):
+    cout.stage("SEO 與訂閱", "開始產生 robots.txt、sitemap.xml 與 feed.xml...", icon_key='stage')
+    root_path = os.path.abspath(root_dir)
+    if projects_doc is None:
+        projects_doc = load_cache_json(os.path.join(root_path, 'all_projects.json'))
+    if logs_doc is None:
+        logs_doc = load_cache_json(os.path.join(root_path, 'changelogs.json'))
+    report = generate_seo_files(
+        root_path,
+        projects_doc,
+        logs_doc,
+        BASE_URL,
+        write_fn=lambda path, text: atomic_write(path, text, _FILE_HASH_MEMO),
+    )
+    sm = report['sitemap']
+    fd = report['feed']
+    rb = report['robots']
+    if sm['changed'] or fd['changed'] or rb['changed']:
+        cout.action(
+            "SEO 與訂閱已更新",
+            f"sitemap.xml ({sm['count']} 網址)、feed.xml ({fd['count']} 項目)、robots.txt",
+            color='green',
+        )
+    else:
+        cout.skip(
+            f"SEO 與訂閱檔內容未變更（sitemap {sm['count']} 網址、feed {fd['count']} 項目）。",
+            indent=1,
+        )
+    return report
+
+
 def generate_version_json(latest_version=_UNSET, is_github_actions=False, *, precomputed_latest=_UNSET):
     cout.stage("系統設定", "開始同步全站版號...", icon_key='config')
     legacy_call = latest_version is _UNSET or isinstance(latest_version, bool)
@@ -993,6 +1033,9 @@ def process_article(
             if g_cov_rel:
                 grp_cover_dep = os.path.normpath(os.path.join(proj_path, g_cov_rel))
 
+        art_flags = {}
+        apply_normalized_meta(sub_data, art_flags)
+        art_noindex = not is_public_indexable(proj_data, art_flags, include_wip=True)
         art_html_path = os.path.join(art_dir, "index.html")
         if state.schedule_share_html(
             stat_prefix="art", detail_path=art_detail_path, html_path=art_html_path,
@@ -1010,6 +1053,7 @@ def process_article(
                 fallback_url=f"{BASE_URL}/{quote(f'{rel_base}/{meta_cover}', safe='/')}" if meta_cover else None,
                 group_owner=proj_data, group_id=art_group, proj_og_local=proj_og_local_path,
                 proj_cover_local=local_proj_cover, proj_img_base=proj_img_base,
+                noindex=art_noindex,
             ),
         ):
             art_needs_update = True
@@ -1311,6 +1355,7 @@ def generate_projects_json(
                     fallback_local=local_proj_cover,
                     fallback_url=f"{BASE_URL}/{quote(local_proj_cover, safe='/')}" if local_proj_cover else None,
                     proj_img_base=proj_img_base,
+                    noindex=not is_public_indexable(proj_data, include_wip=True),
                 ),
             ):
                 proj_needs_update = True
@@ -1366,6 +1411,10 @@ def generate_projects_json(
     resolved_html = [(stat_prefix, html_status, task.html_path, task.render()) for stat_prefix, html_status, task in state.deferred_html_writes]
     for task in state.deferred_content_writes:
         content = resolve_content_tokens(task.raw_content, task.replacements)
+        word_count, read_minutes = estimate_reading_stats(content)
+        if word_count > 0:
+            task.article['word_count'] = word_count
+            task.article['read_minutes'] = read_minutes
         if not task.force_overwrite and task.previous_content == content:
             stats['json_skipped'] += 1
         else:
@@ -1550,6 +1599,7 @@ if __name__ == "__main__":
         ])
 
         cleanup_old_api_files()
+        generate_seo_outputs()
         generate_version_json(latest_ver, is_github_actions=is_github_actions)
         if not is_github_actions:
             cout.info('正在掃描工具版本快照 (tool_versions.json)...', icon_key='config')

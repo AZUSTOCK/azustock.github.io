@@ -672,18 +672,23 @@ const highlightExtension = {
             badge = meta.badge;
         }
 
-        const displayText = isKey ? 'KEY FOUND' : (badge ? badge : 'HIGHLIGHT'); 
-        const statusAttr = (badge && !isKey) ? ` data-status="${badge.toUpperCase()}"` : '';
-        const defaultStyle = (badge && !isKey) ? '' : ' style="--dynamic-glow: var(--accent-2);"';
-        
-        const repeatedText = `${displayText} • `.repeat(20);
-        const duration = Math.max(20, repeatedText.length * 0.4); 
-        
-        const bgHtml = `<span class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></span>`;
+        const displayText = isKey ? 'KEY FOUND' : (badge ? badge : 'HIGHLIGHT');
+        const safeStatus = (badge && !isKey) ? window.escapeHtml(badge.toUpperCase()) : '';
+        const statusAttr = safeStatus ? ` data-status="${safeStatus}"` : '';
+        const defaultStyle = safeStatus ? '' : ' style="--dynamic-glow: var(--accent-2);"';
+        const bgHtml = buildHighlightTrackHtml('span', displayText, 20);
         
         return `<span class="md-highlight-text"${statusAttr}${defaultStyle}${keyAttr}>${bgHtml}<span class="text-content">${this.parser.parseInline(token.tokens)}</span></span>`;
     }
 };
+
+function buildHighlightTrackHtml(tagName, displayText, repeatCount) {
+    const rawText = String(displayText);
+    const safeText = typeof window.escapeHtml === 'function' ? window.escapeHtml(rawText) : rawText;
+    const repeatedText = `${safeText} • `.repeat(repeatCount);
+    const duration = Math.max(20, (rawText.length + 3) * repeatCount * 0.4);
+    return `<${tagName} class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></${tagName}>`;
+}
 
 // ==========================================
 // ✨ 區塊型高光透視框 (Block Highlight)
@@ -712,14 +717,11 @@ const highlightBlockExtension = {
         }
 
         const badge = meta.badge;
-        const statusAttr = badge ? ` data-status="${badge.toUpperCase()}"` : '';
-        const defaultStyle = badge ? '' : ' style="--dynamic-glow: var(--accent);"';
-        const displayText = badge ? badge : 'HIGHLIGHT'; 
-        
-        const repeatedText = `${displayText} • `.repeat(50);
-        const duration = Math.max(20, repeatedText.length * 0.4); 
-        
-        const bgHtml = `<div class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></div>`;
+        const safeStatus = badge ? window.escapeHtml(badge.toUpperCase()) : '';
+        const statusAttr = safeStatus ? ` data-status="${safeStatus}"` : '';
+        const defaultStyle = safeStatus ? '' : ' style="--dynamic-glow: var(--accent);"';
+        const displayText = badge ? badge : 'HIGHLIGHT';
+        const bgHtml = buildHighlightTrackHtml('div', displayText, 50);
         
         return `<div class="md-highlight-text is-block"${statusAttr}${defaultStyle}>${bgHtml}<div class="text-content">${this.parser.parse(token.tokens)}</div></div>`;
     }
@@ -781,7 +783,7 @@ window.applyArticleDefaultLanguage = function(root, article, project) {
 
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
         acceptNode(el) {
-            if (skipSubtreeTags.has(el.tagName) || el.classList.contains('tab-buttons')) {
+            if (skipSubtreeTags.has(el.tagName) || el.classList.contains('tab-buttons') || el.classList.contains('tab-bar-shell')) {
                 return NodeFilter.FILTER_REJECT; // 直接跳過整顆子樹
             }
             if (el.hasAttribute('lang') || el.classList.contains('lang-wrapper') ||
@@ -958,6 +960,171 @@ window.switchBilingualTab = function(lang, btn) {
 };
 
 // ==========================================
+// ✨ 共用可捲動頁籤列增強（邊緣羽化 ＋ 溢位左側固定跳轉選單 ＋ 選中滑至最左）
+// ==========================================
+window._activeTabPickerClose = null;
+if (!window._tabPickerGlobalBound && typeof document !== 'undefined') {
+    window._tabPickerGlobalBound = true;
+    document.addEventListener('click', (e) => {
+        if (typeof window._activeTabPickerClose === 'function' && !e.target?.closest?.('.tab-picker-wrap')) {
+            window._activeTabPickerClose();
+        }
+    });
+}
+
+window.scrollTabButtonToStart = function(tabBar, btn, behavior = 'smooth') {
+    if (!tabBar || !btn) return;
+    const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
+    if (maxScroll <= 1) return;
+    const padLeft = parseFloat(window.getComputedStyle?.(tabBar)?.paddingLeft || '0') || 0;
+    const target = Math.max(0, Math.min(btn.offsetLeft - padLeft - 4, maxScroll));
+    tabBar.scrollTo({ left: target, behavior: window.prefersReducedMotion?.() ? 'auto' : behavior });
+};
+
+window.enhanceScrollableTabBar = function(tabBar) {
+    if (!tabBar || !tabBar.parentNode) return null;
+    if (tabBar.parentElement?.classList?.contains('tab-bar-shell')) {
+        tabBar._syncTabBarShell?.();
+        return tabBar.parentElement;
+    }
+
+    const shell = document.createElement('div');
+    shell.className = 'tab-bar-shell';
+
+    const pickerWrap = document.createElement('div');
+    pickerWrap.className = 'tab-picker-wrap';
+
+    const pickerBtn = document.createElement('button');
+    pickerBtn.type = 'button';
+    pickerBtn.className = 'tab-picker-btn';
+    pickerBtn.setAttribute('aria-haspopup', 'menu');
+    pickerBtn.setAttribute('aria-expanded', 'false');
+    pickerBtn.setAttribute('aria-label', 'All tabs');
+    pickerBtn.setAttribute('data-tooltip', '切換分頁');
+    const iconMap = typeof GLOBAL_SVGS !== 'undefined' ? GLOBAL_SVGS : {};
+    pickerBtn.innerHTML = `${iconMap.tabPickerList || ''}${iconMap.tabPickerCaret || ''}`;
+
+    const pickerMenu = document.createElement('div');
+    pickerMenu.className = 'tab-picker-menu';
+    pickerMenu.setAttribute('role', 'menu');
+    pickerMenu.setAttribute('aria-label', '分頁清單');
+
+    pickerWrap.appendChild(pickerBtn);
+    pickerWrap.appendChild(pickerMenu);
+
+    tabBar.parentNode.insertBefore(shell, tabBar);
+    shell.appendChild(pickerWrap);
+    shell.appendChild(tabBar);
+
+    let menuOpen = false;
+    const closeMenu = (restoreFocus = false) => {
+        if (!menuOpen) return;
+        menuOpen = false;
+        shell.classList.remove('is-picker-open');
+        pickerMenu.classList.remove('is-open');
+        pickerBtn.setAttribute('aria-expanded', 'false');
+        if (window._activeTabPickerClose === closeMenu) {
+            window._activeTabPickerClose = null;
+        }
+        if (restoreFocus && typeof pickerBtn.focus === 'function') pickerBtn.focus();
+    };
+
+    const rebuildMenuItems = () => {
+        const tabBtns = Array.from(tabBar.querySelectorAll('.tab-btn'));
+        pickerBtn.setAttribute('data-tooltip', `切換分頁 (${tabBtns.length})`);
+        pickerMenu.replaceChildren();
+        tabBtns.forEach(tb => {
+            const isActive = tb.classList.contains('active');
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = isActive ? 'tab-picker-item is-active' : 'tab-picker-item';
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('aria-checked', isActive ? 'true' : 'false');
+            const label = document.createElement('span');
+            label.className = 'tab-picker-item-label';
+            label.textContent = (tb.textContent || '').trim();
+            item.appendChild(label);
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeMenu();
+                tb.click();
+            });
+            pickerMenu.appendChild(item);
+        });
+    };
+
+    pickerBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (menuOpen) {
+            closeMenu();
+            return;
+        }
+        if (typeof window._activeTabPickerClose === 'function') {
+            window._activeTabPickerClose();
+        }
+        rebuildMenuItems();
+        menuOpen = true;
+        shell.classList.add('is-picker-open');
+        pickerMenu.classList.add('is-open');
+        pickerBtn.setAttribute('aria-expanded', 'true');
+        window._activeTabPickerClose = closeMenu;
+    });
+
+    const syncState = () => {
+        if (!tabBar.isConnected) return;
+        const tabCount = tabBar.querySelectorAll('.tab-btn').length;
+        pickerBtn.setAttribute('data-tooltip', `切換分頁 (${tabCount})`);
+        // 直接量測外殼內可用寬度（扣除左右 padding），精準計入 picker 寬度與 margin-right 且不震盪
+        const shellCs = window.getComputedStyle?.(shell);
+        const shellPadX = shellCs
+            ? ((parseFloat(shellCs.paddingLeft) || 0) + (parseFloat(shellCs.paddingRight) || 0))
+            : 0;
+        const availableWithoutPicker = shell.clientWidth > 0
+            ? Math.max(0, shell.clientWidth - shellPadX)
+            : tabBar.clientWidth;
+        const isOverflowing = tabCount > 1 && availableWithoutPicker > 0 && tabBar.scrollWidth > availableWithoutPicker + 2;
+        shell.classList.toggle('is-overflowing', isOverflowing);
+        if (!isOverflowing) {
+            closeMenu();
+            tabBar.classList.remove('has-scroll-left', 'has-scroll-right');
+            return;
+        }
+        const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
+        tabBar.classList.toggle('has-scroll-left', tabBar.scrollLeft > 4);
+        tabBar.classList.toggle('has-scroll-right', tabBar.scrollLeft < maxScroll - 4);
+    };
+
+    let rafId = 0;
+    const scheduleSync = () => {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            syncState();
+        });
+    };
+
+    tabBar.addEventListener('scroll', scheduleSync, { passive: true });
+    tabBar._syncTabBarShell = syncState;
+
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(scheduleSync);
+        ro.observe(shell);
+        ro.observe(tabBar);
+        window.registerArticleObserver?.(ro);
+    }
+    window.registerArticleObserver?.({
+        disconnect() {
+            if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+            closeMenu();
+        }
+    });
+
+    syncState();
+    requestAnimationFrame(syncState);
+    return shell;
+};
+
+// ==========================================
 // ✨ 通用分頁/視角切換引擎 (Tabbed Content Switcher)
 // ==========================================
 window.switchTabPanel = function(panelId, btn, groupName) {
@@ -975,14 +1142,12 @@ window.switchTabPanel = function(panelId, btn, groupName) {
     const tabs = btn.closest('.tab-buttons') || btn.parentElement;
     if (tabs) {
         tabs.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        
-        // ✨ 若頁籤列可橫向滑動，點擊時自動將該顆頁籤平滑移至中間視野
-        if (tabs.scrollWidth > tabs.clientWidth) {
-            const targetScrollLeft = btn.offsetLeft - (tabs.clientWidth / 2) + (btn.offsetWidth / 2);
-            tabs.scrollTo({ left: targetScrollLeft, behavior: 'smooth' });
-        }
     }
     btn.classList.add('active');
+    if (tabs) {
+        window.scrollTabButtonToStart(tabs, btn, 'smooth');
+        tabs._syncTabBarShell?.();
+    }
 };
 
 // ==========================================
@@ -994,37 +1159,40 @@ window.initTabSections = function(rootEl = document) {
     // 1. 將每組 .tab-buttons 一路包覆到 .md-tab-end (若未設置，預設包覆至 .article-nav-cards 或下一組 .tab-buttons 強制結束)
     const tabBars = Array.from(rootEl.querySelectorAll('.tab-buttons'));
     tabBars.forEach(bar => {
-        if (bar.parentElement && bar.parentElement.classList.contains('tab-section-wrapper')) return;
+        if (!bar.closest('.tab-section-wrapper')) {
+            const barRoot = bar.parentElement?.classList?.contains('tab-bar-shell') ? bar.parentElement : bar;
+            let scan = barRoot.nextElementSibling;
+            let lastNode = null;
 
-        let scan = bar.nextElementSibling;
-        let lastNode = null;
-
-        while (scan) {
-            // ✨ 只有在遇到明確設置的 .md-tab-end、下一組 .tab-buttons、或文章底部的 .article-nav-cards 時才停止！
-            if (
-                scan.classList.contains('md-tab-end') ||
-                scan.classList.contains('tab-buttons') ||
-                scan.classList.contains('article-nav-cards')
-            ) {
-                break;
+            while (scan) {
+                // ✨ 只有在遇到明確設置的 .md-tab-end、下一組 .tab-buttons／.tab-bar-shell、或文章底部的 .article-nav-cards 時才停止！
+                if (
+                    scan.classList.contains('md-tab-end') ||
+                    scan.classList.contains('tab-buttons') ||
+                    scan.classList.contains('tab-bar-shell') ||
+                    scan.classList.contains('article-nav-cards')
+                ) {
+                    break;
+                }
+                lastNode = scan;
+                scan = scan.nextElementSibling;
             }
-            lastNode = scan;
-            scan = scan.nextElementSibling;
-        }
 
-        if (lastNode) {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'tab-section-wrapper';
-            bar.parentNode.insertBefore(wrapper, bar);
+            if (lastNode) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'tab-section-wrapper';
+                barRoot.parentNode.insertBefore(wrapper, barRoot);
 
-            let curr = bar;
-            while (curr) {
-                const next = curr.nextElementSibling;
-                wrapper.appendChild(curr);
-                if (curr === lastNode) break;
-                curr = next;
+                let curr = barRoot;
+                while (curr) {
+                    const next = curr.nextElementSibling;
+                    wrapper.appendChild(curr);
+                    if (curr === lastNode) break;
+                    curr = next;
+                }
             }
         }
+        window.enhanceScrollableTabBar(bar);
     });
 
     // 2. 初始載入時自動校正 .tab-btn.active 的顯示狀態
@@ -1154,16 +1322,31 @@ window.executeAnchorScroll = function(hash, forceInstantFirst = false) {
 
     window._cancelAnchorScrollSettle?.();
 
+    const getStickyTabOffset = () => {
+        const scopeWrapper = targetEl.closest?.('.tab-section-wrapper')
+            || targetEl.closest?.('.changelog-scope-panel')?.parentElement;
+        if (!scopeWrapper || !scopeWrapper.children) return 0;
+        const bar = Array.from(scopeWrapper.children).find(
+            el => el.classList?.contains('tab-bar-shell') || el.classList?.contains('tab-buttons')
+        );
+        if (!bar || bar.offsetHeight <= 0) return 0;
+        const cs = window.getComputedStyle?.(bar);
+        if (cs && cs.position !== 'sticky') return 0;
+        return bar.offsetHeight;
+    };
+
     const computeDesiredTop = () => {
         const topBar = document.querySelector('.modal-top-bar');
         const topBarHeight = topBar ? topBar.offsetHeight : 80;
+        const stickyTabHeight = getStickyTabOffset();
         const itemTop = window.getRelativeOffsetTop(targetEl, activeContainer);
         const maxTop = Math.max(0, activeContainer.scrollHeight - activeContainer.clientHeight);
-        return Math.max(0, Math.min(itemTop - topBarHeight - 7, maxTop));
+        return Math.max(0, Math.min(itemTop - topBarHeight - stickyTabHeight - 7, maxTop));
     };
 
     const targetScrollTop = computeDesiredTop();
-    if (Math.abs(activeContainer.scrollTop - targetScrollTop) > 2) {
+    const needsScroll = Math.abs(activeContainer.scrollTop - targetScrollTop) > 2;
+    if (needsScroll) {
         activeContainer.scrollTo({ 
             top: targetScrollTop, 
             behavior: forceInstantFirst ? 'auto' : 'smooth' 
@@ -1173,10 +1356,15 @@ window.executeAnchorScroll = function(hash, forceInstantFirst = false) {
     // 若捲動途中經過尚未渲染的懶載入 Mermaid／圖片導致高度變動，於停止捲動後做一次靜默校正（使用者手動操作立即取消）
     const navToken = window._modalNavigation;
     let settled = false;
+    let scrollEndHandled = false;
     let fallbackTimer = null;
     let finalTimer = null;
     const cancelOnUser = () => cleanup();
     const onScrollEnd = () => {
+        if (settled || scrollEndHandled) return;
+        scrollEndHandled = true;
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+        activeContainer.removeEventListener('scrollend', onScrollEnd);
         correctOnce();
         if (window._mermaidRenderQueue && typeof window._mermaidRenderQueue.then === 'function') {
             window._mermaidRenderQueue.then(() => {
@@ -1218,7 +1406,9 @@ window.executeAnchorScroll = function(hash, forceInstantFirst = false) {
     activeContainer.addEventListener('pointerdown', cancelOnUser, { passive: true, once: true });
     activeContainer.addEventListener('scrollend', onScrollEnd, { once: true });
     window.addEventListener('keydown', cancelOnUser, { once: true });
-    fallbackTimer = setTimeout(onScrollEnd, forceInstantFirst ? 120 : 520);
+    const supportsScrollEnd = 'onscrollend' in window || 'onscrollend' in activeContainer;
+    const fallbackMs = (!needsScroll || forceInstantFirst) ? 120 : (supportsScrollEnd ? 950 : 520);
+    fallbackTimer = setTimeout(onScrollEnd, fallbackMs);
     finalTimer = setTimeout(() => { correctOnce(); cleanup(); }, forceInstantFirst ? 450 : 1200);
 
     let highlightEl = targetEl;

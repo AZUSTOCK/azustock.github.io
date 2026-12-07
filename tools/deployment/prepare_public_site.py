@@ -352,6 +352,15 @@ def write_reports(report, inventory):
     print(summary)
 
 
+def _build_verified_inventory(root, *, stage_dir=None):
+    stage = prepare_public_site(root, stage_dir=stage_dir)
+    shared_hashes = {}
+    validation = verify_public_site(stage, root, file_hashes=shared_hashes)
+    inventory = generate_inventory(stage, file_hashes=shared_hashes)
+    inventory["validation"] = validation
+    return stage, inventory
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT_DIR)
@@ -374,25 +383,15 @@ def main(argv=None):
         with cout.timer("公開站點驗證"):
             if args.no_stage:
                 with tempfile.TemporaryDirectory(prefix="azustock-verify-") as tmp_stage:
-                    stage = prepare_public_site(root, stage_dir=Path(tmp_stage))
-                    shared_hashes = {}
-                    validation = verify_public_site(stage, root, file_hashes=shared_hashes)
-                    inventory = generate_inventory(stage, file_hashes=shared_hashes)
-                inventory["validation"] = validation
-                inventory["comparison"] = compare_inventories(inventory, previous, source=source)
-                write_reports(report, inventory)
-                cout.success(f"Verified {inventory['total_files']} public files (no .gh-pages-temp created)", icon_key='stage')
-                cout.info(f"Inventory reports: {report}", icon_key='folder')
+                    stage, inventory = _build_verified_inventory(root, stage_dir=Path(tmp_stage))
+                done_msg = f"Verified {inventory['total_files']} public files (no .gh-pages-temp created)"
             else:
-                stage = prepare_public_site(root)
-                shared_hashes = {}
-                validation = verify_public_site(stage, root, file_hashes=shared_hashes)
-                inventory = generate_inventory(stage, file_hashes=shared_hashes)
-                inventory["validation"] = validation
-                inventory["comparison"] = compare_inventories(inventory, previous, source=source)
-                write_reports(report, inventory)
-                cout.success(f"Staged {inventory['total_files']} files in {stage}", icon_key='stage')
-                cout.info(f"Inventory reports: {report}", icon_key='folder')
+                stage, inventory = _build_verified_inventory(root)
+                done_msg = f"Staged {inventory['total_files']} files in {stage}"
+            inventory["comparison"] = compare_inventories(inventory, previous, source=source)
+            write_reports(report, inventory)
+            cout.success(done_msg, icon_key='stage')
+            cout.info(f"Inventory reports: {report}", icon_key='folder')
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         parser.exit(1, f"Public site preparation failed: {error}\n")
     return 0

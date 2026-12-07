@@ -183,29 +183,6 @@
       "paths": [
         "guide/ui_studio_guide.md"
       ]
-    },
-    {
-      "id": "text_inspector",
-      "name": "Text & Encoding Inspector",
-      "paths": [
-        "tools/text_inspector.py"
-      ]
-    },
-    {
-      "id": "image_tool",
-      "name": "Image Crop & Resize",
-      "paths": [
-        "tools/media/image_tool.py"
-      ]
-    },
-    {
-      "id": "webp_converter",
-      "name": "WebP Batch Converter",
-      "paths": [
-        "tools/media/webp_converter.py",
-        "tools/media/convert_webp.py"
-      ]
     }
-  ],
-  "targets": []
+  ]
 }

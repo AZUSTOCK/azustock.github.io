@@ -1,7 +1,7 @@
 {
   "version": "U1.7.7",
   "status": "FEATURE",
-  "date": "2026-12-05",
-  "description": "共用媒體工具橋接、工具介面與快捷鍵升級、程式碼重構與精簡發版防護",
-  "discord_description": "Shared Media Bridges, Tool UX Upgrades, Codebase Refactor, and Slim CI-Guarded Releases"
+  "date": "2026-12-07",
+  "description": "前端過場防抖與懶載入、分區更新日誌與捲動頁籤列、SEO/Atom 訂閱與續讀提示、金鑰相依圖與孤兒媒體清理、Content Studio 批次工具與 Shared Library 同步",
+  "discord_description": "Frontend Anti-Jitter & Lazy Loading, Scoped Changelog & Scrollable Tabs, SEO/Atom Feed & Resume Reading, Key Graph & Orphan Media Cleaner, Content Studio Batch Tools, and Shared Library Sync"
 }

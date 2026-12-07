@@ -30,6 +30,8 @@
     <button class="btn icon-btn" id="refreshBtn" title="重新整理目錄"><span class="ico-svg" data-svg="refreshLg"></span></button>
     <button class="btn icon-btn" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="sysControl"></span></button>
     <button class="btn small" id="normalizeAllBtn" title="批次整理所有 detail.json 鍵值順序並移除重複狀態標籤（寫入前自動備份）">整理 JSON</button>
+    <button class="btn small" id="searchReplaceBtn" title="跨文章搜尋取代、跨專案標籤批次改名與整批備份還原">搜尋取代</button>
+    <button class="btn small" id="auditHealthBtn" title="檢查缺封面、缺簡介、空標籤、異常日期與過期狀態標籤">健康檢查</button>
     <span class="ctrl-divider" aria-hidden="true"></span>
     <button class="btn small" id="uiThemeBtn" title="切換編輯器介面深／淺色（同步所有本機工具，不影響右側主站預覽）">深／淺色</button>
     <button class="btn icon-btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span></button>
@@ -200,6 +202,7 @@
                   <input class="inp" id="tagCustomInput" style="width:130px;display:none;" placeholder="輸入自訂標籤文字" />
                   <input class="inp" id="tagDateInput" style="width:145px;" placeholder="日期 YYYY-MM-DD" />
                   <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
+                  <button type="button" class="btn small" id="batchRenameTagBtn" title="跨專案批次重新命名標籤">批次改名</button>
                 </div>
               </div>
               <div class="tracker-subbox sub-flag">
@@ -298,6 +301,7 @@
               <button type="button" class="btn small" id="expandAllBlocksBtn" title="展開全部積木">全部展開</button>
               <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
             </div>
+            <button type="button" class="btn small" id="insertAnchorLinkBtn" title="選擇站內文章與標題錨點並插入連結">站內連結</button>
             <span class="ctrl-divider"></span>
             <div class="seg-switch" role="tablist" aria-label="編輯模式切換">
               <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
@@ -510,5 +514,7 @@
 <script src="/assets/parser.js"></script>
 <script src="/assets/blocks.js"></script>
 <script src="/assets/media_crop.js"></script>
+<script src="/common/diff_ui.js"></script>
+<script src="/assets/studio_tools.js"></script>
 </body>
 </html>

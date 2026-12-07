@@ -27,6 +27,8 @@ window.beginModalNavigation = function() {
     window.toggleLoading(false);
     if (document.body.style.cursor === 'wait') document.body.style.cursor = '';
     window._cancelModalTransition?.();
+    window._cancelAnchorScrollSettle?.();
+    window.cleanupResumeToast?.({ flush: true });
     window.clearArticleObservers();
     return navigation;
 };
@@ -311,7 +313,9 @@ window.restoreItemIntoModalView = function(targetItemId, onScrollUpdated = null)
 
 window.buildHeadingTocMenu = function(rootEl, titleText, fallbackPrefix = 'article-heading') {
     const menuItems = [];
-    const headings = rootEl ? rootEl.querySelectorAll('h1, h2, h3') : [];
+    const headings = rootEl
+        ? Array.from(rootEl.querySelectorAll('h1, h2, h3')).filter(h => !h.closest('[hidden]'))
+        : [];
     if (headings.length > 1) {
         headings.forEach((h, index) => {
             if (!h.id) h.id = h.innerText.toLowerCase().replace(/[\s&]+/g, '-').replace(/-+/g, '-') || `${fallbackPrefix}-${index}`;
@@ -592,6 +596,7 @@ if (!window._responsiveHeaderFontsBound) {
 
 const HEAVY_MODAL_HEIGHT_PX = 2500;
 const HEAVY_MODAL_NODE_COUNT = 350;
+window.HEAVY_MARKDOWN_LENGTH = 8000;
 
 function switchModalContent(updateDOMCallback, afterUpdateCallback = null, animateTopBar = true, options = {}) {
     window._cancelModalTransition?.();
@@ -615,7 +620,6 @@ function switchModalContent(updateDOMCallback, afterUpdateCallback = null, anima
             (isArticleVisible && viewArticle.getElementsByTagName('*').length >= HEAVY_MODAL_NODE_COUNT)
         );
         modalBody.classList.toggle('is-heavy-content', heavy);
-        if (viewArticle) viewArticle.classList.toggle('is-long-article', isArticleVisible && heavy);
         return heavy;
     };
 
@@ -642,6 +646,31 @@ function switchModalContent(updateDOMCallback, afterUpdateCallback = null, anima
     // 統一清理捲動監聽、延遲計時器與過場監聽，避免切換視圖後殘留跳出
     window.cleanupJumpToast?.(modalContainer);
 
+    const applyContentUpdate = ({ adjustViewport = false, forceReflow = false, restoreTopLeft = true } = {}) => {
+        window._cancelModalTransition = () => {
+            cancelReadyRafs();
+            window._cancelModalTransition = null;
+        };
+        try {
+            if (adjustViewport && window.adjustModalViewports) window.adjustModalViewports();
+            updateDOMCallback();
+            syncHeavyState(isHeavyHint);
+            window.syncModalHeaderLayouts();
+            if (afterUpdateCallback) afterUpdateCallback();
+            syncBodyTransformOrigin();
+            if (forceReflow) void modalContainer.offsetHeight;
+        } catch (err) {
+            if (onReady && !readyDone) { readyDone = true; onReady(); }
+            throw err;
+        }
+        modalBody.classList.remove('content-fade-out');
+        if (restoreTopLeft && topLeft) topLeft.classList.remove('content-fade-out');
+        requestAnimationFrame(() => {
+            window.syncModalHeaderLayouts();
+        });
+        scheduleReady();
+    };
+
     if (isModalOpen) {
         syncHeavyState(isHeavyHint);
         syncBodyTransformOrigin();
@@ -651,41 +680,11 @@ function switchModalContent(updateDOMCallback, afterUpdateCallback = null, anima
         }
         
         const timer = setTimeout(() => {
-            window._cancelModalTransition = () => {
-                cancelReadyRafs();
-                window._cancelModalTransition = null;
-            };
-            modalContainer.style.transition = 'none'; 
-            modalContainer.style.height = ''; 
-            
-            try {
-                // 執行 DOM 替換
-                updateDOMCallback();
-                syncHeavyState(isHeavyHint);
-                
-                // ✨ DOM 替換完畢後，先依寬度校正目錄按鈕，再更新 TopBar 高度變數！
-                window.syncModalHeaderLayouts();
-                
-                if (afterUpdateCallback) afterUpdateCallback();
-                syncBodyTransformOrigin();
-
-                void modalContainer.offsetHeight; 
-            } catch (err) {
-                if (onReady && !readyDone) { readyDone = true; onReady(); }
-                throw err;
-            }
-            
-            modalBody.classList.remove('content-fade-out'); 
-            if (animateTopBar && topLeft) {
-                topLeft.classList.remove('content-fade-out');
-            }
-            
-            requestAnimationFrame(() => {
-                window.syncModalHeaderLayouts();
-            });
-            scheduleReady();
-            setTimeout(() => { 
-                modalContainer.style.transition = ''; 
+            modalContainer.style.transition = 'none';
+            modalContainer.style.height = '';
+            applyContentUpdate({ forceReflow: true, restoreTopLeft: animateTopBar });
+            setTimeout(() => {
+                modalContainer.style.transition = '';
             }, 50);
         }, 120);
         window._cancelModalTransition = () => {
@@ -696,29 +695,7 @@ function switchModalContent(updateDOMCallback, afterUpdateCallback = null, anima
             if (topLeft) topLeft.classList.remove('content-fade-out');
         };
     } else {
-        window._cancelModalTransition = () => {
-            cancelReadyRafs();
-            window._cancelModalTransition = null;
-        };
-        try {
-            if (window.adjustModalViewports) window.adjustModalViewports();
-            updateDOMCallback();
-            syncHeavyState(isHeavyHint);
-            window.syncModalHeaderLayouts(); // ✨ 第一次開啟也要更新
-            if (afterUpdateCallback) afterUpdateCallback();
-            syncBodyTransformOrigin();
-        } catch (err) {
-            if (onReady && !readyDone) { readyDone = true; onReady(); }
-            throw err;
-        }
-        
-        modalBody.classList.remove('content-fade-out');
-        if (topLeft) topLeft.classList.remove('content-fade-out');
-        
-        requestAnimationFrame(() => {
-            window.syncModalHeaderLayouts();
-        });
-        scheduleReady();
+        applyContentUpdate({ adjustViewport: true });
     }
 }
 
@@ -1192,18 +1169,18 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 window.historyStack.pop();
             }
         }
-        window.finishModalLoading(navigation);
         return;
     }
 
     const hasContent = fetchResult.success && fetchResult.data && typeof fetchResult.data.content === 'string';
     if (!hasContent) {
         console.error('無法載入文章 contents.json:', fetchResult.error || '缺少有效的 content_path 或 content 欄位');
-        window.finishModalLoading(navigation);
     }
     const markdownContent = hasContent ? fetchResult.data.content : '';
-    const isHeavyArticle = markdownContent.length >= 8000;
+    const isHeavyArticle = markdownContent.length >= window.HEAVY_MARKDOWN_LENGTH;
     let parsedArticleHtml = '';
+    window._lastMarkdownHeadings = [];
+    window._currentRenderPlace = projectId + '_' + articleIndex;
 
     try {
         if (hasContent && /\bmermaid\b/i.test(markdownContent)) {
@@ -1216,8 +1193,6 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 await new Promise(resolve => requestAnimationFrame(() => resolve()));
                 if (navigation !== window._modalNavigation) return;
             }
-            window._lastMarkdownHeadings = [];
-            window._currentRenderPlace = projectId + '_' + articleIndex;
             // ✨ 核心修復：清除空行上的不換行空白 (\u00A0)，防止 <div class="tab-panel"> 吞掉內部的 :::lang 語法！
             const cleanMarkdown = markdownContent.replace(/^[ \t\u00A0]+$/gm, '');
             parsedArticleHtml = marked.parse(cleanMarkdown);
@@ -1244,8 +1219,6 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
             if (viewIndex) viewIndex.style.display = 'none';
             if (viewArticle) {
                 viewArticle.style.display = 'block';
-                // ✨ 賦予目前渲染環境的專屬 ID，供解鎖特效記憶使用
-                window._currentRenderPlace = projectId + '_' + articleIndex;
                 if (hasContent) {
                     viewArticle.innerHTML = parsedArticleHtml;
                     window.applyArticleDefaultLanguage(viewArticle, article, proj);
@@ -1449,11 +1422,23 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 const leftGroup = document.createElement('div');
                 leftGroup.className = 'header-left';
                 leftGroup.appendChild(firstH1);
-                if (article.date) {
-                    const dateSpan = document.createElement('div');
-                    dateSpan.className = 'article-date';
-                    dateSpan.innerText = article.date;
-                    leftGroup.appendChild(dateSpan);
+                const readingStatsText = window.formatArticleReadingStats?.(article) || '';
+                if (article.date || readingStatsText) {
+                    const metaRow = document.createElement('div');
+                    metaRow.className = 'article-meta-row';
+                    if (article.date) {
+                        const dateSpan = document.createElement('span');
+                        dateSpan.className = 'article-date';
+                        dateSpan.innerText = article.date;
+                        metaRow.appendChild(dateSpan);
+                    }
+                    if (readingStatsText) {
+                        const statsSpan = document.createElement('span');
+                        statsSpan.className = 'article-reading-stats';
+                        statsSpan.innerText = readingStatsText;
+                        metaRow.appendChild(statsSpan);
+                    }
+                    leftGroup.appendChild(metaRow);
                 }
                 wrapper.appendChild(leftGroup);
 
@@ -1581,10 +1566,21 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
             const modalContainer = document.querySelector('.modal-content');
             if (!modalContainer) return;
             
+            const attachReadingProgress = (skipPrompt) => {
+                window.initArticleReadingProgress?.(modalContainer, proj, article, {
+                    navigation,
+                    articleIndex,
+                    skipPrompt,
+                    sensitiveConfirmed: true,
+                });
+            };
             if (targetHash) {
                 const success = window.executeAnchorScroll(targetHash, true);
-                if (success) return; 
-            } 
+                if (success) {
+                    attachReadingProgress(true);
+                    return;
+                }
+            }
 
             if (isFromHistory) {
                 modalContainer.scrollTo({ top: restoreScrollTop, behavior: 'auto' }); 
@@ -1614,6 +1610,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                     wrappers.forEach(w => w.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
                 }, 10);
             }
+            attachReadingProgress(Boolean(isFromHistory || targetHash));
         },
         animateTopBar,
         {

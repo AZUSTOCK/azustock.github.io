@@ -117,9 +117,11 @@ document.addEventListener('keydown', (e) => {
         const tocBtn = document.querySelector('.toc-toggle-btn');
 
         if (e.key === 'Escape') {
-            // ✨ 智慧關閉：如果目錄開著就先關目錄，否則才關閉整篇文章
+            // ✨ 智慧關閉：依序先關右上目錄、再關左側頁籤選單，最後才關閉整篇文章
             if (tocDropdown && tocDropdown.classList.contains('active') && tocBtn) {
-                tocBtn.click(); 
+                tocBtn.click();
+            } else if (typeof window._activeTabPickerClose === 'function') {
+                window._activeTabPickerClose(true);
             } else {
                 closeModal();
             }
@@ -348,7 +350,7 @@ function initThemeAndMenu() {
             const moonImg = themeToggle.querySelector('#icon-moon');
             const oldCustom = themeToggle.querySelector('.theme-custom-icon');
             if (oldCustom) oldCustom.remove();
-            const svgMap = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS) || (typeof SVGS !== 'undefined' && SVGS) || window.AZU_SVGS || {};
+            const svgMap = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS) ? GLOBAL_SVGS : {};
             let customMarkup = '';
             let customImgSrc = '';
             if (customIcon) {
@@ -551,18 +553,11 @@ function initThemeAndMenu() {
                     const notes = await window.getKotobaList();
                     if (notes.length === 0) throw new Error("無可用題庫");
                     const randomNote = notes[Math.floor(Math.random() * notes.length)];
-                    const uniqueNotes = new Set(notes);
                     const hasValidNote = typeof randomNote === 'string' && randomNote.trim().length > 0;
-                    const clickedBefore = window.SysStorage?.getSet('sys_clicked_kotoba');
-                    let isNewKotoba = false;
-                    if (hasValidNote && window.SysStorage) {
-                        const addRes = window.SysStorage.add('sys_clicked_kotoba', randomNote);
-                        isNewKotoba = addRes === true || (addRes !== false && !(clickedBefore && clickedBefore.has(randomNote)));
-                        if (window.isKotobaActive) window.updateFilterToast?.();
-                    }
-                    const clickedAfter = window.SysStorage?.getSet('sys_clicked_kotoba') || new Set();
-                    const unlockedCount = [...uniqueNotes].filter(note => clickedAfter.has(note)).length;
-                    const progressText = ` (${unlockedCount}/${uniqueNotes.size}${isNewKotoba ? ' · NEW' : ''})`;
+                    const isNewKotoba = Boolean(hasValidNote && window.SysStorage?.add('sys_clicked_kotoba', randomNote));
+                    if (hasValidNote && window.SysStorage && window.isKotobaActive) window.updateFilterToast?.();
+                    const { unlocked: unlockedCount, total: totalKotoba } = window.getKotobaProgress(notes);
+                    const progressText = ` (${unlockedCount}/${totalKotoba}${isNewKotoba ? ' · NEW' : ''})`;
                     
                     setTimeout(() => {
                         // ✨ 核心修改 2：只有「解鎖的當下」亮紅燈，其餘時候都是黃燈日誌！

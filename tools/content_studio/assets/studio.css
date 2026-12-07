@@ -704,3 +704,53 @@
 .cs-syn-html { color: var(--cs-syn-html); }
 .cs-syn-secret { color: var(--cs-syn-secret); font-weight: 700; }
 .cs-syn-spoiler { color: var(--cs-syn-spoiler); }
+
+/* Phase 4: 編輯效率工具彈窗樣式 */
+.st-backdrop {
+  position: fixed; inset: 0; z-index: 950;
+  background: rgba(2, 6, 23, 0.65); backdrop-filter: blur(6px);
+  display: grid; place-items: center; padding: 18px;
+}
+.st-dialog {
+  width: min(640px, 96vw); max-height: 86vh;
+  display: flex; flex-direction: column;
+  border-radius: 14px; border: 1px solid var(--border, rgba(148,163,184,0.28));
+  background: var(--panel, #0f172a); color: var(--text, #e2e8f0);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42); overflow: hidden;
+}
+.st-dialog.is-wide { width: min(920px, 96vw); }
+.st-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 12px 16px; border-bottom: 1px solid var(--border, rgba(148,163,184,0.2));
+}
+.st-head h3 { margin: 0; font-size: 0.98rem; font-weight: 700; }
+.st-body { padding: 14px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+.st-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.st-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; }
+.st-field { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: var(--muted, #94a3b8); }
+.st-field .inp, .st-field .sel { width: 100%; }
+.st-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.st-row-tight { display: inline-flex; align-items: center; gap: 6px; }
+.st-spacer { flex: 1 1 auto; }
+.st-out { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; overflow-y: auto; padding-right: 2px; }
+.st-card {
+  border: 1px solid var(--border, rgba(148,163,184,0.22));
+  border-radius: 10px; padding: 9px 12px;
+  background: rgba(148, 163, 184, 0.05);
+}
+.st-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 0.84rem; cursor: default; }
+.st-check-lbl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.st-anc-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.84rem; }
+.st-mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; word-break: break-all; }
+.st-meta { font-size: 0.78rem; color: var(--muted, #94a3b8); }
+.st-lineno { font-family: monospace; font-size: 0.74rem; color: var(--accent, #38bdf8); margin-right: 4px; }
+.st-snips { margin-top: 6px; display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; opacity: 0.9; font-family: monospace; word-break: break-word; }
+.st-diff-box { margin-top: 8px; max-height: 240px; overflow: auto; border-radius: 8px; }
+.st-diff-fallback { margin: 0; padding: 8px; font-size: 0.76rem; background: rgba(0,0,0,0.25); overflow-x: auto; }
+.st-empty { text-align: center; padding: 22px 12px; font-size: 0.84rem; color: var(--muted, #94a3b8); }
+.st-err { padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(239,68,68,0.5); color: #f87171; background: rgba(239,68,68,0.08); font-size: 0.83rem; }
+.st-issues { margin-top: 6px; display: flex; flex-wrap: wrap; gap: 5px; }
+.st-badge { font-size: 0.74rem; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border, rgba(148,163,184,0.3)); }
+.st-badge.is-error { color: #f87171; border-color: rgba(239,68,68,0.5); }
+.st-badge.is-warn { color: #fbbf24; border-color: rgba(245,158,11,0.5); }
+.st-badge.is-info { color: var(--accent, #38bdf8); border-color: rgba(56,189,248,0.45); }

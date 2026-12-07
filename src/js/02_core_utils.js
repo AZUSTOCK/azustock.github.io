@@ -398,6 +398,12 @@ window.compareVersions = function(v1, v2) {
 // ==========================================
 // Cache successful responses by resource ID and current Hash; deduplicate concurrent requests.
 const resourceCache = new Map();
+window.getFetchTimeoutMs = function(defaultMs = 8000) {
+    return (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0)
+        ? window.DEBUG_FETCH_TIMEOUT
+        : defaultMs;
+};
+
 window.loadSharedResource = async function(id, cacheKey, transform, fallback) {
     const version = window.getResVersion(id);
     const existing = resourceCache.get(id);
@@ -406,8 +412,7 @@ window.loadSharedResource = async function(id, cacheKey, transform, fallback) {
     entry.promise = Promise.resolve().then(async () => {
         let result = fallback;
         const controller = new AbortController();
-        const resTimeoutMs = (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0) ? window.DEBUG_FETCH_TIMEOUT : 8000;
-        const timeout = setTimeout(() => controller.abort(), resTimeoutMs);
+        const timeout = setTimeout(() => controller.abort(), window.getFetchTimeoutMs());
         try {
             const res = await fetch(`./${CONFIG.RESOURCES[id]}?v=${encodeURIComponent(version)}`, { signal: controller.signal });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -436,6 +441,17 @@ window.loadDelimitedMarkdown = function(id, cacheKey) {
 
 window.cachedKotobaList = null;
 window.getKotobaList = () => window.loadDelimitedMarkdown('kotoba', 'cachedKotobaList');
+window.getKotobaProgress = function(notes) {
+    const unique = new Set(Array.isArray(notes) ? notes : []);
+    const clicked = window.SysStorage?.getSet('sys_clicked_kotoba');
+    let unlocked = 0;
+    if (clicked) {
+        for (const note of unique) {
+            if (clicked.has(note)) unlocked++;
+        }
+    }
+    return { unlocked, total: unique.size };
+};
 
 window.cachedMermaidStyles = null;
 window.getMermaidStyles = () => window.loadSharedResource('mermaid_styles', 'cachedMermaidStyles', text => text, '');
@@ -563,8 +579,7 @@ window.safeFetchWithGuard = async function(url, options = {}) {
     let isTimeout = false;
     let status = null;
     let fetchSucceeded = false;
-    const guardTimeoutMs = (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0) ? window.DEBUG_FETCH_TIMEOUT : 8000;
-    const timeoutId = setTimeout(() => { isTimeout = true; controller.abort(); }, guardTimeoutMs);
+    const timeoutId = setTimeout(() => { isTimeout = true; controller.abort(); }, window.getFetchTimeoutMs());
 
     try {
         await window.debugDelay(controller.signal);
@@ -619,3 +634,161 @@ window.debugDelay = async function(signal = null) {
     }
 };
 
+// ==========================================
+// ✨ 文章閱讀時間格式化與續讀進度儲存 (Reading Progress)
+// ==========================================
+window.formatArticleReadingStats = function(article) {
+    if (!article || typeof article !== 'object') return '';
+    const wc = Number(article.word_count);
+    const mins = Number(article.read_minutes);
+    const hasWc = Number.isFinite(wc) && wc > 0;
+    const hasMins = Number.isFinite(mins) && mins > 0;
+    if (hasWc && hasMins) {
+        return `約 ${Math.round(mins)} 分鐘 · ${Math.round(wc).toLocaleString('en-US')} 字`;
+    }
+    if (hasMins) {
+        return `約 ${Math.round(mins)} 分鐘`;
+    }
+    return '';
+};
+
+window.ReadingProgress = (function() {
+    const STORAGE_KEY = 'azu_reading_progress_v1';
+    const MAX_ITEMS = 10;
+    const MIN_SCROLLABLE_PX = 400;
+    const MIN_RATIO = 0.05;
+    const COMPLETE_RATIO = 0.95;
+
+    function isActiveFlag(val) {
+        if (val === null || val === undefined || val === false || val === 0) return false;
+        if (typeof val === 'string') return val.trim().length > 0;
+        return Boolean(val);
+    }
+
+    function isEligible(proj, article, options = {}) {
+        if (!proj || !article) return false;
+        if (isActiveFlag(proj.is_hidden) || isActiveFlag(article.is_hidden)) return false;
+        if (String(proj.lock_mode || '').trim().toLowerCase() === 'hidden') return false;
+        if (String(article.lock_mode || '').trim().toLowerCase() === 'hidden') return false;
+        if (isActiveFlag(proj.required_key) || isActiveFlag(article.required_key)) return false;
+
+        const hasSensitive = isActiveFlag(proj.is_sensitive) || isActiveFlag(article.is_sensitive);
+        if (hasSensitive && options.sensitiveConfirmed !== true) {
+            if (options.sensitiveConfirmed === false) return false;
+            if (typeof window.getPendingSensitiveWarning === 'function') {
+                const pid = String(proj.id || '');
+                const aid = String(article.id ?? '');
+                const scope = typeof window.getMainAgreementScope === 'function'
+                    ? window.getMainAgreementScope(proj, article)
+                    : '';
+                const pWarn = window.getPendingSensitiveWarning(proj.is_sensitive, `PROJ_${pid}`, [`PROJ_${pid}`], scope);
+                if (pWarn) return false;
+                const aWarn = window.getPendingSensitiveWarning(article.is_sensitive, `ART_${pid}_${aid}`, [`ART_${pid}_${aid}`], scope);
+                if (aWarn) return false;
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function _read() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            return parsed.filter(item =>
+                item && typeof item === 'object'
+                && typeof item.projectId === 'string' && item.projectId
+                && typeof item.articleId === 'string' && item.articleId
+                && Number.isFinite(Number(item.scrollRatio))
+                && Number(item.scrollRatio) > 0
+                && Number(item.scrollRatio) < 1
+            ).slice(0, MAX_ITEMS);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function _write(items) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_ITEMS)));
+        } catch (e) {
+            // 無痕模式或配額不足時靜默略過
+        }
+    }
+
+    function list() {
+        return _read().map(item => Object.assign({}, item));
+    }
+
+    function get(projectId, articleId) {
+        const pid = String(projectId || '');
+        const aid = String(articleId || '');
+        if (!pid || !aid) return null;
+        return _read().find(item => item.projectId === pid && item.articleId === aid) || null;
+    }
+
+    function remove(projectId, articleId) {
+        const pid = String(projectId || '');
+        const aid = String(articleId || '');
+        if (!pid || !aid) return false;
+        const current = _read();
+        const next = current.filter(item => !(item.projectId === pid && item.articleId === aid));
+        if (next.length !== current.length) {
+            _write(next);
+            return true;
+        }
+        return false;
+    }
+
+    function save(entry) {
+        if (!entry || typeof entry !== 'object') return 'ignored';
+        const pid = String(entry.projectId || '');
+        const aid = String(entry.articleId || '');
+        const maxScroll = Number(entry.maxScroll);
+        const scrollTop = Number(entry.scrollTop);
+        if (!pid || !aid || !Number.isFinite(maxScroll) || !Number.isFinite(scrollTop)) return 'ignored';
+        if (maxScroll < MIN_SCROLLABLE_PX) return 'ignored';
+
+        const clampedTop = Math.max(0, Math.min(maxScroll, scrollTop));
+        const ratio = clampedTop / maxScroll;
+        if (ratio >= COMPLETE_RATIO) {
+            remove(pid, aid);
+            return 'completed';
+        }
+        if (ratio < MIN_RATIO) {
+            remove(pid, aid);
+            return 'cleared';
+        }
+
+        const record = {
+            projectId: pid,
+            articleId: aid,
+            title: String(entry.title || aid),
+            projectTitle: String(entry.projectTitle || pid),
+            scrollRatio: Math.round(ratio * 1000) / 1000,
+            scrollTop: Math.round(clampedTop),
+            updatedAt: Number.isFinite(Number(entry.updatedAt)) ? Number(entry.updatedAt) : Date.now(),
+        };
+        const rest = _read().filter(item => !(item.projectId === pid && item.articleId === aid));
+        rest.unshift(record);
+        _write(rest);
+        return 'saved';
+    }
+
+    return {
+        STORAGE_KEY,
+        MAX_ITEMS,
+        MIN_SCROLLABLE_PX,
+        MIN_RATIO,
+        COMPLETE_RATIO,
+        isEligible,
+        list,
+        get,
+        save,
+        remove,
+    };
+})();
+// END READING PROGRESS HELPERS

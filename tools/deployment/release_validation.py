@@ -7,15 +7,24 @@ from html import unescape
 from html.parser import HTMLParser
 from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
+import xml.etree.ElementTree as ET
 
 from tools.config.site_config import SITE_URL as SITE_ORIGIN, RESOURCE_PATHS, legacy_resource_locations
 from tools.common.json_utils import read_strict_json
 from tools.common.markdown_code import strip_markdown_code
+from tools.build.seo_feeds import (
+    ATOM_NS,
+    SITEMAP_NS,
+    collect_excluded_paths,
+    is_public_indexable,
+    parse_iso_date,
+)
 
 SITE_URL = SITE_ORIGIN + "/"
 HASH_HEX_LENGTH = 16
 CORE_FILES = (
-    "index.html", "main.min.js", "style.min.css", "all_projects.json",
+    "index.html", "404.html", "robots.txt", "sitemap.xml", "feed.xml",
+    "main.min.js", "style.min.css", "all_projects.json",
     "version.json", "data_version.json", "changelogs.json", "assets/site.webmanifest",
 )
 OPTIONAL_FILES = tuple(RESOURCE_PATHS.values())
@@ -136,6 +145,8 @@ class Validator:
         self.hashes = file_hashes if file_hashes is not None else {}
         self.checked_articles = set()
         self._changelogs = None
+        self._public_log_versions = None
+        self._projects_doc = None
 
     def warn(self, message):
         if message not in self.warnings:
@@ -248,6 +259,7 @@ class Validator:
                 raise ValueError(f"Changelog content chunk differs from source log: {actual_row['version']}")
             verified_contents.append((actual_row['version'], chunk_data['content']))
         self._changelogs = verified_contents
+        self._public_log_versions = {ver for ver, _ in verified_contents}
         if not any(row['version'] == version for row in expected):
             self.warn(f"Tracked version {version} has no public changelog entry (internal/hidden or no Markdown content)")
         return version
@@ -289,6 +301,7 @@ class Validator:
 
     def verify_projects(self):
         database = read_json(self.stage / 'all_projects.json', dict)
+        self._projects_doc = database
         def records(values, context):
             if not isinstance(values, list):
                 raise ValueError(f'Invalid {context}: expected array')
@@ -310,7 +323,8 @@ class Validator:
                 raise ValueError(f'Unknown category in {context}: {project.get("category")!r}')
             self.verify_asset_fields(project, context)
             project_api = 'api/' + quote(project['id'], safe='')
-            self.verify_share_page(project_api + '/index.html', context)
+            proj_public = is_public_indexable(project, include_wip=True)
+            self.verify_share_page(project_api + '/index.html', context, require_noindex=not proj_public)
             groups = project.get('groups', {})
             if not isinstance(groups, dict):
                 raise ValueError(f'Invalid groups in {context}')
@@ -325,7 +339,8 @@ class Validator:
                 article_api = project_api + '/' + quote(article['id'], safe='')
                 if path != unquote(article_api + '/contents.json'):
                     raise ValueError(f'Invalid article content_path in {where}: {path}')
-                self.verify_share_page(article_api + '/index.html', where)
+                art_public = proj_public and is_public_indexable(project, article, include_wip=True)
+                self.verify_share_page(article_api + '/index.html', where, require_noindex=not art_public)
                 if path not in self.checked_articles:
                     content = read_json(self.stage / path, dict).get('content')
                     if not isinstance(content, str):
@@ -343,13 +358,15 @@ class Validator:
                 chunk_data = read_json(self.stage / chunk_path, dict)
                 self.verify_markdown_media(chunk_data.get('content', ''), f"changelog {record.get('version')}")
 
-    def verify_share_page(self, url, context):
+    def verify_share_page(self, url, context, *, require_noindex=False):
         path = self.resource(url, f'{context} share page', local_only=True)
         parser = SharePageCheck(self, path)
         parser.feed((self.stage / path).read_text(encoding='utf-8'))
         parser.close()
         if not parser.og_image or not parser.og_url:
             raise ValueError(f'Missing Open Graph image or URL in {path} ({context})')
+        if require_noindex and not parser.has_noindex:
+            raise ValueError(f'Missing robots noindex meta in non-public share page {path} ({context})')
 
     def verify_asset_fields(self, obj, context):
         # `cover` in groups is source-relative metadata, not a frontend URL.
@@ -377,6 +394,133 @@ class Validator:
             self.resource(url, context, check_hash=True)
 
 
+    def _read_required_text(self, relative):
+        path = self.stage / relative
+        if not path.is_file() or not path.stat().st_size:
+            raise ValueError(f"Missing or empty {relative}")
+        return path.read_text(encoding='utf-8')
+
+    def verify_seo_files(self):
+        projects_doc = self._projects_doc
+        if projects_doc is None:
+            projects_doc = read_json(self.stage / 'all_projects.json', dict)
+        if self._public_log_versions is not None:
+            public_log_versions = self._public_log_versions
+        else:
+            cl_doc = read_json(self.stage / 'changelogs.json', dict)
+            public_log_versions = {
+                str(r.get('version') or r.get('id') or '').strip()
+                for r in cl_doc.get('logs', [])
+                if isinstance(r, dict)
+            }
+
+        # 1. robots.txt
+        robots_text = self._read_required_text('robots.txt')
+        expected_sitemap = f"{SITE_ORIGIN}/sitemap.xml"
+        has_sitemap = any(
+            line.split(':', 1)[0].strip().lower() == 'sitemap'
+            and line.split(':', 1)[1].strip() == expected_sitemap
+            for line in robots_text.splitlines()
+            if ':' in line
+        )
+        if not has_sitemap:
+            raise ValueError(f"robots.txt must declare Sitemap: {expected_sitemap}")
+
+        # 2. 404.html
+        nf_parser = RobotsMetaCheck()
+        nf_parser.feed(self._read_required_text('404.html'))
+        nf_parser.close()
+        if not nf_parser.has_noindex:
+            raise ValueError('404.html must include <meta name="robots" content="noindex">')
+
+        # 3. sitemap.xml
+        try:
+            sm_root = ET.fromstring(self._read_required_text('sitemap.xml'))
+        except ET.ParseError as exc:
+            raise ValueError(f"Invalid XML in sitemap.xml: {exc}") from exc
+        if sm_root.tag != f"{{{SITEMAP_NS}}}urlset":
+            raise ValueError(f"Unexpected root element in sitemap.xml: {sm_root.tag}")
+        excluded_sitemap = collect_excluded_paths(projects_doc, include_wip=True)
+        seen_locs = set()
+        has_home = False
+        for url_el in sm_root.findall(f"{{{SITEMAP_NS}}}url"):
+            loc = (url_el.findtext(f"{{{SITEMAP_NS}}}loc") or '').strip()
+            if not loc:
+                raise ValueError("Empty <loc> in sitemap.xml")
+            if loc in seen_locs:
+                raise ValueError(f"Duplicate <loc> in sitemap.xml: {loc}")
+            seen_locs.add(loc)
+            parsed_url, rel = self.resolve_url(loc, 'sitemap.xml <loc>', local_only=True)
+            if rel in ('', 'index.html') and not parsed_url.query:
+                has_home = True
+            if rel in excluded_sitemap:
+                raise ValueError(f"sitemap.xml contains non-public URL: {loc}")
+            self._check_resolved(parsed_url, rel, loc, 'sitemap.xml <loc>', allow_index=True)
+            lastmod_el = url_el.find(f"{{{SITEMAP_NS}}}lastmod")
+            if lastmod_el is not None:
+                lastmod = (lastmod_el.text or '').strip()
+                if not parse_iso_date(lastmod):
+                    raise ValueError(f"Invalid <lastmod> date in sitemap.xml: {lastmod!r}")
+        if not has_home:
+            raise ValueError(f"sitemap.xml must include homepage URL: {SITE_URL}")
+
+        # 4. feed.xml (Atom 1.0)
+        try:
+            feed_root = ET.fromstring(self._read_required_text('feed.xml'))
+        except ET.ParseError as exc:
+            raise ValueError(f"Invalid XML in feed.xml: {exc}") from exc
+        if feed_root.tag != f"{{{ATOM_NS}}}feed":
+            raise ValueError(f"Unexpected root element in feed.xml: {feed_root.tag}")
+        for req in ('title', 'id', 'updated'):
+            if not (feed_root.findtext(f"{{{ATOM_NS}}}{req}") or '').strip():
+                raise ValueError(f"Missing required <{req}> in feed.xml")
+        excluded_feed = collect_excluded_paths(projects_doc, include_wip=False)
+        seen_ids = set()
+        for entry_el in feed_root.findall(f"{{{ATOM_NS}}}entry"):
+            for req in ('title', 'id', 'updated'):
+                if not (entry_el.findtext(f"{{{ATOM_NS}}}{req}") or '').strip():
+                    raise ValueError(f"Missing required entry <{req}> in feed.xml")
+            entry_id = entry_el.findtext(f"{{{ATOM_NS}}}id").strip()
+            if entry_id in seen_ids:
+                raise ValueError(f"Duplicate entry <id> in feed.xml: {entry_id}")
+            seen_ids.add(entry_id)
+            links = [el for el in entry_el.findall(f"{{{ATOM_NS}}}link") if (el.attrib.get('href') or '').strip()]
+            if not links:
+                raise ValueError(f"Missing <link href> for feed.xml entry: {entry_id}")
+            for link_el in links:
+                href = link_el.attrib['href'].strip()
+                rel_attr = (link_el.attrib.get('rel') or 'alternate').strip().lower()
+                if rel_attr != 'alternate':
+                    continue
+                resolved = self.resolve_url(href, 'feed.xml <link>', local_only=True)
+                parsed_url, rel = resolved
+                if rel in excluded_feed:
+                    raise ValueError(f"feed.xml contains non-public URL: {href}")
+                if rel.startswith('api/'):
+                    self._check_resolved(parsed_url, rel, href, 'feed.xml <link>', allow_index=True)
+                qs = parse_qs(parsed_url.query)
+                sys_val = (qs.get('sys') or [''])[0].strip().lower()
+                if sys_val in ('changelog', 'log'):
+                    ver = (qs.get('v') or [''])[0].strip()
+                    if ver and ver not in public_log_versions:
+                        raise ValueError(f"feed.xml references non-public changelog version: {ver}")
+
+
+class RobotsMetaCheck(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.has_noindex = False
+
+    def handle_starttag(self, tag, attrs):
+        if tag != 'meta':
+            return
+        attr_map = {k.lower(): (v or '') for k, v in attrs if k}
+        if attr_map.get('name', '').strip().lower() == 'robots':
+            tokens = {t.strip().lower() for t in attr_map.get('content', '').split(',')}
+            if 'noindex' in tokens:
+                self.has_noindex = True
+
+
 class HomepageCheck(HTMLParser):
     def __init__(self, validator):
         super().__init__()
@@ -399,6 +543,8 @@ class HomepageCheck(HTMLParser):
             resource = self.validator.resource(attrs.get('href'), 'homepage icon/manifest', local_only=True)
             if 'manifest' in rel:
                 self.manifests.append(resource)
+        if tag == 'link' and 'alternate' in rel and (attrs.get('type') or '').strip().lower() == 'application/atom+xml':
+            self.validator.resource(attrs.get('href'), 'homepage atom feed link', local_only=True)
         value = attrs.get('src') if tag == 'script' else attrs.get('href') if tag == 'link' and 'stylesheet' in rel else None
         if value:
             resolved = self.validator.resolve_url(value, 'homepage script/stylesheet')
@@ -424,13 +570,18 @@ class SharePageCheck(HTMLParser):
         self.path = path
         self.og_image = False
         self.og_url = False
+        self.has_noindex = False
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
         if tag != 'meta':
             return
-        key = attrs.get('property') or attrs.get('name')
-        if key in ('og:image', 'twitter:image'):
+        key = (attrs.get('property') or attrs.get('name') or '').strip().lower()
+        if key == 'robots':
+            tokens = {t.strip().lower() for t in (attrs.get('content') or '').split(',')}
+            if 'noindex' in tokens:
+                self.has_noindex = True
+        elif key in ('og:image', 'twitter:image'):
             self.validator.resource(attrs.get('content'), f'{self.path} {key}', local_only=True, check_hash=True)
             if key == 'og:image':
                 self.og_image = True
@@ -465,4 +616,5 @@ def validate_release(stage, source_root, *, file_hashes=None):
     version = validator.verify_versions(html_version)
     validator.verify_data_versions()
     validator.verify_projects()
+    validator.verify_seo_files()
     return {"version": version, "articles_checked": len(validator.checked_articles), "warnings": validator.warnings}
