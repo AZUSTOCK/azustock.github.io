@@ -644,6 +644,11 @@ window.renderAllMermaidCharts = function(rootElement = document, onComplete = nu
         .catch(e => console.warn('Mermaid 語法錯誤:', e))
         .finally(() => {
             // ✨ 核心修復：強制 SVG 補上 height: auto，解決大小自適應錯亂
+            rootElement.querySelectorAll('.mermaid.is-mermaid-pending').forEach(el => {
+                el.classList.remove('is-mermaid-pending');
+                el.style.minHeight = '';
+                el.style.maxHeight = '';
+            });
             rootElement.querySelectorAll('.mermaid svg').forEach(svg => {
                 svg.style.maxWidth = '100%'; svg.style.height = 'auto';
             });
@@ -657,6 +662,107 @@ window.renderAllMermaidCharts = function(rootElement = document, onComplete = nu
         setTimeout(() => window.renderAllMermaidCharts(rootElement, onComplete), 300);
     } else {
         console.warn("Mermaid 引擎載入超時，放棄渲染。");
+    }
+};
+
+// ✨ 序列單張渲染與捲近懶載入（避免多張圖同時阻塞首屏或並發呼叫 mermaid.run 衝突）
+window._mermaidRenderQueue = Promise.resolve();
+window._renderSingleMermaidChart = function(chartEl, onComplete = null) {
+    if (!chartEl || !chartEl.isConnected) {
+        if (onComplete) onComplete();
+        return Promise.resolve();
+    }
+    if (chartEl.getAttribute('data-processed') === 'true') {
+        chartEl.classList.remove('is-mermaid-pending');
+        if (onComplete) onComplete();
+        return Promise.resolve();
+    }
+    const runTask = () => {
+        if (!chartEl.isConnected || chartEl.getAttribute('data-processed') === 'true') {
+            chartEl.classList.remove('is-mermaid-pending');
+            if (onComplete) onComplete();
+            return Promise.resolve();
+        }
+        const runWithRetry = (attempt = 0) => {
+            if (!chartEl.isConnected) return Promise.resolve();
+            if (!window.mermaid) {
+                if (attempt < 10) {
+                    return new Promise(resolve => setTimeout(() => resolve(runWithRetry(attempt + 1)), 300));
+                }
+                console.warn("Mermaid 引擎載入超時，放棄渲染。");
+                chartEl.classList.remove('is-mermaid-pending');
+                if (onComplete) onComplete();
+                return Promise.resolve();
+            }
+            const wrapper = chartEl.closest('.mermaid-wrapper');
+            const scroller = chartEl.closest('.modal-content');
+            const prevHeight = wrapper ? wrapper.offsetHeight : 0;
+            const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+            window.initMermaidWithTheme(currentTheme);
+            return window.mermaid.run({ nodes: [chartEl] })
+                .catch(e => console.warn('Mermaid 語法錯誤:', e))
+                .finally(() => {
+                    chartEl.classList.remove('is-mermaid-pending');
+                    chartEl.style.minHeight = '';
+                    chartEl.style.maxHeight = '';
+                    const svg = chartEl.querySelector('svg');
+                    if (svg) {
+                        svg.style.maxWidth = '100%';
+                        svg.style.height = 'auto';
+                    }
+                    window.applyMermaidAspectRatio(chartEl);
+                    if (wrapper && scroller && prevHeight > 0 && !window._isAnchorScrollActive) {
+                        const delta = wrapper.offsetHeight - prevHeight;
+                        if (Math.abs(delta) >= 1) {
+                            const topBar = scroller.querySelector('.modal-top-bar');
+                            const topEdge = scroller.getBoundingClientRect().top + (topBar ? topBar.offsetHeight : 0);
+                            if (wrapper.getBoundingClientRect().top < topEdge) {
+                                scroller.scrollTop += delta;
+                            }
+                        }
+                    }
+                    const container = chartEl.closest('.mermaid-container') || chartEl.parentElement || document;
+                    window.initMermaidDrag(container);
+                    if (onComplete) onComplete();
+                });
+        };
+        return runWithRetry(0);
+    };
+    window._mermaidRenderQueue = window._mermaidRenderQueue.then(runTask, runTask);
+    return window._mermaidRenderQueue;
+};
+
+window.observeLazyMermaidCharts = function(rootElement = document, options = {}) {
+    if (!rootElement || typeof rootElement.querySelectorAll !== 'function') return;
+    const charts = Array.from(rootElement.querySelectorAll('.mermaid'))
+        .filter(el => el.getAttribute('data-processed') !== 'true');
+    if (!charts.length) return;
+    if (options.eager || typeof IntersectionObserver !== 'function') {
+        window.renderAllMermaidCharts(rootElement, options.onComplete || null);
+        return;
+    }
+    charts.forEach(el => {
+        el.classList.add('is-mermaid-pending');
+        const wrapper = el.closest('.mermaid-wrapper');
+        const customH = wrapper && Number(wrapper.getAttribute('data-custom-height'));
+        if (customH && customH > 0) {
+            const px = `${Math.max(120, Math.round(customH))}px`;
+            el.style.minHeight = px;
+            el.style.maxHeight = px;
+        }
+    });
+    const scrollRoot = options.scrollRoot || document.querySelector('.modal-content') || null;
+    const obs = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            const target = entry.target;
+            obs.unobserve(target);
+            window._renderSingleMermaidChart(target);
+        });
+    }, { root: scrollRoot, rootMargin: options.rootMargin || '400px 0px', threshold: 0.01 });
+    charts.forEach(el => obs.observe(el));
+    if (typeof window.registerArticleObserver === 'function') {
+        window.registerArticleObserver(obs);
     }
 };
 
@@ -1221,7 +1327,7 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
             </div>
         </div>
         
-        <iframe class="pdf-iframe" src="${escHref}" style="${iframeStyle}">您的瀏覽器不支援 PDF 嵌入。</iframe>
+        <iframe class="pdf-iframe" src="${escHref}" loading="lazy" style="${iframeStyle}">您的瀏覽器不支援 PDF 嵌入。</iframe>
         
         <div class="pdf-mobile-cover">
             ${posterHtml}

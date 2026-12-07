@@ -490,5 +490,68 @@ class PublicSiteTests(unittest.TestCase):
         self.assertEqual(inv["total_files"], len(inv["files"]))
 
 
+    def test_stage_compacts_index_json_and_preserves_source(self):
+        projects_doc = {
+            "categories": [{"id": "c", "name": "分類"}],
+            "projects": [{"id": "p", "category": "c", "title": "測試專案", "articles": [
+                {"id": "a", "content_path": "./api/p/a/contents.json"}
+            ]}],
+        }
+        pretty_projects = json.dumps(projects_doc, ensure_ascii=False, indent=2)
+        self.put("all_projects.json", pretty_projects)
+        cl_doc = json.loads((self.root / "changelogs.json").read_text(encoding="utf-8"))
+        pretty_changelogs = json.dumps(cl_doc, ensure_ascii=False, indent=2)
+        self.put("changelogs.json", pretty_changelogs)
+        self.refresh_hashes()
+        source_dv_bytes = (self.root / "data_version.json").read_bytes()
+        source_dv = json.loads(source_dv_bytes.decode("utf-8"))
+
+        stage = self.stage()
+
+        # Source files stay untouched and pretty-formatted
+        self.assertEqual((self.root / "all_projects.json").read_text(encoding="utf-8"), pretty_projects)
+        self.assertEqual((self.root / "changelogs.json").read_text(encoding="utf-8"), pretty_changelogs)
+        self.assertEqual((self.root / "data_version.json").read_bytes(), source_dv_bytes)
+
+        # Staged index files are minified single-line UTF-8 JSON with identical parsed content
+        staged_projects_text = (stage / "all_projects.json").read_text(encoding="utf-8")
+        staged_changelogs_text = (stage / "changelogs.json").read_text(encoding="utf-8")
+        self.assertNotIn("\n", staged_projects_text)
+        self.assertNotIn("\n", staged_changelogs_text)
+        self.assertIn("測試專案", staged_projects_text)
+        self.assertEqual(staged_projects_text, json.dumps(projects_doc, ensure_ascii=False, separators=(",", ":")))
+        self.assertEqual(staged_changelogs_text, json.dumps(cl_doc, ensure_ascii=False, separators=(",", ":")))
+
+        # Staged data_version.json resyncs only compacted keys
+        staged_dv = json.loads((stage / "data_version.json").read_text(encoding="utf-8"))
+        self.assertEqual(staged_dv["projects"], hashlib.sha256(staged_projects_text.encode("utf-8")).hexdigest()[:16])
+        self.assertEqual(staged_dv["changelogs"], hashlib.sha256(staged_changelogs_text.encode("utf-8")).hexdigest()[:16])
+        self.assertNotEqual(staged_dv["projects"], source_dv["projects"])
+        self.assertNotEqual(staged_dv["changelogs"], source_dv["changelogs"])
+        self.assertEqual(staged_dv["main.min.js"], source_dv["main.min.js"])
+
+        site.verify_public_site(stage, self.root)
+
+    def test_stage_compaction_preserves_stale_hash_and_invalid_json_errors(self):
+        # 1) Stale hash in data_version.json must NOT be silently masked
+        db = json.loads((self.root / "all_projects.json").read_text(encoding="utf-8"))
+        self.put("all_projects.json", json.dumps(db, ensure_ascii=False, indent=2))
+        dv = json.loads((self.root / "data_version.json").read_text(encoding="utf-8"))
+        dv["projects"] = "0" * 16
+        self.put("data_version.json", json.dumps(dv))
+        stage = self.stage()
+        with self.assertRaisesRegex(ValueError, "data_version.json hash mismatch: all_projects.json"):
+            site.verify_public_site(stage, self.root)
+
+        # 2) Non-JSON numeric constant (NaN) must remain untouched so validator rejects it
+        bad_raw = '{\n  "categories": [],\n  "projects": [],\n  "extra": NaN\n}'
+        self.put("all_projects.json", bad_raw)
+        self.refresh_hashes()
+        stage = self.stage()
+        self.assertEqual((stage / "all_projects.json").read_text(encoding="utf-8"), bad_raw)
+        with self.assertRaisesRegex(ValueError, "Non-JSON numeric constant"):
+            site.verify_public_site(stage, self.root)
+
+
 if __name__ == "__main__":
     unittest.main()

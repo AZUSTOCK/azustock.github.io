@@ -24,7 +24,7 @@ from tools.common.version_bridge import find_azu_workflows_root
 from tools.common.web_server import CLI_TASK_WATCH_PATHS, LocalToolHandler, get_cached_tool_version, list_guide_docs, read_guide_doc, resolve_all_tool_versions, resolve_tool_version, serve_local_http
 
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
-WORKFLOWS_BRIDGE_TOOLS = frozenset({'text_inspector', 'image_tool', 'webp_converter'})
+WORKFLOWS_BRIDGE_TOOLS = frozenset()
 
 def _load_hub_definitions() -> tuple[list[dict], dict[str, dict]]:
     """從 tools/hub_config.json 載入工具與指令清單（單一設定源，避免重複維護）。"""
@@ -76,8 +76,6 @@ CLI_SHORTCUTS = {
     'exif': 'check_exif',
     'content': 'content_studio',
     'cms': 'content_studio',
-    'text': 'text_inspector',
-    'lint': 'text_inspector',
 }
 
 MAX_TASK_OUTPUT_CHARS = 200_000

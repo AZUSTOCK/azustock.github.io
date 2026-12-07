@@ -262,14 +262,19 @@ window.syncEndMarkers = function(root = document) {
 
 window.syncTextScaleButtonUI = function() {
     const sizes = ['100%', '110%', '125%'];
-    const idx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
+    const rawIdx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
+    const idx = Math.min(Math.max(rawIdx, 0), sizes.length - 1);
     const label = sizes[idx] || '100%';
     const scaleBtn = document.querySelector('#fullscreen-menu .menu-sys-btn[data-sys-role="text-scale"]')
         || document.querySelector('#fullscreen-menu .menu-sys-btn[onclick*="toggleTextScale"]');
     if (!scaleBtn) return;
     scaleBtn.classList.toggle('is-scaled', idx > 0);
-    const chip = scaleBtn.querySelector('.menu-sys-scale-chip');
-    if (chip) chip.textContent = label;
+    scaleBtn.setAttribute('aria-label', `調整全站字體：${label}`);
+    const valEl = scaleBtn.querySelector('#menu-text-scale-label, .menu-sys-scale-val');
+    if (valEl) valEl.textContent = label;
+    scaleBtn.querySelectorAll('.menu-sys-scale-dot').forEach((dot, i) => {
+        dot.classList.toggle('is-on', i <= idx);
+    });
 };
 
 window.initMenuFooterControls = function() {
@@ -279,13 +284,13 @@ window.initMenuFooterControls = function() {
     const scaleBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="toggleTextScale"]');
     if (scaleBtn) {
         scaleBtn.dataset.sysRole = 'text-scale';
-        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span>字體</span><span class="menu-sys-scale-chip" id="menu-text-scale-label">100%</span>`;
+        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span class="menu-sys-scale-val" id="menu-text-scale-label">100%</span><span class="menu-sys-scale-dots" aria-hidden="true"><span class="menu-sys-scale-dot is-on"></span><span class="menu-sys-scale-dot"></span><span class="menu-sys-scale-dot"></span></span>`;
     }
 
     const sysBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="showSystemReloadModal"]');
     if (sysBtn) {
         sysBtn.dataset.sysRole = 'sys-control';
-        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span>系統管理</span>`;
+        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span>系統管理</span><span class="menu-sys-chev" aria-hidden="true">${GLOBAL_SVGS.chevronRight}</span>`;
     }
 
     window.syncTextScaleButtonUI();

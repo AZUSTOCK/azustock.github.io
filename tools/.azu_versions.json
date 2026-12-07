@@ -206,5 +206,6 @@
         "tools/media/convert_webp.py"
       ]
     }
-  ]
+  ],
+  "targets": []
 }

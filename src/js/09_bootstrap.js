@@ -328,8 +328,9 @@ function initThemeAndMenu() {
         const activeTheme = available.includes(theme) ? theme : CONFIG.DEFAULT_THEME;
         const meta = CONFIG.THEME_META && CONFIG.THEME_META[activeTheme];
 
-        // 先切換 data-theme，再從 CSS 主題變數讀取最新底色與色彩提示。
+        // 先切換 data-theme 並清除舊的 inline color-scheme，避免 inline 樣式蓋過 CSS 主題規則導致 data-theme-scheme 卡死。
         root.setAttribute('data-theme', activeTheme);
+        root.style.removeProperty('color-scheme');
         const rootStyles = getComputedStyle(root);
         const fallbackScheme = (meta && meta.scheme) || (activeTheme === 'light' ? 'light' : 'dark');
         const fallbackBg = (meta && meta.bg) || (fallbackScheme === 'light' ? '#F1F5F9' : '#020617');
@@ -347,21 +348,30 @@ function initThemeAndMenu() {
             const moonImg = themeToggle.querySelector('#icon-moon');
             const oldCustom = themeToggle.querySelector('.theme-custom-icon');
             if (oldCustom) oldCustom.remove();
+            const svgMap = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS) || (typeof SVGS !== 'undefined' && SVGS) || window.AZU_SVGS || {};
+            let customMarkup = '';
+            let customImgSrc = '';
             if (customIcon) {
+                if (customIcon.startsWith('svg:')) {
+                    customMarkup = svgMap[customIcon.slice(4)] || '';
+                } else if (customIcon.startsWith('<svg')) {
+                    customMarkup = customIcon;
+                } else {
+                    customImgSrc = customIcon;
+                }
+            }
+            if (customMarkup || customImgSrc) {
                 if (sunImg) sunImg.style.display = 'none';
                 if (moonImg) moonImg.style.display = 'none';
                 const wrap = document.createElement('span');
                 wrap.className = 'theme-custom-icon';
                 wrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;';
-                const svgMap = (typeof SVGS !== 'undefined' && SVGS) || window.AZU_SVGS || {};
-                if (customIcon.startsWith('svg:') && svgMap[customIcon.slice(4)]) {
-                    wrap.innerHTML = svgMap[customIcon.slice(4)];
-                } else if (customIcon.startsWith('<svg')) {
-                    wrap.innerHTML = customIcon;
+                if (customMarkup) {
+                    wrap.innerHTML = customMarkup;
                 } else {
                     const img = document.createElement('img');
                     img.className = 'theme-img';
-                    img.src = customIcon;
+                    img.src = customImgSrc;
                     img.alt = activeTheme;
                     img.style.cssText = 'opacity:1;transform:none;position:static;width:22px;height:22px;object-fit:contain;';
                     wrap.appendChild(img);
@@ -388,16 +398,22 @@ function initThemeAndMenu() {
         if (window.mermaid) {
             window.initMermaidWithTheme(theme);
             
-            const mermaidEls = document.querySelectorAll('.mermaid');
+            const mermaidEls = Array.from(document.querySelectorAll('.mermaid'));
             if (mermaidEls.length > 0) {
+                const renderedTargets = [];
                 mermaidEls.forEach(el => {
                     const originalText = decodeURIComponent(el.getAttribute('data-original-text') || '');
-                    if (originalText) {
-                        el.textContent = window.processMermaidCssVars(originalText); 
-                        el.removeAttribute('data-processed'); 
-                    }
+                    if (!originalText) return;
+                    const isPendingLazy = el.classList.contains('is-mermaid-pending') && el.getAttribute('data-processed') !== 'true';
+                    el.textContent = window.processMermaidCssVars(originalText);
+                    el.removeAttribute('data-processed');
+                    if (!isPendingLazy) renderedTargets.push(el);
                 });
-                window.renderAllMermaidCharts(document);
+                if (typeof window._renderSingleMermaidChart === 'function') {
+                    renderedTargets.forEach(el => window._renderSingleMermaidChart(el));
+                } else if (renderedTargets.length > 0) {
+                    window.renderAllMermaidCharts(document);
+                }
             }
         }
         //主題網頁標籤示切換//
@@ -535,13 +551,26 @@ function initThemeAndMenu() {
                     const notes = await window.getKotobaList();
                     if (notes.length === 0) throw new Error("無可用題庫");
                     const randomNote = notes[Math.floor(Math.random() * notes.length)];
+                    const uniqueNotes = new Set(notes);
+                    const hasValidNote = typeof randomNote === 'string' && randomNote.trim().length > 0;
+                    const clickedBefore = window.SysStorage?.getSet('sys_clicked_kotoba');
+                    let isNewKotoba = false;
+                    if (hasValidNote && window.SysStorage) {
+                        const addRes = window.SysStorage.add('sys_clicked_kotoba', randomNote);
+                        isNewKotoba = addRes === true || (addRes !== false && !(clickedBefore && clickedBefore.has(randomNote)));
+                        if (window.isKotobaActive) window.updateFilterToast?.();
+                    }
+                    const clickedAfter = window.SysStorage?.getSet('sys_clicked_kotoba') || new Set();
+                    const unlockedCount = [...uniqueNotes].filter(note => clickedAfter.has(note)).length;
+                    const progressText = ` (${unlockedCount}/${uniqueNotes.size}${isNewKotoba ? ' · NEW' : ''})`;
                     
                     setTimeout(() => {
                         // ✨ 核心修改 2：只有「解鎖的當下」亮紅燈，其餘時候都是黃燈日誌！
-                        const statusText = isJustUnlocked ? "[ SYSTEM_OVERRIDE_ENABLED : CLASSIFIED_DATA_UNLOCKED ]" : "[ SYSTEM_LOG : KOTOBA_NO_BOX ]";
+                        const baseStatus = isJustUnlocked ? "[ SYSTEM_OVERRIDE_ENABLED : CLASSIFIED_DATA_UNLOCKED ]" : "[ SYSTEM_LOG : KOTOBA_NO_BOX ]";
+                        const statusText = `${baseStatus}${progressText}`;
                         const textColor = isJustUnlocked ? "var(--error-color)" : "var(--accent-2)";
                         
-                        const logHeader = `<div style="color: ${textColor}; font-family: 'Courier New', monospace; font-size: 0.85rem; margin-bottom: 0;">${statusText}</div>`;
+                        const logHeader = `<div style="color: ${textColor}; font-family: 'Courier New', monospace; font-size: 0.85rem; font-variant-numeric: tabular-nums; margin-bottom: 0;">${statusText}</div>`;
                         const parsedNote = `<div style="margin-top: -1rem; margin-bottom: 0;">${marked.parse(randomNote)}</div>`;
                         
                         profileSection.innerHTML = logHeader + parsedNote;

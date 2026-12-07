@@ -382,23 +382,27 @@ const spoilerExtension = {
 // ✨ 自動偵測跨行或長句防雷文字：短詞保留撕紙貼紙，跨行／跨欄自動降級為純 inline 淡化遮擋
 window.syncSpoilerLayout = function(rootEl = document) {
     if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return;
-    const spoilers = Array.from(rootEl.querySelectorAll('.spoiler-text'));
+    const spoilers = Array.from(rootEl.querySelectorAll('.spoiler-text')).filter(el => el.isConnected);
     if (spoilers.length === 0) return;
 
-    spoilers.forEach(el => {
-        if (!el.isConnected) return;
+    // 階段 1（批次寫）：統一暫切為純 inline 以便單次 layout 量測自然斷行
+    const states = spoilers.map(el => {
         const wasInline = el.classList.contains('is-inline-fade');
-        // 暫時以純 inline 狀態量測自然斷行片段，能同時偵測長句跨行與行尾被整塊踢到下一行的情況
-        el.classList.add('is-inline-fade');
-        const rects = Array.from(el.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
-        if (rects.length === 0) {
-            el.classList.toggle('is-inline-fade', wasInline);
-            return;
-        }
+        if (!wasInline) el.classList.add('is-inline-fade');
+        return { el, wasInline, nextInline: wasInline };
+    });
 
-        const isVertical = window.getComputedStyle(el).writingMode.startsWith('vertical');
+    // 階段 2（批次讀）：集中讀取全部 rect 與書寫方向，將多次強制 reflow 合併為 1 次
+    for (let i = 0; i < states.length; i++) {
+        const item = states[i];
+        const rects = Array.from(item.el.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
+        if (rects.length === 0) {
+            item.nextInline = item.wasInline;
+            continue;
+        }
         let wrapsAcrossLines = false;
         if (rects.length > 1) {
+            const isVertical = window.getComputedStyle(item.el).writingMode.startsWith('vertical');
             if (isVertical) {
                 const lefts = rects.map(r => r.left);
                 const refWidth = Math.max(...rects.map(r => r.width), 12);
@@ -409,8 +413,13 @@ window.syncSpoilerLayout = function(rootEl = document) {
                 wrapsAcrossLines = (Math.max(...tops) - Math.min(...tops)) > Math.max(6, refHeight * 0.5);
             }
         }
-        el.classList.toggle('is-inline-fade', wrapsAcrossLines);
-    });
+        item.nextInline = wrapsAcrossLines;
+    }
+
+    // 階段 3（批次寫）：一次寫回最終狀態
+    for (let i = 0; i < states.length; i++) {
+        states[i].el.classList.toggle('is-inline-fade', states[i].nextInline);
+    }
 };
 
 // ==========================================
@@ -1143,18 +1152,74 @@ window.executeAnchorScroll = function(hash, forceInstantFirst = false) {
     const targetEl = window.findAnchorElement(hash);
     if (!targetEl) return null;
 
-    // ✨ 簡化版捲動引擎，移除會造成跳動的冗餘追蹤器
-    const topBar = document.querySelector('.modal-top-bar');
-    const topBarHeight = topBar ? topBar.offsetHeight : 80;
-    let itemTop = window.getRelativeOffsetTop(targetEl, activeContainer);
-    const targetScrollTop = itemTop - topBarHeight - 7; 
-    
+    window._cancelAnchorScrollSettle?.();
+
+    const computeDesiredTop = () => {
+        const topBar = document.querySelector('.modal-top-bar');
+        const topBarHeight = topBar ? topBar.offsetHeight : 80;
+        const itemTop = window.getRelativeOffsetTop(targetEl, activeContainer);
+        const maxTop = Math.max(0, activeContainer.scrollHeight - activeContainer.clientHeight);
+        return Math.max(0, Math.min(itemTop - topBarHeight - 7, maxTop));
+    };
+
+    const targetScrollTop = computeDesiredTop();
     if (Math.abs(activeContainer.scrollTop - targetScrollTop) > 2) {
         activeContainer.scrollTo({ 
             top: targetScrollTop, 
             behavior: forceInstantFirst ? 'auto' : 'smooth' 
         });
     }
+
+    // 若捲動途中經過尚未渲染的懶載入 Mermaid／圖片導致高度變動，於停止捲動後做一次靜默校正（使用者手動操作立即取消）
+    const navToken = window._modalNavigation;
+    let settled = false;
+    let fallbackTimer = null;
+    let finalTimer = null;
+    const cancelOnUser = () => cleanup();
+    const onScrollEnd = () => {
+        correctOnce();
+        if (window._mermaidRenderQueue && typeof window._mermaidRenderQueue.then === 'function') {
+            window._mermaidRenderQueue.then(() => {
+                if (!settled) requestAnimationFrame(correctOnce);
+            });
+        }
+    };
+    const correctOnce = () => {
+        if (settled) return;
+        if (navToken !== window._modalNavigation || !targetEl.isConnected) {
+            cleanup();
+            return;
+        }
+        const desired = computeDesiredTop();
+        if (Math.abs(activeContainer.scrollTop - desired) > 4) {
+            activeContainer.scrollTo({ top: desired, behavior: 'auto' });
+        }
+    };
+    const cleanup = () => {
+        if (settled) return;
+        settled = true;
+        window._isAnchorScrollActive = false;
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+        if (finalTimer) { clearTimeout(finalTimer); finalTimer = null; }
+        activeContainer.removeEventListener('wheel', cancelOnUser);
+        activeContainer.removeEventListener('touchstart', cancelOnUser);
+        activeContainer.removeEventListener('pointerdown', cancelOnUser);
+        activeContainer.removeEventListener('scrollend', onScrollEnd);
+        window.removeEventListener('keydown', cancelOnUser);
+        if (window._cancelAnchorScrollSettle === cleanup) {
+            window._cancelAnchorScrollSettle = null;
+        }
+    };
+
+    window._isAnchorScrollActive = true;
+    window._cancelAnchorScrollSettle = cleanup;
+    activeContainer.addEventListener('wheel', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('touchstart', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('pointerdown', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('scrollend', onScrollEnd, { once: true });
+    window.addEventListener('keydown', cancelOnUser, { once: true });
+    fallbackTimer = setTimeout(onScrollEnd, forceInstantFirst ? 120 : 520);
+    finalTimer = setTimeout(() => { correctOnce(); cleanup(); }, forceInstantFirst ? 450 : 1200);
 
     let highlightEl = targetEl;
     if (highlightEl.textContent.trim() === '') {

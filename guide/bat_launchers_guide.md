@@ -6,7 +6,7 @@
 
 | 檔案路徑 | 對應模組指令 | 預設埠號 | 常用參數與用途 |
 | :--- | :--- | :--- | :--- |
-| `azu_project_hub.bat` | 橋接 `azu-workflows/tools/project_hub.py`（獨立模式：`python -m tools.launcher %*`） | 隨機空埠 | **統一本機專案工具中心（推薦入口）**；統一管理主站 8 支工具、建置測試與指南 |
+| `azu_project_hub.bat` | 橋接 `azu-workflows/tools/project_hub.py`（獨立模式：`python -m tools.launcher %*`） | 隨機空埠 | **統一本機專案工具中心（推薦入口）**；統一管理主站 5 支本機工具（搭配 `azu-workflows` 共用工具）、建置測試與指南 |
 | `tools/content_studio/start_content_studio.bat` | `python -m tools.content_studio.content_studio %*` | 隨機空埠 | 獨立啟動 **Azustock Content Studio**（文章／專案積木編輯、媒體裁切與真實主站預覽）；支援 `--port`、`--no-open` |
 | `tools/ui_studio/start_ui_studio.bat` | `python -m tools.ui_studio.ui_studio %*` | 隨機空埠 | 獨立啟動 **UI Live Studio**（主題配色、Motion、圖示與靜態插槽）；支援 `--port`、`--no-open` |
 | `tools/config/start_config_editor.bat` | `python -m tools.config.site_config_editor %*` | 隨機空埠 | 獨立啟動 **Site Config Editor**（`site_config.json` 圖形設定器）；支援 `--port`、`--no-open` |

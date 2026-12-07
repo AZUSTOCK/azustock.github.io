@@ -1092,10 +1092,13 @@ def _scan_normalize_candidates() -> tuple[int, list[tuple[Path, str, list[str], 
         except Exception as exc:
             errors.append({'rel_path': rel_norm, 'error': str(exc)})
             continue
+        has_crlf = '\r' in raw_text
         canon, reasons = normalize_detail_data(data, copy_input=False)
         new_text = json.dumps(canon, ensure_ascii=False, indent=2) + '\n'
         if has_bom:
             reasons.append('utf8_bom')
+        if has_crlf:
+            reasons.append('line_endings')
         if has_bom or raw_text != new_text:
             if not reasons:
                 reasons.append('formatting')

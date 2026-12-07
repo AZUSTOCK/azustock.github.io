@@ -23,12 +23,18 @@ window.beginModalNavigation = function() {
     if (window._activeFetcher) {
         window._activeFetcher.abort();
         window._activeFetcher = null;
-        window.toggleLoading(false);
     }
+    window.toggleLoading(false);
     if (document.body.style.cursor === 'wait') document.body.style.cursor = '';
     window._cancelModalTransition?.();
     window.clearArticleObservers();
     return navigation;
+};
+
+window.finishModalLoading = function(navigation) {
+    if (navigation !== window._modalNavigation) return;
+    if (document.body.style.cursor === 'wait') document.body.style.cursor = '';
+    window.toggleLoading(false);
 };
 
 // ==========================================
@@ -512,8 +518,50 @@ window.updateTopBarHeight = function() {
 };
 
 if (!window.modalBodyObserver) {
-    window.modalBodyObserver = new ResizeObserver(() => {
-        window.syncModalHeaderLayouts();
+    let lastTopBarWidth = -1;
+    let lastTopBarHeight = -1;
+    let lastTopRightWidth = -1;
+    window.modalBodyObserver = new ResizeObserver((entries) => {
+        let shouldSyncTopBar = false;
+        let shouldUpdateTopBarHeight = false;
+        let bodyResized = false;
+
+        for (const entry of entries) {
+            const target = entry.target;
+            if (target === modalBody) {
+                bodyResized = true;
+            } else if (target.classList?.contains('modal-top-bar')) {
+                const w = Math.round(target.clientWidth);
+                const h = Math.round(target.offsetHeight);
+                if (w !== lastTopBarWidth) {
+                    lastTopBarWidth = w;
+                    shouldSyncTopBar = true;
+                }
+                if (h !== lastTopBarHeight) {
+                    lastTopBarHeight = h;
+                    shouldUpdateTopBarHeight = true;
+                }
+            } else if (target.id === 'modal-top-right') {
+                const w = Math.round(target.offsetWidth);
+                if (w !== lastTopRightWidth) {
+                    lastTopRightWidth = w;
+                    shouldSyncTopBar = true;
+                }
+            }
+        }
+
+        if (shouldSyncTopBar) {
+            window.syncIndexHeaderLayout?.();
+            shouldUpdateTopBarHeight = true;
+        }
+        if (shouldUpdateTopBarHeight) {
+            window.updateTopBarHeight?.();
+        }
+        if (bodyResized) {
+            window.syncArticleHeaderLayout?.();
+            window.syncIndexDescWrap?.();
+            window.syncEndMarkers?.(document.getElementById('modal-body') || document);
+        }
 
         const activeContainer = window.getActiveScrollContainer();
         if (activeContainer) {
@@ -542,27 +590,60 @@ if (!window._responsiveHeaderFontsBound) {
     }
 }
 
-function switchModalContent(updateDOMCallback, afterUpdateCallback = null, animateTopBar = true) {
+const HEAVY_MODAL_HEIGHT_PX = 2500;
+const HEAVY_MODAL_NODE_COUNT = 350;
+
+function switchModalContent(updateDOMCallback, afterUpdateCallback = null, animateTopBar = true, options = {}) {
     window._cancelModalTransition?.();
     const isModalOpen = modalOverlay.classList.contains('active');
     const topLeft = document.getElementById('modal-top-left');
     const modalContainer = document.querySelector('.modal-content');
+    const onReady = typeof options?.onReady === 'function' ? options.onReady : null;
+    const isHeavyHint = Boolean(options?.isHeavyHint);
     const syncBodyTransformOrigin = () => {
         if (!modalBody || !modalContainer) return;
         const originY = Math.max(0, Math.round(modalContainer.scrollTop + modalContainer.clientHeight * 0.35));
         modalBody.style.transformOrigin = `50% ${originY}px`;
     };
+    const syncHeavyState = (hint = false) => {
+        if (!modalBody) return false;
+        const viewArticle = document.getElementById('view-article');
+        const isArticleVisible = Boolean(viewArticle && viewArticle.style.display !== 'none');
+        const heavy = Boolean(
+            hint ||
+            modalBody.scrollHeight > HEAVY_MODAL_HEIGHT_PX ||
+            (isArticleVisible && viewArticle.getElementsByTagName('*').length >= HEAVY_MODAL_NODE_COUNT)
+        );
+        modalBody.classList.toggle('is-heavy-content', heavy);
+        if (viewArticle) viewArticle.classList.toggle('is-long-article', isArticleVisible && heavy);
+        return heavy;
+    };
+
+    let readyRaf1 = 0;
+    let readyRaf2 = 0;
+    let readyDone = false;
+    const cancelReadyRafs = () => {
+        if (readyRaf1) { cancelAnimationFrame(readyRaf1); readyRaf1 = 0; }
+        if (readyRaf2) { cancelAnimationFrame(readyRaf2); readyRaf2 = 0; }
+    };
+    const scheduleReady = () => {
+        if (!onReady || readyDone) return;
+        readyRaf1 = requestAnimationFrame(() => {
+            readyRaf1 = 0;
+            readyRaf2 = requestAnimationFrame(() => {
+                readyRaf2 = 0;
+                if (readyDone) return;
+                readyDone = true;
+                onReady();
+            });
+        });
+    };
     
-    
-    if (window.indexScrollHandler) {
-        // ✨ 核心修復 1：改為從 modalContainer 移除捲動監聽，徹底消滅殘影！
-        if (modalContainer) modalContainer.removeEventListener('scroll', window.indexScrollHandler);
-        window.indexScrollHandler = null;
-    }
-    const jumpToast = document.getElementById('new-jump-toast');
-    if (jumpToast) jumpToast.classList.remove('is-visible');
+    // 統一清理捲動監聽、延遲計時器與過場監聽，避免切換視圖後殘留跳出
+    window.cleanupJumpToast?.(modalContainer);
 
     if (isModalOpen) {
+        syncHeavyState(isHeavyHint);
         syncBodyTransformOrigin();
         modalBody.classList.add('content-fade-out');
         if (animateTopBar && topLeft) {
@@ -570,20 +651,29 @@ function switchModalContent(updateDOMCallback, afterUpdateCallback = null, anima
         }
         
         const timer = setTimeout(() => {
-            window._cancelModalTransition = null;
+            window._cancelModalTransition = () => {
+                cancelReadyRafs();
+                window._cancelModalTransition = null;
+            };
             modalContainer.style.transition = 'none'; 
             modalContainer.style.height = ''; 
             
-            // 執行 DOM 替換
-            updateDOMCallback();
-            
-            // ✨ DOM 替換完畢後，先依寬度校正目錄按鈕，再更新 TopBar 高度變數！
-            window.syncModalHeaderLayouts();
-            
-            if (afterUpdateCallback) afterUpdateCallback();
-            syncBodyTransformOrigin();
+            try {
+                // 執行 DOM 替換
+                updateDOMCallback();
+                syncHeavyState(isHeavyHint);
+                
+                // ✨ DOM 替換完畢後，先依寬度校正目錄按鈕，再更新 TopBar 高度變數！
+                window.syncModalHeaderLayouts();
+                
+                if (afterUpdateCallback) afterUpdateCallback();
+                syncBodyTransformOrigin();
 
-            void modalContainer.offsetHeight; 
+                void modalContainer.offsetHeight; 
+            } catch (err) {
+                if (onReady && !readyDone) { readyDone = true; onReady(); }
+                throw err;
+            }
             
             modalBody.classList.remove('content-fade-out'); 
             if (animateTopBar && topLeft) {
@@ -593,29 +683,42 @@ function switchModalContent(updateDOMCallback, afterUpdateCallback = null, anima
             requestAnimationFrame(() => {
                 window.syncModalHeaderLayouts();
             });
+            scheduleReady();
             setTimeout(() => { 
                 modalContainer.style.transition = ''; 
             }, 50);
         }, 120);
         window._cancelModalTransition = () => {
             clearTimeout(timer);
+            cancelReadyRafs();
             window._cancelModalTransition = null;
             modalBody.classList.remove('content-fade-out');
             if (topLeft) topLeft.classList.remove('content-fade-out');
         };
     } else {
-        updateDOMCallback();
-        window.syncModalHeaderLayouts(); // ✨ 第一次開啟也要更新
-        if (afterUpdateCallback) afterUpdateCallback();
-        syncBodyTransformOrigin();
+        window._cancelModalTransition = () => {
+            cancelReadyRafs();
+            window._cancelModalTransition = null;
+        };
+        try {
+            if (window.adjustModalViewports) window.adjustModalViewports();
+            updateDOMCallback();
+            syncHeavyState(isHeavyHint);
+            window.syncModalHeaderLayouts(); // ✨ 第一次開啟也要更新
+            if (afterUpdateCallback) afterUpdateCallback();
+            syncBodyTransformOrigin();
+        } catch (err) {
+            if (onReady && !readyDone) { readyDone = true; onReady(); }
+            throw err;
+        }
         
         modalBody.classList.remove('content-fade-out');
         if (topLeft) topLeft.classList.remove('content-fade-out');
         
-        if (window.adjustModalViewports) window.adjustModalViewports();
         requestAnimationFrame(() => {
             window.syncModalHeaderLayouts();
         });
+        scheduleReady();
     }
 }
 
@@ -1078,7 +1181,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
         : '';
     const navigation = window.beginModalNavigation();
     const fetchResult = hasContentPath
-        ? await window.safeFetchWithGuard(requestUrl, { isJson: true })
+        ? await window.safeFetchWithGuard(requestUrl, { isJson: true, keepLoading: true })
         : { success: false, isInvalidData: true };
 
     if (fetchResult.aborted || navigation !== window._modalNavigation) {
@@ -1089,17 +1192,39 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 window.historyStack.pop();
             }
         }
+        window.finishModalLoading(navigation);
         return;
     }
 
     const hasContent = fetchResult.success && fetchResult.data && typeof fetchResult.data.content === 'string';
     if (!hasContent) {
         console.error('無法載入文章 contents.json:', fetchResult.error || '缺少有效的 content_path 或 content 欄位');
+        window.finishModalLoading(navigation);
     }
     const markdownContent = hasContent ? fetchResult.data.content : '';
-    if (/\bmermaid\b/i.test(markdownContent)) {
-        await window.getMermaidStyles();
-        if (navigation !== window._modalNavigation) return;
+    const isHeavyArticle = markdownContent.length >= 8000;
+    let parsedArticleHtml = '';
+
+    try {
+        if (hasContent && /\bmermaid\b/i.test(markdownContent)) {
+            await window.getMermaidStyles();
+            if (navigation !== window._modalNavigation) return;
+        }
+        if (hasContent) {
+            if (isHeavyArticle) {
+                window.toggleLoading(true, 'RENDERING_CONTENT...');
+                await new Promise(resolve => requestAnimationFrame(() => resolve()));
+                if (navigation !== window._modalNavigation) return;
+            }
+            window._lastMarkdownHeadings = [];
+            window._currentRenderPlace = projectId + '_' + articleIndex;
+            // ✨ 核心修復：清除空行上的不換行空白 (\u00A0)，防止 <div class="tab-panel"> 吞掉內部的 :::lang 語法！
+            const cleanMarkdown = markdownContent.replace(/^[ \t\u00A0]+$/gm, '');
+            parsedArticleHtml = marked.parse(cleanMarkdown);
+        }
+    } catch (err) {
+        window.finishModalLoading(navigation);
+        throw err;
     }
 
     // ✨ 智慧判斷：如果彈窗是開著的... (這行以下維持原樣)
@@ -1111,7 +1236,6 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
         () => {
             setInteractiveLayer(modalOverlay, true);
             window.lockScroll();
-            window._lastMarkdownHeadings = [];
             
             const viewIndex = document.getElementById('view-index');
             const viewArticle = document.getElementById('view-article');
@@ -1122,10 +1246,8 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 viewArticle.style.display = 'block';
                 // ✨ 賦予目前渲染環境的專屬 ID，供解鎖特效記憶使用
                 window._currentRenderPlace = projectId + '_' + articleIndex;
-                // ✨ 核心修復：清除空行上的不換行空白 (\u00A0)，防止 <div class="tab-panel"> 吞掉內部的 :::lang 語法！
                 if (hasContent) {
-                    const cleanMarkdown = markdownContent.replace(/^[ \t\u00A0]+$/gm, '');
-                    viewArticle.innerHTML = marked.parse(cleanMarkdown);
+                    viewArticle.innerHTML = parsedArticleHtml;
                     window.applyArticleDefaultLanguage(viewArticle, article, proj);
                     window.markArticleRead(projectId, article, articleIndex);
                     window.grantDetailKeys([proj.key, article.key]);
@@ -1254,8 +1376,8 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 }
             });
 
-            // ✨ 呼叫全域 Mermaid 渲染引擎 (取代原本 30 幾行的 renderMermaid 函數)
-            window.renderAllMermaidCharts(activeView);
+            // ✨ 改用捲近懶渲染（序列單張執行），避免視窗外多張圖表阻塞首屏
+            window.observeLazyMermaidCharts(activeView, { scrollRoot: document.querySelector('.modal-content') });
 
             // ==========================================
             // ✨ 機密檔案解鎖監視引擎 (Secret Unlock Engine)
@@ -1493,7 +1615,11 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 }, 10);
             }
         },
-        animateTopBar
+        animateTopBar,
+        {
+            isHeavyHint: isHeavyArticle,
+            onReady: () => window.finishModalLoading(navigation)
+        }
     ); 
 };
 
@@ -1515,12 +1641,8 @@ function closeModal() {
     window.historyStack = []; 
     setInteractiveLayer(modalOverlay, false);
     
-    // ✨ 關閉 Modal 時，精準拔除 Jump Toast 捲動監聽器，防止 Memory Leak
-    if (window.indexScrollHandler) {
-        const modalContainer = document.querySelector('.modal-content');
-        if (modalContainer) modalContainer.removeEventListener('scroll', window.indexScrollHandler);
-        window.indexScrollHandler = null;
-    }
+    // 關閉 Modal 時統一清理 Jump Toast 監聽與計時器，防止延遲誤跳出
+    window.cleanupJumpToast?.(document.querySelector('.modal-content'));
     
     // ✨ 延遲解鎖，並在視窗完全隱形後，默默把捲軸推回頂部、清除快取！
     // 這樣下次開啟任何頁面時，絕對是從 0 乾淨開始，不會閃爍殘影。
@@ -1532,10 +1654,7 @@ function closeModal() {
         if (modalContainer) modalContainer.scrollTo({ top: 0, behavior: 'auto' });
         window._indexScrollTopCache = 0;
         window._changelogScrollTopCache = 0;
-    }, 300); 
-
-    const jumpToast = document.getElementById('new-jump-toast');
-    if (jumpToast) jumpToast.classList.remove('is-visible');
+    }, 300);
 
     window.history.replaceState(null, '', window.location.pathname);
 }

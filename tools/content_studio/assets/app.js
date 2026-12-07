@@ -2516,6 +2516,7 @@ $("normalizeAllBtn").addEventListener("click", async () => {
     const reasonMap = (r) => {
       if (r === "key_order") return "鍵序整理";
       if (r === "utf8_bom") return "移除 BOM";
+      if (r === "line_endings") return "統一 LF 換行";
       if (r === "formatting") return "縮排／換行";
       if (r.startsWith("moved_flags:")) return `移出狀態標籤(${r.slice(12)})`;
       if (r.startsWith("deduped_flags:")) return `去除重複旗標(${r.slice(14)})`;

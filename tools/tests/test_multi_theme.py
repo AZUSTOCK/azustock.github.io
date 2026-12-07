@@ -248,9 +248,9 @@ class ToolsHubLauncherTests(unittest.TestCase):
         mgr = LauncherManager(root=sc.ROOT_DIR)
         st = mgr.get_status()
         tool_ids = [t['id'] for t in st['tools']]
-        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'check_exif', 'content_studio', 'text_inspector', 'image_tool', 'webp_converter'])
+        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'check_exif', 'content_studio'])
         self.assertIsInstance(st.get('azu_workflows_available'), bool)
-        bridge_ids = {'text_inspector', 'image_tool', 'webp_converter'}
+        bridge_ids = set()
         for t in st['tools']:
             expected_req = t['id'] in bridge_ids
             self.assertEqual(t.get('requires_workflows'), expected_req)

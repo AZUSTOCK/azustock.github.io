@@ -309,17 +309,18 @@ class ContentStudioTests(unittest.TestCase):
             p_bad = cat / '03_bad'
             for d in (cat, p_dirty, p_clean, p_bad):
                 d.mkdir(parents=True, exist_ok=True)
-            (cat / 'detail.json').write_text(ops._dump_detail_json({'title': 'Cat'}), encoding='utf-8')
+            # 使用 write_bytes 固定寫入 LF（相容 Python 3.9+），避免 Windows 預設 CRLF 觸發 line_endings
+            (cat / 'detail.json').write_bytes(ops._dump_detail_json({'title': 'Cat'}).encode('utf-8'))
             dirty_raw = json.dumps({
                 'tags': ['python', 'new', 'WIP', 'tool'],
                 'new': '2026-12-01',
                 'title': 'Dirty Item',
                 'date': '2026-12-01',
             }, ensure_ascii=False, indent=2) + '\n'
-            (p_dirty / 'detail.json').write_text(dirty_raw, encoding='utf-8')
+            (p_dirty / 'detail.json').write_bytes(dirty_raw.encode('utf-8'))
             clean_raw = ops._dump_detail_json({'title': 'Clean Item', 'tags': ['design']})
-            (p_clean / 'detail.json').write_text(clean_raw, encoding='utf-8')
-            (p_bad / 'detail.json').write_text('{invalid json', encoding='utf-8')
+            (p_clean / 'detail.json').write_bytes(clean_raw.encode('utf-8'))
+            (p_bad / 'detail.json').write_bytes(b'{invalid json')
 
             with mock.patch.object(cs, 'ROOT_DIR', root), \
                  mock.patch.object(cs, 'PROJECTS_DIR', proj_dir), \
@@ -349,6 +350,14 @@ class ContentStudioTests(unittest.TestCase):
                 # Re-running preview shows 0 changes remaining
                 prev2 = ops.preview_normalize_all_details()
                 self.assertEqual(prev2['changed_count'], 0)
+                # Pure CRLF line endings must be flagged as line_endings and normalized back to LF
+                (p_clean / 'detail.json').write_bytes(clean_raw.replace('\n', '\r\n').encode('utf-8'))
+                prev_crlf = ops.preview_normalize_all_details()
+                self.assertEqual(prev_crlf['changed_count'], 1)
+                self.assertEqual(prev_crlf['items'][0]['reasons'], ['line_endings'])
+                applied_crlf = ops.apply_normalize_all_details()
+                self.assertEqual(applied_crlf['updated_count'], 1)
+                self.assertNotIn(b'\r', (p_clean / 'detail.json').read_bytes())
                 # Moving a flag when original keys are already canonical must not falsely report key_order
                 _, reasons_only_flag = ops.normalize_detail_data({'title': 'T', 'tags': ['wip', 'web']})
                 self.assertEqual(reasons_only_flag, ['moved_flags:wip'])

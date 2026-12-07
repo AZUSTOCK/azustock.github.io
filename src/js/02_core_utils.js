@@ -562,6 +562,7 @@ window.safeFetchWithGuard = async function(url, options = {}) {
 
     let isTimeout = false;
     let status = null;
+    let fetchSucceeded = false;
     const guardTimeoutMs = (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0) ? window.DEBUG_FETCH_TIMEOUT : 8000;
     const timeoutId = setTimeout(() => { isTimeout = true; controller.abort(); }, guardTimeoutMs);
 
@@ -575,6 +576,7 @@ window.safeFetchWithGuard = async function(url, options = {}) {
         if (!res.ok) throw new Error(`HTTP ${status}`);
         const data = await (options.isJson ? res.json() : res.text());
         if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        fetchSucceeded = true;
         return { success: true, data, status, controller };
     } catch (error) {
         const aborted = controller.signal.aborted && !isTimeout;
@@ -583,9 +585,12 @@ window.safeFetchWithGuard = async function(url, options = {}) {
     } finally {
         clearTimeout(timeoutId);
         if (window._activeFetcher === controller) {
-            document.body.style.cursor = '';
-            window.toggleLoading(false);
             window._activeFetcher = null;
+            const shouldKeep = Boolean(options.keepLoading && fetchSucceeded && !controller.signal.aborted);
+            if (!shouldKeep) {
+                document.body.style.cursor = '';
+                window.toggleLoading(false);
+            }
         }
     }
 };

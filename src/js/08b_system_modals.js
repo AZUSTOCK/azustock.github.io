@@ -44,7 +44,7 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
     if (cached?.version === version) {
         mdText = cached.text;
     } else {
-        const fetchResult = await window.safeFetchWithGuard(`${fetchUrl}?v=${encodeURIComponent(version)}`, { isJson: false });
+        const fetchResult = await window.safeFetchWithGuard(`${fetchUrl}?v=${encodeURIComponent(version)}`, { isJson: false, keepLoading: true });
         lastFetchResult = fetchResult;
         if (fetchResult.aborted || navigation !== window._modalNavigation) return;
 
@@ -114,6 +114,11 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
             const modalContainer = document.querySelector('.modal-content');
             if (modalContainer) modalContainer.scrollTo({ top: 0, behavior: 'auto' });
             window.syncEndMarkers?.(document.getElementById('modal-body') || document);
+        },
+        true,
+        {
+            isHeavyHint: String(mdText || '').length >= 8000,
+            onReady: () => window.finishModalLoading(navigation)
         }
     );
 };
@@ -472,11 +477,12 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
         let logContent = typeof targetLog.content === 'string' ? targetLog.content : null;
         let contentLoadError = false;
         let chunkResult = null;
+        let detailNav = null;
         if (logContent === null) {
-            const detailNav = window.beginModalNavigation();
+            detailNav = window.beginModalNavigation();
             const baseFetchUrl = targetLog.content_path || `./api/_changelogs/${encodeURIComponent(targetLog.id)}.json`;
             const fetchUrl = forceRetry ? window.withRetryParam(baseFetchUrl) : baseFetchUrl;
-            chunkResult = await window.safeFetchWithGuard(fetchUrl, { isJson: true });
+            chunkResult = await window.safeFetchWithGuard(fetchUrl, { isJson: true, keepLoading: true });
             if (chunkResult.aborted || detailNav !== window._modalNavigation) return;
             if (chunkResult.success && chunkResult.data && typeof chunkResult.data.content === 'string') {
                 logContent = chunkResult.data.content;
@@ -544,7 +550,11 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                 const modalContainer = document.querySelector('.modal-content');
                 if (modalContainer) modalContainer.scrollTo({ top: 0, behavior: 'auto' });
             },
-            animateTopBar
+            animateTopBar,
+            {
+                isHeavyHint: String(logContent || '').length >= 8000,
+                onReady: detailNav !== null ? () => window.finishModalLoading(detailNav) : null
+            }
         );
     };
 

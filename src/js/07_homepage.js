@@ -708,7 +708,10 @@ async function loadProjects() {
                 if ((window.currentActiveTag || window.isKotobaActive) && !e.target.closest('.clickable-ticker-tag') && !e.target.closest('.kotoba-whisper')) window.clearFilter();
             };
             container.onmouseenter = () => document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer) m.marqueePlayer.pause(); });
-            container.onmouseleave = () => document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer) m.marqueePlayer.play(); });
+            container.onmouseleave = () => {
+                if (document.body.classList.contains('has-scroll-lock')) return;
+                document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer && !m.classList.contains('paused')) m.marqueePlayer.play(); });
+            };
         } else {
             window.syncVisibleMarqueeTags();
         }

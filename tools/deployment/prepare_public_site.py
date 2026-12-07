@@ -2,6 +2,7 @@
 Run after generate_projects.py; this tool never deploys or changes source files.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -12,8 +13,15 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from tools.deployment.release_validation import SITE_URL, CORE_FILES, validate_release
+from tools.deployment.release_validation import (
+    CORE_FILES,
+    DATA_VERSION_FILES,
+    HASH_HEX_LENGTH,
+    SITE_URL,
+    validate_release,
+)
 from tools.common.build_cache import file_hash
+from tools.common.json_utils import read_strict_json, strict_json
 from tools.common.cout import cout
 from tools.common.paths import INVENTORY_REL, ROOT_DIR, is_ori_stem
 STAGING = ".gh-pages-temp"
@@ -44,6 +52,8 @@ SCOPED_EXCLUDED_SUFFIXES = {
 }
 REQUIRED_FILES = CORE_FILES
 REQUIRED_DIRS = ("api",)
+# 僅於公開打包階段壓縮（去縮排），本機根目錄保留 indent=2 以利人工檢查與 diff。
+COMPACT_STAGE_JSON_KEYS = ("projects", "changelogs")
 
 
 def should_exclude(relative):
@@ -127,7 +137,52 @@ def prepare_public_site(root, *, stage_dir=None):
     else:
         for src_p, dst_p in copy_jobs:
             shutil.copy2(src_p, dst_p)
+    compact_staged_json_files(stage)
     return stage
+
+
+def compact_staged_json_files(stage):
+    """Minify staged JSON indexes in place and resync matching data_version.json hashes.
+
+    Malformed or non-object files are skipped untouched so verify_public_site() reports
+    the exact validation error; mismatched source hashes are also preserved untouched.
+    """
+    stage_path = Path(stage)
+    rehashed = {}
+    for key in COMPACT_STAGE_JSON_KEYS:
+        rel = DATA_VERSION_FILES[key]
+        target = stage_path / rel
+        if not target.is_file():
+            continue
+        try:
+            raw = target.read_bytes()
+            data = strict_json(raw.decode("utf-8-sig"), expected_type=dict, source=str(target))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        compact = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if compact == raw:
+            continue
+        old_hash = hashlib.sha256(raw).hexdigest()[:HASH_HEX_LENGTH]
+        target.write_bytes(compact)
+        new_hash = hashlib.sha256(compact).hexdigest()[:HASH_HEX_LENGTH]
+        rehashed[key] = (old_hash, new_hash)
+    if not rehashed:
+        return {}
+    dv_path = stage_path / "data_version.json"
+    if not dv_path.is_file():
+        return rehashed
+    try:
+        dv = read_strict_json(dv_path, dict)
+    except ValueError:
+        return rehashed
+    changed = False
+    for key, (old_hash, new_hash) in rehashed.items():
+        if dv.get(key) == old_hash:
+            dv[key] = new_hash
+            changed = True
+    if changed:
+        dv_path.write_bytes(json.dumps(dv, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8"))
+    return rehashed
 
 
 def verify_public_site(stage, source_root=None, *, file_hashes=None):
