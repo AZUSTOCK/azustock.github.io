@@ -21,14 +21,15 @@ private/ export-ignore
 # === Redundant generated bundle (rebuilt from src/js/*.js) ===
 /main.js export-ignore
 
+# === Generated SEO & feed outputs (rebuilt by generate_projects.py) ===
+/robots.txt export-ignore
+/sitemap.xml export-ignore
+/feed.xml export-ignore
+
 # === External azu-workflows bridge files (cannot run standalone) ===
 /azu_project_hub.bat export-ignore
 /tools/.azu_versions.json export-ignore
 /tools/TOOL_SETUP_GUIDE.md export-ignore
-/tools/text_inspector.py export-ignore
-/tools/media/image_tool.py export-ignore
-/tools/media/webp_converter.py export-ignore
-/tools/media/image_tool.html export-ignore
 
 # === Local log templates (keep logs/_archive/ for full changelog history) ===
 /logs/_template/ export-ignore

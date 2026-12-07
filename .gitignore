@@ -36,6 +36,9 @@ private/
 /index.html
 /main.min.js
 /style.min.css
+/robots.txt
+/sitemap.xml
+/feed.xml
 
 # === Build cache ===
 /.build_cache.json
@@ -61,6 +64,3 @@ logs/_template/
 **/.backups/
 **/backups/
 tools/content_studio/backups/
-
-# Azu Version & Log Manager (local only)
-azu_log_manager.bat
