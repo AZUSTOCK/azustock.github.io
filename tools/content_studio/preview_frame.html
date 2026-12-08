@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant" data-theme="dark">
 <head>
+  <script>(function(){try{var t=window.parent&&window.parent.document&&window.parent.document.documentElement.getAttribute("data-theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=t;}}catch(_){}})();</script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Preview</title>
@@ -10,18 +11,22 @@
   body {
     margin: 0 !important; padding: 54px 18px 120px !important; min-height: 100vh;
     overflow-x: hidden !important; scroll-behavior: smooth;
-    background: var(--bg-color, #0f141c) !important; background-image: none !important;
+    background: var(--bg, #0f141c) !important; background-image: none !important;
   }
   body::before, body::after { display: none !important; content: none !important; }
   *::-webkit-scrollbar { width: 7px; height: 7px; }
   *::-webkit-scrollbar-track { background: transparent; }
   *::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.35); border-radius: 999px; }
+  html[data-theme="light"] { scrollbar-color: rgba(100,116,139,0.42) #f8fafc; color-scheme: light; }
+  html[data-theme="light"] *::-webkit-scrollbar-track { background: #f8fafc; }
+  html[data-theme="light"] *::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.42); }
+  html[data-theme="light"] *::-webkit-scrollbar-thumb:hover { background: rgba(71,85,105,0.65); }
   #lightbox-modal:not(.active):not(.show) { display: none !important; }
   #pv-top-strip {
     position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 900;
     display: flex; align-items: center; padding: 0 12px;
-    background: rgba(15, 20, 28, 0.86); backdrop-filter: blur(8px);
-    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+    background: var(--nav-bg, rgba(15, 20, 28, 0.86)); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--card-border, rgba(148, 163, 184, 0.14));
   }
   #toc-mount-point { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; }
   #toc-mount-point .toc-dropdown { right: 0; left: auto; }
@@ -36,10 +41,10 @@
   .pv-groups-preview { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; margin: 14px 0; }
   .pv-grp-card {
     padding: 11px 13px; border-radius: 10px; background: var(--card, #161d28);
-    border: 1px solid var(--border, #2a3649); border-left: 4px solid var(--accent, #38bdf8);
+    border: 1px solid var(--card-border, #2a3649); border-left: 4px solid var(--accent, #38bdf8);
   }
   .pv-card {
-    position: relative; border: 1px solid var(--border, #2a3649); border-radius: 12px; overflow: hidden;
+    position: relative; border: 1px solid var(--card-border, #2a3649); border-radius: 12px; overflow: hidden;
     background: var(--card, #161d28); max-width: 440px; margin: 0 auto 18px;
     transition: opacity .2s, border-color .2s;
   }
@@ -165,7 +170,11 @@
     if (_lastMsg) renderPreviewMsg(_lastMsg);
   }).catch(() => {});
 
-  function esc(s) { return window.escapeHtml ? window.escapeHtml(s) : String(s ?? ''); }
+  function esc(s) {
+    if (typeof window.escapeHtml === 'function') return window.escapeHtml(s);
+    if (typeof window.azuEscapeHtml === 'function') return window.azuEscapeHtml(s);
+    return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
   function showHud(text) {
     if (!text) return;
     const el = document.getElementById('pv-hud');
@@ -263,6 +272,7 @@
     _lastMsg = msg;
     const theme = msg.theme || 'dark';
     document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
     window.DEBUG_FORCE_PWA = Boolean(msg.pwaMode);
     window.DEBUG_FORCE_TOUCH = Boolean(msg.pwaMode);
     document.documentElement.classList.toggle('is-debug-pwa', window.DEBUG_FORCE_PWA);

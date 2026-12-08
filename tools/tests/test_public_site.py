@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from tools.deployment import prepare_public_site as site
 from tools.deployment import release_validation as release
+from tools.build import seo_feeds
 from tools.config.site_config import SITE_URL, BANNER_PATH
 
 
@@ -25,6 +26,7 @@ class PublicSiteTests(unittest.TestCase):
         self.put("main.min.js", f'const CONFIG={{VERSION:"{self.version}",DEBUG_FETCH_DELAY:0}};')
         self.put("style.min.css", "body{color:#fff}")
         self.put("index.html", self.homepage())
+        self.put("404.html", '<!DOCTYPE html><html><head><meta name="robots" content="noindex"></head><body>404</body></html>')
         self.put("assets/favicon.svg", "<svg/>")
         self.put("assets/icon.png", "icon")
         self.put(BANNER_PATH, "og")
@@ -71,6 +73,12 @@ class PublicSiteTests(unittest.TestCase):
             })
         groups = release.load_log_groups(self.root / "logs")
         self.put("changelogs.json", json.dumps({"groups": groups, "logs": logs_index}, ensure_ascii=False))
+        self.sync_seo()
+
+    def sync_seo(self):
+        ap = json.loads((self.root / "all_projects.json").read_text(encoding="utf-8"))
+        cl = json.loads((self.root / "changelogs.json").read_text(encoding="utf-8"))
+        seo_feeds.generate_seo_files(self.root, ap, cl, SITE_URL)
 
     def refresh_hashes(self):
         self.put("data_version.json", json.dumps({key: hashlib.sha256((self.root / path).read_bytes()).hexdigest()[:16]
@@ -103,10 +111,19 @@ class PublicSiteTests(unittest.TestCase):
         site.verify_public_site(stage)
 
     def test_root_and_nested_rules(self):
-        for name in ("README.md", "projects/index.md", "projects/a/b/index.md", "api/meta.json", "api/a/meta.json"):
-            self.assertTrue(site.should_exclude(name))
-        for name in ("projects/README.md", "assets/index.md", "projects/a/meta.json", "api/detail.json"):
-            self.assertFalse(site.should_exclude(name))
+        for name in (
+            "README.md", "projects/index.md", "projects/a/b/index.md",
+            "projects/p/raw.png", "projects/p/sub/photo.JPG", "projects/p/pic.jpeg",
+            "assets/_ori_banner.webp", "assets/banner_ori.png", "assets/banner_ori2.webp",
+            "api/meta.json", "api/a/meta.json", "assets/og_base.png",
+        ):
+            self.assertTrue(site.should_exclude(name), msg=f"Expected excluded: {name}")
+        for name in (
+            "projects/README.md", "projects/p/cover.webp", "projects/p/photo_origin.webp",
+            "assets/index.md", "assets/icon.png", "assets/original.png",
+            "projects/a/meta.json", "api/detail.json",
+        ):
+            self.assertFalse(site.should_exclude(name), msg=f"Expected included: {name}")
 
     def test_stale_files_removed(self):
         self.put("old.txt")
@@ -401,7 +418,11 @@ class PublicSiteTests(unittest.TestCase):
         db = json.loads((self.root / "all_projects.json").read_text(encoding="utf-8"))
         article = db["projects"][0]["articles"][0]
         article.update(is_hidden=True, cover_image="./projects/p/cover.webp")
+        self.put("api/p/a/index.html", f'<meta name="robots" content="noindex, nofollow">'
+                 f'<meta property="og:url" content="{SITE_URL}/api/p/a/index.html">'
+                 f'<meta property="og:image" content="{SITE_URL}/{BANNER_PATH}">')
         self.put("all_projects.json", json.dumps(db))
+        self.sync_seo()
         self.refresh_hashes()
         result = site.verify_public_site(self.stage())
         self.assertEqual(result["articles_checked"], 1)
@@ -479,6 +500,69 @@ class PublicSiteTests(unittest.TestCase):
         self.assertNotIn("main.min.js", hashed_paths)
         self.assertNotIn("style.min.css", hashed_paths)
         self.assertEqual(inv["total_files"], len(inv["files"]))
+
+
+    def test_stage_compacts_index_json_and_preserves_source(self):
+        projects_doc = {
+            "categories": [{"id": "c", "name": "分類"}],
+            "projects": [{"id": "p", "category": "c", "title": "測試專案", "articles": [
+                {"id": "a", "content_path": "./api/p/a/contents.json"}
+            ]}],
+        }
+        pretty_projects = json.dumps(projects_doc, ensure_ascii=False, indent=2)
+        self.put("all_projects.json", pretty_projects)
+        cl_doc = json.loads((self.root / "changelogs.json").read_text(encoding="utf-8"))
+        pretty_changelogs = json.dumps(cl_doc, ensure_ascii=False, indent=2)
+        self.put("changelogs.json", pretty_changelogs)
+        self.refresh_hashes()
+        source_dv_bytes = (self.root / "data_version.json").read_bytes()
+        source_dv = json.loads(source_dv_bytes.decode("utf-8"))
+
+        stage = self.stage()
+
+        # Source files stay untouched and pretty-formatted
+        self.assertEqual((self.root / "all_projects.json").read_text(encoding="utf-8"), pretty_projects)
+        self.assertEqual((self.root / "changelogs.json").read_text(encoding="utf-8"), pretty_changelogs)
+        self.assertEqual((self.root / "data_version.json").read_bytes(), source_dv_bytes)
+
+        # Staged index files are minified single-line UTF-8 JSON with identical parsed content
+        staged_projects_text = (stage / "all_projects.json").read_text(encoding="utf-8")
+        staged_changelogs_text = (stage / "changelogs.json").read_text(encoding="utf-8")
+        self.assertNotIn("\n", staged_projects_text)
+        self.assertNotIn("\n", staged_changelogs_text)
+        self.assertIn("測試專案", staged_projects_text)
+        self.assertEqual(staged_projects_text, json.dumps(projects_doc, ensure_ascii=False, separators=(",", ":")))
+        self.assertEqual(staged_changelogs_text, json.dumps(cl_doc, ensure_ascii=False, separators=(",", ":")))
+
+        # Staged data_version.json resyncs only compacted keys
+        staged_dv = json.loads((stage / "data_version.json").read_text(encoding="utf-8"))
+        self.assertEqual(staged_dv["projects"], hashlib.sha256(staged_projects_text.encode("utf-8")).hexdigest()[:16])
+        self.assertEqual(staged_dv["changelogs"], hashlib.sha256(staged_changelogs_text.encode("utf-8")).hexdigest()[:16])
+        self.assertNotEqual(staged_dv["projects"], source_dv["projects"])
+        self.assertNotEqual(staged_dv["changelogs"], source_dv["changelogs"])
+        self.assertEqual(staged_dv["main.min.js"], source_dv["main.min.js"])
+
+        site.verify_public_site(stage, self.root)
+
+    def test_stage_compaction_preserves_stale_hash_and_invalid_json_errors(self):
+        # 1) Stale hash in data_version.json must NOT be silently masked
+        db = json.loads((self.root / "all_projects.json").read_text(encoding="utf-8"))
+        self.put("all_projects.json", json.dumps(db, ensure_ascii=False, indent=2))
+        dv = json.loads((self.root / "data_version.json").read_text(encoding="utf-8"))
+        dv["projects"] = "0" * 16
+        self.put("data_version.json", json.dumps(dv))
+        stage = self.stage()
+        with self.assertRaisesRegex(ValueError, "data_version.json hash mismatch: all_projects.json"):
+            site.verify_public_site(stage, self.root)
+
+        # 2) Non-JSON numeric constant (NaN) must remain untouched so validator rejects it
+        bad_raw = '{\n  "categories": [],\n  "projects": [],\n  "extra": NaN\n}'
+        self.put("all_projects.json", bad_raw)
+        self.refresh_hashes()
+        stage = self.stage()
+        self.assertEqual((stage / "all_projects.json").read_text(encoding="utf-8"), bad_raw)
+        with self.assertRaisesRegex(ValueError, "Non-JSON numeric constant"):
+            site.verify_public_site(stage, self.root)
 
 
 if __name__ == "__main__":

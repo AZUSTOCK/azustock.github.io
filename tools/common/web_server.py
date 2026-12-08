@@ -52,6 +52,10 @@ CLI_TASK_WATCH_PATHS: dict[str, tuple[str, ...]] = {
     'build': ('generate_projects.py', 'tools/build'),
     'test': ('tools/tests',),
     'prepare': ('tools/deployment',),
+    'svg_audit': ('tools/config/svgs.json', 'tools/hub_config.json'),
+    'link_check': ('tools/hub_config.json',),
+    'site_health': ('tools/deployment', 'tools/hub_config.json'),
+    'pre_release': ('tools/deployment/pre_release_check.py', 'tools/hub_config.json'),
 }
 
 VERSION_SNAPSHOT_REL = 'tools/tool_versions.json'
@@ -100,7 +104,7 @@ def _get_repo_meta(root: Path) -> dict:
     return meta
 
 TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
-    'hub': ('tools/launcher.py', 'tools/launcher.html', 'azustock_tools.bat'),
+    'hub': ('tools/launcher.py', 'tools/launcher.html', 'azu_project_hub.bat'),
     'content_studio': ('tools/content_studio',),
     'ui_studio': ('tools/ui_studio',),
     'config_editor': (
@@ -109,7 +113,7 @@ TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
         'tools/config/start_config_editor.bat',
     ),
     'tracker': ('tools/tracker',),
-    'check_exif': ('tools/check_exif',),
+    'site_preview': ('tools/site_preview.py',),
 }
 
 
@@ -478,6 +482,21 @@ def sync_version_snapshot_for_build(root_dir: Path | str | None = None, *, targe
 
 
 _SHARED_CORE_CACHE = {'mtime': None, 'bytes': b''}
+_SHARED_THEME_CACHE = {'mtime': None, 'src': ''}
+
+
+def _load_shared_theme_script_src() -> str:
+    theme_path = Path(__file__).resolve().parent / 'assets' / 'tool_theme.js'
+    try:
+        mtime = theme_path.stat().st_mtime
+        if _SHARED_THEME_CACHE['mtime'] == mtime and _SHARED_THEME_CACHE['src']:
+            return _SHARED_THEME_CACHE['src']
+        src = theme_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+        _SHARED_THEME_CACHE['mtime'] = mtime
+        _SHARED_THEME_CACHE['src'] = src
+        return src
+    except OSError:
+        return ''
 
 
 def _build_shared_core_script_bytes() -> bytes:
@@ -695,26 +714,8 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             info = resolve_tool_version(tool_id, root_dir)
             payload = json.dumps(info, ensure_ascii=False).replace('</', r'<\/')
             ver_prefix = f'window.AZU_VERSION={payload};'
-        snippet = (
-            f'<script data-azu-shared="theme">{ver_prefix}'
-            '(function(){'
-            'var TKEY="azu_tools_ui_theme";'
-            'function applyToolTheme(t){if(t!=="light"&&t!=="dark")return;document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=t;window.dispatchEvent(new CustomEvent("azu:theme-change",{detail:t}));}'
-            'window.azuToolsTheme={get:function(){try{return localStorage.getItem(TKEY)||document.documentElement.getAttribute("data-theme")||"dark";}catch(e){return "dark";}},set:function(t){try{localStorage.setItem(TKEY,t);}catch(e){}applyToolTheme(t);try{if(window.parent&&window.parent!==window)window.parent.postMessage({type:"azu-tool-theme",theme:t},"*");}catch(e){}document.querySelectorAll("iframe").forEach(function(f){try{f.contentWindow&&f.contentWindow.postMessage({type:"azu-tool-theme",theme:t},"*");}catch(e){}});},toggle:function(){this.set(this.get()==="dark"?"light":"dark");}};'
-            'try{var saved=localStorage.getItem(TKEY);if(saved==="light"||saved==="dark")applyToolTheme(saved);}catch(e){}'
-            'window.addEventListener("storage",function(e){if(e.key===TKEY&&(e.newValue==="light"||e.newValue==="dark"))applyToolTheme(e.newValue);});'
-            'window.addEventListener("message",function(e){if(e.data&&e.data.type==="azu-tool-theme"&&(e.data.theme==="light"||e.data.theme==="dark")){try{localStorage.setItem(TKEY,e.data.theme);}catch(err){}applyToolTheme(e.data.theme);}});'
-            'document.addEventListener("DOMContentLoaded",function(){'
-            'if(document.getElementById("siteVersionPill")||document.getElementById("hub-ver-pill"))return;'
-            'var v=window.AZU_VERSION;if(!v||!v.version)return;'
-            'var pill=document.createElement("span");pill.id="azu-hdr-ver-pill";'
-            'pill.title="工具版本："+v.version+"｜主站版號："+(v.site_version||"-")+"（"+(v.status||"-")+"）";'
-            'pill.style.cssText="display:inline-flex;align-items:center;padding:2px 8px;margin-left:8px;border-radius:999px;font:700 11px/1.35 ui-monospace,Consolas,monospace;background:rgba(56,189,248,.14);color:#7dd3fc;border:1px solid rgba(56,189,248,.42);vertical-align:middle;white-space:nowrap;";'
-            'pill.textContent=v.version;'
-            'var target=document.querySelector("header h1, .top h1, .topbar .brand, h1");'
-            'if(target){if(target.tagName==="H1")target.appendChild(pill);else target.insertAdjacentElement("afterend",pill);}'
-            '});})();</script>'
-        ).encode('utf-8')
+        theme_src = _load_shared_theme_script_src()
+        snippet = f'<script data-azu-shared="theme">{ver_prefix}\n{theme_src}</script>'.encode('utf-8')
         core_script = b'' if b'data-azu-shared="core"' in html_bytes else _build_shared_core_script_bytes()
         md_script = b'' if b'data-azu-shared="markdown"' in html_bytes else _build_shared_md_script_bytes()
         diff_script = b'' if b'data-azu-shared="diff-ui"' in html_bytes else _build_shared_diff_script_bytes()
@@ -754,6 +755,18 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _drain_request_body(self, max_drain: int = 64 * 1024) -> None:
+        """Drain small unread POST bodies before early 4xx replies to prevent Windows TCP RST (WinError 10053)."""
+        try:
+            length = int(self.headers.get('Content-Length') or '0')
+        except (TypeError, ValueError):
+            return
+        if 0 < length <= max_drain:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
+
     def _read_json_body(
         self,
         *,
@@ -767,6 +780,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         if token_header and expected_token is not None:
             token = self.headers.get(token_header, '')
             if not secrets.compare_digest(token, expected_token):
+                self._drain_request_body()
                 raise PermissionError('無效的安全性驗證權杖，請重新整理頁面。')
         length = int(self.headers.get('Content-Length') or '0')
         if require_non_empty and length <= 0:
@@ -776,6 +790,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         if require_content_type:
             ctype = self.headers.get('Content-Type', '').split(';')[0].strip()
             if ctype != 'application/json':
+                self._drain_request_body()
                 raise ValueError('請使用 application/json 請求。')
         raw = self.rfile.read(length).decode('utf-8') if length else '{}'
         return strict_json(raw) if strict else json.loads(raw)
@@ -867,10 +882,14 @@ def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float =
         def do_POST(self):
             path_only = self.path.split('?', 1)[0]
             if path_only == '/__azu_heartbeat':
+                if hasattr(self, '_drain_request_body'):
+                    self._drain_request_body()
                 self._touch_auto_close(cancel_bye=True)
                 self._send_json(200, {'ok': True})
                 return
             if path_only == '/__azu_bye':
+                if hasattr(self, '_drain_request_body'):
+                    self._drain_request_body()
                 state['bye_at'] = time.monotonic()
                 self._send_json(200, {'ok': True})
                 return
@@ -908,6 +927,8 @@ def serve_local_http(
     stop_message: str = '',
     tool_id: str = '',
     root_dir: Path | str | None = None,
+    url_suffix: str = '',
+    on_close=None,
 ) -> int:
     """啟動本機 HTTP 服務、處理埠號回退、瀏覽器開啟與優雅結束。"""
     try:
@@ -922,7 +943,7 @@ def serve_local_http(
         server._azu_tool_id = tool_id
     if root_dir is not None:
         server._azu_root_dir = Path(root_dir)
-    url = f'http://127.0.0.1:{server.server_port}/'
+    url = f'http://127.0.0.1:{server.server_port}/{url_suffix}'
     if banner_fn:
         banner_fn(server, url)
     else:
@@ -940,6 +961,8 @@ def serve_local_http(
         if stop_message:
             cout.info(stop_message.strip(), icon_key='clean')
     finally:
+        if on_close is not None:
+            on_close()
         server.server_close()
     return 0
 

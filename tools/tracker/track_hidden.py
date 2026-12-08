@@ -108,15 +108,6 @@ class HiddenTracker(JsonFieldTracker):
 APP = HiddenTracker(globals())
 
 
-def collect_hidden():
-    APP.collect()
-    return results
-
-
-def scan_hidden(generate_html=True):
-    return APP.scan(generate_html)
-
-
 def write_dashboard():
     return APP.write_dashboard()
 

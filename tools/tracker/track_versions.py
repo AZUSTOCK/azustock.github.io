@@ -298,28 +298,6 @@ def print_unset_targets(query='', kind='all'):
     )
 
 
-def query_versions():
-    if not scanned:
-        scan_versions(generate_html=False)
-    status_filter = 'all'
-    while True:
-        print('\n搜尋版本號、專案／文章標題、檔案路徑或內文；空白列出全部，:unset 列出未設定項目，q 返回。')
-        print('狀態篩選：:higher 高於系統／:compat 相容／:all 全部；目前：' +
-              {'all': '全部', 'higher': '高於系統', 'compatible': '相容'}[status_filter])
-        query = input('搜尋 > ').strip()
-        if query.lower() == 'q':
-            return
-        if query.lower() == ':unset':
-            sub = input('篩選未設定項目（關鍵字，空白全部） > ').strip()
-            print_unset_targets(sub)
-            continue
-        if query.lower() in (':higher', ':compat', ':all'):
-            status_filter = {':higher': 'higher', ':compat': 'compatible', ':all': 'all'}[query.lower()]
-            print_query(status_filter=status_filter)
-            continue
-        print_query(query, status_filter=status_filter)
-
-
 def mutate_json_min_sys_version(text, new_version):
     """在不動到其他欄位排版與順序的前提下，新增、修改或移除(new_version=None) min_sys_version。"""
     open_brace_idx, fields = json_field_spans(text)
@@ -602,7 +580,7 @@ class VersionsTracker(TrackerApp):
         return self.apply(plans, args.yes, not args.no_html)
 
     def interactive_query(self):
-        # 統一查詢入口亦支援 :unset；保留原查詢函式供外部呼叫。
+        # 統一查詢入口支援 :unset。
         return super().interactive_query()
 
     def interactive_mutate(self):

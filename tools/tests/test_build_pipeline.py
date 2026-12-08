@@ -90,5 +90,163 @@ class BuildAndMediaPipelineTests(unittest.TestCase):
             github_sync.clear_github_cache()
 
 
+    def test_is_ori_stem_consistency(self):
+        from tools.common.paths import is_ori_stem
+        for positive in ('photo_ori', '_ori_photo', '_ori', 'photo_ori_2', 'photo_ori2', 'photo_ori-v1', 'PHOTO_ORI'):
+            self.assertTrue(is_ori_stem(positive), msg=positive)
+        for negative in ('photo_origin', 'photo_original', 'origin', 'ori_photo', 'cover'):
+            self.assertFalse(is_ori_stem(negative), msg=negative)
+
+    def test_update_paths_skips_code_external_assets_and_ori(self):
+        from tools.build.update_paths import rewrite_json_image_paths, rewrite_markdown_image_paths
+
+        md_in = (
+            "![local](./pic.png)\n"
+            "![upper](sub/IMG.JPG \"cap\")\n"
+            "![video](clip.mp4#poster=frame.jpeg)\n"
+            "![full](a.png#full=b.jpg&w=10&h=20)\n"
+            "![ext](https://example.com/keep.png)\n"
+            "![asset](/assets/og.png)\n"
+            "![ori](_ori_secret.png)\n"
+            "![ori2](photo_ori.jpg)\n"
+            "![origin](photo_origin.png)\n"
+            '<img src="./h.png" data-full="d.jpeg">\n'
+            "`inline.png`\n"
+            "```md\n![code](inside.png)\n```\n"
+            "純文字提到 .png 不應被改寫。\n"
+        )
+        md_out = rewrite_markdown_image_paths(md_in)
+        self.assertIn("![local](./pic.webp)", md_out)
+        self.assertIn('![upper](sub/IMG.webp "cap")', md_out)
+        self.assertIn("![video](clip.mp4#poster=frame.webp)", md_out)
+        self.assertIn("![full](a.webp#full=b.webp&w=10&h=20)", md_out)
+        self.assertIn("![ext](https://example.com/keep.png)", md_out)
+        self.assertIn("![asset](/assets/og.png)", md_out)
+        self.assertIn("![ori](_ori_secret.png)", md_out)
+        self.assertIn("![ori2](photo_ori.jpg)", md_out)
+        self.assertIn("![origin](photo_origin.webp)", md_out)
+        self.assertIn('<img src="./h.webp" data-full="d.webp">', md_out)
+        self.assertIn("`inline.png`", md_out)
+        self.assertIn("![code](inside.png)", md_out)
+        self.assertIn("純文字提到 .png 不應被改寫。", md_out)
+
+        js_in = (
+            '{\n'
+            '  "cover": "cover.png",\n'
+            '  "sub": "./dir/my photo.JPG?v=1",\n'
+            '  "link": "https://example.com/banner.png",\n'
+            '  "asset": "assets/og.png",\n'
+            '  "raw": "_ori_master.png",\n'
+            '  "origin": "photo_origin.jpeg",\n'
+            '  "description": "支援 .png 格式",\n'
+            '  "key.png": "keep_key"\n'
+            '}\n'
+        )
+        js_out = rewrite_json_image_paths(js_in)
+        self.assertIn('"cover": "cover.webp"', js_out)
+        self.assertIn('"sub": "./dir/my photo.webp?v=1"', js_out)
+        self.assertIn('"link": "https://example.com/banner.png"', js_out)
+        self.assertIn('"asset": "assets/og.png"', js_out)
+        self.assertIn('"raw": "_ori_master.png"', js_out)
+        self.assertIn('"origin": "photo_origin.webp"', js_out)
+        self.assertIn('"description": "支援 .png 格式"', js_out)
+        self.assertIn('"key.png": "keep_key"', js_out)
+
+
+    def test_track_keys_mask_allows_single_line_triple_backticks(self):
+        from tools.tracker.track_keys import mask_markdown_code
+        md = "```inline code```\n++[KEY:demo#1]++\n```md\n++[KEY:ignored#2]++\n```\n++[KEY:after#3]++\n"
+        masked = mask_markdown_code(md)
+        self.assertIn("++[KEY:demo#1]++", masked)
+        self.assertNotIn("++[KEY:ignored#2]++", masked)
+        self.assertIn("++[KEY:after#3]++", masked)
+
+    def test_generate_projects_missing_cover_warns_without_crashing(self):
+        import generate_projects as gp
+        import json as _json
+        with tempfile.TemporaryDirectory() as tmp:
+            troot = Path(tmp)
+            art = troot / 'projects' / '01_cat' / '01_proj' / 'articles' / '01_art'
+            art.mkdir(parents=True)
+            (troot / 'projects' / '01_cat' / 'detail.json').write_text('{"title":"Cat"}', encoding='utf-8')
+            (troot / 'projects' / '01_cat' / '01_proj' / 'detail.json').write_text(
+                _json.dumps({"title": "Proj", "cover": "missing_proj.webp"}), encoding='utf-8'
+            )
+            (art / 'detail.json').write_text(
+                _json.dumps({"title": "Art", "cover": "missing_art.webp"}), encoding='utf-8'
+            )
+            (art / 'index.md').write_text("# Hello\n", encoding='utf-8')
+            old_cwd = Path.cwd()
+            try:
+                import os as _os
+                _os.chdir(troot)
+                gp.set_skip_github_sync(True)
+                gp.generate_projects_json()
+                db = _json.loads((troot / 'all_projects.json').read_text(encoding='utf-8'))
+                proj = db['projects'][0]
+                self.assertNotIn('cover_image', proj)
+                self.assertNotIn('cover_image', proj['articles'][0])
+            finally:
+                _os.chdir(old_cwd)
+                gp.set_skip_github_sync(False)
+
+
+    def test_shared_markdown_code_and_folder_helpers(self):
+        from tools.common.markdown_code import mask_markdown_code, strip_markdown_code
+        from tools.common.paths import parse_folder_id, parse_folder_meta
+        from tools.tracker import tracker_common as tc
+
+        sample = "```inline```\nreal\n<!-- hidden -->\n```py\nx = 1\n```\n`span` end\n"
+        masked = mask_markdown_code(sample)
+        self.assertEqual(len(masked), len(sample))
+        self.assertIn("real", masked)
+        self.assertNotIn("x = 1", masked)
+        self.assertNotIn("span", masked)
+
+        stripped = strip_markdown_code(sample)
+        self.assertIn("real", stripped)
+        self.assertNotIn("hidden", stripped)
+        self.assertNotIn("x = 1", stripped)
+        self.assertNotIn("span", stripped)
+
+        self.assertEqual(parse_folder_meta("02_mind"), (2, "mind"))
+        self.assertEqual(parse_folder_meta("-1_pin"), (-1, "pin"))
+        self.assertEqual(parse_folder_meta("plain"), (999, "plain"))
+        self.assertEqual(parse_folder_id("02_mind"), "mind")
+
+        prev_color = tc.USE_COLOR
+        try:
+            tc.USE_COLOR = False
+            self.assertEqual(tc.styled("hi\x07", "green"), "hi")
+            tc.USE_COLOR = True
+            self.assertEqual(tc.styled("hi\x07", "green"), "\033[32mhi\033[0m")
+        finally:
+            tc.USE_COLOR = prev_color
+
+
+    def test_stage3_merge_tags_escaped_backticks_and_css_braces(self):
+        from tools.common.markdown_code import mask_markdown_code, strip_markdown_code
+        from tools.ui_studio.ui_studio import _check_balanced_braces
+
+        # _merge_tags deduplicates date-suffixed remote status tags against local prefix
+        merged = github_sync._merge_tags(["NEW:2026-11-01", "OC"], ["NEW:2026-12-01", "DEV"])
+        self.assertEqual(merged, ["NEW:2026-11-01", "OC", "DEV"])
+
+        # Escaped backticks are not treated as inline code spans
+        text = r"keep \`not code\` and `real code` end"
+        masked = mask_markdown_code(text)
+        self.assertIn("not code", masked)
+        self.assertNotIn("real code", masked)
+        self.assertEqual(len(masked), len(text))
+        stripped = strip_markdown_code(text)
+        self.assertIn("not code", stripped)
+        self.assertNotIn("real code", stripped)
+
+        # CSS brace checker ignores comments and quoted strings
+        _check_balanced_braces('/* { unclosed in comment */ .a::before { content: "{"; }')
+        with self.assertRaises(ValueError):
+            _check_balanced_braces('.a { color: red;')
+
+
 if __name__ == '__main__':
     unittest.main()

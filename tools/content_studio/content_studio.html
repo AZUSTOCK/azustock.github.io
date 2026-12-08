@@ -9,11 +9,8 @@
 <body>
 <header class="topbar">
   <div class="brand">
-    <button class="btn small icon-btn" id="toggleSidebarBtn" title="收合／展開左側欄">
+    <button class="btn small icon-btn" id="toggleSidebarBtn" title="收合／展開左側欄" aria-expanded="true">
       <span class="ico-svg" data-svg="chevronLeft"></span><span id="toggleSidebarLabel" class="sr-only">收合側欄</span>
-    </button>
-    <button class="btn small icon-btn" id="switchSidebarModeBtn" title="切換文章目錄／積木面板">
-      <span class="ico-svg" data-svg="folderOpen"></span><span id="switchSidebarModeLabel" class="sr-only">文章目錄</span>
     </button>
     <h1>Azustock Content Studio</h1>
     <span class="pill" id="siteVersionPill" title="動態工具版本">v--</span>
@@ -23,13 +20,31 @@
   <div class="actions">
     <button class="btn icon-btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled><span class="ico-svg" data-svg="historyBack"></span></button>
     <button class="btn icon-btn" id="redoBtn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled><span class="ico-svg" data-svg="historyBack" style="transform:scaleX(-1);"></span></button>
-    <select class="sel" id="backupSelect" title="選擇歷史備份"><option value="">備份 (0)</option></select>
-    <button class="btn icon-btn" id="restoreBtn" title="還原選取的備份" disabled><span class="ico-svg" data-svg="retrySm"></span></button>
+    <span class="ctrl-divider" aria-hidden="true"></span>
+    <span class="topbar-group-bk">
+      <select class="sel" id="backupSelect" title="選擇歷史備份"><option value="">備份 (0)</option></select>
+      <button class="btn icon-btn" id="restoreBtn" title="還原選取的備份" disabled><span class="ico-svg" data-svg="retrySm"></span></button>
+      <button class="btn icon-btn danger" id="delBackupBtn" title="移除選取的備份（Windows 預設移至資源回收筒）" disabled>×</button>
+    </span>
+    <span class="ctrl-divider" aria-hidden="true"></span>
     <button class="btn icon-btn" id="refreshBtn" title="重新整理目錄"><span class="ico-svg" data-svg="refreshLg"></span></button>
     <button class="btn icon-btn" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="sysControl"></span></button>
-    <button class="btn danger small" id="discardStageBtn" disabled title="放棄目前項目的暫存變更">放棄</button>
+    <div class="cs-batch-menu-wrap" id="csBatchMenuWrap">
+      <button type="button" class="btn small" id="csBatchMenuBtn" aria-expanded="false" aria-haspopup="menu" title="批次整理與檢查工具">批次工具 ▾</button>
+      <div class="cs-batch-dropdown" id="csBatchDropdown" role="menu">
+        <button type="button" class="cs-batch-item" id="normalizeAllBtn" role="menuitem" title="批次整理所有 detail.json 鍵值順序並移除重複狀態標籤（寫入前自動備份）">整理 JSON</button>
+        <button type="button" class="cs-batch-item" id="searchReplaceBtn" role="menuitem" title="跨文章搜尋取代、跨專案標籤批次改名與整批備份還原">搜尋取代</button>
+        <button type="button" class="cs-batch-item" id="auditHealthBtn" role="menuitem" title="檢查缺封面、缺簡介、空標籤、異常日期與過期狀態標籤">健康檢查</button>
+      </div>
+    </div>
+    <span class="ctrl-divider" aria-hidden="true"></span>
+    <button class="btn small" id="uiThemeBtn" title="切換編輯器介面深／淺色（同步所有本機工具，不影響右側主站預覽）">深／淺色</button>
     <button class="btn icon-btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span></button>
-    <button class="btn primary" id="saveBtn" disabled title="檢視差異並寫入硬碟"><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查並套用</span></button>
+    <span class="ctrl-divider" aria-hidden="true"></span>
+    <span class="topbar-group-save">
+      <button class="btn danger small" id="discardStageBtn" disabled title="放棄目前項目的暫存變更">放棄</button>
+      <button class="btn primary" id="saveBtn" disabled title="檢視差異並寫入硬碟 (Ctrl+S)"><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查並套用</span></button>
+    </span>
   </div>
 </header>
 
@@ -192,6 +207,7 @@
                   <input class="inp" id="tagCustomInput" style="width:130px;display:none;" placeholder="輸入自訂標籤文字" />
                   <input class="inp" id="tagDateInput" style="width:145px;" placeholder="日期 YYYY-MM-DD" />
                   <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
+                  <button type="button" class="btn small" id="batchRenameTagBtn" title="跨專案批次重新命名標籤">批次改名</button>
                 </div>
               </div>
               <div class="tracker-subbox sub-flag">
@@ -290,6 +306,7 @@
               <button type="button" class="btn small" id="expandAllBlocksBtn" title="展開全部積木">全部展開</button>
               <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
             </div>
+            <button type="button" class="btn small" id="insertAnchorLinkBtn" title="選擇站內文章與標題錨點並插入連結">站內連結</button>
             <span class="ctrl-divider"></span>
             <div class="seg-switch" role="tablist" aria-label="編輯模式切換">
               <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
@@ -323,7 +340,7 @@
         <button class="btn small" id="pvInspectBtn" title="點擊預覽區塊跳轉至對應積木"><span class="ico-svg" data-svg="crosshair"></span>選取積木</button>
         <button class="btn small" id="pvPwaBtn" title="切換 PWA 行動視窗測試模式">PWA 測試</button>
         <button class="btn small" id="pvReloadBtn" title="重新載入預覽並保持捲動位置"><span class="ico-svg" data-svg="refreshLg"></span>重整</button>
-        <button class="btn small" id="pvThemeBtn">深／淺主題</button>
+        <button class="btn small" id="pvThemeBtn" title="切換右側主站預覽深／淺色（不影響編輯器介面）">預覽主題</button>
       </div>
       <div class="pv-key-checks" id="pvKeyChecks" style="display:none;"></div>
     </div>
@@ -502,5 +519,7 @@
 <script src="/assets/parser.js"></script>
 <script src="/assets/blocks.js"></script>
 <script src="/assets/media_crop.js"></script>
+<script src="/common/diff_ui.js"></script>
+<script src="/assets/studio_tools.js"></script>
 </body>
 </html>

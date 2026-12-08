@@ -280,6 +280,18 @@
       outline-offset: 2px;
       box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.22);
     }
+    .kbd-hint {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 10.5px; line-height: 1; padding: 2px 5px; border-radius: 4px;
+      border: 1px solid var(--border); color: var(--muted); background: rgba(148, 163, 184, 0.12);
+      margin-left: 2px;
+    }
+    .tag.warn-tag {
+      color: #fbbf24; border-color: rgba(245, 158, 11, 0.48); background: rgba(245, 158, 11, 0.14);
+    }
+    [data-theme="light"] .tag.warn-tag {
+      color: #92400e; border-color: rgba(217, 119, 6, 0.45); background: rgba(245, 158, 11, 0.16);
+    }
   </style>
 </head>
 <body>
@@ -287,7 +299,7 @@
   <header class="nav-bar">
     <div class="nav-group">
       <span class="brand" id="home-brand-btn" title="返回工具選單 (Esc)">AZUSTOCK TOOLS HUB</span>
-      <button id="back-menu-btn" class="btn" style="display:none;"><span class="ico-svg" data-svg="arrowLeft"></span>返回選單</button>
+      <button id="back-menu-btn" class="btn" style="display:none;" title="返回工具選單 (Shift+Esc)"><span class="ico-svg" data-svg="arrowLeft"></span>返回選單<kbd class="kbd-hint">Shift+Esc</kbd></button>
       <div id="quick-switch-bar" class="nav-group"></div>
     </div>
     <div class="nav-group"><button type="button" id="hub-theme-btn" class="btn" title="同步切換全工具深／淺色"><span class="ico-svg" data-svg="sysControl"></span><span>深／淺色</span></button></div>
@@ -300,7 +312,7 @@
   <main id="hub-home" class="hub-home">
     <div class="hub-container">
       <h1 class="hub-title" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;"><span>Azustock 本機工具中心</span><span id="hub-ver-pill" class="tag" style="font-size:12px;font-family:ui-monospace,Consolas,monospace;color:#7dd3fc;border-color:rgba(56,189,248,.45);">v--</span></h1>
-      <p class="hub-sub">點選下方分頁標籤展開對應區塊；點擊工具卡片可即時啟動互切（數字鍵快捷開啟、<code>Esc</code> 返回），指令卡片按 <strong>▶ 執行</strong> 才正式執行。</p>
+      <p class="hub-sub">點選下方分頁標籤展開對應區塊；點擊工具卡片可即時啟動互切（數字鍵快捷開啟、<code>Esc</code>／<code>Shift+Esc</code> 返回），指令卡片按 <strong>▶ 執行</strong> 才正式執行。</p>
 
       <div class="hub-tabs" id="hub-tabs" role="tablist">
         <button type="button" class="hub-tab active" data-hub-tab="tools" role="tab" aria-selected="true">
@@ -389,6 +401,7 @@
 <script>
 const hub = {
   token: '',
+  azu_workflows_available: true,
   tools: [],
   tasks: [],
   guides: [],
@@ -404,17 +417,9 @@ const hub = {
   pollTimer: null,
 };
 
-async function api(path, method = 'GET', body = null) {
-  const opts = { method, headers: {} };
-  if (method !== 'GET') {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.headers['X-Hub-Token'] = hub.token;
-    opts.body = JSON.stringify(body || {});
-  }
-  const res = await fetch(path, opts);
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+function api(path, method = 'GET', body = null) {
+  if (method === 'GET') return window.azuFetchJson(path, { method }, { allowInvalidJson: true });
+  return window.azuPostJson(path, body || {}, { method, tokenHeader: 'X-Hub-Token', token: hub.token, allowInvalidJson: true });
 }
 
 function showHome() {
@@ -425,8 +430,7 @@ function showHome() {
   document.getElementById('back-menu-btn').style.display = 'none';
   document.getElementById('active-tool-actions').style.display = 'none';
   renderQuickBar();
-  const _htb = document.getElementById('hub-theme-btn'); if (_htb) _htb.onclick = () => { if (window.azuToolsTheme) window.azuToolsTheme.toggle(); };
-refreshStatus();
+  refreshStatus();
 }
 
 function renderQuickBar() {
@@ -436,7 +440,7 @@ function renderQuickBar() {
     const btn = document.createElement('button');
     btn.className = 'btn' + (t.id === hub.activeToolId ? ' active' : '');
     btn.disabled = !t.available;
-    btn.innerHTML = `<span class="dot ${t.running ? 'on' : ''}"></span><span>[${t.num}] ${t.name}</span>${t.running ? `<span class="q-close" data-stop-tid="${t.id}" title="關閉 ${t.name}">×</span>` : ''}`;
+    btn.innerHTML = `<span class="dot ${t.running ? 'on' : ''}"></span><span>[${escapeHtml(t.num)}] ${escapeHtml(t.name)}</span>${t.running ? `<span class="q-close" data-stop-tid="${escapeHtml(t.id)}" title="關閉 ${escapeHtml(t.name)}">×</span>` : ''}`;
     btn.onclick = (e) => {
       const closeEl = e.target.closest('[data-stop-tid]');
       if (closeEl) { e.stopPropagation(); stopToolById(closeEl.dataset.stopTid); return; }
@@ -542,23 +546,27 @@ function renderHomeGrids() {
     const card = document.createElement('div');
     card.className = 'card' + (t.available ? '' : ' disabled') + (hub.selectedToolId === t.id ? ' selected' : '');
     card.dataset.toolCard = t.id;
+    const wfMissing = Boolean(t.workflows_missing ?? (t.requires_workflows && !hub.azu_workflows_available));
+    const statusText = t.running ? '執行中' : (!t.available ? '未安裝' : (wfMissing ? '缺少 azu-workflows' : '未啟動'));
+    const ctaText = t.running ? '前往 →' : (!t.available ? '無法啟動' : (wfMissing ? '嘗試啟動 →' : '啟動 →'));
     card.innerHTML = `
       <div>
         <div class="card-top">
-          <span class="num-pill">${t.num}</span>
-          <span style="display:inline-flex;gap:5px;align-items:center;">
+          <span class="num-pill">${escapeHtml(t.num)}</span>
+          <span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
             <span data-ver-slot="tool:${escapeHtml(t.id)}">${renderVerPillHtml(t.version_info)}</span>
-            <span class="tag">${t.tag}</span>
+            ${wfMissing ? '<span class="tag warn-tag" title="此工具橋接外部 azu-workflows 儲存庫，目前未偵測到相鄰目錄或 AZU_WORKFLOWS_DIR 環境變數">需 azu-workflows</span>' : ''}
+            <span class="tag">${escapeHtml(t.tag)}</span>
           </span>
         </div>
-        <h3>${t.name}</h3>
-        <p>${t.desc}</p>
+        <h3>${escapeHtml(t.name)}</h3>
+        <p>${escapeHtml(t.desc)}</p>
       </div>
       <div class="card-foot">
         <span style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
-          <span class="dot ${t.running ? 'on' : ''}"></span>${t.running ? '執行中' : (t.available ? '未啟動' : '未安裝')}
+          <span class="dot ${t.running ? 'on' : ''}"></span>${statusText}
         </span>
-        <span style="font-size:12px;color:var(--accent);font-weight:600;">${t.running ? '前往 →' : '啟動 →'}</span>
+        <span style="font-size:12px;color:${wfMissing && !t.running ? 'var(--muted)' : 'var(--accent)'};font-weight:600;">${ctaText}</span>
       </div>`;
     if (t.available) card.onclick = () => openTool(t.id);
     tGrid.appendChild(card);
@@ -576,17 +584,17 @@ function renderHomeGrids() {
     card.innerHTML = `
       <div>
         <div class="card-top">
-          <span class="num-pill">${task.num}</span>
+          <span class="num-pill">${escapeHtml(task.num)}</span>
           <span style="display:inline-flex;gap:5px;align-items:center;">
             <span data-ver-slot="task:${escapeHtml(task.id)}">${renderVerPillHtml(tvi)}</span>
             <span class="tag">指令</span>
           </span>
         </div>
-        <h3>${task.name}</h3>
-        <p>${task.desc}</p>
+        <h3>${escapeHtml(task.name)}</h3>
+        <p>${escapeHtml(task.desc)}</p>
       </div>
       <div class="card-foot">
-        <span data-task-badge="${task.id}" style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
+        <span data-task-badge="${escapeHtml(task.id)}" style="font-size:11.5px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;">
           ${taskBadgeHtml(task)}
         </span>
         <button type="button" class="btn ${st.status === 'running' ? 'danger' : 'run-btn'}" data-action="${st.status === 'running' ? 'stop' : 'run'}">
@@ -800,6 +808,7 @@ async function openTool(toolId) {
 async function refreshStatus() {
   const data = await api('/api/status');
   hub.token = data.token;
+  hub.azu_workflows_available = data.azu_workflows_available !== false;
   hub.tools = data.tools || [];
   hub.tasks = data.tasks || [];
   hub.guides = data.guides || [];
@@ -825,17 +834,9 @@ document.getElementById('stop-tool-btn').onclick = async () => {
 };
 document.getElementById('console-run-btn').onclick = () => { if (hub.selectedTaskId) runTask(hub.selectedTaskId); };
 document.getElementById('console-stop-btn').onclick = () => { if (hub.selectedTaskId) stopTask(hub.selectedTaskId); };
-document.getElementById('console-copy-btn').onclick = async () => {
+document.getElementById('console-copy-btn').onclick = () => {
   const text = document.getElementById('console-pre').textContent || '';
-  const btn = document.getElementById('console-copy-btn');
-  try {
-    await navigator.clipboard.writeText(text);
-    btn.textContent = '已複製';
-    setTimeout(() => { btn.textContent = '複製'; }, 1200);
-  } catch {
-    btn.textContent = '複製失敗';
-    setTimeout(() => { btn.textContent = '複製'; }, 1200);
-  }
+  window.azuCopyWithReset('console-copy-btn', text, { resetText: '複製', failedText: '複製失敗', delayMs: 1200 });
 };
 document.getElementById('console-clear-btn').onclick = async () => {
   if (!hub.selectedTaskId) return;
@@ -1136,7 +1137,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 function escapeHtml(str) {
-  return typeof window.azuEscapeHtml === 'function' ? window.azuEscapeHtml(str) : String(str || '');
+  return typeof window.azuEscapeHtml === 'function' ? window.azuEscapeHtml(str) : String(str == null ? '' : str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
 function renderGuideMarkdown(md) {
@@ -1260,11 +1261,7 @@ document.getElementById('guide-select').onchange = (e) => {
 })();
 
 function hydrateUserSvgs(root = document) {
-  const map = window.AZU_SVGS || {};
-  root.querySelectorAll('[data-svg]').forEach((el) => {
-    const raw = map[el.dataset.svg];
-    if (typeof raw === 'string' && raw.trim().startsWith('<svg')) el.innerHTML = raw;
-  });
+  if (typeof window.azuHydrateSvgs === 'function') window.azuHydrateSvgs(root, 'data-svg');
 }
 
 function switchHubTab(tabId, { toggle = false } = {}) {
@@ -1305,6 +1302,13 @@ document.getElementById('hub-tabs').addEventListener('click', (e) => {
   if (btn) { hub.focusZone = 'grid'; switchHubTab(btn.dataset.hubTab, { toggle: true }); updateTabKbFocus(); }
 });
 hydrateUserSvgs();
+if (window.azuBindThemeBtn) {
+  window.azuBindThemeBtn('hub-theme-btn', (mode, btn) => {
+    const lbl = btn.querySelector('span:last-child');
+    if (lbl) lbl.textContent = mode === 'dark' ? '淺色' : '深色';
+    btn.setAttribute('aria-pressed', String(mode === 'dark'));
+  });
+}
 try { const saved = sessionStorage.getItem('azu_hub_tab'); switchHubTab(saved === null ? 'tools' : saved); } catch { switchHubTab('tools'); }
 window.addEventListener('azu:reconnected', () => { refreshStatus(); });
 window.addEventListener('message', (e) => { if (e.data && e.data.type === 'azu-hub-home' && hub.activeToolId) showHome(); });

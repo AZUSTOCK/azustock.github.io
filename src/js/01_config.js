@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.6",
+    VERSION: "U1.7.7",
     DEFAULT_THEME: "dark",
     THEMES: [
         "dark",
@@ -205,7 +205,10 @@ const GLOBAL_SVGS = {
     ],
     "palette": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><path d=\"M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z\"/></svg>",
     "puzzle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z\"/></svg>",
-    "sparkle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z\"/></svg>"
+    "sparkle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z\"/></svg>",
+    "tabPickerList": "<svg class=\"tab-picker-icon\" width=\"15\" height=\"15\" viewBox=\"0 0 16 16\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2.5 4h11M2.5 8h11M2.5 12h7\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>",
+    "tabPickerCaret": "<svg class=\"tab-picker-caret\" width=\"10\" height=\"10\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3 4.5L6 7.5L9 4.5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+    "readingMeter": "<svg class=\"reading-meter-svg\" width=\"18\" height=\"18\" viewBox=\"-12 -12 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line class=\"rs-seg rs-seg-1\" x1=\"2.67\" y1=\"8.635\" x2=\"-6.81\" y2=\"-7.925\"/><line class=\"rs-seg rs-seg-2\" x1=\"-6.81\" y1=\"-7.925\" x2=\"5.95\" y2=\"-8.365\"/><line class=\"rs-seg rs-seg-3\" x1=\"5.95\" y1=\"-8.365\" x2=\"-1.73\" y2=\"0.275\"/><path class=\"rs-seg rs-seg-4\" d=\"M -6.69 0.715 C -7.29 2.755 -6.876 4.582 -6.01 5.875\"/><path class=\"rs-seg rs-seg-5\" d=\"M -6.01 5.875 C -5.144 7.169 -3.17 8.595 -1.49 8.475\"/><circle class=\"rs-seg rs-seg-6\" cx=\"5.23\" cy=\"0.795\" r=\"0.84\"/></svg>"
 };
 // END GENERATED GLOBAL SVGS
 
@@ -262,14 +265,19 @@ window.syncEndMarkers = function(root = document) {
 
 window.syncTextScaleButtonUI = function() {
     const sizes = ['100%', '110%', '125%'];
-    const idx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
+    const rawIdx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
+    const idx = Math.min(Math.max(rawIdx, 0), sizes.length - 1);
     const label = sizes[idx] || '100%';
     const scaleBtn = document.querySelector('#fullscreen-menu .menu-sys-btn[data-sys-role="text-scale"]')
         || document.querySelector('#fullscreen-menu .menu-sys-btn[onclick*="toggleTextScale"]');
     if (!scaleBtn) return;
     scaleBtn.classList.toggle('is-scaled', idx > 0);
-    const chip = scaleBtn.querySelector('.menu-sys-scale-chip');
-    if (chip) chip.textContent = label;
+    scaleBtn.setAttribute('aria-label', `調整全站字體：${label}`);
+    const valEl = scaleBtn.querySelector('#menu-text-scale-label, .menu-sys-scale-val');
+    if (valEl) valEl.textContent = label;
+    scaleBtn.querySelectorAll('.menu-sys-scale-dot').forEach((dot, i) => {
+        dot.classList.toggle('is-on', i <= idx);
+    });
 };
 
 window.initMenuFooterControls = function() {
@@ -279,13 +287,13 @@ window.initMenuFooterControls = function() {
     const scaleBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="toggleTextScale"]');
     if (scaleBtn) {
         scaleBtn.dataset.sysRole = 'text-scale';
-        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span>字體</span><span class="menu-sys-scale-chip" id="menu-text-scale-label">100%</span>`;
+        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span class="menu-sys-scale-val" id="menu-text-scale-label">100%</span><span class="menu-sys-scale-dots" aria-hidden="true"><span class="menu-sys-scale-dot is-on"></span><span class="menu-sys-scale-dot"></span><span class="menu-sys-scale-dot"></span></span>`;
     }
 
     const sysBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="showSystemReloadModal"]');
     if (sysBtn) {
         sysBtn.dataset.sysRole = 'sys-control';
-        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span>系統管理</span>`;
+        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span>系統管理</span><span class="menu-sys-chev" aria-hidden="true">${GLOBAL_SVGS.chevronRight}</span>`;
     }
 
     window.syncTextScaleButtonUI();

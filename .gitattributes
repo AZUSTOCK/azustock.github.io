@@ -1,0 +1,54 @@
+# Ensure Windows batch launchers check out and export with CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.sh text eol=lf
+
+# Slim GitHub Release Source code (zip/tar.gz) archives: clean source code only
+# (GitHub Pages deployment via actions/checkout reads the Git tree directly and is unaffected by export-ignore.)
+
+# === Personal content, media, brand assets & domain ===
+/projects/ export-ignore
+/assets/ export-ignore
+/content/ export-ignore
+/CNAME export-ignore
+/.nojekyll export-ignore
+private/ export-ignore
+*_ori.* export-ignore
+*_ori_*.* export-ignore
+*_ori-*.* export-ignore
+*_ori[0-9]*.* export-ignore
+
+# === Redundant generated bundle (rebuilt from src/js/*.js) ===
+/main.js export-ignore
+
+# === Generated SEO & feed outputs (rebuilt by generate_projects.py) ===
+/robots.txt export-ignore
+/sitemap.xml export-ignore
+/feed.xml export-ignore
+
+# === External azu-workflows bridge files (cannot run standalone) ===
+/azu_project_hub.bat export-ignore
+/tools/.azu_versions.json export-ignore
+/tools/.azu_lib_manifest.json export-ignore
+/tools/hub_config.json export-ignore
+/tools/TOOL_SETUP_GUIDE.md export-ignore
+
+# === Local log templates (keep logs/_archive/ for full changelog history) ===
+/logs/_template/ export-ignore
+
+# === Repo meta, CI, tests & internal guides ===
+/.github/ export-ignore
+/.gitignore export-ignore
+/.gitattributes export-ignore
+/tools/tests/ export-ignore
+/guide/debug_testing_guide.md export-ignore
+/guide/github_sync_token_guide.md export-ignore
+
+# === Local caches, reports, backups & interpreter pin ===
+/tools/.azu_python export-ignore
+/tools/tracker/reports/ export-ignore
+/tools/public-site-inventory/ export-ignore
+.azu-backups/ export-ignore
+.backups/ export-ignore
+backups/ export-ignore
+.cache/ export-ignore

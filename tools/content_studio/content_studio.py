@@ -14,7 +14,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools.common.cout import cout
-from tools.common.web_server import LocalToolHandler, build_local_csp, read_site_version as _read_site_version, serve_local_http
+from tools.common.web_server import LocalToolHandler, build_local_csp, read_guide_doc, read_site_version as _read_site_version, serve_local_http
 from tools.content_studio.studio_ops import (
     ASSETS_DIR,
     BACKUP_DIR,
@@ -34,10 +34,25 @@ from tools.content_studio.studio_ops import (
     load_blocks_schema,
     load_item,
     process_media_file,
+    apply_normalize_all_details,
+    delete_item_backup,
+    preview_normalize_all_details,
     restore_item_backup,
     save_item,
     scan_content_tree,
     upload_media_file,
+)
+from tools.content_studio.studio_tools import (
+    apply_search_replace,
+    apply_tag_rename,
+    audit_content_health,
+    list_article_anchors,
+    list_batch_backups,
+    list_tags_catalog,
+    preview_search_replace,
+    preview_tag_rename,
+    restore_batch_backup,
+    search_content,
 )
 
 PREVIEW_FRAME_HTML = PREVIEW_HTML_PATH.read_text(encoding='utf-8')
@@ -69,6 +84,13 @@ def create_handler():
                 return
             if path.startswith('/assets/'):
                 self._serve_static_dir(ASSETS_DIR, unquote(path[len('/assets/'):]), extra_headers=self._common_headers())
+                return
+            if path == '/common/diff_ui.js':
+                diff_file = HERE.parent / 'common' / 'diff_ui.js'
+                if not diff_file.is_file():
+                    self.send_error(404)
+                    return
+                self._send_bytes(200, 'application/javascript; charset=utf-8', diff_file.read_bytes(), extra_headers=self._common_headers())
                 return
 
             if path == '/preview-frame':
@@ -141,11 +163,36 @@ def create_handler():
                 except Exception as exc:
                     self._send_json(400, {'error': str(exc)}, extra_headers=self._common_headers())
                 return
+            if path == '/api/tags':
+                try:
+                    self._send_json(200, list_tags_catalog(), extra_headers=self._common_headers())
+                except Exception as exc:
+                    self._send_json(400, {'error': str(exc)}, extra_headers=self._common_headers())
+                return
+            if path == '/api/anchors':
+                try:
+                    self._send_json(200, list_article_anchors((qs.get('path') or [''])[0]), extra_headers=self._common_headers())
+                except Exception as exc:
+                    self._send_json(400, {'error': str(exc)}, extra_headers=self._common_headers())
+                return
+            if path == '/api/audit':
+                try:
+                    self._send_json(200, audit_content_health(), extra_headers=self._common_headers())
+                except Exception as exc:
+                    self._send_json(400, {'error': str(exc)}, extra_headers=self._common_headers())
+                return
+            if path == '/api/batch-backups':
+                try:
+                    self._send_json(200, {'ok': True, 'items': list_batch_backups()}, extra_headers=self._common_headers())
+                except Exception as exc:
+                    self._send_json(400, {'error': str(exc)}, extra_headers=self._common_headers())
+                return
 
             self._send_json(404, {'error': 'Not Found'}, extra_headers=self._common_headers())
 
         def do_POST(self):
             if not self._is_local_request():
+                self._drain_request_body()
                 self._send_json(403, {'error': 'Forbidden origin'})
                 return
             parsed = urlsplit(self.path)
@@ -200,6 +247,57 @@ def create_handler():
                     self._send_json(200, save_item(body.get('rel_path', ''), body.get('detail') or {}, body.get('md_text')))
                 elif parsed.path == '/api/restore':
                     self._send_json(200, restore_item_backup(body.get('rel_path', ''), body.get('backup_name', '')))
+                elif parsed.path == '/api/delete-backup':
+                    self._send_json(200, delete_item_backup(body.get('rel_path', ''), body.get('backup_name', ''), use_trash=bool(body.get('use_trash', True))))
+                elif parsed.path == '/api/normalize-all/preview':
+                    self._send_json(200, preview_normalize_all_details())
+                elif parsed.path == '/api/normalize-all/apply':
+                    self._send_json(200, apply_normalize_all_details())
+                elif parsed.path == '/api/tags/rename-preview':
+                    self._send_json(200, preview_tag_rename(
+                        body.get('old_tag', ''), body.get('new_tag', ''),
+                        file_filter=str(body.get('file_filter') or ''),
+                        kind=str(body.get('kind') or 'all'),
+                    ))
+                elif parsed.path == '/api/tags/rename-apply':
+                    self._send_json(200, apply_tag_rename(
+                        body.get('old_tag', ''), body.get('new_tag', ''),
+                        file_filter=str(body.get('file_filter') or ''),
+                        kind=str(body.get('kind') or 'all'),
+                        selected_paths=body.get('selected_paths') if isinstance(body.get('selected_paths'), list) else None,
+                    ))
+                elif parsed.path == '/api/search':
+                    self._send_json(200, search_content(
+                        body.get('query', ''),
+                        use_regex=bool(body.get('use_regex', False)),
+                        case_sensitive=bool(body.get('case_sensitive', False)),
+                        exclude_code=bool(body.get('exclude_code', True)),
+                        scope=str(body.get('scope') or 'all'),
+                        project_filter=str(body.get('project_filter') or ''),
+                    ))
+                elif parsed.path == '/api/search/replace-preview':
+                    self._send_json(200, preview_search_replace(
+                        body.get('query', ''), body.get('replacement', ''),
+                        use_regex=bool(body.get('use_regex', False)),
+                        case_sensitive=bool(body.get('case_sensitive', False)),
+                        exclude_code=bool(body.get('exclude_code', True)),
+                        scope=str(body.get('scope') or 'all'),
+                        project_filter=str(body.get('project_filter') or ''),
+                    ))
+                elif parsed.path == '/api/search/replace-apply':
+                    self._send_json(200, apply_search_replace(
+                        body.get('query', ''), body.get('replacement', ''),
+                        use_regex=bool(body.get('use_regex', False)),
+                        case_sensitive=bool(body.get('case_sensitive', False)),
+                        exclude_code=bool(body.get('exclude_code', True)),
+                        scope=str(body.get('scope') or 'all'),
+                        project_filter=str(body.get('project_filter') or ''),
+                        selected_paths=body.get('selected_paths') if isinstance(body.get('selected_paths'), list) else None,
+                    ))
+                elif parsed.path == '/api/batch-restore':
+                    self._send_json(200, restore_batch_backup(
+                        body.get('name', ''), force=bool(body.get('force', False))
+                    ))
                 elif parsed.path == '/api/media/upload':
                     self._send_json(200, upload_media_file(
                         body.get('rel_path', ''), body.get('filename', ''), body.get('data_b64', ''),

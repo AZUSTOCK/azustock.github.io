@@ -15,10 +15,11 @@ if not __package__:
     sys.path.insert(0, str(HERE.parents[1]))
 
 from tools.common.backup_store import BackupStore, MAX_BACKUPS, build_unified_diff
+from tools.common.json_utils import format_json_pretty
 from tools.common.build_cache import atomic_write, file_lock
 from tools.common.web_server import LocalToolHandler, list_guide_docs, read_guide_doc, serve_local_http
 from tools.common.cout import cout
-from tools.common.paths import ROOT_DIR
+from tools.common.paths import BUILD_LOCK_REL, ROOT_DIR
 from tools.config import site_config as sc
 
 ENGINE_LOCK = threading.RLock()
@@ -43,15 +44,17 @@ RE_SLOT_BLOCK = re.compile(
 RE_DANGEROUS_HTML = re.compile(r'<\s*script\b|\bon[a-z]+\s*=|javascript\s*:', re.IGNORECASE)
 
 
-def _format_json(data: dict) -> str:
-    return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
-
-
+_format_json = format_json_pretty
 _build_diff = build_unified_diff
+_RE_CSS_COMMENT_OR_STR = re.compile(r"""/\*[\s\S]*?\*/|"(?:\\.|[^"\\\r\n])*"|'(?:\\.|[^'\\\r\n])*'""")
+
 
 def _check_balanced_braces(css_text: str):
-    if css_text.count('{') != css_text.count('}'):
-        raise ValueError(f"CSS 大括號數量不平衡（{{={css_text.count('{')}, }}={css_text.count('}')}），已取消寫入。")
+    stripped = _RE_CSS_COMMENT_OR_STR.sub('', css_text)
+    opens = stripped.count('{')
+    closes = stripped.count('}')
+    if opens != closes:
+        raise ValueError(f"CSS 大括號數量不平衡（{{={opens}, }}={closes}），已取消寫入。")
 
 
 def _normalize_svg(svg_text: str) -> str:
@@ -314,7 +317,7 @@ class UIStudioEngine:
         self.html_path = self.root / 'index_local.html'
         self.js_path = self.root / 'main.js'
         self.backup_dir = self.root / 'tools' / 'config' / 'backups'
-        self.lock_path = self.root / 'tools' / '.cache' / 'site_build.lock'
+        self.lock_path = self.root / BUILD_LOCK_REL
         self.token = secrets.token_hex(24)
 
     def _read_style(self) -> str:
@@ -496,7 +499,43 @@ class UIStudioEngine:
         else:
             remaining_js_reps = js_reps
         new_html = apply_svg_replacements_to_text(working_html, html_reps, is_js_template=False) if html_reps else working_html
-        new_js = apply_svg_replacements_to_text(working_js, remaining_js_reps, is_js_template=True) if remaining_js_reps else working_js
+
+        from tools.build.bundle_frontend import JS_CONFIG_MODULE, JS_SRC_REL, assemble_js, has_js_modules, list_js_modules
+
+        src_js_updates: dict[Path, str] = {}
+        if has_js_modules(self.root):
+            mod_texts = {mod.name: mod.read_text(encoding='utf-8') for mod in list_js_modules(self.root)}
+            mod_paths = {mod.name: mod for mod in list_js_modules(self.root)}
+            cfg_mod_old = mod_texts[JS_CONFIG_MODULE]
+            cfg_mod_new = cfg_mod_old
+            if cfg_changed and '// BEGIN GENERATED SITE CONFIG' in cfg_mod_new:
+                mod_ver = sc.extract_js_version(cfg_mod_new)
+                cfg_mod_new = sc.replace_region(cfg_mod_new, 'SITE CONFIG', sc.render_js_config(new_cfg, mod_ver), False)
+            if svgs_changed and '// BEGIN GENERATED GLOBAL SVGS' in cfg_mod_new:
+                cfg_mod_new = sc.replace_region(cfg_mod_new, 'GLOBAL SVGS', sc.render_global_svgs(new_svgs), False)
+            if cfg_mod_new != cfg_mod_old:
+                mod_texts[JS_CONFIG_MODULE] = cfg_mod_new
+                src_js_updates[mod_paths[JS_CONFIG_MODULE]] = cfg_mod_new
+            for rep in remaining_js_reps:
+                matched_mod = None
+                for mod_name, m_txt in mod_texts.items():
+                    try:
+                        updated_txt = apply_svg_replacements_to_text(m_txt, [rep], is_js_template=True)
+                    except ValueError:
+                        continue
+                    if updated_txt != m_txt:
+                        mod_texts[mod_name] = updated_txt
+                        src_js_updates[mod_paths[mod_name]] = updated_txt
+                        matched_mod = mod_name
+                        break
+                if matched_mod is None:
+                    raise ValueError(f"在 {JS_SRC_REL.as_posix()}/ 模組中找不到原始 SVG（{rep.get('target', 'unknown')}），可能已被外部修改。")
+            if src_js_updates:
+                new_js = assemble_js(self.root, overrides={p.name: txt for p, txt in src_js_updates.items()})
+            else:
+                new_js = old_js
+        else:
+            new_js = apply_svg_replacements_to_text(working_js, remaining_js_reps, is_js_template=True) if remaining_js_reps else working_js
 
         return {
             'old_cfg_raw': old_cfg_raw, 'new_cfg_raw': new_cfg_raw, 'cfg_changed': cfg_changed,
@@ -504,6 +543,7 @@ class UIStudioEngine:
             'old_css': old_css, 'new_css': new_css, 'css_changed': css_changed,
             'old_html': old_html, 'new_html': new_html, 'html_changed': (new_html != old_html),
             'old_js': old_js, 'new_js': new_js, 'js_changed': (new_js != old_js),
+            'src_js_updates': src_js_updates,
         }
 
     def preview_diff(self, payload: dict) -> dict:
@@ -529,7 +569,15 @@ class UIStudioEngine:
                 },
             }
 
-    def _write_backup(self, cfg_raw: str, css_raw: str, html_raw: str, js_raw: str, svgs_raw: str = '') -> str:
+    def _write_backup(
+        self,
+        cfg_raw: str,
+        css_raw: str,
+        html_raw: str,
+        js_raw: str,
+        svgs_raw: str = '',
+        extra_src_modules: dict[str, str] | None = None,
+    ) -> str:
         src_cfg_p = self.root / 'src' / 'js' / '01_config.js'
         src_cfg_raw = src_cfg_p.read_text(encoding='utf-8') if src_cfg_p.is_file() else ''
         return self._backups.write_snapshot(
@@ -540,18 +588,27 @@ class UIStudioEngine:
             index_local_html=html_raw,
             main_js=js_raw,
             src_js_config=src_cfg_raw,
+            src_js_modules=extra_src_modules,
         )
 
     def save(self, payload: dict) -> dict:
         with ENGINE_LOCK:
             res = self._compute_proposed(payload)
-            if not any((res['cfg_changed'], res['svgs_changed'], res['css_changed'], res['html_changed'], res['js_changed'])):
+            if not any((res['cfg_changed'], res['svgs_changed'], res['css_changed'], res['html_changed'], res['js_changed'], bool(res['src_js_updates']))):
                 return {'saved': False, 'backup': None, 'minified': False, 'minify_note': '', 'state': self.get_state()}
 
             minified = False
             minify_notes = []
+            extra_mods = {
+                mod_path.name: mod_path.read_text(encoding='utf-8')
+                for mod_path in res['src_js_updates']
+                if mod_path.name != '01_config.js' and mod_path.is_file()
+            }
             with file_lock(self.lock_path):
-                backup_name = self._write_backup(res['old_cfg_raw'], res['old_css'], res['old_html'], res['old_js'], res['old_svgs_raw'])
+                backup_name = self._write_backup(
+                    res['old_cfg_raw'], res['old_css'], res['old_html'], res['old_js'], res['old_svgs_raw'],
+                    extra_src_modules=extra_mods or None,
+                )
                 if res['cfg_changed']:
                     atomic_write(self.config_path, res['new_cfg_raw'])
                 if res['svgs_changed']:
@@ -560,6 +617,8 @@ class UIStudioEngine:
                     atomic_write(self.style_path, res['new_css'])
                 if res['html_changed']:
                     atomic_write(self.html_path, res['new_html'])
+                for mod_path, mod_text in res['src_js_updates'].items():
+                    atomic_write(mod_path, mod_text)
                 if res['js_changed']:
                     atomic_write(self.js_path, res['new_js'])
                 if bool(payload.get('minify', True)):
@@ -588,6 +647,7 @@ class UIStudioEngine:
             html_raw = snap.get('index_local_html')
             js_raw = snap.get('main_js')
             src_cfg_raw = snap.get('src_js_config')
+            src_mods_raw = snap.get('src_js_modules') if isinstance(snap.get('src_js_modules'), dict) else {}
             if css_raw:
                 _check_balanced_braces(css_raw)
             svgs_obj = sc.validate_svgs(json.loads(svgs_raw)) if svgs_raw else None
@@ -601,7 +661,15 @@ class UIStudioEngine:
             minified = False
             minify_note = ''
             with file_lock(self.lock_path):
-                backup_name = self._write_backup(old_cfg_raw, old_css, old_html, old_js, old_svgs_raw)
+                cur_extra_mods = {
+                    Path(mname).name: (self.root / 'src' / 'js' / Path(mname).name).read_text(encoding='utf-8')
+                    for mname in src_mods_raw
+                    if Path(mname).name == mname and mname.endswith('.js') and (self.root / 'src' / 'js' / mname).is_file()
+                }
+                backup_name = self._write_backup(
+                    old_cfg_raw, old_css, old_html, old_js, old_svgs_raw,
+                    extra_src_modules=cur_extra_mods or None,
+                )
                 atomic_write(self.config_path, cfg_raw)
                 if svgs_raw:
                     atomic_write(self.svgs_path, svgs_raw)
@@ -611,6 +679,11 @@ class UIStudioEngine:
                     atomic_write(self.html_path, html_raw)
                 if src_cfg_raw and (self.root / 'src' / 'js' / '01_config.js').is_file():
                     atomic_write(self.root / 'src' / 'js' / '01_config.js', src_cfg_raw)
+                for mname, mcontent in src_mods_raw.items():
+                    if isinstance(mname, str) and isinstance(mcontent, str) and Path(mname).name == mname and mname.endswith('.js'):
+                        mp = self.root / 'src' / 'js' / mname
+                        if mp.is_file():
+                            atomic_write(mp, mcontent)
                 if js_raw:
                     atomic_write(self.js_path, js_raw)
                 if not css_raw:

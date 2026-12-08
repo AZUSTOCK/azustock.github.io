@@ -20,10 +20,10 @@ from tools.build.debug_overrides import (
 )
 from tools.common.backup_store import BackupStore, MAX_BACKUPS, build_unified_diff
 from tools.common.build_cache import atomic_write, file_lock
-from tools.common.json_utils import strict_json
+from tools.common.json_utils import format_json_pretty, strict_json
 from tools.common.web_server import LocalToolHandler, serve_local_http
 from tools.common.cout import cout
-from tools.common.paths import ROOT_DIR
+from tools.common.paths import BUILD_LOCK_REL, ROOT_DIR
 from tools.config import site_config as sc
 
 ENGINE_LOCK = threading.RLock()
@@ -38,10 +38,7 @@ def _strict_json(text: str):
     return strict_json(text, object_pairs_hook=sc.unique_object)
 
 
-def _format_config(data: dict) -> str:
-    return json.dumps(data, ensure_ascii=False, indent=2) + '\n'
-
-
+_format_config = format_json_pretty
 _build_diff = build_unified_diff
 
 
@@ -50,7 +47,7 @@ class ConfigEditorEngine:
         self.root = Path(root).expanduser().resolve()
         self.config_path = Path(config_path).expanduser().resolve() if config_path else (self.root / 'tools' / 'config' / 'site_config.json')
         self.backup_dir = self.config_path.parent / 'backups'
-        self.lock_path = self.root / 'tools' / '.cache' / 'site_build.lock'
+        self.lock_path = self.root / BUILD_LOCK_REL
         self.token = secrets.token_hex(24)
 
     def _read_raw(self) -> str:
@@ -106,7 +103,7 @@ class ConfigEditorEngine:
                 'digest': _digest(old_raw),
             }
 
-    def _write_backup(self, raw_text: str) -> str:
+    def _write_backup(self) -> str:
         return self._backups.capture_workspace(
             self.root,
             source='site_config_editor',
@@ -134,7 +131,7 @@ class ConfigEditorEngine:
 
             with file_lock(self.lock_path):
                 if changed:
-                    backup_name = self._write_backup(old_raw)
+                    backup_name = self._write_backup()
                     atomic_write(self.config_path, new_raw)
                 injected_files = []
                 if run_inject:

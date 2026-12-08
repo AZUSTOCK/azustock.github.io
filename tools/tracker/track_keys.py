@@ -10,6 +10,8 @@
 """
 
 import bisect
+from tools.common.markdown_code import mask_fenced_code_chars
+from tools.common.paths import SKIP_SCAN_DIRS
 import json
 import os
 import re
@@ -57,18 +59,50 @@ def extract_single_condition(raw):
     return base or None
 
 
+def extract_condition_dnf(value):
+    """依前端 parseKeyLogic DNF（OR of AND）語意解析 required_key 字串或陣列為 [[base_key, ...], ...]。"""
+    if isinstance(value, str):
+        groups = []
+        for raw_group in value.split('||'):
+            grp = raw_group.strip()
+            if grp.startswith('(') and grp.endswith(')'):
+                grp = grp[1:-1].strip()
+            atoms = []
+            for part in grp.split('&&'):
+                base = extract_single_condition(part.strip())
+                if base and base not in atoms:
+                    atoms.append(base)
+            if atoms:
+                groups.append(atoms)
+        return groups
+    if isinstance(value, list):
+        groups = []
+        for item in value:
+            if isinstance(item, list):
+                atoms = []
+                for leaf in item:
+                    base = extract_single_condition(leaf.strip()) if isinstance(leaf, str) else None
+                    if base and base not in atoms:
+                        atoms.append(base)
+                if atoms:
+                    groups.append(atoms)
+            elif isinstance(item, str):
+                # 與前端 parseKeyLogic 一致：陣列內字串元素視為單一原子條件
+                base = extract_single_condition(item.strip())
+                if base:
+                    groups.append([base])
+        return groups
+    return []
+
+
 def extract_bases(raw_str):
     """依前端字串條件語法解析 OR/AND，保留 Unicode、符號及數字金鑰。"""
     if not isinstance(raw_str, str):
         return []
     found = []
-    for group in raw_str.split('||'):
-        group = group.strip()
-        if group.startswith('(') and group.endswith(')'):
-            group = group[1:-1].strip()
-        for part in group.split('&&'):
-            base = extract_single_condition(part.strip())
-            if base and base not in found:
+    for group in extract_condition_dnf(raw_str):
+        for base in group:
+            if base not in found:
                 found.append(base)
     return found
 
@@ -180,20 +214,7 @@ def mask_markdown_code(text):
             if chars[i] not in '\r\n':
                 chars[i] = ' '
 
-    fence = None
-    fence_re = re.compile(r'^[ \t]*(?:>[ \t]*)*(?:(?:[-+*]|\d+[.)])[ \t]+)?(`{3,}|~{3,})([^\n]*)$')
-    offset = 0
-    for line in text.splitlines(keepends=True):
-        body = line.rstrip('\r\n')
-        match = fence_re.match(body)
-        if fence:
-            hide(offset, offset + len(line))
-            if match and match.group(1)[0] == fence[0] and len(match.group(1)) >= fence[1] and not match.group(2).strip():
-                fence = None
-        elif match:
-            fence = (match.group(1)[0], len(match.group(1)))
-            hide(offset, offset + len(line))
-        offset += len(line)
+    mask_fenced_code_chars(text, chars, allow_list_prefix=True)
 
     masked = ''.join(chars)
     html_code = re.compile(r'<!--[\s\S]*?(?:-->|$)|<(pre|script|style)\b[^>]*>[\s\S]*?(?:</\1\s*>|$)', re.IGNORECASE)
@@ -426,6 +447,428 @@ def collect_keys():
     return results
 
 
+def _tarjan_scc(nodes, adjacency):
+    """回傳有向圖的強連通元件（SCC）清單。"""
+    index = 0
+    indices = {}
+    lowlink = {}
+    stack = []
+    on_stack = set()
+    components = []
+
+    def strongconnect(v):
+        nonlocal index
+        indices[v] = index
+        lowlink[v] = index
+        index += 1
+        stack.append(v)
+        on_stack.add(v)
+        for w in adjacency.get(v, ()):
+            if w not in indices:
+                strongconnect(w)
+                if lowlink[w] < lowlink[v]:
+                    lowlink[v] = lowlink[w]
+            elif w in on_stack:
+                if indices[w] < lowlink[v]:
+                    lowlink[v] = indices[w]
+        if lowlink[v] == indices[v]:
+            comp = []
+            while True:
+                w = stack.pop()
+                on_stack.remove(w)
+                comp.append(w)
+                if w == v:
+                    break
+            components.append(comp)
+
+    for v in sorted(nodes):
+        if v not in indices:
+            strongconnect(v)
+    return components
+
+
+def _classify_item_dir(file_abs, projects_root):
+    """將檔案絕對路徑對應到所屬專案或文章節點（含父專案 ID）。"""
+    path = Path(os.path.abspath(file_abs))
+    try:
+        rel_dir = path.parent.relative_to(projects_root).as_posix()
+    except ValueError:
+        rel_dir = path.parent.name
+    if rel_dir == '.':
+        rel_dir = ''
+    parts = [p for p in rel_dir.split('/') if p]
+    if 'articles' in parts:
+        idx = parts.index('articles')
+        proj_rel = '/'.join(parts[:idx])
+        parent_id = f'project:{proj_rel}' if proj_rel else None
+        art_rel = '/'.join(parts[:idx + 2]) if idx + 1 < len(parts) else rel_dir
+        return f'article:{art_rel}', 'article', art_rel, parent_id
+    if len(parts) >= 2:
+        proj_rel = '/'.join(parts[:2])
+        return f'project:{proj_rel}', 'project', proj_rel, None
+    if len(parts) == 1:
+        return f'project:{parts[0]}', 'project', parts[0], None
+    return 'project:.', 'project', '', None
+
+
+def build_key_graph(projects_dir=None, *, key_results=None):
+    """重用 collect_keys() 建構金鑰相依圖並診斷死鎖、無來源、孤兒與不可達授予點。"""
+    global PROJECTS_DIR
+    root_path = Path(os.path.abspath(projects_dir if projects_dir is not None else PROJECTS_DIR))
+    if key_results is None:
+        prev_dir = PROJECTS_DIR
+        try:
+            PROJECTS_DIR = str(root_path)
+            data_results = collect_keys()
+            errors = list(scan_info.get('errors', []))
+        finally:
+            PROJECTS_DIR = prev_dir
+    else:
+        data_results = key_results
+        errors = list(scan_info.get('errors', []))
+
+    detail_cache = {}
+
+    def read_detail(rel_dir):
+        if rel_dir in detail_cache:
+            return detail_cache[rel_dir]
+        dpath = (root_path / rel_dir / 'detail.json') if rel_dir else (root_path / 'detail.json')
+        parsed = {}
+        if dpath.is_file():
+            try:
+                obj = json.loads(dpath.read_text(encoding='utf-8-sig'))
+                if isinstance(obj, dict):
+                    parsed = obj
+            except (OSError, UnicodeError, ValueError):
+                pass
+        detail_cache[rel_dir] = parsed
+        return parsed
+
+    item_nodes = {}
+    key_meta = {}
+    edges = []
+    seen_edges = set()
+
+    def ensure_item(node_id, kind, rel_dir, parent_id, fallback_edit=''):
+        if node_id not in item_nodes:
+            detail = read_detail(rel_dir)
+            label = str(detail.get('title') or detail.get('id') or (rel_dir.split('/')[-1] if rel_dir else 'projects')).strip()
+            default_detail = f'{rel_dir}/detail.json' if rel_dir else 'detail.json'
+            edit_path = default_detail if (root_path / default_detail).is_file() else fallback_edit
+            req_val = detail.get('required_key') or detail.get('REQUIRED_KEY')
+            dnf = extract_condition_dnf(req_val) if req_val and not isinstance(req_val, bool) else []
+            item_nodes[node_id] = {
+                'id': node_id,
+                'kind': kind,
+                'label': label,
+                'rel_dir': rel_dir,
+                'edit_path': edit_path,
+                'parent_id': parent_id,
+                'dnf': dnf,
+                'grants': set(),
+                'grant_records': [],
+                'req_keys': {k for grp in dnf for k in grp},
+            }
+        elif not item_nodes[node_id]['edit_path'] and fallback_edit:
+            item_nodes[node_id]['edit_path'] = fallback_edit
+        if parent_id and parent_id not in item_nodes:
+            parent_rel = parent_id.split(':', 1)[1]
+            ensure_item(parent_id, 'project', parent_rel, None)
+        return item_nodes[node_id]
+
+    def rel_file(rec):
+        raw_abs = rec.get('raw_abs') or rec.get('file') or ''
+        try:
+            return Path(os.path.abspath(raw_abs)).relative_to(root_path).as_posix()
+        except ValueError:
+            return str(rec.get('file') or '').replace('\\', '/')
+
+    def push_edge(src, dst, kind, *, blocking=False, silent=False, file_rel='', line=1, raw=''):
+        sig = (src, dst, kind, blocking, file_rel, line)
+        if sig in seen_edges:
+            return
+        seen_edges.add(sig)
+        edges.append({
+            'from': src,
+            'to': dst,
+            'kind': kind,
+            'blocking': bool(blocking),
+            'silent': bool(silent),
+            'file': file_rel,
+            'line': int(line or 1),
+            'raw': str(raw or ''),
+        })
+
+    for key_name in sorted(data_results.keys(), key=lambda s: s.casefold()):
+        entry = data_results[key_name]
+        getters = list(entry.get('getters') or ())
+        locks = list(entry.get('locks') or ())
+        key_id = f'key:{key_name}'
+        key_meta[key_name] = {
+            'id': key_id,
+            'key': key_name,
+            'getters': [],
+            'locks': [],
+            'silent_only': bool(getters) and all(bool(g.get('silent')) for g in getters),
+            'granting_items': set(),
+        }
+        for rec in getters:
+            raw_abs = rec.get('raw_abs') or rec.get('file') or ''
+            nid, kind, rel_dir, parent_id = _classify_item_dir(raw_abs, root_path)
+            frel = rel_file(rec)
+            item = ensure_item(nid, kind, rel_dir, parent_id, fallback_edit=frel)
+            item['grants'].add(key_name)
+            g_info = {
+                'key': key_name,
+                'item': nid,
+                'label': item['label'],
+                'file': frel,
+                'line': int(rec.get('line') or 1),
+                'silent': bool(rec.get('silent')),
+                'raw': str(rec.get('raw') or ''),
+            }
+            item['grant_records'].append(g_info)
+            key_meta[key_name]['getters'].append(g_info)
+            key_meta[key_name]['granting_items'].add(nid)
+            push_edge(nid, key_id, 'grants', blocking=True, silent=bool(rec.get('silent')),
+                      file_rel=frel, line=g_info['line'], raw=g_info['raw'])
+
+        for rec in locks:
+            raw_abs = rec.get('raw_abs') or rec.get('file') or ''
+            nid, kind, rel_dir, parent_id = _classify_item_dir(raw_abs, root_path)
+            frel = rel_file(rec)
+            item = ensure_item(nid, kind, rel_dir, parent_id, fallback_edit=frel)
+            raw_str = str(rec.get('raw') or '')
+            is_blocking = raw_str.startswith('[JSON required_key]')
+            if is_blocking and key_name not in item['req_keys']:
+                item['req_keys'].add(key_name)
+                if not item['dnf']:
+                    item['dnf'].append([key_name])
+            l_info = {
+                'key': key_name,
+                'item': nid,
+                'label': item['label'],
+                'file': frel,
+                'line': int(rec.get('line') or 1),
+                'blocking': is_blocking,
+                'raw': raw_str,
+            }
+            key_meta[key_name]['locks'].append(l_info)
+            push_edge(nid, key_id, 'requires', blocking=is_blocking,
+                      file_rel=frel, line=l_info['line'], raw=raw_str)
+
+    # 若父專案有上鎖，建立文章繼承邊
+    for nid, item in list(item_nodes.items()):
+        pid = item.get('parent_id')
+        if pid and pid in item_nodes and item_nodes[pid]['dnf']:
+            push_edge(nid, pid, 'inherits', blocking=True, file_rel=item['edit_path'], line=1, raw='繼承父專案上鎖條件')
+
+    # 不動點可達性分析（完整支援 DNF OR/AND 與父專案鎖繼承）
+    unlocked_keys = set()
+    reachable_items = set()
+    changed = True
+    while changed:
+        changed = False
+        for nid, item in item_nodes.items():
+            if nid in reachable_items:
+                continue
+            pid = item.get('parent_id')
+            if pid and pid in item_nodes and pid not in reachable_items:
+                continue
+            dnf = item['dnf']
+            if not dnf or any(all(k in unlocked_keys for k in grp) for grp in dnf):
+                reachable_items.add(nid)
+                for granted in item['grants']:
+                    if granted not in unlocked_keys:
+                        unlocked_keys.add(granted)
+                changed = True
+
+    # 1. 無來源鑰匙（有上鎖但無任何發放點）
+    missing_sources = [
+        {'key': k, 'locks': meta['locks']}
+        for k, meta in key_meta.items()
+        if meta['locks'] and not meta['getters']
+    ]
+
+    # 2. 孤兒鑰匙（有發放但無任何上鎖點）
+    orphan_keys = [
+        {'key': k, 'getters': meta['getters'], 'silent_only': meta['silent_only']}
+        for k, meta in key_meta.items()
+        if meta['getters'] and not meta['locks']
+    ]
+
+    # 3. 靜默專用鑰匙（提示：全部發放點皆為 SILENT）
+    silent_only_keys = [
+        {'key': k, 'getters': meta['getters']}
+        for k, meta in key_meta.items()
+        if meta['silent_only']
+    ]
+
+    # 4. 不可達授予點（所在項目無法在初始狀態逐步解開）
+    unreachable_grants = []
+    for nid, item in sorted(item_nodes.items()):
+        if nid in reachable_items or not item['grant_records']:
+            continue
+        blocked = sorted(k for k in item['req_keys'] if k not in unlocked_keys)
+        pid = item.get('parent_id')
+        if pid and pid in item_nodes and pid not in reachable_items:
+            p_blocked = [k for k in item_nodes[pid]['req_keys'] if k not in unlocked_keys]
+            for pk in p_blocked:
+                tag = f'{pk}（父專案）'
+                if tag not in blocked:
+                    blocked.append(tag)
+        for g in item['grant_records']:
+            unreachable_grants.append({**g, 'blocked_by': blocked})
+
+    # 5. 循環依賴（死鎖）：僅針對未達節點建阻塞依賴圖並以 Tarjan SCC 偵測
+    adj = {}
+    unreached_nodes = set()
+    for nid, item in item_nodes.items():
+        if nid in reachable_items:
+            continue
+        unreached_nodes.add(nid)
+        deps = set()
+        for k in item['req_keys']:
+            if k not in unlocked_keys and k in key_meta:
+                kid = f'key:{k}'
+                deps.add(kid)
+                unreached_nodes.add(kid)
+        pid = item.get('parent_id')
+        if pid and pid in item_nodes and pid not in reachable_items:
+            deps.add(pid)
+            unreached_nodes.add(pid)
+        adj[nid] = sorted(deps)
+    for k, meta in key_meta.items():
+        if k in unlocked_keys:
+            continue
+        kid = f'key:{k}'
+        g_items = [gid for gid in sorted(meta['granting_items']) if gid not in reachable_items]
+        if g_items:
+            unreached_nodes.add(kid)
+            adj[kid] = g_items
+
+    cycles = []
+    deadlock_keys = set()
+    deadlock_items = set()
+    for comp in _tarjan_scc(unreached_nodes, adj):
+        has_cycle = len(comp) > 1 or (len(comp) == 1 and comp[0] in adj.get(comp[0], ()))
+        if not has_cycle:
+            continue
+        c_keys = sorted(n.split(':', 1)[1] for n in comp if n.startswith('key:'))
+        c_items = sorted(n for n in comp if not n.startswith('key:'))
+        if not c_keys:
+            continue
+        deadlock_keys.update(c_keys)
+        deadlock_items.update(c_items)
+        cycles.append({
+            'keys': c_keys,
+            'items': [
+                {'id': cid, 'label': item_nodes[cid]['label'], 'edit_path': item_nodes[cid]['edit_path']}
+                for cid in c_items if cid in item_nodes
+            ],
+            'nodes': sorted(comp),
+        })
+
+    out_nodes = []
+    for k, meta in sorted(key_meta.items(), key=lambda p: p[0].casefold()):
+        if k in deadlock_keys:
+            status = 'deadlock'
+        elif not meta['getters'] and meta['locks']:
+            status = 'missing'
+        elif meta['getters'] and k not in unlocked_keys:
+            status = 'unreachable'
+        elif meta['getters'] and not meta['locks']:
+            status = 'orphan'
+        else:
+            status = 'ok'
+        first_loc = (meta['getters'] or meta['locks'] or [{}])[0]
+        out_nodes.append({
+            'id': meta['id'],
+            'kind': 'key',
+            'label': k,
+            'status': status,
+            'reachable': k in unlocked_keys,
+            'silent_only': meta['silent_only'],
+            'getters': len(meta['getters']),
+            'locks': len(meta['locks']),
+            'edit_path': first_loc.get('file', ''),
+            'edit_line': first_loc.get('line', 1),
+        })
+    for nid, item in sorted(item_nodes.items()):
+        out_nodes.append({
+            'id': nid,
+            'kind': item['kind'],
+            'label': item['label'],
+            'rel_dir': item['rel_dir'],
+            'edit_path': item['edit_path'],
+            'edit_line': 1,
+            'reachable': nid in reachable_items,
+            'status': 'deadlock' if nid in deadlock_items else ('ok' if nid in reachable_items else 'unreachable'),
+            'parent_id': item['parent_id'],
+            'grants': sorted(item['grants']),
+            'requires': sorted(item['req_keys']),
+        })
+
+    return {
+        'root': str(root_path),
+        'summary': {
+            'total_keys': len(key_meta),
+            'total_items': len(item_nodes),
+            'total_edges': len(edges),
+            'cycles': len(cycles),
+            'missing_sources': len(missing_sources),
+            'orphan_keys': len(orphan_keys),
+            'unreachable_grants': len(unreachable_grants),
+            'silent_only_keys': len(silent_only_keys),
+        },
+        'nodes': out_nodes,
+        'edges': edges,
+        'diagnostics': {
+            'cycles': cycles,
+            'missing_sources': missing_sources,
+            'orphan_keys': orphan_keys,
+            'unreachable_grants': unreachable_grants,
+            'silent_only_keys': silent_only_keys,
+        },
+        'errors': errors,
+    }
+
+
+def print_key_graph(graph, *, as_json=False):
+    if as_json:
+        print(json.dumps(graph, ensure_ascii=False, indent=2))
+        return
+    s = graph['summary']
+    print(styled('=== 金鑰相依圖診斷摘要 ===', 'bold'))
+    print(f"金鑰總數：{s['total_keys']} · 項目數：{s['total_items']} · 關聯邊：{s['total_edges']}")
+    print(
+        f"循環死鎖：{s['cycles']} · 無來源金鑰：{s['missing_sources']} · "
+        f"孤兒金鑰：{s['orphan_keys']} · 不可達授予點：{s['unreachable_grants']} · "
+        f"靜默專用：{s['silent_only_keys']}"
+    )
+    diag = graph['diagnostics']
+    if diag['cycles']:
+        print(styled('\n[循環依賴 / 死鎖]', 'red'))
+        for idx, cyc in enumerate(diag['cycles'], 1):
+            items_txt = '、'.join(it['label'] for it in cyc['items'])
+            print(f"  {idx}. 金鑰 {', '.join(cyc['keys'])} ↔ 項目 {items_txt}")
+    if diag['missing_sources']:
+        print(styled('\n[無來源金鑰]', 'red'))
+        for item in diag['missing_sources']:
+            locs = ', '.join(f"{l['file']}:{l['line']}" for l in item['locks'][:3])
+            print(f"  - {item['key']}（{len(item['locks'])} 處上鎖：{locs}）")
+    if diag['unreachable_grants']:
+        print(styled('\n[不可達授予點]', 'yellow'))
+        for g in diag['unreachable_grants']:
+            why = ', '.join(g['blocked_by']) if g['blocked_by'] else '前置項目受阻'
+            print(f"  - {g['key']} @ {g['file']}:{g['line']}（受阻於：{why}）")
+    if diag['orphan_keys']:
+        print(styled('\n[孤兒金鑰（尚無上鎖點）]', 'cyan'))
+        for item in diag['orphan_keys']:
+            tag = ' [SILENT]' if item['silent_only'] else ''
+            print(f"  - {item['key']}{tag}（{len(item['getters'])} 處發放）")
+
+
 def search_records(query='', file_filter='', kind='all', exact=False, silent_filter='all'):
     """金鑰名稱符合時顯示全部位置；否則僅顯示位置／語法／內文符合的紀錄。"""
     return filter_grouped_records(
@@ -566,22 +1009,28 @@ def plan_key_rename(old_key, new_key, file_filter=''):
         raise FileNotFoundError('找不到專案目錄：' + str(root.resolve()))
     pattern = re.compile(r'(?<![A-Za-z0-9_])' + re.escape(old_key) + r'(?![A-Za-z0-9_])')
     plans = []
-    for path in sorted(root.rglob('*')):
-        if not path.is_file() or path.is_symlink() or not (path.suffix.lower() == '.md' or path.name == 'detail.json'):
-            continue
-        if file_filter and file_filter.casefold() not in str(path).casefold():
-            continue
-        original = path.read_bytes()
-        text = original.decode('utf-8-sig')
-        modified, count = pattern.subn(lambda match: new_key, text)
-        if not count:
-            continue
-        if path.name == 'detail.json':
-            json.loads(modified)
-        change = dict(line=text.count('\n', 0, pattern.search(text).start()) + 1,
-                      column=1, before=old_key, after=f'{new_key}（{count} 處）')
-        item = dict(path=path, before=original, title=path.name, target_id='', kind='text')
-        plans.append(make_plan(item, modified, change))
+    skip_dirs = SKIP_SCAN_DIRS
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_dirs and not d.startswith('.'))
+        for fname in sorted(filenames):
+            if not (fname.lower().endswith('.md') or fname == 'detail.json'):
+                continue
+            path = Path(dirpath) / fname
+            if path.is_symlink():
+                continue
+            if file_filter and file_filter.casefold() not in str(path).casefold():
+                continue
+            original = path.read_bytes()
+            text = original.decode('utf-8-sig')
+            modified, count = pattern.subn(lambda match: new_key, text)
+            if not count:
+                continue
+            if fname == 'detail.json':
+                json.loads(modified)
+            change = dict(line=text.count('\n', 0, pattern.search(text).start()) + 1,
+                          column=1, before=old_key, after=f'{new_key}（{count} 處）')
+            item = dict(path=path, before=original, title=path.name, target_id='', kind='text')
+            plans.append(make_plan(item, modified, change))
     return plans
 
 
@@ -610,6 +1059,8 @@ class KeysTracker(TrackerApp):
     def add_arguments(self, parser):
         parser.add_argument('--silent', choices=['all','on','off'], default='all')
         parser.add_argument('--rename', nargs=2, metavar=('OLD_KEY','NEW_KEY'), help='全文替換獨立名稱，包含內文與範例')
+        parser.add_argument('--graph', action='store_true', help='輸出金鑰相依圖與死鎖／無來源／孤兒診斷摘要')
+        parser.add_argument('--json', action='store_true', help='搭配 --graph 以 JSON 格式輸出')
 
     def validate(self, args, parser):
         if args.silent != 'all' and args.kind == 'locks':
@@ -639,6 +1090,9 @@ class KeysTracker(TrackerApp):
         print_query(args.query or '', args.file, args.kind, args.exact, args.list, args.silent)
 
     def mutate_cli(self, args):
+        if args.graph:
+            print_key_graph(build_key_graph(PROJECTS_DIR), as_json=args.json)
+            return 0
         if args.rename:
             return self.apply(plan_key_rename(*args.rename, file_filter='' if args.file=='*' else args.file), args.yes, not args.no_html)
 

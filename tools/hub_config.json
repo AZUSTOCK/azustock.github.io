@@ -2,11 +2,26 @@
   "schema_version": 1,
   "brand": "AZUSTOCK SITE HUB",
   "title": "Azustock 主站工具中心",
-  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 6 支本機工具、建置測試指令與技術指南。",
+  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。",
   "tools": [
     {
-      "id": "ui_studio",
+      "id": "content_studio",
       "num": "1",
+      "name": "Content Studio",
+      "tag": "Content",
+      "mode": "subprocess",
+      "module": "tools.content_studio.content_studio",
+      "base_args": [],
+      "port": 8785,
+      "desc": "視覺化撰寫與裁切作品集 Markdown 與區塊內容。",
+      "paths": [
+        "tools/content_studio"
+      ],
+      "category": "project"
+    },
+    {
+      "id": "ui_studio",
+      "num": "2",
       "name": "UI Live Studio",
       "tag": "UI",
       "mode": "subprocess",
@@ -16,22 +31,8 @@
       "desc": "即時編輯多主題配色 Token、SVG 圖示與前端版面預覽。",
       "paths": [
         "tools/ui_studio"
-      ]
-    },
-    {
-      "id": "config_editor",
-      "num": "2",
-      "name": "Site Config Editor",
-      "tag": "Config",
-      "mode": "subprocess",
-      "module": "tools.config.site_config_editor",
-      "base_args": [],
-      "port": 8782,
-      "desc": "編輯 site_config.json 全站設定與除錯覆寫。",
-      "paths": [
-        "tools/config/site_config_editor.py",
-        "tools/config/site_config_editor.html"
-      ]
+      ],
+      "category": "project"
     },
     {
       "id": "tracker",
@@ -47,57 +48,45 @@
       "desc": "管理作品標籤、鍵值、隱藏／置頂與敏感內容規則。",
       "paths": [
         "tools/tracker"
-      ]
-    },
-    {
-      "id": "check_exif",
-      "num": "4",
-      "name": "EXIF Inspector",
-      "tag": "Media",
-      "mode": "subprocess",
-      "module": "tools.check_exif.check_exif",
-      "base_args": [
-        "--web"
       ],
-      "port": 8784,
-      "desc": "掃描圖片 EXIF 資訊與批次清理隱私中繼資料。",
-      "paths": [
-        "tools/check_exif"
-      ]
+      "category": "project"
     },
     {
-      "id": "content_studio",
-      "num": "5",
-      "name": "Content Studio",
-      "tag": "Content",
+      "id": "config_editor",
+      "num": "4",
+      "name": "Site Config Editor",
+      "tag": "Config",
       "mode": "subprocess",
-      "module": "tools.content_studio.content_studio",
+      "module": "tools.config.site_config_editor",
       "base_args": [],
-      "port": 8785,
-      "desc": "視覺化撰寫與裁切作品集 Markdown 與區塊內容。",
+      "port": 8782,
+      "desc": "編輯 site_config.json 全站設定與除錯覆寫。",
       "paths": [
-        "tools/content_studio"
-      ]
+        "tools/config/site_config_editor.py",
+        "tools/config/site_config_editor.html"
+      ],
+      "category": "project"
     },
     {
-      "id": "text_inspector",
-      "num": "6",
-      "name": "Text & Encoding Inspector",
-      "tag": "Lint",
+      "id": "site_preview",
+      "num": "5",
+      "name": "整站本機預覽 (Site Preview)",
+      "tag": "Preview",
+      "category": "project",
       "mode": "subprocess",
-      "module": "tools.text_inspector",
+      "module": "tools.site_preview",
       "base_args": [],
       "port": 8786,
-      "desc": "掃描主站 Markdown／JSON／程式碼的 NUL 位元組、UTF-16 混碼、亂碼與 BOM，支援備份後安全修復（橋接 azu-workflows）。",
+      "desc": "啟動本機靜態伺服器即時預覽完整主站（無快取、支援 404.html 頁面測試）。",
       "paths": [
-        "tools/text_inspector.py"
+        "tools/site_preview.py"
       ]
     }
   ],
   "tasks": [
     {
       "id": "site_config",
-      "num": "7",
+      "num": "6",
       "name": "同步設定與圖示注入 (site_config)",
       "cmd": [
         "-u",
@@ -108,7 +97,7 @@
     },
     {
       "id": "build",
-      "num": "8",
+      "num": "7",
       "name": "建置靜態網站 (generate_projects.py)",
       "cmd": [
         "generate_projects.py"
@@ -142,7 +131,7 @@
     },
     {
       "id": "test",
-      "num": "9",
+      "num": "8",
       "name": "執行主站單元測試",
       "cmd": [
         "-m",
@@ -152,17 +141,17 @@
       "option_select": {
         "param": "output_mode",
         "env": "AZU_TEST_OUTPUT",
-        "default": "azucout",
+        "default": "table",
         "label": "輸出",
         "title": "選擇測試輸出引擎",
         "options": [
           {
-            "value": "azucout",
-            "label": "azucout"
-          },
-          {
             "value": "table",
             "label": "內建表格"
+          },
+          {
+            "value": "azucout",
+            "label": "azucout"
           },
           {
             "value": "unittest",
@@ -173,13 +162,73 @@
     },
     {
       "id": "prepare",
-      "num": "10",
+      "num": "9",
       "name": "公開站點打包驗證 (prepare_public_site)",
       "cmd": [
         "-m",
         "tools.deployment.prepare_public_site"
       ],
       "desc": "產出 .gh-pages-temp 並驗證公開清單與資源完整性。"
+    },
+    {
+      "id": "svg_audit",
+      "num": "10",
+      "name": "SVG 圖示稽核 (svg_auditor)",
+      "cmd": [
+        "{azu_workflows}/tools/svg_auditor.py",
+        "."
+      ],
+      "desc": "檢查 tools/config/svgs.json 未使用鍵值、斷裂引用與殘留 inline <svg>。"
+    },
+    {
+      "id": "link_check",
+      "num": "11",
+      "name": "外部連結檢查 (link_checker)",
+      "cmd": [
+        "{azu_workflows}/tools/link_checker.py",
+        "."
+      ],
+      "desc": "掃描文章、日誌與文件外部 HTTP(S) 連結（支援乾跑清單與實際連線驗證）。",
+      "option_select": {
+        "param": "link_mode",
+        "env": "AZU_LINK_CHECK_MODE",
+        "default": "dry_run",
+        "label": "模式",
+        "title": "選擇連結檢查模式",
+        "options": [
+          {
+            "value": "dry_run",
+            "label": "乾跑清單"
+          },
+          {
+            "value": "live",
+            "label": "實際連線檢查"
+          }
+        ]
+      }
+    },
+    {
+      "id": "site_health",
+      "num": "12",
+      "name": "站點健康與體積檢查 (site_health_check)",
+      "cmd": [
+        "{azu_workflows}/scripts/site_health_check.py",
+        "--publish-dir",
+        ".gh-pages-temp",
+        "--site-health",
+        "--check-webp"
+      ],
+      "desc": "檢查 .gh-pages-temp 核心站點檔案、體積與 WebP 大小門檻。"
+    },
+    {
+      "id": "pre_release",
+      "num": "13",
+      "name": "發版前一站式總檢 (Pre-Release Check)",
+      "cmd": [
+        "-m",
+        "tools.deployment.pre_release_check"
+      ],
+      "desc": "依序執行設定同步、靜態建置、單元測試、公開打包驗證與站點健康檢查。"
     }
   ],
   "guides": [
@@ -228,5 +277,54 @@
       "title": "Ui Studio Guide",
       "summary": "guide/ui_studio_guide.md"
     }
+  ],
+  "i18n": {
+    "en": {
+      "Azustock 主站工具中心": "Azustock Site Tools Hub",
+      "即時編輯多主題配色 Token、SVG 圖示與前端版面預覽。": "Live-edit multi-theme color tokens, SVG icons, and frontend layout previews.",
+      "編輯 site_config.json 全站設定與除錯覆寫。": "Edit site_config.json global settings and debug overrides.",
+      "管理作品標籤、鍵值、隱藏／置頂與敏感內容規則。": "Manage project tags, keys, hidden/pinned items, and sensitive content rules.",
+      "視覺化撰寫與裁切作品集 Markdown 與區塊內容。": "Visually author and organize portfolio Markdown articles and content blocks.",
+      "同步設定與圖示注入 (site_config)": "Sync Config & SVG Injection (site_config)",
+      "驗證 site_config.json / svgs.json 並同步注入前端。": "Validate site_config.json / svgs.json and inject them into frontend assets.",
+      "建置靜態網站 (generate_projects.py)": "Build Static Site (generate_projects.py)",
+      "打包前端 JS、同步專案資料與版本快照。": "Bundle frontend JS, sync project data, and update version snapshots.",
+      "執行主站單元測試": "Run Site Unit Tests",
+      "執行 tools/tests/ 全部自動化驗證測試。": "Run all automated verification tests under tools/tests/.",
+      "公開站點打包驗證 (prepare_public_site)": "Stage & Verify Public Site (prepare_public_site)",
+      "產出 .gh-pages-temp 並驗證公開清單與資源完整性。": "Build .gh-pages-temp and verify public inventory & asset integrity.",
+      "建置模式": "Build Mode",
+      "選擇建置作業模式": "Select build mode",
+      "智慧跳過": "Smart Skip",
+      "快速建置": "Fast Build",
+      "強制複寫": "Force Rebuild",
+      "略過 GitHub": "Skip GitHub",
+      "輸出": "Output",
+      "選擇測試輸出引擎": "Select test output format",
+      "內建表格": "Built-in Table",
+      "原生 unittest": "Native unittest",
+      "SVG 圖示稽核 (svg_auditor)": "Audit SVG Icons (svg_auditor)",
+      "檢查 tools/config/svgs.json 未使用鍵值、斷裂引用與殘留 inline <svg>。": "Check tools/config/svgs.json for unused keys, broken references, and lingering inline <svg>.",
+      "外部連結檢查 (link_checker)": "Check External Links (link_checker)",
+      "掃描文章、日誌與文件外部 HTTP(S) 連結（支援乾跑清單與實際連線驗證）。": "Scan articles, changelogs, and docs for external HTTP(S) links (dry-run list or live HTTP check).",
+      "模式": "Mode",
+      "選擇連結檢查模式": "Select link check mode",
+      "乾跑清單": "Dry Run (List Only)",
+      "實際連線檢查": "Live HTTP Check",
+      "站點健康與體積檢查 (site_health_check)": "Site Health & Size Check (site_health_check)",
+      "檢查 .gh-pages-temp 核心站點檔案、體積與 WebP 大小門檻。": "Verify .gh-pages-temp core site files, bundle sizes, and WebP size thresholds.",
+      "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。": "Powered by azu-workflows Project Hub — manages 5 site-local tools (with shared tools), build/test commands, and technical guides.",
+      "整站本機預覽 (Site Preview)": "Site Live Preview",
+      "啟動本機靜態伺服器即時預覽完整主站（無快取、支援 404.html 頁面測試）。": "Run a local no-cache static server to preview the full built site (including 404.html).",
+      "發版前一站式總檢 (Pre-Release Check)": "One-Click Pre-Release Check",
+      "依序執行設定同步、靜態建置、單元測試、公開打包驗證與站點健康檢查。": "Run site_config, static build, unit tests, prepare_public_site, and site_health_check in one pass."
+    }
+  },
+  "category_order": [
+    "project",
+    "release",
+    "guard",
+    "media",
+    "dev"
   ]
 }

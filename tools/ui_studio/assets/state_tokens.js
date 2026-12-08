@@ -25,8 +25,6 @@ const state = {
 
 const iframe = document.getElementById('preview-iframe');
 const previewWrap = document.getElementById('preview-wrap');
-const toastEl = document.getElementById('toast');
-let toastTimer = null;
 
 // Restore saved azusvg URL
 const azusvgUrlInput = document.getElementById('azusvg-url');
@@ -39,23 +37,17 @@ azusvgUrlInput.addEventListener('change', () => {
 });
 
 function showToast(msg, isErr = false) {
-  toastEl.textContent = msg;
-  toastEl.className = 'toast show' + (isErr ? ' err' : '');
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3400);
+  if (typeof window.azuToast === 'function') { window.azuToast(msg, isErr, 3400); return; }
+  const el = document.getElementById('toast'); if (!el) return;
+  el.textContent = msg;
+  el.className = 'toast show' + (isErr ? ' err' : '');
+  clearTimeout(showToast._t);
+  showToast._t = setTimeout(() => el.classList.remove('show'), 3400);
 }
 
-async function api(path, method = 'GET', body = null) {
-  const opts = { method, headers: {} };
-  if (body !== null) {
-    opts.headers['Content-Type'] = 'application/json';
-    opts.headers['X-Studio-Token'] = state.token;
-    opts.body = JSON.stringify(body);
-  }
-  const res = await fetch(path, opts);
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
-  return data;
+function api(path, method = 'GET', body = null) {
+  if (body === null) return window.azuFetchJson(path, { method });
+  return window.azuPostJson(path, body, { method, tokenHeader: 'X-Studio-Token', token: state.token });
 }
 
 function isDirty() {

@@ -11,24 +11,22 @@ const renderer = new marked.Renderer();
 // ✨ 輔助函數：渲染影音標籤 (Video / Audio)
 // ==========================================
 function renderMediaTag(cleanMediaUrl, ext, isVideo, posterUrl, altText, imgTitle, ar = '') {
-    const displayTitle = altText || imgTitle || (isVideo ? '影片播放' : '音樂播放');
+    const esc = window.escapeHtml;
+    const displayTitle = esc(altText || imgTitle || (isVideo ? '影片播放' : '音樂播放'));
     const iconSvg = isVideo ? GLOBAL_SVGS.videoIcon : GLOBAL_SVGS.audioIcon;
-    const posterAttr = (isVideo && posterUrl) ? ` poster="${posterUrl}"` : '';
-    // 🔥 如果有算好的比例就用，沒有的話影片預設回退到 16/9
-    const aspectStyle = ar ? ` style="aspect-ratio: ${ar}; width: 100%;"` : (isVideo ? ` style="aspect-ratio: 16/9; width: 100%;"` : '');
-    
-    // 🔥 注入 aspectStyle 到 video 標籤裡
-    const mediaTag = isVideo 
-        ? `<video preload="metadata" controls playsinline${posterAttr} class="md-video"${aspectStyle}><source src="${cleanMediaUrl}" type="video/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援影片標籤。</video>`
-        : `<audio preload="metadata" controls class="md-audio"><source src="${cleanMediaUrl}" type="audio/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援音樂標籤。</audio>`;
+    const styleBody = ar ? `aspect-ratio: ${ar}; width: 100%;` : (isVideo ? 'aspect-ratio: 16/9; width: 100%;' : '');
+    const mediaTag = window.buildMediaElementHtml({
+        src: cleanMediaUrl,
+        ext,
+        isVideo,
+        poster: (isVideo && posterUrl) ? posterUrl : '',
+        aspectStyle: styleBody,
+    });
 
-    // ✨ 影音專屬：重載腳本 (加上時間戳防快取)
-    const reloadScript = `event.stopPropagation(); const media = this.closest('.media-container-wrapper').querySelector('.md-video, .md-audio'); const source = media.querySelector('source'); source.src = window.withRetryParam(source.src); media.load();`;
-
-    // ✨ 注入重新整理按鈕，並在有全螢幕按鈕時加入分隔線
+    // ✨ 注入重新整理按鈕（破圖時自動委派 retryMedia），並在有全螢幕按鈕時加入分隔線
     const actionBtns = `
         <div style="display: flex; gap: 0.5rem; align-items: center;">
-            <button class="mermaid-btn" data-tooltip="重新整理" onclick="${reloadScript}">${GLOBAL_SVGS.mermaidReload}</button>
+            <button class="mermaid-btn" data-tooltip="重新整理" onclick="event.stopPropagation(); window.reloadMediaContainer(this);">${GLOBAL_SVGS.mermaidReload}</button>
             ${isVideo ? `
             <div style="width: 1px; height: 16px; background: var(--card-border); margin: 0 2px; align-self: center;"></div>
             <button class="mermaid-btn" data-tooltip="全螢幕檢視" onclick="window.toggleWebFullscreen(this.closest('.media-container-wrapper').querySelector('video'))">${GLOBAL_SVGS.mermaidFull}</button>
@@ -116,7 +114,10 @@ renderer.image = function(token_or_href, title, text) {
     const sizeAttr = (w && h) ? `width="${w}" height="${h}" style="aspect-ratio: ${w}/${h};" ` : '';
 
     // 🔥 替換 imgTag，注入真實尺寸
-    const imgTag = `<img src="${srcUrl}" data-full="${fullUrl}" alt="${altText || ''}" class="is-loading" ${sizeAttr}loading="lazy" onload="this.classList.remove('is-loading')" onerror="window.handleImageError(this)">`;
+    const escImg = window.escapeHtml;
+    const safeSrcUrl = window.isSafeHref(srcUrl) ? escImg(srcUrl) : '';
+    const safeFullUrl = window.isSafeHref(fullUrl) ? escImg(fullUrl) : safeSrcUrl;
+    const imgTag = `<img src="${safeSrcUrl}" data-full="${safeFullUrl}" alt="${escImg(altText || '')}" class="is-loading" ${sizeAttr}loading="lazy" onload="this.classList.remove('is-loading')" onerror="window.handleImageError(this)">`;
     const zoomBtnHtml = `<button class="zoom-btn" data-tooltip="放大檢視" onclick="window.openLightbox(this, event)">${GLOBAL_SVGS.zoomIcon}</button>`;
     const floatingZoomBtnHtml = `<button class="zoom-btn floating" data-tooltip="放大檢視" onclick="window.openLightbox(this, event)">${GLOBAL_SVGS.zoomIcon}</button>`;
 
@@ -202,15 +203,18 @@ renderer.code = function(token_or_code, language, isEscaped) {
         fileName = titleMatch[1].trim();
     }
     
-    const cleanLang = fullLang ? fullLang.split('[')[0].trim() : 'text'; // 容錯處理，預設為 text
-    const escapedText = rawText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const cleanLang = (fullLang ? fullLang.split('[')[0].trim() : '') || 'text'; // 容錯處理，預設為 text
+    const safeLang = window.escapeHtml(cleanLang);
+    const safeFileName = fileName ? window.escapeHtml(fileName) : '';
+    const codeClassLang = window.escapeHtml(cleanLang.replace(/[^a-zA-Z0-9_+-]/g, '') || 'text');
+    const escapedText = window.escapeHtml(rawText);
 
     const copyIcon = GLOBAL_SVGS.copy;
 
     // ✨ 核心修復：將語言與檔案名稱合併，中間加個分隔線，徹底解決重疊！
-    const labelContent = fileName 
-        ? `${cleanLang} <span style="opacity: 0.3; margin: 0 6px;">|</span> <span style="text-transform: none; color: var(--accent-2);">${fileName}</span>` 
-        : cleanLang;
+    const labelContent = safeFileName 
+        ? `${safeLang} <span style="opacity: 0.3; margin: 0 6px;">|</span> <span style="text-transform: none; color: var(--accent-2);">${safeFileName}</span>` 
+        : safeLang;
 
     return `
     <div class="code-block-wrapper" style="position: relative;">
@@ -219,7 +223,7 @@ renderer.code = function(token_or_code, language, isEscaped) {
         <button class="code-copy-btn" onclick="window.copyCodeBlock(this)">
             ${copyIcon} <span class="copy-text">Copy</span>
         </button>
-        <pre><code class="language-${cleanLang}">${escapedText}</code></pre>
+        <pre><code class="language-${codeClassLang}">${escapedText}</code></pre>
     </div>`;
 };
 
@@ -274,39 +278,41 @@ renderer.link = function(token_or_href, title, text) {
         }
     }
 
+    const esc = window.escapeHtml;
+    const titleAttr = linkTitle ? ` title="${esc(linkTitle)}"` : '';
+    if (!href || !window.isSafeHref(href)) {
+        return `<a${titleAttr} style="font-weight: 600;">${linkText}</a>`;
+    }
+    const escHref = esc(href);
+
     // ✨ 魔法 1：支援多重樣式按鈕！只要 title 是以 btn 開頭，就直接把它當作 class 塞入
     if (linkTitle && linkTitle.toLowerCase().startsWith('btn')) {
-        const btnClasses = linkTitle.toLowerCase(); // 例如 "btn btn-fill" 或 "btn btn-danger"
-        return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="${btnClasses}" style="margin: 0.5rem 0.5rem 0.5rem 0; text-decoration: none; display: inline-flex;">${linkText}</a>`;
+        const btnClasses = esc(linkTitle.toLowerCase().replace(/[^a-z0-9_\s-]/g, '').trim() || 'btn');
+        return `<a href="${escHref}" target="_blank" rel="noopener noreferrer" class="${btnClasses}" style="margin: 0.5rem 0.5rem 0.5rem 0; text-decoration: none; display: inline-flex;">${linkText}</a>`;
     }
-
-    const titleAttr = linkTitle ? ` title="${linkTitle}"` : '';
-    if (!href) return `<a${titleAttr} style="font-weight: 600;">${linkText}</a>`;
 
     // ✨ 魔法 2：智慧判斷如果連結裡面包的是圖片 (例如 GitHub 小徽章 Badge)，拔除外部箭頭與文字粗體
     const isImageLink = linkText.includes('<img');
     const baseStyle = isImageLink ? 'display: inline-block; vertical-align: middle; transition: transform 0.2s ease;' : 'font-weight: 600;';
     const hoverFx = isImageLink ? ' onmouseover="this.style.transform=\'scale(1.05)\'" onmouseout="this.style.transform=\'none\'"' : '';
 
-    // 攔截內部 SPA 跳轉
-    if (href.includes('?p=') && !href.startsWith('http')) {
-        const safeHref = href.replace(/'/g, "\\'");
-        return `<a href="${href}" onclick="window.handleSpaLink(event, '${safeHref}')"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+    // 攔截內部 SPA 跳轉（透過 this.getAttribute 避免 inline JS 引號與反斜線注入）
+    if (href.includes('?p=') && !/^https?:/i.test(href)) {
+        return `<a href="${escHref}" onclick="window.handleSpaLink(event, this.getAttribute('href'))"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
     }
 
     // 攔截內部錨點跳轉
     if (href.startsWith('#')) {
-        const safeHref = href.replace(/'/g, "\\'");
-        return `<a href="${href}" onclick="window.scrollToAnchor(event, '${safeHref}')"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
-    }
-    
-    // 外部連結 (替換小圖示)
-    if (href.startsWith('http')) {
-        const extIcon = isImageLink ? '' : GLOBAL_SVGS.extLinkSm;
-        return `<a href="${href}" target="_blank" rel="noopener noreferrer"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}${extIcon}</a>`;
+        return `<a href="${escHref}" onclick="window.scrollToAnchor(event, this.getAttribute('href'))"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
     }
 
-    return `<a href="${href}"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+    // 外部連結 (替換小圖示)
+    if (/^https?:/i.test(href)) {
+        const extIcon = isImageLink ? '' : GLOBAL_SVGS.extLinkSm;
+        return `<a href="${escHref}" target="_blank" rel="noopener noreferrer"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}${extIcon}</a>`;
+    }
+
+    return `<a href="${escHref}"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
 };
 
 // 4. ✨ 攔截 Markdown 標題，同時用全域陣列記住最新出現的標題文字
@@ -376,23 +382,27 @@ const spoilerExtension = {
 // ✨ 自動偵測跨行或長句防雷文字：短詞保留撕紙貼紙，跨行／跨欄自動降級為純 inline 淡化遮擋
 window.syncSpoilerLayout = function(rootEl = document) {
     if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return;
-    const spoilers = Array.from(rootEl.querySelectorAll('.spoiler-text'));
+    const spoilers = Array.from(rootEl.querySelectorAll('.spoiler-text')).filter(el => el.isConnected);
     if (spoilers.length === 0) return;
 
-    spoilers.forEach(el => {
-        if (!el.isConnected) return;
+    // 階段 1（批次寫）：統一暫切為純 inline 以便單次 layout 量測自然斷行
+    const states = spoilers.map(el => {
         const wasInline = el.classList.contains('is-inline-fade');
-        // 暫時以純 inline 狀態量測自然斷行片段，能同時偵測長句跨行與行尾被整塊踢到下一行的情況
-        el.classList.add('is-inline-fade');
-        const rects = Array.from(el.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
-        if (rects.length === 0) {
-            el.classList.toggle('is-inline-fade', wasInline);
-            return;
-        }
+        if (!wasInline) el.classList.add('is-inline-fade');
+        return { el, wasInline, nextInline: wasInline };
+    });
 
-        const isVertical = window.getComputedStyle(el).writingMode.startsWith('vertical');
+    // 階段 2（批次讀）：集中讀取全部 rect 與書寫方向，將多次強制 reflow 合併為 1 次
+    for (let i = 0; i < states.length; i++) {
+        const item = states[i];
+        const rects = Array.from(item.el.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
+        if (rects.length === 0) {
+            item.nextInline = item.wasInline;
+            continue;
+        }
         let wrapsAcrossLines = false;
         if (rects.length > 1) {
+            const isVertical = window.getComputedStyle(item.el).writingMode.startsWith('vertical');
             if (isVertical) {
                 const lefts = rects.map(r => r.left);
                 const refWidth = Math.max(...rects.map(r => r.width), 12);
@@ -403,8 +413,13 @@ window.syncSpoilerLayout = function(rootEl = document) {
                 wrapsAcrossLines = (Math.max(...tops) - Math.min(...tops)) > Math.max(6, refHeight * 0.5);
             }
         }
-        el.classList.toggle('is-inline-fade', wrapsAcrossLines);
-    });
+        item.nextInline = wrapsAcrossLines;
+    }
+
+    // 階段 3（批次寫）：一次寫回最終狀態
+    for (let i = 0; i < states.length; i++) {
+        states[i].el.classList.toggle('is-inline-fade', states[i].nextInline);
+    }
 };
 
 // ==========================================
@@ -657,18 +672,23 @@ const highlightExtension = {
             badge = meta.badge;
         }
 
-        const displayText = isKey ? 'KEY FOUND' : (badge ? badge : 'HIGHLIGHT'); 
-        const statusAttr = (badge && !isKey) ? ` data-status="${badge.toUpperCase()}"` : '';
-        const defaultStyle = (badge && !isKey) ? '' : ' style="--dynamic-glow: var(--accent-2);"';
-        
-        const repeatedText = `${displayText} • `.repeat(20);
-        const duration = Math.max(20, repeatedText.length * 0.4); 
-        
-        const bgHtml = `<span class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></span>`;
+        const displayText = isKey ? 'KEY FOUND' : (badge ? badge : 'HIGHLIGHT');
+        const safeStatus = (badge && !isKey) ? window.escapeHtml(badge.toUpperCase()) : '';
+        const statusAttr = safeStatus ? ` data-status="${safeStatus}"` : '';
+        const defaultStyle = safeStatus ? '' : ' style="--dynamic-glow: var(--accent-2);"';
+        const bgHtml = buildHighlightTrackHtml('span', displayText, 20);
         
         return `<span class="md-highlight-text"${statusAttr}${defaultStyle}${keyAttr}>${bgHtml}<span class="text-content">${this.parser.parseInline(token.tokens)}</span></span>`;
     }
 };
+
+function buildHighlightTrackHtml(tagName, displayText, repeatCount) {
+    const rawText = String(displayText);
+    const safeText = typeof window.escapeHtml === 'function' ? window.escapeHtml(rawText) : rawText;
+    const repeatedText = `${safeText} • `.repeat(repeatCount);
+    const duration = Math.max(20, (rawText.length + 3) * repeatCount * 0.4);
+    return `<${tagName} class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></${tagName}>`;
+}
 
 // ==========================================
 // ✨ 區塊型高光透視框 (Block Highlight)
@@ -697,14 +717,11 @@ const highlightBlockExtension = {
         }
 
         const badge = meta.badge;
-        const statusAttr = badge ? ` data-status="${badge.toUpperCase()}"` : '';
-        const defaultStyle = badge ? '' : ' style="--dynamic-glow: var(--accent);"';
-        const displayText = badge ? badge : 'HIGHLIGHT'; 
-        
-        const repeatedText = `${displayText} • `.repeat(50);
-        const duration = Math.max(20, repeatedText.length * 0.4); 
-        
-        const bgHtml = `<div class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></div>`;
+        const safeStatus = badge ? window.escapeHtml(badge.toUpperCase()) : '';
+        const statusAttr = safeStatus ? ` data-status="${safeStatus}"` : '';
+        const defaultStyle = safeStatus ? '' : ' style="--dynamic-glow: var(--accent);"';
+        const displayText = badge ? badge : 'HIGHLIGHT';
+        const bgHtml = buildHighlightTrackHtml('div', displayText, 50);
         
         return `<div class="md-highlight-text is-block"${statusAttr}${defaultStyle}>${bgHtml}<div class="text-content">${this.parser.parse(token.tokens)}</div></div>`;
     }
@@ -766,7 +783,7 @@ window.applyArticleDefaultLanguage = function(root, article, project) {
 
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
         acceptNode(el) {
-            if (skipSubtreeTags.has(el.tagName) || el.classList.contains('tab-buttons')) {
+            if (skipSubtreeTags.has(el.tagName) || el.classList.contains('tab-buttons') || el.classList.contains('tab-bar-shell')) {
                 return NodeFilter.FILTER_REJECT; // 直接跳過整顆子樹
             }
             if (el.hasAttribute('lang') || el.classList.contains('lang-wrapper') ||
@@ -927,7 +944,7 @@ window.switchBilingualTab = function(lang, btn) {
         if (el) el.style.display = (l === normalizedLang) ? 'block' : 'none';
     });
     // 2. 更新按鈕的 active 狀態
-    const targetBtn = btn || document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${normalizedLang}"]`);
+    const targetBtn = btn || document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${window.escapeCssAttrValue(normalizedLang)}"]`);
     if (targetBtn) {
         const tabs = targetBtn.closest('.lang-tabs');
         if (tabs) {
@@ -943,11 +960,176 @@ window.switchBilingualTab = function(lang, btn) {
 };
 
 // ==========================================
+// ✨ 共用可捲動頁籤列增強（邊緣羽化 ＋ 溢位左側固定跳轉選單 ＋ 選中滑至最左）
+// ==========================================
+window._activeTabPickerClose = null;
+if (!window._tabPickerGlobalBound && typeof document !== 'undefined') {
+    window._tabPickerGlobalBound = true;
+    document.addEventListener('click', (e) => {
+        if (typeof window._activeTabPickerClose === 'function' && !e.target?.closest?.('.tab-picker-wrap')) {
+            window._activeTabPickerClose();
+        }
+    });
+}
+
+window.scrollTabButtonToStart = function(tabBar, btn, behavior = 'smooth') {
+    if (!tabBar || !btn) return;
+    const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
+    if (maxScroll <= 1) return;
+    const padLeft = parseFloat(window.getComputedStyle?.(tabBar)?.paddingLeft || '0') || 0;
+    const target = Math.max(0, Math.min(btn.offsetLeft - padLeft - 4, maxScroll));
+    tabBar.scrollTo({ left: target, behavior: window.prefersReducedMotion?.() ? 'auto' : behavior });
+};
+
+window.enhanceScrollableTabBar = function(tabBar) {
+    if (!tabBar || !tabBar.parentNode) return null;
+    if (tabBar.parentElement?.classList?.contains('tab-bar-shell')) {
+        tabBar._syncTabBarShell?.();
+        return tabBar.parentElement;
+    }
+
+    const shell = document.createElement('div');
+    shell.className = 'tab-bar-shell';
+
+    const pickerWrap = document.createElement('div');
+    pickerWrap.className = 'tab-picker-wrap';
+
+    const pickerBtn = document.createElement('button');
+    pickerBtn.type = 'button';
+    pickerBtn.className = 'tab-picker-btn';
+    pickerBtn.setAttribute('aria-haspopup', 'menu');
+    pickerBtn.setAttribute('aria-expanded', 'false');
+    pickerBtn.setAttribute('aria-label', 'All tabs');
+    pickerBtn.setAttribute('data-tooltip', '切換分頁');
+    const iconMap = typeof GLOBAL_SVGS !== 'undefined' ? GLOBAL_SVGS : {};
+    pickerBtn.innerHTML = `${iconMap.tabPickerList || ''}${iconMap.tabPickerCaret || ''}`;
+
+    const pickerMenu = document.createElement('div');
+    pickerMenu.className = 'tab-picker-menu';
+    pickerMenu.setAttribute('role', 'menu');
+    pickerMenu.setAttribute('aria-label', '分頁清單');
+
+    pickerWrap.appendChild(pickerBtn);
+    pickerWrap.appendChild(pickerMenu);
+
+    tabBar.parentNode.insertBefore(shell, tabBar);
+    shell.appendChild(pickerWrap);
+    shell.appendChild(tabBar);
+
+    let menuOpen = false;
+    const closeMenu = (restoreFocus = false) => {
+        if (!menuOpen) return;
+        menuOpen = false;
+        shell.classList.remove('is-picker-open');
+        pickerMenu.classList.remove('is-open');
+        pickerBtn.setAttribute('aria-expanded', 'false');
+        if (window._activeTabPickerClose === closeMenu) {
+            window._activeTabPickerClose = null;
+        }
+        if (restoreFocus && typeof pickerBtn.focus === 'function') pickerBtn.focus();
+    };
+
+    const rebuildMenuItems = () => {
+        const tabBtns = Array.from(tabBar.querySelectorAll('.tab-btn'));
+        pickerBtn.setAttribute('data-tooltip', `切換分頁 (${tabBtns.length})`);
+        pickerMenu.replaceChildren();
+        tabBtns.forEach(tb => {
+            const isActive = tb.classList.contains('active');
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = isActive ? 'tab-picker-item is-active' : 'tab-picker-item';
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('aria-checked', isActive ? 'true' : 'false');
+            const label = document.createElement('span');
+            label.className = 'tab-picker-item-label';
+            label.textContent = (tb.textContent || '').trim();
+            item.appendChild(label);
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeMenu();
+                tb.click();
+            });
+            pickerMenu.appendChild(item);
+        });
+    };
+
+    pickerBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (menuOpen) {
+            closeMenu();
+            return;
+        }
+        if (typeof window._activeTabPickerClose === 'function') {
+            window._activeTabPickerClose();
+        }
+        rebuildMenuItems();
+        menuOpen = true;
+        shell.classList.add('is-picker-open');
+        pickerMenu.classList.add('is-open');
+        pickerBtn.setAttribute('aria-expanded', 'true');
+        window._activeTabPickerClose = closeMenu;
+    });
+
+    const syncState = () => {
+        if (!tabBar.isConnected) return;
+        const tabCount = tabBar.querySelectorAll('.tab-btn').length;
+        pickerBtn.setAttribute('data-tooltip', `切換分頁 (${tabCount})`);
+        // 直接量測外殼內可用寬度（扣除左右 padding），精準計入 picker 寬度與 margin-right 且不震盪
+        const shellCs = window.getComputedStyle?.(shell);
+        const shellPadX = shellCs
+            ? ((parseFloat(shellCs.paddingLeft) || 0) + (parseFloat(shellCs.paddingRight) || 0))
+            : 0;
+        const availableWithoutPicker = shell.clientWidth > 0
+            ? Math.max(0, shell.clientWidth - shellPadX)
+            : tabBar.clientWidth;
+        const isOverflowing = tabCount > 1 && availableWithoutPicker > 0 && tabBar.scrollWidth > availableWithoutPicker + 2;
+        shell.classList.toggle('is-overflowing', isOverflowing);
+        if (!isOverflowing) {
+            closeMenu();
+            tabBar.classList.remove('has-scroll-left', 'has-scroll-right');
+            return;
+        }
+        const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
+        tabBar.classList.toggle('has-scroll-left', tabBar.scrollLeft > 4);
+        tabBar.classList.toggle('has-scroll-right', tabBar.scrollLeft < maxScroll - 4);
+    };
+
+    let rafId = 0;
+    const scheduleSync = () => {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            syncState();
+        });
+    };
+
+    tabBar.addEventListener('scroll', scheduleSync, { passive: true });
+    tabBar._syncTabBarShell = syncState;
+
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(scheduleSync);
+        ro.observe(shell);
+        ro.observe(tabBar);
+        window.registerArticleObserver?.(ro);
+    }
+    window.registerArticleObserver?.({
+        disconnect() {
+            if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+            closeMenu();
+        }
+    });
+
+    syncState();
+    requestAnimationFrame(syncState);
+    return shell;
+};
+
+// ==========================================
 // ✨ 通用分頁/視角切換引擎 (Tabbed Content Switcher)
 // ==========================================
 window.switchTabPanel = function(panelId, btn, groupName) {
     const container = btn.closest('.markdown-body') || document;
-    container.querySelectorAll(`.tab-panel[data-group="${groupName}"]`).forEach(el => {
+    container.querySelectorAll(`.tab-panel[data-group="${window.escapeCssAttrValue(groupName)}"]`).forEach(el => {
         el.style.display = 'none';
     });
 
@@ -960,14 +1142,12 @@ window.switchTabPanel = function(panelId, btn, groupName) {
     const tabs = btn.closest('.tab-buttons') || btn.parentElement;
     if (tabs) {
         tabs.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        
-        // ✨ 若頁籤列可橫向滑動，點擊時自動將該顆頁籤平滑移至中間視野
-        if (tabs.scrollWidth > tabs.clientWidth) {
-            const targetScrollLeft = btn.offsetLeft - (tabs.clientWidth / 2) + (btn.offsetWidth / 2);
-            tabs.scrollTo({ left: targetScrollLeft, behavior: 'smooth' });
-        }
     }
     btn.classList.add('active');
+    if (tabs) {
+        window.scrollTabButtonToStart(tabs, btn, 'smooth');
+        tabs._syncTabBarShell?.();
+    }
 };
 
 // ==========================================
@@ -979,37 +1159,40 @@ window.initTabSections = function(rootEl = document) {
     // 1. 將每組 .tab-buttons 一路包覆到 .md-tab-end (若未設置，預設包覆至 .article-nav-cards 或下一組 .tab-buttons 強制結束)
     const tabBars = Array.from(rootEl.querySelectorAll('.tab-buttons'));
     tabBars.forEach(bar => {
-        if (bar.parentElement && bar.parentElement.classList.contains('tab-section-wrapper')) return;
+        if (!bar.closest('.tab-section-wrapper')) {
+            const barRoot = bar.parentElement?.classList?.contains('tab-bar-shell') ? bar.parentElement : bar;
+            let scan = barRoot.nextElementSibling;
+            let lastNode = null;
 
-        let scan = bar.nextElementSibling;
-        let lastNode = null;
-
-        while (scan) {
-            // ✨ 只有在遇到明確設置的 .md-tab-end、下一組 .tab-buttons、或文章底部的 .article-nav-cards 時才停止！
-            if (
-                scan.classList.contains('md-tab-end') ||
-                scan.classList.contains('tab-buttons') ||
-                scan.classList.contains('article-nav-cards')
-            ) {
-                break;
+            while (scan) {
+                // ✨ 只有在遇到明確設置的 .md-tab-end、下一組 .tab-buttons／.tab-bar-shell、或文章底部的 .article-nav-cards 時才停止！
+                if (
+                    scan.classList.contains('md-tab-end') ||
+                    scan.classList.contains('tab-buttons') ||
+                    scan.classList.contains('tab-bar-shell') ||
+                    scan.classList.contains('article-nav-cards')
+                ) {
+                    break;
+                }
+                lastNode = scan;
+                scan = scan.nextElementSibling;
             }
-            lastNode = scan;
-            scan = scan.nextElementSibling;
-        }
 
-        if (lastNode) {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'tab-section-wrapper';
-            bar.parentNode.insertBefore(wrapper, bar);
+            if (lastNode) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'tab-section-wrapper';
+                barRoot.parentNode.insertBefore(wrapper, barRoot);
 
-            let curr = bar;
-            while (curr) {
-                const next = curr.nextElementSibling;
-                wrapper.appendChild(curr);
-                if (curr === lastNode) break;
-                curr = next;
+                let curr = barRoot;
+                while (curr) {
+                    const next = curr.nextElementSibling;
+                    wrapper.appendChild(curr);
+                    if (curr === lastNode) break;
+                    curr = next;
+                }
             }
         }
+        window.enhanceScrollableTabBar(bar);
     });
 
     // 2. 初始載入時自動校正 .tab-btn.active 的顯示狀態
@@ -1137,18 +1320,96 @@ window.executeAnchorScroll = function(hash, forceInstantFirst = false) {
     const targetEl = window.findAnchorElement(hash);
     if (!targetEl) return null;
 
-    // ✨ 簡化版捲動引擎，移除會造成跳動的冗餘追蹤器
-    const topBar = document.querySelector('.modal-top-bar');
-    const topBarHeight = topBar ? topBar.offsetHeight : 80;
-    let itemTop = window.getRelativeOffsetTop(targetEl, activeContainer);
-    const targetScrollTop = itemTop - topBarHeight - 7; 
-    
-    if (Math.abs(activeContainer.scrollTop - targetScrollTop) > 2) {
+    window._cancelAnchorScrollSettle?.();
+
+    const getStickyTabOffset = () => {
+        const scopeWrapper = targetEl.closest?.('.tab-section-wrapper')
+            || targetEl.closest?.('.changelog-scope-panel')?.parentElement;
+        if (!scopeWrapper || !scopeWrapper.children) return 0;
+        const bar = Array.from(scopeWrapper.children).find(
+            el => el.classList?.contains('tab-bar-shell') || el.classList?.contains('tab-buttons')
+        );
+        if (!bar || bar.offsetHeight <= 0) return 0;
+        const cs = window.getComputedStyle?.(bar);
+        if (cs && cs.position !== 'sticky') return 0;
+        return bar.offsetHeight;
+    };
+
+    const computeDesiredTop = () => {
+        const topBar = document.querySelector('.modal-top-bar');
+        const topBarHeight = topBar ? topBar.offsetHeight : 80;
+        const stickyTabHeight = getStickyTabOffset();
+        const itemTop = window.getRelativeOffsetTop(targetEl, activeContainer);
+        const maxTop = Math.max(0, activeContainer.scrollHeight - activeContainer.clientHeight);
+        return Math.max(0, Math.min(itemTop - topBarHeight - stickyTabHeight - 7, maxTop));
+    };
+
+    const targetScrollTop = computeDesiredTop();
+    const needsScroll = Math.abs(activeContainer.scrollTop - targetScrollTop) > 2;
+    if (needsScroll) {
         activeContainer.scrollTo({ 
             top: targetScrollTop, 
             behavior: forceInstantFirst ? 'auto' : 'smooth' 
         });
     }
+
+    // 若捲動途中經過尚未渲染的懶載入 Mermaid／圖片導致高度變動，於停止捲動後做一次靜默校正（使用者手動操作立即取消）
+    const navToken = window._modalNavigation;
+    let settled = false;
+    let scrollEndHandled = false;
+    let fallbackTimer = null;
+    let finalTimer = null;
+    const cancelOnUser = () => cleanup();
+    const onScrollEnd = () => {
+        if (settled || scrollEndHandled) return;
+        scrollEndHandled = true;
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+        activeContainer.removeEventListener('scrollend', onScrollEnd);
+        correctOnce();
+        if (window._mermaidRenderQueue && typeof window._mermaidRenderQueue.then === 'function') {
+            window._mermaidRenderQueue.then(() => {
+                if (!settled) requestAnimationFrame(correctOnce);
+            });
+        }
+    };
+    const correctOnce = () => {
+        if (settled) return;
+        if (navToken !== window._modalNavigation || !targetEl.isConnected) {
+            cleanup();
+            return;
+        }
+        const desired = computeDesiredTop();
+        if (Math.abs(activeContainer.scrollTop - desired) > 4) {
+            activeContainer.scrollTo({ top: desired, behavior: 'auto' });
+        }
+    };
+    const cleanup = () => {
+        if (settled) return;
+        settled = true;
+        window._isAnchorScrollActive = false;
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+        if (finalTimer) { clearTimeout(finalTimer); finalTimer = null; }
+        activeContainer.removeEventListener('wheel', cancelOnUser);
+        activeContainer.removeEventListener('touchstart', cancelOnUser);
+        activeContainer.removeEventListener('pointerdown', cancelOnUser);
+        activeContainer.removeEventListener('scrollend', onScrollEnd);
+        window.removeEventListener('keydown', cancelOnUser);
+        if (window._cancelAnchorScrollSettle === cleanup) {
+            window._cancelAnchorScrollSettle = null;
+        }
+    };
+
+    window._isAnchorScrollActive = true;
+    window._cancelAnchorScrollSettle = cleanup;
+    activeContainer.addEventListener('wheel', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('touchstart', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('pointerdown', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('scrollend', onScrollEnd, { once: true });
+    window.addEventListener('keydown', cancelOnUser, { once: true });
+    const supportsScrollEnd = 'onscrollend' in window || 'onscrollend' in activeContainer;
+    const fallbackMs = (!needsScroll || forceInstantFirst) ? 120 : (supportsScrollEnd ? 950 : 520);
+    fallbackTimer = setTimeout(onScrollEnd, fallbackMs);
+    finalTimer = setTimeout(() => { correctOnce(); cleanup(); }, forceInstantFirst ? 450 : 1200);
 
     let highlightEl = targetEl;
     if (highlightEl.textContent.trim() === '') {

@@ -24,12 +24,12 @@ def _rmtree_readonly(target) -> None:
 import threading
 import time
 import unittest
+import unittest.mock
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from tools.check_exif import check_exif_web
 from tools.common import web_server
 from tools.common.web_server import (
     LocalToolHandler,
@@ -181,7 +181,8 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
     def test_sync_snapshot_handles_log_folder_rename_and_four_part_semver(self):
         self.assertLess(web_server._semver_tuple('U1.7.5'), web_server._semver_tuple('U1.7.5.1'))
         self.assertLess(web_server._semver_tuple('U1.7.5.1'), web_server._semver_tuple('U1.7.6'))
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+        with unittest.mock.patch('tools.common.version_bridge.sync_snapshot_via_azu_workflows', return_value=None), \
+             tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
             r = Path(td)
             def git(*args):
                 subprocess.run(['git', *args], cwd=r, check=True, capture_output=True, timeout=20)
@@ -275,6 +276,8 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
                     "vm.createContext(ctx);\n"
                     + "".join(f"vm.runInContext({json.dumps(blk)}, ctx);\n" for blk in shared_blocks)
                     + "if (typeof ctx.window.azuEscapeHtml !== 'function') throw new Error('azuEscapeHtml missing');\n"
+                    + "if (ctx.window.azuEscapeHtml(\"'\") !== '&#39;') throw new Error('single quote not escaped');\n"
+                    + "if (typeof ctx.window.azuFetchJson !== 'function' || typeof ctx.window.azuPostJson !== 'function') throw new Error('azuFetchJson/azuPostJson missing');\n"
                     + "if (typeof ctx.window.azuRenderMarkdown !== 'function') throw new Error('azuRenderMarkdown missing');\n"
                     + "const out = ctx.window.azuRenderMarkdown('# Title\\n\\n## Sec\\n\\n- **bold** [doc](README.md)', { enableGuideLinks: true });\n"
                     + "if (!out.html.includes('<h1') || !out.html.includes('data-guide-link=\"README.md\"') || out.toc.length !== 1) throw new Error('bad render');\n"
@@ -295,7 +298,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
             with urlopen(f'http://127.0.0.1:{port}/api/versions', timeout=15) as r:
                 vdata = json.loads(r.read().decode('utf-8'))
             self.assertTrue(vdata['hub_version']['version'])
-            self.assertTrue(len(vdata['tools']) >= 5)
+            self.assertTrue(len(vdata['tools']) >= 4)
             self.assertTrue(len(vdata['tasks']) >= 4)
             self.assertTrue(len(vdata['guides']) >= 1)
         finally:
@@ -342,14 +345,12 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
             light_root = Path(light_td)
             (light_root / 'projects').mkdir()
             tr_html = self._fetch_from_server(tracker_web.TrackerServer(light_root, port=0), 'tracker')
-            ex_html = self._fetch_from_server(check_exif_web.CatalogServer(light_root, port=0), 'check_exif')
 
         for name, html in [
             ('ui_studio', ui_html),
             ('content_studio', cs_html),
             ('site_config', sc_html),
             ('tracker', tr_html),
-            ('check_exif', ex_html),
         ]:
             with self.subTest(tool=name):
                 self.assertIn('data-azu-shared="core"', html)

@@ -16,9 +16,11 @@ import webbrowser
 from datetime import datetime
 from pathlib import Path
 
+from tools.common.cout import styled as _cout_styled
+from tools.common.paths import RE_DATE_YMD as RE_DATE, parse_folder_id
+
 USE_COLOR = False
 REMOVE = object()
-RE_DATE = re.compile(r'^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$')
 
 
 def parse_valid_date(text):
@@ -55,9 +57,7 @@ def print_unset_targets_list(targets, *, is_unset, heading, query='', kind='all'
 
 
 def styled(value, color='cyan'):
-    codes = {'cyan': '36', 'green': '32', 'yellow': '33', 'red': '31', 'bold': '1'}
-    value = re.sub(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]', '', str(value))
-    return '\033[' + codes[color] + 'm' + value + '\033[0m' if USE_COLOR else value
+    return _cout_styled(value, color, use_color=USE_COLOR)
 
 
 def configure_color(plain=False):
@@ -80,11 +80,6 @@ def source_path(projects, name):
     root = Path(projects).resolve().parent
     path = root / name
     return path if path.is_file() else Path.cwd() / name
-
-
-def parse_folder_id(folder_name):
-    match = re.match(r'^(-?\d+)_+(.*)$', folder_name)
-    return match.group(2) if match else folder_name
 
 
 def classify_detail_path(path_obj, root_path):
@@ -656,36 +651,486 @@ class JsonFieldTracker(TrackerApp):
 
 
 HTML_TEMPLATE = r'''<!DOCTYPE html>
-<html lang="zh-Hant" data-theme="dark"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AZUSTOCK Tracker</title>
+<html lang="zh-Hant" data-theme="dark">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>AZUSTOCK Tracker
+    </title>
 <style>
-:root{color-scheme:dark;--bg:#111716;--panel:#19211f;--card:#1f2926;--text:#e9eee9;--muted:#a4b4aa;--line:#35473c;--accent:#b5d99a;--soft:#2c3e2e;--gold:#edc887}
-[data-theme=light]{color-scheme:light;--bg:#f4f5ef;--panel:#fafbf6;--card:#fff;--text:#26332c;--muted:#617368;--line:#d6e0d2;--accent:#436c37;--soft:#e8f0df;--gold:#885f20}
-*{box-sizing:border-box}body{margin:0;color:var(--text);background:var(--bg);font:14px/1.65 system-ui,sans-serif}button,input,select{font:inherit;color:inherit}button,a{cursor:pointer}a{color:var(--accent);text-decoration:none}button,input,select,.button{border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:8px 12px}button:hover,.button:hover{border-color:var(--accent)}:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.shell{display:grid;grid-template-columns:300px minmax(0,1fr);height:100dvh}.sidebar{background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}.brand{padding:28px 22px 18px}.eyebrow{font-size:10px;letter-spacing:2px;color:var(--accent);font-weight:700}h1{font-size:22px;margin:8px 0}h2{font-size:24px;margin:0}h3{font-size:23px;overflow-wrap:anywhere;margin:0 0 12px}.muted,.brand p{color:var(--muted);font-size:12px}.search-area{padding:0 18px 16px;display:grid;gap:9px}.search-area label{font-size:12px;color:var(--muted)}input,select{width:100%;min-width:0}.index{padding:0 12px 20px;overflow:auto;flex:1}.index button{display:block;width:100%;text-align:left;margin:4px 0;padding:12px;overflow-wrap:anywhere;background:transparent;border-color:transparent}.index button.active{background:var(--soft);border-color:var(--line)}.index small{display:block;color:var(--muted)}.footer{padding:16px 22px;border-top:1px solid var(--line);color:var(--muted);font-size:11px;white-space:pre-line;overflow-wrap:anywhere}.main{overflow:auto;padding:30px 38px;min-width:0}.topbar{display:flex;gap:15px;justify-content:space-between;align-items:center;margin-bottom:22px}.topbar button{white-space:nowrap}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:24px}.stat{padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:12px}.stat span{font-size:12px;color:var(--muted)}.stat strong{display:block;font-size:28px;font-weight:550}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:12px}.card{padding:18px;background:var(--card);border:1px solid var(--line);border-radius:12px;min-width:0}.path{color:var(--accent);font:12px/1.7 ui-monospace,monospace;overflow-wrap:anywhere}.raw{color:var(--gold);white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.8 ui-monospace,monospace}pre{background:var(--bg);padding:12px;border-radius:7px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}dl{font-size:12px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px}dt{color:var(--muted)}dd{margin:0;white-space:pre-wrap;overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:14px}.button,.actions button{font-size:11px;display:inline-block}.badge{font-size:11px;border:1px solid var(--line);border-radius:25px;padding:2px 9px;display:inline-block;margin:7px 6px 7px 0}.toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:18px}.toolbar input{flex:1;min-width:160px}.empty{padding:40px 10px;text-align:center;color:var(--muted)}.errors{color:var(--gold);margin:15px 0}.errors pre{max-height:220px;overflow:auto}#toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 18px;border-radius:9px;max-width:90vw}button:disabled{opacity:.4;cursor:default}
-@media(max-width:900px){.shell{grid-template-columns:245px minmax(0,1fr)}.main{padding:24px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:640px){.shell{display:block;height:auto}.sidebar{border-right:0;border-bottom:1px solid var(--line)}.index{max-height:210px}.footer{display:none}.brand{padding:18px}.main{padding:22px 18px}.topbar{align-items:flex-start}.cards{grid-template-columns:minmax(0,1fr)}}
-</style></head><body><div class="shell"><aside class="sidebar"><header class="brand"><div class="eyebrow">AZUSTOCK / TRACKER</div><h1 id="brand"></h1><p id="description"></p></header><div class="search-area"><label for="search">搜尋項目與相關位置</label><input id="search" type="search" placeholder="名稱、標題、檔案或語法…"><div id="filters"></div><label><input type="checkbox" id="unset" style="width:auto"> 僅顯示未設定目標</label></div><nav class="index" id="index" aria-label="項目索引"></nav><footer class="footer" id="scanMeta"></footer></aside><main class="main"><header class="topbar"><div><h2>追蹤總覽</h2><p class="muted" id="subtitle"></p></div><button id="theme">切換主題</button></header><div class="stats" id="stats"></div><details class="errors" id="errors" hidden><summary></summary><pre></pre></details><div id="detail"></div><p class="muted">本頁為掃描快照；修改內容後請重新掃描。編輯器連結需在本機安裝 VS Code／Cursor。</p></main></div><div id="toast" role="status" hidden></div><script type="application/json" id="payload">@@PAYLOAD@@</script><script>
+:root {
+  color-scheme: dark;
+  --bg: #111716;
+  --panel: #19211f;
+  --card: #1f2926;
+  --text: #e9eee9;
+  --muted: #a4b4aa;
+  --line: #35473c;
+  --accent: #b5d99a;
+  --soft: #2c3e2e;
+  --gold: #edc887;
+}
+[data-theme=light] {
+  color-scheme: light;
+  --bg: #f4f5ef;
+  --panel: #fafbf6;
+  --card: #fff;
+  --text: #26332c;
+  --muted: #617368;
+  --line: #d6e0d2;
+  --accent: #436c37;
+  --soft: #e8f0df;
+  --gold: #885f20;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  color: var(--text);
+  background: var(--bg);
+  font: 14px/1.65 system-ui,sans-serif;
+}
+button, input, select {
+  font: inherit;
+  color: inherit;
+}
+button, a {
+  cursor: pointer;
+}
+a {
+  color: var(--accent);
+  text-decoration: none;
+}
+button, input, select, .button {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 8px;
+  padding: 8px 12px;
+}
+button:hover, .button:hover {
+  border-color: var(--accent);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.shell {
+  display: grid;
+  grid-template-columns: 300px minmax(0,1fr);
+  height: 100dvh;
+}
+.sidebar {
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.brand {
+  padding: 28px 22px 18px;
+}
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 2px;
+  color: var(--accent);
+  font-weight: 700;
+}
+h1 {
+  font-size: 22px;
+  margin: 8px 0;
+}
+h2 {
+  font-size: 24px;
+  margin: 0;
+}
+h3 {
+  font-size: 23px;
+  overflow-wrap: anywhere;
+  margin: 0 0 12px;
+}
+.muted, .brand p {
+  color: var(--muted);
+  font-size: 12px;
+}
+.search-area {
+  padding: 0 18px 16px;
+  display: grid;
+  gap: 9px;
+}
+.search-area label {
+  font-size: 12px;
+  color: var(--muted);
+}
+input, select {
+  width: 100%;
+  min-width: 0;
+}
+.index {
+  padding: 0 12px 20px;
+  overflow: auto;
+  flex: 1;
+}
+.index button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin: 4px 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  background: transparent;
+  border-color: transparent;
+}
+.index button.active {
+  background: var(--soft);
+  border-color: var(--line);
+}
+.index small {
+  display: block;
+  color: var(--muted);
+}
+.footer {
+  padding: 16px 22px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 11px;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.main {
+  overflow: auto;
+  padding: 30px 38px;
+  min-width: 0;
+}
+.topbar {
+  display: flex;
+  gap: 15px;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 22px;
+}
+.topbar button {
+  white-space: nowrap;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  gap: 12px;
+  margin-bottom: 24px;
+}
+.stat {
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.stat span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.stat strong {
+  display: block;
+  font-size: 28px;
+  font-weight: 550;
+}
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(340px,100%),1fr));
+  gap: 12px;
+}
+.card {
+  padding: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  min-width: 0;
+}
+.path {
+  color: var(--accent);
+  font: 12px/1.7 ui-monospace,monospace;
+  overflow-wrap: anywhere;
+}
+.raw {
+  color: var(--gold);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 12px/1.8 ui-monospace,monospace;
+}
+pre {
+  background: var(--bg);
+  padding: 12px;
+  border-radius: 7px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+dl {
+  font-size: 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  gap: 4px 12px;
+}
+dt {
+  color: var(--muted);
+}
+dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 14px;
+}
+.button, .actions button {
+  font-size: 11px;
+  display: inline-block;
+}
+.badge {
+  font-size: 11px;
+  border: 1px solid var(--line);
+  border-radius: 25px;
+  padding: 2px 9px;
+  display: inline-block;
+  margin: 7px 6px 7px 0;
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+.toolbar input {
+  flex: 1;
+  min-width: 160px;
+}
+.empty {
+  padding: 40px 10px;
+  text-align: center;
+  color: var(--muted);
+}
+.errors {
+  color: var(--gold);
+  margin: 15px 0;
+}
+.errors pre {
+  max-height: 220px;
+  overflow: auto;
+}
+#toast {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--text);
+  color: var(--bg);
+  padding: 10px 18px;
+  border-radius: 9px;
+  max-width: 90vw;
+}
+button:disabled {
+  opacity: .4;
+  cursor: default;
+}
+@media(max-width:900px) {
+  .shell {
+    grid-template-columns: 245px minmax(0,1fr);
+  }
+  .main {
+    padding: 24px;
+  }
+  .stats {
+    grid-template-columns: repeat(2,minmax(0,1fr));
+  }
+}
+@media(max-width:640px) {
+  .shell {
+    display: block;
+    height: auto;
+  }
+  .sidebar {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .index {
+    max-height: 210px;
+  }
+  .footer {
+    display: none;
+  }
+  .brand {
+    padding: 18px;
+  }
+  .main {
+    padding: 22px 18px;
+  }
+  .topbar {
+    align-items: flex-start;
+  }
+  .cards {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
+</style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside class="sidebar">
+        <header class="brand">
+          <div class="eyebrow">AZUSTOCK / TRACKER
+          </div>
+          <h1 id="brand">
+          </h1>
+          <p id="description">
+          </p>
+        </header>
+        <div class="search-area"><label for="search">搜尋項目與相關位置</label><input id="search" type="search" placeholder="名稱、標題、檔案或語法…">
+          <div id="filters">
+          </div>
+<label><input type="checkbox" id="unset" style="width:auto"> 僅顯示未設定目標</label>
+        </div>
+        <nav class="index" id="index" aria-label="項目索引">
+        </nav>
+        <footer class="footer" id="scanMeta">
+        </footer>
+      </aside>
+      <main class="main">
+        <header class="topbar">
+          <div>
+            <h2>追蹤總覽
+            </h2>
+            <p class="muted" id="subtitle">
+            </p>
+          </div>
+<button id="theme">切換主題</button>
+        </header>
+        <div class="stats" id="stats">
+        </div>
+        <details class="errors" id="errors" hidden>
+          <summary>
+          </summary>
+          <pre></pre>
+        </details>
+        <div id="detail">
+        </div>
+        <p class="muted">本頁為掃描快照；修改內容後請重新掃描。編輯器連結需在本機安裝 VS Code／Cursor。
+        </p>
+      </main>
+    </div>
+    <div id="toast" role="status" hidden>
+    </div>
+<script type="application/json" id="payload">@@PAYLOAD@@</script><script>
 'use strict';
-const DATA=JSON.parse(document.getElementById('payload').textContent),$=id=>document.getElementById(id),esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let active=null,page=0,localQuery='',lastNames='';const PAGE_SIZE=60;
-try{document.documentElement.dataset.theme=localStorage.getItem('azustock-tracker-theme')||'dark'}catch{}
-$('theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';document.documentElement.dataset.theme=t;try{localStorage.setItem('azustock-tracker-theme',t)}catch{}};
-document.title='AZUSTOCK · '+DATA.title;$('brand').textContent=DATA.title;$('description').textContent=DATA.description;
-$('subtitle').textContent=DATA.scan.sys_version?'目前系統：'+DATA.scan.sys_version:DATA.scan.expire_days!==undefined?'標籤時效：'+DATA.scan.expire_days+' 天':'檢視紀錄、來源與原始設定';
-$('scanMeta').textContent=DATA.scan.time+'\n'+DATA.scan.root;
-$('filters').innerHTML=DATA.filters.map(f=>`<label>${esc(f.label)}<select data-filter="${esc(f.key)}">${f.options.map(([v,l])=>`<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>`).join('');
-if(DATA.scan.errors?.length){$('errors').hidden=false;$('errors').querySelector('summary').textContent=DATA.scan.errors.length+' 筆提示／讀取錯誤';$('errors').querySelector('pre').textContent=DATA.scan.errors.join('\n')}
-const allRecords=DATA.groups.flatMap(g=>g.records);
-$('stats').innerHTML=[['項目種類',DATA.groups.length],['關聯紀錄',allRecords.length],['未設定目標',(DATA.unset||[]).length],['讀取提示',(DATA.scan.errors||[]).length]].map(([a,b])=>`<div class="stat"><span>${a}</span><strong>${b}</strong></div>`).join('');
-function matches(r){return [...document.querySelectorAll('[data-filter]')].every(s=>s.value==='all'||(s.dataset.filter==='category'&&r.categories?r.categories.includes(s.value):String(r[s.dataset.filter]??'')===s.value))}
-function groups(){const q=$('search').value.toLocaleLowerCase();const source=$('unset').checked?[{name:'未設定',records:DATA.unset||[]}]:DATA.groups;return source.map(g=>({name:g.name,records:g.records.filter(r=>matches(r)&&(g.name.toLocaleLowerCase().includes(q)||JSON.stringify(r).toLocaleLowerCase().includes(q)))})).filter(g=>g.records.length)}
-function card(r){const line=Number(r.line)||1,col=Number(r.column)||1,path=(r.raw_abs||r.file)+':'+line+':'+col;const uri=r.abs_path||'';return `<article class="card"><div class="path">${esc(r.file)} · L${line}:${col}</div>${r.title?`<strong>${esc(r.title)}</strong>`:''}<div><span class="badge">${esc(r.kind)}</span>${(r.badges||[]).map(b=>`<span class="badge">${esc(b)}</span>`).join('')}</div><div class="raw">${esc(r.raw)}</div><dl>${Object.entries(r.meta||{}).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${r.context?`<pre>${esc(r.context)}</pre>`:''}<div class="actions"><a class="button" href="${esc('vscode://file/'+uri+':'+line+':'+col)}">VS Code ↗</a><a class="button" href="${esc('cursor://file/'+uri+':'+line+':'+col)}">Cursor ↗</a><button data-copy="${esc(path)}">複製位置</button>${r.md_raw_abs?`<a class="button" href="${esc('vscode://file/'+r.md_abs_path+':'+r.md_line+':'+r.md_column)}">Markdown ↗</a>`:''}</div></article>`}
-function render(){const list=groups();if(!list.some(g=>g.name===active)){active=list[0]?.name??null;page=0;localQuery=''}const names=JSON.stringify(list.map(g=>[g.name,g.records.length]));if(names!==lastNames){page=0;lastNames=names}$('index').innerHTML=list.map(g=>`<button data-name="${esc(g.name)}" class="${g.name===active?'active':''}">${esc(g.name)}<small>${g.records.length} 筆位置</small></button>`).join('');const group=list.find(g=>g.name===active);if(!group){$('detail').innerHTML='<div class="empty">沒有符合條件的紀錄。</div>';return}const rs=group.records.filter(r=>JSON.stringify(r).toLocaleLowerCase().includes(localQuery.toLocaleLowerCase()));const pages=Math.max(1,Math.ceil(rs.length/PAGE_SIZE));page=Math.min(page,pages-1);$('detail').innerHTML=`<h3>${esc(group.name)}</h3><div class="toolbar"><input id="localSearch" type="search" aria-label="篩選目前項目位置" placeholder="篩選目前項目位置…" value="${esc(localQuery)}"><span>${rs.length} 筆 · ${page+1}/${pages}</span><button id="prev" ${page===0?'disabled':''}>上一頁</button><button id="next" ${page>=pages-1?'disabled':''}>下一頁</button></div><div class="cards">${rs.slice(page*PAGE_SIZE,(page+1)*PAGE_SIZE).map(card).join('')}</div>`;$('prev').onclick=()=>{page--;render()};$('next').onclick=()=>{page++;render()};$('localSearch').oninput=e=>{const p=e.target.selectionStart;localQuery=e.target.value;page=0;render();$('localSearch').focus();$('localSearch').setSelectionRange(p,p)}}
-$('index').onclick=e=>{const b=e.target.closest('[data-name]');if(b){active=b.dataset.name;page=0;localQuery='';render()}};
-$('search').oninput=render;$('unset').onchange=()=>{page=0;localQuery='';render()};document.querySelectorAll('[data-filter]').forEach(s=>s.onchange=render);
-let toastTimer;function toast(message){$('toast').textContent=message;$('toast').hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('toast').hidden=true,2500)}
-$('detail').onclick=async e=>{const b=e.target.closest('[data-copy]');if(!b)return;try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(b.dataset.copy)}else{const t=document.createElement('textarea');t.value=b.dataset.copy;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();if(!ok)throw Error('copy')}toast('已複製位置')}catch{toast('無法自動複製，請直接複製卡片中的檔案位置。')}};
+const DATA = JSON.parse(document.getElementById('payload').textContent), $ = id => document.getElementById(id), esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]));
+let active = null, page = 0, localQuery = '', lastNames = '';
+const PAGE_SIZE = 60;
+try {
+  document.documentElement.dataset.theme = localStorage.getItem('azustock-tracker-theme') || 'dark'
+} catch{}
+$('theme').onclick = () => {
+  const t = document.documentElement.dataset.theme === 'dark'?'light':'dark';
+  document.documentElement.dataset.theme = t;
+  try {localStorage.setItem('azustock-tracker-theme', t)} catch{}
+};
+document.title = 'AZUSTOCK · '+DATA.title;
+$('brand').textContent = DATA.title;
+$('description').textContent = DATA.description;
+$('subtitle').textContent = DATA.scan.sys_version?'目前系統：'+DATA.scan.sys_version:DATA.scan.expire_days !== undefined?'標籤時效：'+DATA.scan.expire_days+' 天':'檢視紀錄、來源與原始設定';
+$('scanMeta').textContent = DATA.scan.time+'\n'+DATA.scan.root;
+$('filters').innerHTML = DATA.filters.map(f => `<label>${esc(f.label)}<select data-filter="${esc(f.key)}">${f.options.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>`).join('');
+if (DATA.scan.errors?.length) {
+  $('errors').hidden = false;
+  $('errors').querySelector('summary').textContent = DATA.scan.errors.length+' 筆提示／讀取錯誤';
+  $('errors').querySelector('pre').textContent = DATA.scan.errors.join('\n')
+}
+const allRecords = DATA.groups.flatMap(g => g.records);
+$('stats').innerHTML = [['項目種類', DATA.groups.length], ['關聯紀錄', allRecords.length], ['未設定目標', (DATA.unset || []).length], ['讀取提示', (DATA.scan.errors || []).length]].map(([a, b]) => `<div class="stat"><span>${a}</span><strong>${b}</strong></div>`).join('');
+function matches(r) {
+  return [...document.querySelectorAll('[data-filter]')].every(s => s.value === 'all' || (s.dataset.filter === 'category' && r.categories?r.categories.includes(s.value):String(r[s.dataset.filter] ?? '') === s.value))
+}
+function groups() {
+  const q = $('search').value.toLocaleLowerCase();
+  const source = $('unset').checked?[{name:'未設定', records:DATA.unset || []}]:DATA.groups;
+  return source.map(g => ({name:g.name, records:g.records.filter(r => matches(r) && (g.name.toLocaleLowerCase().includes(q) || JSON.stringify(r).toLocaleLowerCase().includes(q)))})).filter(g => g.records.length)
+}
+function card(r) {
+  const line = Number(r.line) || 1, col = Number(r.column) || 1, path = (r.raw_abs || r.file)+':'+line+':'+col;
+  const uri = r.abs_path || '';
+  return `<article class="card"><div class="path">${esc(r.file)} · L${line}:${col}</div>${r.title?`<strong>${esc(r.title)}</strong>`:''}<div><span class="badge">${esc(r.kind)}</span>${(r.badges || []).map(b => `<span class="badge">${esc(b)}</span>`).join('')}</div><div class="raw">${esc(r.raw)}</div><dl>${Object.entries(r.meta || {}).map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>${r.context?`<pre>${esc(r.context)}</pre>`:''}<div class="actions"><a class="button" href="${esc('vscode://file/'+uri+':'+line+':'+col)}">VS Code ↗</a><a class="button" href="${esc('cursor://file/'+uri+':'+line+':'+col)}">Cursor ↗</a><button data-copy="${esc(path)}">複製位置</button>${r.md_raw_abs?`<a class="button" href="${esc('vscode://file/'+r.md_abs_path+':'+r.md_line+':'+r.md_column)}">Markdown ↗</a>`:''}</div></article>`
+}
+function render() {
+  const list = groups();
+  if (!list.some(g => g.name === active)) {
+    active = list[0]?.name ?? null;
+    page = 0;
+    localQuery = ''
+  }
+  const names = JSON.stringify(list.map(g => [g.name, g.records.length]));
+  if (names !== lastNames) {page = 0; lastNames = names}
+  $('index').innerHTML = list.map(g => `<button data-name="${esc(g.name)}" class="${g.name === active?'active':''}">${esc(g.name)}<small>${g.records.length} 筆位置</small></button>`).join('');
+  const group = list.find(g => g.name === active);
+  if (!group) {$('detail').innerHTML = '<div class="empty">沒有符合條件的紀錄。</div>'; return}
+  const rs = group.records.filter(r => JSON.stringify(r).toLocaleLowerCase().includes(localQuery.toLocaleLowerCase()));
+  const pages = Math.max(1, Math.ceil(rs.length/PAGE_SIZE));
+  page = Math.min(page, pages-1);
+  $('detail').innerHTML = `<h3>${esc(group.name)}</h3><div class="toolbar"><input id="localSearch" type="search" aria-label="篩選目前項目位置" placeholder="篩選目前項目位置…" value="${esc(localQuery)}"><span>${rs.length} 筆 · ${page+1}/${pages}</span><button id="prev" ${page === 0?'disabled':''}>上一頁</button><button id="next" ${page >= pages-1?'disabled':''}>下一頁</button></div><div class="cards">${rs.slice(page*PAGE_SIZE, (page+1)*PAGE_SIZE).map(card).join('')}</div>`;
+  $('prev').onclick = () => {page--; render()};
+  $('next').onclick = () => {page++; render()};
+  $('localSearch').oninput = e => {
+    const p = e.target.selectionStart;
+    localQuery = e.target.value;
+    page = 0;
+    render();
+    $('localSearch').focus();
+    $('localSearch').setSelectionRange(p, p)
+  }
+}
+$('index').onclick = e => {
+  const b = e.target.closest('[data-name]');
+  if (b) {
+    active = b.dataset.name;
+    page = 0;
+    localQuery = '';
+    render()
+  }
+};
+$('search').oninput = render;
+$('unset').onchange = () => {
+  page = 0;
+  localQuery = '';
+  render()
+};
+document.querySelectorAll('[data-filter]').forEach(s => s.onchange = render);
+let toastTimer;
+function toast(message) {
+  $('toast').textContent = message;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, 2500)
+}
+$('detail').onclick = async e => {
+  const b = e.target.closest('[data-copy]');
+  if (!b) return;
+  try {
+    if (navigator.clipboard?.writeText) {await navigator.clipboard.writeText(b.dataset.copy)} else {
+      const t = document.createElement('textarea');
+      t.value = b.dataset.copy;
+      document.body.append(t);
+      t.select();
+      const ok = document.execCommand('copy');
+      t.remove();
+      if (!ok) throw Error('copy')
+    }
+    toast('已複製位置')
+  } catch{toast('無法自動複製，請直接複製卡片中的檔案位置。')}
+};
 render();
-</script></body></html>'''
+</script>
+  </body>
+</html>'''
 
 
 def build_location_record(

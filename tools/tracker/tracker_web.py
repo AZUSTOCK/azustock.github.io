@@ -22,9 +22,14 @@ if not __package__:
     from pathlib import Path as _Path
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 from tools.tracker import tracker_common as common
+from tools.tracker import track_media
 from tools.common.build_cache import atomic_write as _shared_atomic_write
 from tools.common.cout import cout
 from tools.common.json_utils import strict_json
+from tools.common.paths import (
+    folder_lookup_terms as aliases,
+    normalize_lookup_text as normalize,
+)
 from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
 
 ENGINE_LOCK = threading.RLock()
@@ -39,25 +44,6 @@ def now():
 
 def digest(data):
     return hashlib.sha256(data).hexdigest() if data is not None else None
-
-
-def normalize(text):
-    import unicodedata
-    return unicodedata.normalize('NFKC', str(text)).strip().casefold()
-
-
-def aliases(name):
-    text = normalize(name)
-    values = {text}
-    bracket = re.match(r'^\[([^\]]+)\]\s*(.*)$', text)
-    code = bracket[1] if bracket else text
-    values.add(code)
-    if bracket and bracket[2]:
-        values.add(bracket[2])
-    match = re.match(r'^(-?\d+)_+(.*)$', code)
-    if match:
-        values.update((match[1], str(int(match[1])), match[2]))
-    return values - {''}
 
 
 
@@ -505,6 +491,97 @@ class TrackerEngine:
             return self.store_plan('還原：' + metadata['label'], changes)
 
 
+
+    def key_graph(self):
+        with self.lock:
+            keys_mod = self.modules['keys']
+            keys_mod.PROJECTS_DIR = str(self.projects)
+            if not self.projects.is_dir():
+                return {
+                    'root': str(self.projects),
+                    'summary': {'total_keys': 0, 'total_items': 0, 'total_edges': 0, 'cycles': 0,
+                                'missing_sources': 0, 'orphan_keys': 0, 'unreachable_grants': 0, 'silent_only_keys': 0},
+                    'nodes': [],
+                    'edges': [],
+                    'diagnostics': {'cycles': [], 'missing_sources': [], 'orphan_keys': [],
+                                    'unreachable_grants': [], 'silent_only_keys': []},
+                    'errors': [f'找不到專案目錄：{self.projects}'],
+                }
+            return keys_mod.build_key_graph(self.projects)
+
+    def media_scan(self):
+        with self.lock:
+            report = track_media.scan_media(self.root, projects_dir=self.projects)
+            report['backups'] = track_media.list_quarantine_archives(self.root)
+            return report
+
+    def media_thumb(self, rel_path):
+        abs_path, norm_rel = track_media.safe_media_path(self.root, rel_path or '', projects_dir=self.projects)
+        ext = abs_path.suffix.lower()
+        if ext not in track_media.IMAGE_EXTENSIONS:
+            raise ValueError('僅支援圖片縮圖預覽。')
+        if not abs_path.is_file():
+            raise FileNotFoundError(f'找不到圖片：{norm_rel}')
+        if abs_path.stat().st_size > 10 * 1024 * 1024:
+            raise ValueError('圖片超過 10 MiB，略過縮圖預覽。')
+        return abs_path.read_bytes(), track_media.MIME_TYPES.get(ext, 'application/octet-stream')
+
+    def media_preview(self, paths):
+        if not isinstance(paths, list) or not paths:
+            raise ValueError('請至少勾選一個媒體檔案。')
+        with self.lock:
+            cutoff = time.time() - MAX_PREVIEW_AGE
+            self.pending = {k: v for k, v in self.pending.items() if v.get('created', 0) >= cutoff}
+            items = []
+            seen = set()
+            total_bytes = 0
+            for raw in paths:
+                abs_path, norm_rel = track_media.safe_media_path(self.root, raw, projects_dir=self.projects)
+                if norm_rel in seen:
+                    continue
+                if not abs_path.is_file():
+                    raise FileNotFoundError(f'找不到媒體檔案：{norm_rel}')
+                seen.add(norm_rel)
+                sz = abs_path.stat().st_size
+                total_bytes += sz
+                items.append({'path': norm_rel, 'size': sz, 'size_label': track_media.format_bytes(sz)})
+            token = 'media_' + uuid.uuid4().hex
+            self.pending[token] = {
+                'created': time.time(),
+                'kind': 'media_quarantine',
+                'paths': [it['path'] for it in items],
+            }
+            return {
+                'token': token,
+                'count': len(items),
+                'total_bytes': total_bytes,
+                'total_size_label': track_media.format_bytes(total_bytes),
+                'files': items,
+            }
+
+    def media_apply(self, token):
+        with self.lock:
+            entry = self.pending.pop(str(token or ''), None)
+            if not entry or entry.get('kind') != 'media_quarantine':
+                raise ConflictError('預覽已過期或無效，請重新預覽。')
+            if time.time() - entry.get('created', 0) > MAX_PREVIEW_AGE:
+                raise ConflictError('預覽已逾時，請重新預覽。')
+            return track_media.quarantine_orphans(self.root, entry['paths'], projects_dir=self.projects)
+
+    def media_backups(self):
+        with self.lock:
+            return {'items': track_media.list_quarantine_archives(self.root)}
+
+    def media_restore(self, archive_name, *, overwrite=False):
+        with self.lock:
+            try:
+                return track_media.restore_quarantine_archive(
+                    self.root, archive_name, projects_dir=self.projects, overwrite=bool(overwrite)
+                )
+            except FileExistsError as exc:
+                raise ConflictError(str(exc)) from exc
+
+
 class TrackerServer(ThreadingHTTPServer):
     daemon_threads = True
 
@@ -562,6 +639,15 @@ class TrackerHandler(LocalToolHandler):
                 return self.reply(engine.file(params.get('path')))
             if route.path == '/api/history':
                 return self.reply({'items':engine.history()})
+            if route.path == '/api/keys/graph':
+                return self.reply(engine.key_graph())
+            if route.path == '/api/media/scan':
+                return self.reply(engine.media_scan())
+            if route.path == '/api/media/backups':
+                return self.reply(engine.media_backups())
+            if route.path == '/api/media/thumb':
+                raw, mime = engine.media_thumb(params.get('path'))
+                return self._send_bytes(200, mime, raw, extra_headers={'Cache-Control': 'no-store'})
             self.reply({'error':'找不到頁面。'}, 404)
         except FileNotFoundError as exc:
             self.reply({'error':str(exc)}, 404)
@@ -588,6 +674,12 @@ class TrackerHandler(LocalToolHandler):
                 return self.reply(engine.apply(data.get('token')))
             if route == '/api/restore-preview':
                 return self.reply(engine.preview_restore(data.get('id')))
+            if route == '/api/media/preview':
+                return self.reply(engine.media_preview(data.get('paths')))
+            if route == '/api/media/apply':
+                return self.reply(engine.media_apply(data.get('token')))
+            if route == '/api/media/restore':
+                return self.reply(engine.media_restore(data.get('archive'), overwrite=bool(data.get('overwrite'))))
             self.reply({'error':'找不到操作。'},404)
         except ConflictError as exc:
             self.reply({'error':str(exc)},409)

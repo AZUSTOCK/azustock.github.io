@@ -17,9 +17,8 @@ from urllib.parse import quote
 from tools.common.backup_store import build_unified_diff
 from tools.common.build_cache import atomic_write
 from tools.common.json_utils import read_strict_json
-from tools.common.paths import PROJECTS_DIR, ROOT_DIR
+from tools.common.paths import PROJECTS_DIR, RE_FOLDER_META, ROOT_DIR, SKIP_SCAN_DIRS, is_ori_stem, parse_folder_meta
 from tools.common.web_server import read_site_version, resolve_tool_version
-from tools.tracker.tracker_common import parse_folder_id
 from tools.config import site_config as site_cfg
 
 HERE = Path(__file__).resolve().parent
@@ -29,7 +28,6 @@ MAX_BACKUPS = 30
 
 IMAGE_EXTS = {'.webp', '.png', '.jpg', '.jpeg', '.gif', '.bmp', '.svg'}
 FALLBACK_RASTER_EXTS = ('.png', '.jpg', '.jpeg', '.gif', '.bmp')
-RE_FOLDER_META = re.compile(r'^(-?\d+)_+(.*)$')
 
 
 # ---- 統一輔助函式（路徑、媒體 fallback、排序與節點建構） ----
@@ -38,10 +36,10 @@ PREVIEW_HTML_PATH = HERE / 'preview_frame.html'
 ASSETS_DIR = HERE / 'assets'
 SITE_JS_MODULES = (
     '01_config.js',
-    '02_storage_dom.js',
+    '02_core_utils.js',
     '03_keys_sensitive.js',
     '04_ui_controls.js',
-    '05_markdown_core.js',
+    '05_media_engines.js',
     '06_markdown_tabs.js',
 )
 API_DIR = ROOT_DIR / 'api'
@@ -58,11 +56,6 @@ def _ctx():
             getattr(cs_mod, 'BACKUP_DIR', BACKUP_DIR),
         )
     return ROOT_DIR, PROJECTS_DIR, BACKUP_DIR
-
-
-def parse_folder_meta(name: str) -> tuple[int, str]:
-    m = RE_FOLDER_META.match(name)
-    return (int(m.group(1)), m.group(2)) if m else (999, parse_folder_id(name))
 
 
 def _norm_rel(path: Path) -> str:
@@ -141,6 +134,33 @@ def _find_md_file(folder: Path) -> Path | None:
         if p.is_file() and p.suffix.lower() == '.md':
             return p
     return None
+
+
+DETAIL_KEY_ORDER = (
+    'title', 'category', 'order', 'meta', 'description', 'date', 'version',
+    'lang', 'min_sys_version', 'default_sort', 'group', 'groups',
+    'link', 'hide_link', 'cover', 'watermark_url', 'github',
+    'tags', 'pinned', 'hidden', 'new', 'updated', 'wip', 'archived',
+    'skip_expiration_reminders', 'required_key', 'lock_mode', 'key', 'sensitive',
+)
+
+
+def canonicalize_detail(detail: dict | None) -> dict:
+    """依固定鍵值順序正規化 detail.json，避免純鍵序變動造成假 Diff。"""
+    if not isinstance(detail, dict):
+        return {}
+    out: dict = {}
+    for k in DETAIL_KEY_ORDER:
+        if k in detail:
+            out[k] = detail[k]
+    for k in sorted(detail.keys()):
+        if k not in out:
+            out[k] = detail[k]
+    return out
+
+
+def _dump_detail_json(detail: dict | None) -> str:
+    return json.dumps(canonicalize_detail(detail), ensure_ascii=False, indent=2) + '\n'
 
 
 def _read_detail(path: Path) -> dict:
@@ -225,7 +245,7 @@ def _list_folder_media(folder: Path) -> list[dict]:
         rel_parent = p.relative_to(folder).parent.as_posix()
         stem = p.stem
         ext = p.suffix.lower()
-        is_ori = '_ori' in stem.lower()
+        is_ori = is_ori_stem(stem)
         webp_rel = f'{stem}.webp' if rel_parent in ('', '.') else f'{rel_parent}/{stem}.webp'
         webp_exists = webp_rel.lower() in all_rel_lower
         pending_webp = (not is_ori) and (ext in FALLBACK_RASTER_EXTS) and (not webp_exists)
@@ -452,6 +472,7 @@ def compute_item_diff(rel_path: str, new_detail: dict, new_md: str | None) -> di
     detail_path = folder / 'detail.json'
     old_detail = _read_detail(detail_path)
     old_detail_text = detail_path.read_text(encoding='utf-8-sig') if detail_path.is_file() else '{}\n'
+    new_detail, _ = normalize_detail_data(new_detail)
     new_detail_text = json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n'
 
     field_changes = [
@@ -501,14 +522,15 @@ def save_item(rel_path: str, new_detail: dict, new_md: str | None) -> dict:
     rel_norm = _norm_rel(folder)
     backup_name = _snapshot_current_item(folder, rel_norm)
 
-    atomic_write(folder / 'detail.json', json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n')
+    norm_detail, _ = normalize_detail_data(new_detail)
+    atomic_write(folder / 'detail.json', json.dumps(norm_detail, ensure_ascii=False, indent=2) + '\n')
     md_path = _find_md_file(folder)
     if new_md is not None and md_path is not None:
         atomic_write(md_path, str(new_md).replace('\r\n', '\n'))
     return _item_state_response(rel_norm, backup_name=backup_name)
 
 
-def restore_item_backup(rel_path: str, backup_name: str) -> dict:
+def _resolve_item_backup(rel_path: str, backup_name: str) -> tuple[Path, str, Path, dict]:
     folder = _safe_rel_path(rel_path)
     rel_norm = _norm_rel(folder)
     clean = Path(str(backup_name or '')).name
@@ -518,13 +540,61 @@ def restore_item_backup(rel_path: str, backup_name: str) -> dict:
     snap = json.loads(target.read_text(encoding='utf-8'))
     if snap.get('rel_path') != rel_norm:
         raise ValueError('此備份不屬於目前的專案／文章。')
+    return folder, rel_norm, target, snap
 
+
+def _move_file_to_windows_recycle_bin(target: Path) -> None:
+    try:
+        from tools.common.version_bridge import load_azu_workflows_tool
+        from tools.common.paths import ROOT_DIR as _REPO_ROOT
+        wf_rt = load_azu_workflows_tool(_REPO_ROOT, 'tool_runtime')
+        if wf_rt is not None and hasattr(wf_rt, 'send_to_recycle_bin'):
+            removed, err = wf_rt.send_to_recycle_bin([target])
+            if err or (target.exists() and not removed):
+                raise RuntimeError(err or '無法移至 Windows 資源回收筒')
+            return
+    except RuntimeError:
+        raise
+    except Exception:
+        pass
+    import subprocess as _sub
+    ps_script = (
+        "[Console]::InputEncoding = [System.Text.Encoding]::UTF8; "
+        "Add-Type -AssemblyName Microsoft.VisualBasic; "
+        "$p = [Console]::In.ReadLine().Trim(); "
+        "if ($p -and (Test-Path -LiteralPath $p -PathType Leaf)) { "
+        "[Microsoft.VisualBasic.FileIO.FileSystem]::DeleteFile($p, 'OnlyErrorDialogs', 'SendToRecycleBin') }"
+    )
+    proc = _sub.run(
+        ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', ps_script],
+        input=str(target.resolve()) + '\n',
+        capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=20,
+    )
+    if proc.returncode != 0 or target.exists():
+        raise RuntimeError((proc.stderr or proc.stdout or '無法移至 Windows 資源回收筒').strip())
+
+
+def restore_item_backup(rel_path: str, backup_name: str) -> dict:
+    folder, rel_norm, _target, snap = _resolve_item_backup(rel_path, backup_name)
     _snapshot_current_item(folder, rel_norm)
     atomic_write(folder / 'detail.json', snap.get('detail_text') or '{}\n')
     if snap.get('md_name') and snap.get('md_text') is not None:
         atomic_write(folder / snap['md_name'], snap['md_text'])
     return _item_state_response(rel_norm)
 
+
+def delete_item_backup(rel_path: str, backup_name: str, *, use_trash: bool = True) -> dict:
+    """移除指定項目的單一歷史備份快照（Windows 預設移至資源回收筒；失敗時不靜默永久刪除）。"""
+    _folder, rel_norm, target, _snap = _resolve_item_backup(rel_path, backup_name)
+    trashed = False
+    if use_trash and sys.platform == 'win32':
+        _move_file_to_windows_recycle_bin(target)
+        trashed = True
+    else:
+        target.unlink()
+    resp = _item_state_response(rel_norm)
+    resp['trashed'] = trashed
+    return resp
 
 def _next_sibling_order(parent_dir: Path) -> int:
     max_ord = 0
@@ -609,7 +679,7 @@ def create_content_item(
         if str(group or '').strip():
             detail['group'] = str(group).strip()
 
-    atomic_write(target / 'detail.json', json.dumps(detail, ensure_ascii=False, indent=2) + '\n')
+    atomic_write(target / 'detail.json', _dump_detail_json(detail))
     if kind_clean == 'project':
         (target / 'articles').mkdir(exist_ok=True)
     elif kind_clean == 'article':
@@ -750,7 +820,7 @@ def duplicate_content_item(
         if not cov_s.startswith(('http://', 'https://', '/', './', 'assets/', 'projects/')):
             new_detail.pop('cover', None)
 
-    atomic_write(target / 'detail.json', json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n')
+    atomic_write(target / 'detail.json', _dump_detail_json(new_detail))
 
     if kind == 'project':
         (target / 'articles').mkdir(exist_ok=True)
@@ -813,6 +883,10 @@ def delete_content_item(rel_path: str) -> dict:
             if f.is_file():
                 zf.write(f, str(f.relative_to(target.parent)))
 
+    stale_zips = sorted(bdir.glob('deleted_*.zip'), key=lambda p: p.stat().st_mtime, reverse=True)[MAX_BACKUPS:]
+    for old_z in stale_zips:
+        old_z.unlink(missing_ok=True)
+
     rel_norm = _norm_rel(target)
     _rmtree_safe(target)
     return {
@@ -839,7 +913,7 @@ def _validate_media_dest(folder: Path, subfolder: str, filename: str, *, as_ori:
     ext = Path(clean_name).suffix.lower()
     if ext not in IMAGE_EXTS:
         raise ValueError(f'不支援的圖片格式：{ext}')
-    if as_ori and '_ori' not in Path(clean_name).stem.lower():
+    if as_ori and not is_ori_stem(Path(clean_name).stem):
         clean_name = f'_ori_{clean_name}'
     sub = str(subfolder or '').replace('\\', '/').strip().strip('/')
     if sub and ('..' in Path(sub).parts or any(p.startswith('.') or p == 'articles' for p in Path(sub).parts)):
@@ -882,7 +956,7 @@ def process_media_file(
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_bytes(_decode_media_b64(data_b64))
 
-    is_ori = '_ori' in dest.stem.lower()
+    is_ori = is_ori_stem(dest.stem)
     converted = False
     webp_rel = png_rel
     if not is_ori:
@@ -934,16 +1008,6 @@ def load_blocks_schema() -> dict:
         return {'custom_blocks': [], 'custom_inline': [], 'migrations': []}
 
 
-SITE_JS_MODULES = (
-    '01_config.js',
-    '02_core_utils.js',
-    '03_keys_sensitive.js',
-    '04_ui_controls.js',
-    '05_media_engines.js',
-    '06_markdown_tabs.js',
-)
-
-
 def _extract_site_lightbox_html() -> str:
     """從主站 index_local.html 直接複用原生 #lightbox-modal 結構，避免重複維護。"""
     idx = _ctx()[0] / 'index_local.html'
@@ -959,3 +1023,115 @@ def _extract_site_lightbox_html() -> str:
     return chunk
 
 
+def normalize_detail_data(detail: dict | None, *, copy_input: bool = True) -> tuple[dict, list[str]]:
+    """正規化單筆 detail.json：固定鍵值順序，並將 tags 中的重複狀態旗標收斂至頂層鍵。"""
+    if isinstance(detail, dict):
+        src = copy.deepcopy(detail) if copy_input else detail
+    else:
+        src = {}
+    orig_order_mismatch = list(canonicalize_detail(src).keys()) != list(src.keys())
+    reasons: list[str] = []
+    flag_set = set(site_cfg.METADATA_FLAG_TAGS)
+    raw_tags = src.get('tags')
+    if isinstance(raw_tags, list):
+        kept: list = []
+        moved: list[str] = []
+        deduped: list[str] = []
+        for t in raw_tags:
+            if isinstance(t, str) and t.strip().lower() in flag_set:
+                fl = t.strip().lower()
+                cur_val = src.get(fl)
+                if cur_val is None or cur_val is False or cur_val == '':
+                    src[fl] = True
+                    if fl not in moved:
+                        moved.append(fl)
+                else:
+                    if fl not in deduped:
+                        deduped.append(fl)
+                continue
+            kept.append(t)
+        if len(kept) != len(raw_tags):
+            src['tags'] = kept
+        if moved:
+            reasons.append('moved_flags:' + ','.join(moved))
+        if deduped:
+            reasons.append('deduped_flags:' + ','.join(deduped))
+    if orig_order_mismatch:
+        reasons.append('key_order')
+    return canonicalize_detail(src), reasons
+
+
+def _iter_project_detail_files() -> list[Path]:
+    _, proj_root, _ = _ctx()
+    proj_res = proj_root.resolve()
+    if not proj_res.is_dir():
+        return []
+    skip_parts = SKIP_SCAN_DIRS
+    out: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(proj_res):
+        dirnames[:] = sorted(d for d in dirnames if d not in skip_parts and not d.startswith('.'))
+        if 'detail.json' in filenames:
+            out.append(Path(dirpath) / 'detail.json')
+    return out
+
+
+def _scan_normalize_candidates() -> tuple[int, list[tuple[Path, str, list[str], str]], list[dict]]:
+    """掃描所有 detail.json，回傳 (總掃描數, 待更新候選清單, 解析錯誤清單)。"""
+    files = _iter_project_detail_files()
+    candidates: list[tuple[Path, str, list[str], str]] = []
+    errors: list[dict] = []
+    for dp in files:
+        rel_norm = _norm_rel(dp.parent)
+        try:
+            raw_bytes = dp.read_bytes()
+            has_bom = raw_bytes.startswith(b'\xef\xbb\xbf')
+            raw_text = raw_bytes.decode('utf-8-sig')
+            data = json.loads(raw_text)
+            if not isinstance(data, dict):
+                raise ValueError('detail.json 根節點必須為物件')
+        except Exception as exc:
+            errors.append({'rel_path': rel_norm, 'error': str(exc)})
+            continue
+        has_crlf = '\r' in raw_text
+        canon, reasons = normalize_detail_data(data, copy_input=False)
+        new_text = json.dumps(canon, ensure_ascii=False, indent=2) + '\n'
+        if has_bom:
+            reasons.append('utf8_bom')
+        if has_crlf:
+            reasons.append('line_endings')
+        if has_bom or raw_text != new_text:
+            if not reasons:
+                reasons.append('formatting')
+            candidates.append((dp, rel_norm, reasons, new_text))
+    return len(files), candidates, errors
+
+
+def preview_normalize_all_details() -> dict:
+    """掃描所有 projects/**/detail.json，回傳需要鍵序整理或旗標去重的項目清單（不寫入磁碟）。"""
+    scanned, candidates, errors = _scan_normalize_candidates()
+    items = [{'rel_path': rel, 'reasons': reasons} for _, rel, reasons, _ in candidates]
+    return {
+        'ok': True,
+        'scanned': scanned,
+        'changed_count': len(items),
+        'items': items,
+        'errors': errors,
+    }
+
+
+def apply_normalize_all_details() -> dict:
+    """批次整理所有需更新的 detail.json；寫入前逐筆建立標準 Content Studio 備份快照。"""
+    scanned, candidates, errors = _scan_normalize_candidates()
+    updated: list[dict] = []
+    for dp, rel_norm, reasons, new_text in candidates:
+        backup_name = _snapshot_current_item(dp.parent, rel_norm)
+        atomic_write(dp, new_text)
+        updated.append({'rel_path': rel_norm, 'reasons': reasons, 'backup': backup_name})
+    return {
+        'ok': True,
+        'scanned': scanned,
+        'updated_count': len(updated),
+        'updated': updated,
+        'errors': errors,
+        'tree': scan_content_tree(),
+    }

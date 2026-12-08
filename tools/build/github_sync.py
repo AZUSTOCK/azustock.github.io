@@ -9,6 +9,7 @@ import urllib.request
 from urllib.parse import quote, urlencode
 
 from tools.common.cout import cout
+from tools.common.paths import RE_DATE_ISO as RE_DATE_STR
 
 GITHUB_API_BASE = "https://api.github.com"
 GITHUB_API_TIMEOUT = 10
@@ -17,7 +18,6 @@ GITHUB_LOCAL_SECRET_FILES = (".github_sync.json", "tools/.secrets.json")
 GITHUB_DEFAULT_SYNC_FIELDS = ("version", "date")
 GITHUB_REMOTE_JSON_RESERVED_KEYS = frozenset({"github", "order", "category", "cover", "groups", "hide_link"})
 
-RE_DATE_STR = re.compile(r'^\d{4}[-/]\d{2}[-/]\d{2}$')
 RE_GITHUB_REPO_URL = re.compile(r'^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$', re.IGNORECASE)
 
 _UNSET = object()
@@ -134,9 +134,10 @@ def _merge_tags(local_tags, remote_tags, mode="merge"):
     result = list(local_tags) if isinstance(local_tags, list) else []
     existing_lower = {str(t).split(':')[0].strip().lower() for t in result}
     for tag in clean_remote:
-        if tag.lower() not in existing_lower:
+        tag_key = tag.split(':', 1)[0].strip().lower()
+        if tag_key not in existing_lower:
             result.append(tag)
-            existing_lower.add(tag.lower())
+            existing_lower.add(tag_key)
     return result
 
 
@@ -144,6 +145,132 @@ def normalize_github_version(raw_version):
     """遠端版號僅在以數字開頭時補上小寫 v；保留既有前綴及大小寫。"""
     version = str(raw_version).strip() if raw_version is not None else ""
     return f"v{version}" if version.startswith(tuple("0123456789")) else version
+
+
+def _apply_remote_source_file(
+    merged, synced, *, repo, repo_api_base, source_file, branch, sync_fields, tags_mode, context, cout_obj
+):
+    """從遠端儲存庫 JSON 檔同步欄位至 merged / synced。"""
+    file_endpoint = f"{repo_api_base}/contents/{quote(source_file, safe='/')}"
+    if branch:
+        file_endpoint += f"?{urlencode({'ref': branch})}"
+    remote_json = _github_api_get(file_endpoint, raw=True, allow_404=True, cout_obj=cout_obj)
+    if remote_json is None:
+        cout_obj.warn(f"{context} 在 {repo} 找不到遠端檔案 '{source_file}'。")
+        return
+    if not isinstance(remote_json, dict):
+        cout_obj.warn(f"{context} 的遠端檔案 '{source_file}' 頂層不是 JSON 物件，已略過。")
+        return
+
+    candidate_keys = (
+        [k for k in remote_json.keys() if k not in GITHUB_REMOTE_JSON_RESERVED_KEYS]
+        if sync_fields is None
+        else [k for k in sync_fields if k in remote_json and k != "github"]
+    )
+    for key in candidate_keys:
+        val = remote_json.get(key)
+        if val is None or val == "":
+            continue
+        if key == "tags" and isinstance(val, list):
+            merged["tags"] = _merge_tags(merged.get("tags"), val, mode=tags_mode)
+            synced["tags"] = merged["tags"]
+        elif key == "version":
+            clean_ver = normalize_github_version(val)
+            if clean_ver:
+                merged["version"] = clean_ver
+                synced["version"] = clean_ver
+        else:
+            merged[key] = val
+            synced[key] = val
+
+
+def _resolve_github_sync_date(
+    *, repo_api_base, target_file, branch, date_source, get_latest_release, get_repo_info, cout_obj
+):
+    """依目標檔案 commit、latest release 或 repo push 時間解析同步日期字串。"""
+    if target_file:
+        commit_params = {"path": target_file, "per_page": 1}
+        if branch:
+            commit_params["sha"] = branch
+        commits = _github_api_get(f"{repo_api_base}/commits?{urlencode(commit_params)}", allow_404=True, cout_obj=cout_obj)
+        if isinstance(commits, list) and commits:
+            commit_info = commits[0].get("commit", {})
+            iso = (commit_info.get("committer") or commit_info.get("author") or {}).get("date")
+            return _iso_to_date_str(iso)
+        return None
+
+    synced_date = None
+    if date_source != "push":
+        rel = get_latest_release()
+        if isinstance(rel, dict):
+            synced_date = _iso_to_date_str(rel.get("published_at") or rel.get("created_at"))
+    if not synced_date:
+        info = get_repo_info()
+        if isinstance(info, dict):
+            synced_date = _iso_to_date_str(info.get("pushed_at") or info.get("updated_at"))
+    return synced_date
+
+
+def _apply_github_api_fields(
+    merged, synced, *, api_needed, repo_api_base, target_file, branch, date_source, tags_mode, cout_obj
+):
+    """透過 GitHub REST API 補齊尚未同步的 version / date / updated / description / tags。"""
+    repo_info = None
+    latest_release = _UNSET
+
+    def get_repo_info():
+        nonlocal repo_info
+        if repo_info is None:
+            repo_info = _github_api_get(repo_api_base, cout_obj=cout_obj)
+        return repo_info
+
+    def get_latest_release():
+        nonlocal latest_release
+        if latest_release is _UNSET:
+            latest_release = _github_api_get(f"{repo_api_base}/releases/latest", allow_404=True, cout_obj=cout_obj)
+        return latest_release
+
+    if "version" in api_needed:
+        rel = get_latest_release()
+        clean_ver = normalize_github_version(rel.get("tag_name") if isinstance(rel, dict) else None)
+        if not clean_ver:
+            tags_resp = _github_api_get(f"{repo_api_base}/tags?per_page=1", allow_404=True, cout_obj=cout_obj)
+            if isinstance(tags_resp, list) and tags_resp:
+                clean_ver = normalize_github_version(tags_resp[0].get("name"))
+        if clean_ver:
+            merged["version"] = clean_ver
+            synced["version"] = clean_ver
+
+    synced_date = synced.get("date")
+    if ("date" in api_needed or "updated" in api_needed) and not synced_date:
+        synced_date = _resolve_github_sync_date(
+            repo_api_base=repo_api_base,
+            target_file=target_file,
+            branch=branch,
+            date_source=date_source,
+            get_latest_release=get_latest_release,
+            get_repo_info=get_repo_info,
+            cout_obj=cout_obj,
+        )
+    if synced_date:
+        for field in ("date", "updated"):
+            if field in api_needed:
+                merged[field] = synced_date
+                synced[field] = synced_date
+
+    if "description" in api_needed:
+        info = get_repo_info()
+        desc = (info.get("description") or "").strip() if isinstance(info, dict) else ""
+        if desc:
+            merged["description"] = desc
+            synced["description"] = desc
+
+    if "tags" in api_needed:
+        info = get_repo_info()
+        topics = info.get("topics") if isinstance(info, dict) else None
+        if isinstance(topics, list) and topics:
+            merged["tags"] = _merge_tags(merged.get("tags"), topics, mode=tags_mode)
+            synced["tags"] = merged["tags"]
 
 
 def sync_github_metadata(raw_data, context, *, cout_obj=cout):
@@ -187,117 +314,28 @@ def sync_github_metadata(raw_data, context, *, cout_obj=cout):
 
     merged = dict(raw_data)
     synced = {}
-
     try:
         if source_file:
-            file_endpoint = f"{repo_api_base}/contents/{quote(source_file, safe='/')}"
-            if branch:
-                file_endpoint += f"?{urlencode({'ref': branch})}"
-            remote_json = _github_api_get(file_endpoint, raw=True, allow_404=True, cout_obj=cout_obj)
-            if remote_json is None:
-                cout_obj.warn(f"{context} 在 {repo} 找不到遠端檔案 '{source_file}'。")
-            elif not isinstance(remote_json, dict):
-                cout_obj.warn(f"{context} 的遠端檔案 '{source_file}' 頂層不是 JSON 物件，已略過。")
-            else:
-                if sync_fields is None:
-                    candidate_keys = [k for k in remote_json.keys() if k not in GITHUB_REMOTE_JSON_RESERVED_KEYS]
-                else:
-                    candidate_keys = [k for k in sync_fields if k in remote_json and k != "github"]
-
-                for key in candidate_keys:
-                    val = remote_json.get(key)
-                    if val is None or val == "":
-                        continue
-                    if key == "tags" and isinstance(val, list):
-                        merged["tags"] = _merge_tags(merged.get("tags"), val, mode=tags_mode)
-                        synced["tags"] = merged["tags"]
-                    elif key == "version":
-                        clean_ver = normalize_github_version(val)
-                        if clean_ver:
-                            merged["version"] = clean_ver
-                            synced["version"] = clean_ver
-                    else:
-                        merged[key] = val
-                        synced[key] = val
+            _apply_remote_source_file(
+                merged, synced,
+                repo=repo, repo_api_base=repo_api_base, source_file=source_file,
+                branch=branch, sync_fields=sync_fields, tags_mode=tags_mode,
+                context=context, cout_obj=cout_obj,
+            )
 
         api_needed = set(sync_fields or []) - set(synced.keys())
         if api_needed:
-            repo_info = None
-            latest_release = _UNSET
-
-            def get_repo_info():
-                nonlocal repo_info
-                if repo_info is None:
-                    repo_info = _github_api_get(repo_api_base, cout_obj=cout_obj)
-                return repo_info
-
-            def get_latest_release():
-                nonlocal latest_release
-                if latest_release is _UNSET:
-                    latest_release = _github_api_get(f"{repo_api_base}/releases/latest", allow_404=True, cout_obj=cout_obj)
-                return latest_release
-
-            if "version" in api_needed:
-                rel = get_latest_release()
-                raw_tag = rel.get("tag_name") if isinstance(rel, dict) else None
-                clean_ver = normalize_github_version(raw_tag)
-                if not clean_ver:
-                    tags_resp = _github_api_get(f"{repo_api_base}/tags?per_page=1", allow_404=True, cout_obj=cout_obj)
-                    if isinstance(tags_resp, list) and tags_resp:
-                        clean_ver = normalize_github_version(tags_resp[0].get("name"))
-                if clean_ver:
-                    merged["version"] = clean_ver
-                    synced["version"] = clean_ver
-
-            synced_date = synced.get("date")
-            if ("date" in api_needed or "updated" in api_needed) and not synced_date:
-                if target_file:
-                    commit_params = {"path": target_file, "per_page": 1}
-                    if branch:
-                        commit_params["sha"] = branch
-                    commits = _github_api_get(f"{repo_api_base}/commits?{urlencode(commit_params)}", allow_404=True, cout_obj=cout_obj)
-                    if isinstance(commits, list) and commits:
-                        commit_info = commits[0].get("commit", {})
-                        iso = (commit_info.get("committer") or commit_info.get("author") or {}).get("date")
-                        synced_date = _iso_to_date_str(iso)
-                else:
-                    if date_source != "push":
-                        rel = get_latest_release()
-                        if isinstance(rel, dict):
-                            synced_date = _iso_to_date_str(rel.get("published_at") or rel.get("created_at"))
-                    if not synced_date:
-                        info = get_repo_info()
-                        if isinstance(info, dict):
-                            synced_date = _iso_to_date_str(info.get("pushed_at") or info.get("updated_at"))
-
-            if "date" in api_needed and synced_date:
-                merged["date"] = synced_date
-                synced["date"] = synced_date
-
-            if "updated" in api_needed and synced_date:
-                merged["updated"] = synced_date
-                synced["updated"] = synced_date
-
-            if "description" in api_needed:
-                info = get_repo_info()
-                desc = (info.get("description") or "").strip() if isinstance(info, dict) else ""
-                if desc:
-                    merged["description"] = desc
-                    synced["description"] = desc
-
-            if "tags" in api_needed:
-                info = get_repo_info()
-                topics = info.get("topics") if isinstance(info, dict) else None
-                if isinstance(topics, list) and topics:
-                    merged["tags"] = _merge_tags(merged.get("tags"), topics, mode=tags_mode)
-                    synced["tags"] = merged["tags"]
+            _apply_github_api_fields(
+                merged, synced,
+                api_needed=api_needed, repo_api_base=repo_api_base, target_file=target_file,
+                branch=branch, date_source=date_source, tags_mode=tags_mode, cout_obj=cout_obj,
+            )
 
         if synced:
             summary = ", ".join(f"{k}={synced[k]}" for k in synced if k != "tags")
             if "tags" in synced:
                 summary = f"{summary}, tags({len(synced['tags'])})" if summary else f"tags({len(synced['tags'])})"
             cout_obj.action("GitHub 同步", f"{context} ← {repo} ({summary})", icon_key='refresh', color='cyan', tree=True)
-
     except Exception as error:
         cout_obj.warn(f"GitHub 同步失敗 ({context} / {repo})，將沿用本地 detail.json：{error}")
         return raw_data, {}

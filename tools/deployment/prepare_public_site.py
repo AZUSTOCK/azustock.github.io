@@ -2,6 +2,7 @@
 Run after generate_projects.py; this tool never deploys or changes source files.
 """
 import argparse
+import hashlib
 import json
 import os
 import shutil
@@ -12,12 +13,19 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
-from tools.deployment.release_validation import SITE_URL, CORE_FILES, validate_release
+from tools.deployment.release_validation import (
+    CORE_FILES,
+    DATA_VERSION_FILES,
+    HASH_HEX_LENGTH,
+    SITE_URL,
+    validate_release,
+)
 from tools.common.build_cache import file_hash
+from tools.common.json_utils import read_strict_json, strict_json
 from tools.common.cout import cout
-from tools.common.paths import ROOT_DIR
+from tools.common.paths import INVENTORY_REL, ROOT_DIR, is_ori_stem
 STAGING = ".gh-pages-temp"
-REPORT_DIR = "tools/public-site-inventory"
+REPORT_DIR = INVENTORY_REL.as_posix()
 LEGACY_REPORT_DIR = "public-site-inventory"
 ARTIFACT_NAME = "public-site-inventory"
 WORKFLOW = "deploy.yml"
@@ -31,14 +39,21 @@ ROOT_EXCLUDED = frozenset({
 ROOT_EXCLUDED_SUFFIXES = (".bat", ".zip")
 # All dotfiles/dotdirs (.git, .github, .gh-pages-temp, .env, .secrets.json,
 # .github_sync.json, .DS_Store, etc.) are excluded by p.startswith(".").
-ANYWHERE_EXCLUDED = frozenset({"private", "node_modules", "__pycache__"})
+ANYWHERE_EXCLUDED = frozenset({"private", "node_modules", "__pycache__", "backups"})
+ORI_MEDIA_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".bmp", ".tif", ".tiff", ".psd", ".clip"})
 SCOPED_EXCLUDED = {
     "api": frozenset({"meta.json"}),
     "assets": frozenset({"og_base.png"}),
     "projects": frozenset({"detail.json", "index.md"}),
 }
+# 對齊 .gitignore 的 /projects/**/*.{png,jpg,jpeg}，避免本機 staging 帶入未轉檔原圖
+SCOPED_EXCLUDED_SUFFIXES = {
+    "projects": frozenset({".png", ".jpg", ".jpeg"}),
+}
 REQUIRED_FILES = CORE_FILES
 REQUIRED_DIRS = ("api",)
+# 僅於公開打包階段壓縮（去縮排），本機根目錄保留 indent=2 以利人工檢查與 diff。
+COMPACT_STAGE_JSON_KEYS = ("projects", "changelogs")
 
 
 def should_exclude(relative):
@@ -52,6 +67,12 @@ def should_exclude(relative):
     if parts[0] in ROOT_EXCLUDED:
         return True
     if len(parts) == 1 and parts[0].lower().endswith(ROOT_EXCLUDED_SUFFIXES):
+        return True
+    leaf = PurePosixPath(parts[-1])
+    suffix = leaf.suffix.lower()
+    if suffix in ORI_MEDIA_EXTS and is_ori_stem(leaf.stem):
+        return True
+    if suffix in SCOPED_EXCLUDED_SUFFIXES.get(parts[0], ()):
         return True
     return any(p in SCOPED_EXCLUDED.get(parts[0], ()) for p in parts[1:])
 
@@ -116,7 +137,52 @@ def prepare_public_site(root, *, stage_dir=None):
     else:
         for src_p, dst_p in copy_jobs:
             shutil.copy2(src_p, dst_p)
+    compact_staged_json_files(stage)
     return stage
+
+
+def compact_staged_json_files(stage):
+    """Minify staged JSON indexes in place and resync matching data_version.json hashes.
+
+    Malformed or non-object files are skipped untouched so verify_public_site() reports
+    the exact validation error; mismatched source hashes are also preserved untouched.
+    """
+    stage_path = Path(stage)
+    rehashed = {}
+    for key in COMPACT_STAGE_JSON_KEYS:
+        rel = DATA_VERSION_FILES[key]
+        target = stage_path / rel
+        if not target.is_file():
+            continue
+        try:
+            raw = target.read_bytes()
+            data = strict_json(raw.decode("utf-8-sig"), expected_type=dict, source=str(target))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+        compact = json.dumps(data, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        if compact == raw:
+            continue
+        old_hash = hashlib.sha256(raw).hexdigest()[:HASH_HEX_LENGTH]
+        target.write_bytes(compact)
+        new_hash = hashlib.sha256(compact).hexdigest()[:HASH_HEX_LENGTH]
+        rehashed[key] = (old_hash, new_hash)
+    if not rehashed:
+        return {}
+    dv_path = stage_path / "data_version.json"
+    if not dv_path.is_file():
+        return rehashed
+    try:
+        dv = read_strict_json(dv_path, dict)
+    except ValueError:
+        return rehashed
+    changed = False
+    for key, (old_hash, new_hash) in rehashed.items():
+        if dv.get(key) == old_hash:
+            dv[key] = new_hash
+            changed = True
+    if changed:
+        dv_path.write_bytes(json.dumps(dv, ensure_ascii=False, sort_keys=True, indent=2).encode("utf-8"))
+    return rehashed
 
 
 def verify_public_site(stage, source_root=None, *, file_hashes=None):
@@ -286,6 +352,15 @@ def write_reports(report, inventory):
     print(summary)
 
 
+def _build_verified_inventory(root, *, stage_dir=None):
+    stage = prepare_public_site(root, stage_dir=stage_dir)
+    shared_hashes = {}
+    validation = verify_public_site(stage, root, file_hashes=shared_hashes)
+    inventory = generate_inventory(stage, file_hashes=shared_hashes)
+    inventory["validation"] = validation
+    return stage, inventory
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT_DIR)
@@ -308,25 +383,15 @@ def main(argv=None):
         with cout.timer("公開站點驗證"):
             if args.no_stage:
                 with tempfile.TemporaryDirectory(prefix="azustock-verify-") as tmp_stage:
-                    stage = prepare_public_site(root, stage_dir=Path(tmp_stage))
-                    shared_hashes = {}
-                    validation = verify_public_site(stage, root, file_hashes=shared_hashes)
-                    inventory = generate_inventory(stage, file_hashes=shared_hashes)
-                inventory["validation"] = validation
-                inventory["comparison"] = compare_inventories(inventory, previous, source=source)
-                write_reports(report, inventory)
-                cout.success(f"Verified {inventory['total_files']} public files (no .gh-pages-temp created)", icon_key='stage')
-                cout.info(f"Inventory reports: {report}", icon_key='folder')
+                    stage, inventory = _build_verified_inventory(root, stage_dir=Path(tmp_stage))
+                done_msg = f"Verified {inventory['total_files']} public files (no .gh-pages-temp created)"
             else:
-                stage = prepare_public_site(root)
-                shared_hashes = {}
-                validation = verify_public_site(stage, root, file_hashes=shared_hashes)
-                inventory = generate_inventory(stage, file_hashes=shared_hashes)
-                inventory["validation"] = validation
-                inventory["comparison"] = compare_inventories(inventory, previous, source=source)
-                write_reports(report, inventory)
-                cout.success(f"Staged {inventory['total_files']} files in {stage}", icon_key='stage')
-                cout.info(f"Inventory reports: {report}", icon_key='folder')
+                stage, inventory = _build_verified_inventory(root)
+                done_msg = f"Staged {inventory['total_files']} files in {stage}"
+            inventory["comparison"] = compare_inventories(inventory, previous, source=source)
+            write_reports(report, inventory)
+            cout.success(done_msg, icon_key='stage')
+            cout.info(f"Inventory reports: {report}", icon_key='folder')
     except (OSError, ValueError, TypeError, KeyError, AttributeError) as error:
         parser.exit(1, f"Public site preparation failed: {error}\n")
     return 0

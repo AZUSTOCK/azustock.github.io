@@ -1,6 +1,6 @@
 # Azustock Content Studio 使用說明
 
-**Content Studio** 是 `azustock.github.io` 專用的本機文章與專案視覺化編輯器（透過 `azustock_tools.bat` 啟動），版本號直接與根目錄 `version.json` 同步。
+**Content Studio** 是 `azustock.github.io` 專用的本機文章與專案視覺化編輯器（透過 `azu_project_hub.bat` 或 `start_content_studio.bat` 啟動），版本號直接與根目錄 `version.json` 同步。
 
 ## 1. 介面配置與基本操作
 

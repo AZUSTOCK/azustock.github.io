@@ -1,6 +1,5 @@
 """Multi-theme configuration and UI Live Studio regression tests (stdlib only)."""
 from copy import deepcopy
-import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -219,16 +218,333 @@ class GlobalSvgsTests(unittest.TestCase):
             self.assertNotIn('customTestIcon', (root / 'main.js').read_text(encoding='utf-8'))
 
 
+    def test_ui_studio_save_syncs_modular_src_js_and_bundle(self):
+        from tools.build.bundle_frontend import bundle_js
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'tools' / 'config').mkdir(parents=True)
+            (root / 'tools' / '.cache').mkdir(parents=True)
+            shutil.copytree(sc.ROOT_DIR / 'src', root / 'src')
+            shutil.copyfile(sc.CONFIG_PATH, root / 'tools' / 'config' / 'site_config.json')
+            shutil.copyfile(sc.SVGS_PATH, root / 'tools' / 'config' / 'svgs.json')
+            for name in ('main.js', 'style.css', 'index_local.html'):
+                shutil.copyfile(sc.ROOT_DIR / name, root / name)
+
+            engine = UIStudioEngine(root=root)
+            engine.backup_dir = root / 'backups'
+            new_svgs = deepcopy(engine.get_state()['svgs'])
+            new_svgs['syncCheckIcon'] = '<svg viewBox="0 0 16 16"><rect width="10" height="10"/></svg>'
+            res = engine.save({'svgs': new_svgs, 'minify': False})
+            self.assertTrue(res['saved'])
+            self.assertIn('syncCheckIcon', (root / 'src' / 'js' / '01_config.js').read_text(encoding='utf-8'))
+            self.assertIn('syncCheckIcon', (root / 'main.js').read_text(encoding='utf-8'))
+            # Must remain byte-identical with assembled src/js/*.js
+            self.assertFalse(bundle_js(root, check=True))
+
+
 class ToolsHubLauncherTests(unittest.TestCase):
     def test_launcher_status_lists_all_tools_and_tasks(self):
         from tools.launcher import LauncherManager
         mgr = LauncherManager(root=sc.ROOT_DIR)
         st = mgr.get_status()
         tool_ids = [t['id'] for t in st['tools']]
-        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'check_exif', 'content_studio', 'text_inspector'])
+        self.assertEqual(tool_ids, ['content_studio', 'ui_studio', 'tracker', 'config_editor', 'site_preview'])
+        self.assertIsInstance(st.get('azu_workflows_available'), bool)
+        bridge_ids = set()
+        for t in st['tools']:
+            expected_req = t['id'] in bridge_ids
+            self.assertEqual(t.get('requires_workflows'), expected_req)
+            self.assertEqual(t.get('workflows_missing'), expected_req and not st['azu_workflows_available'])
         task_ids = [t['id'] for t in st['tasks']]
         self.assertIn('site_config', task_ids)
         self.assertIn('build', task_ids)
+
+
+    def test_shared_lookup_terms_and_markdown_url_escaping(self):
+        import subprocess, shutil
+        from tools.common.paths import folder_lookup_terms, normalize_lookup_text
+        from tools.tracker import tracker_web
+        self.assertEqual(normalize_lookup_text('  ＡＢＣ '), 'abc')
+        sample = '[01_demo] My Project'
+        expected = folder_lookup_terms(sample)
+        self.assertEqual(tracker_web.aliases(sample), expected)
+        self.assertIn('1', expected)
+        self.assertIn('demo', expected)
+        node_bin = shutil.which('node')
+        if node_bin:
+            md_src = (sc.ROOT_DIR / 'tools' / 'common' / 'assets' / 'markdown.js').read_text(encoding='utf-8')
+            script = (
+                'global.window = global; ' + md_src +
+                "\nconsole.log(global.azuRenderMarkdown('[q](https://example.com/?a=1&b=2)').html);" +
+                "\nconsole.log(global.azuRenderMarkdown('[x](https://example.com/\"on=1)').html);"
+            )
+            out = subprocess.check_output([node_bin, '-e', script], text=True).strip().splitlines()
+            self.assertIn('href="https://example.com/?a=1&amp;b=2"', out[0])
+            self.assertNotIn('&amp;amp;', out[0])
+            self.assertIn('&quot;', out[1])
+
+    def test_render_release_homepage_scopes_comment_stripping(self):
+        import os
+        import generate_projects as gp
+        sample_html = (
+            '<html><head><style>/* css cmt */ body{color:red}</style>'
+            '<script>\n// js cmt\n/* block */\nconst x = 1;\n</script></head>'
+            '<body><!-- html cmt --><span id="sys-version">old</span>'
+            '<p>keep /* literal */ text</p>\n// keep body line</body></html>'
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / 'index_local.html').write_text(sample_html, encoding='utf-8')
+            prev = os.getcwd()
+            try:
+                os.chdir(tmp)
+                out = gp.render_release_homepage('U9.9.9')
+            finally:
+                os.chdir(prev)
+        self.assertIn('<span id="sys-version">U9.9.9</span>', out)
+        self.assertNotIn('css cmt', out)
+        self.assertNotIn('js cmt', out)
+        self.assertNotIn('/* block */', out)
+        self.assertNotIn('html cmt', out)
+        self.assertIn('keep /* literal */ text', out)
+        self.assertIn('// keep body line', out)
+
+
+    def test_frontend_url_retry_safety_and_media_builder(self):
+        import shutil, subprocess
+        node_bin = shutil.which('node')
+        if not node_bin:
+            self.skipTest('node not available')
+        node_script = r'''
+const fs = require('fs');
+global.window = global;
+const cu = fs.readFileSync('src/js/02_core_utils.js', 'utf8');
+const mEsc = cu.match(/window\.escapeHtml = function[\s\S]*?^\};/m);
+const mRetry = cu.match(/window\.withRetryParam = function[\s\S]*?^\};/m);
+const mSafe = cu.match(/window\.isSafeHref = function[\s\S]*?^\};/m);
+eval([mEsc[0], mRetry[0], mSafe[0]].join('\n'));
+
+const u1 = global.withRetryParam('demo.mp4?retry=1&foo=bar#t=10');
+if (!u1.startsWith('demo.mp4?foo=bar&retry=') || !u1.endsWith('#t=10')) {
+  throw new Error('bad hash retry: ' + u1);
+}
+const u2 = global.withRetryParam('a.pdf#page=2', 'r.v');
+if (!u2.includes('?r.v=') || !u2.endsWith('#page=2')) {
+  throw new Error('bad meta param: ' + u2);
+}
+if (global.isSafeHref('javascript:alert(1)')) throw new Error('js scheme allowed');
+if (global.isSafeHref('  JaVa\nScRiPt:alert(1)')) throw new Error('obfuscated js allowed');
+if (global.isSafeHref('vbscript:msgbox(1)')) throw new Error('vbs scheme allowed');
+if (global.isSafeHref('data:text/html,hi')) throw new Error('data scheme allowed');
+if (!global.isSafeHref('https://example.com/?a=1') || !global.isSafeHref('?p=demo') || !global.isSafeHref('#sec') || !global.isSafeHref('./a/b.pdf')) {
+  throw new Error('safe url rejected');
+}
+
+const me = fs.readFileSync('src/js/05_media_engines.js', 'utf8');
+const mBuild = me.match(/window\.buildMediaElementHtml = function[\s\S]*?^\};/m);
+const mReload = me.match(/window\.reloadMediaContainer = function[\s\S]*?^\};/m);
+eval([mBuild[0], mReload[0]].join('\n'));
+
+const tag = global.buildMediaElementHtml({
+  src: 'a\'b".mp4',
+  ext: 'mp4"',
+  isVideo: true,
+  poster: 'p.webp',
+  aspectStyle: 'aspect-ratio: 16/9;',
+});
+if (!tag.includes('&#39;') || !tag.includes('&quot;') || !tag.includes('type="video/mp4"') || !tag.includes('poster="p.webp"')) {
+  throw new Error('bad media tag: ' + tag);
+}
+let retried = false;
+global.retryMedia = () => { retried = true; };
+const fakeBtn = { closest: () => ({ querySelector: s => s === '.media-error-fallback' ? { dataset: {} } : null }) };
+global.reloadMediaContainer(fakeBtn);
+if (!retried) throw new Error('reloadMediaContainer did not fall back to retryMedia');
+
+const mt = fs.readFileSync('src/js/06_markdown_tabs.js', 'utf8');
+const mLink = mt.match(/renderer\.link = function[\s\S]*?^\};/m);
+const renderer = {};
+const GLOBAL_SVGS = { extLinkSm: '<svg/>' };
+eval(mLink[0]);
+const badLink = renderer.link({ href: 'javascript:alert(1)', title: '', text: 'click' });
+if (badLink.includes('href=')) throw new Error('unsafe scheme kept href: ' + badLink);
+const spaLink = renderer.link({ href: '?p=a\'b\\c', title: 't"1', text: 'go' });
+if (!spaLink.includes("this.getAttribute('href')") || !spaLink.includes('&quot;')) {
+  throw new Error('bad spa link: ' + spaLink);
+}
+'''
+        subprocess.run([node_bin, '-e', node_script], cwd=str(sc.ROOT_DIR), check=True)
+
+
+    def test_build_flow_ci_webp_report_and_mode_merging(self):
+        import json, os
+        from unittest import mock
+        import generate_projects as gp
+        from tools.build import media_pipeline as mp
+        from tools.media import convert_webp as cw
+
+        with tempfile.TemporaryDirectory() as tmp:
+            empty_dir = Path(tmp) / 'empty_projects'
+            empty_dir.mkdir()
+            rep = cw.convert_to_webp_with_protection(directory=str(empty_dir), auto_mode=False)
+            self.assertEqual(rep, {'converted': 0, 'updated': 0, 'skipped': 0, 'ignored': 0, 'errors': 0})
+            self.assertFalse(mp.has_webp_changes(rep))
+            self.assertTrue(mp.has_webp_changes({'converted': 1, 'updated': 0, 'errors': 0}))
+            with mock.patch.object(mp, 'convert_to_webp_with_protection', return_value={'converted': 0, 'updated': 0, 'errors': 2}):
+                with self.assertRaises(RuntimeError):
+                    mp.convert_project_images(True)
+
+        force_all, merged = gp.resolve_build_mode_flags('force', {'skip_github': True, 'skip_minify': False})
+        self.assertTrue(force_all)
+        self.assertTrue(merged['skip_github'])
+        self.assertFalse(merged['skip_minify'])
+        force_fast, merged_fast = gp.resolve_build_mode_flags('fast', {'skip_github': False, 'skip_minify': False})
+        self.assertFalse(force_fast)
+        self.assertTrue(merged_fast['skip_github'] and merged_fast['skip_minify'])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            prev = os.getcwd()
+            try:
+                os.chdir(tmp)
+                gp.generate_projects_json()
+                out = json.loads((Path(tmp) / 'all_projects.json').read_text(encoding='utf-8'))
+                self.assertEqual(out, {'categories': [], 'projects': []})
+            finally:
+                os.chdir(prev)
+
+
+    def test_pruned_walk_skips_backup_dirs_and_bridge_isolation(self):
+        import os, sys
+        from unittest import mock
+        from tools.build import bundle_frontend as bf, update_paths as up
+        from tools.common import version_bridge as vb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            bk = root / 'backups'
+            bk.mkdir()
+            bk_md = bk / 'note.md'
+            bk_md.write_text('![img](./a.png)', encoding='utf-8')
+            live_md = root / 'index.md'
+            live_md.write_text('![img](./a.png)', encoding='utf-8')
+            (root / 'a.webp').write_bytes(b'RIFF')
+            up.update_extensions_to_webp(str(root))
+            self.assertEqual(bk_md.read_text(encoding='utf-8'), '![img](./a.png)')
+            self.assertEqual(live_md.read_text(encoding='utf-8'), '![img](./a.webp)')
+
+            # Isolated bridge loading must not leave wf_tools in sys.path
+            wf = root / 'wf'
+            (wf / 'scripts' / 'version_log_studio').mkdir(parents=True)
+            (wf / 'scripts' / 'version_log_studio' / 'version_engine.py').write_text('X = 1\n', encoding='utf-8')
+            (wf / 'tools').mkdir(parents=True)
+            (wf / 'tools' / 'demo_bridge_mod.py').write_text('VALUE = 42\n', encoding='utf-8')
+            prev_env = os.environ.get('AZU_WORKFLOWS_DIR')
+            os.environ['AZU_WORKFLOWS_DIR'] = str(wf)
+            try:
+                vb.clear_bridge_cache()
+                mod = vb.load_azu_workflows_tool(sc.ROOT_DIR, 'demo_bridge_mod')
+                self.assertIsNotNone(mod)
+                self.assertEqual(mod.VALUE, 42)
+                self.assertNotIn(str(wf / 'tools'), sys.path)
+                vb.clear_bridge_cache()
+                self.assertFalse(vb._ENGINE_PROBED)
+            finally:
+                if prev_env is None:
+                    os.environ.pop('AZU_WORKFLOWS_DIR', None)
+                else:
+                    os.environ['AZU_WORKFLOWS_DIR'] = prev_env
+                vb.clear_bridge_cache()
+
+            # bundle_frontend.assemble_js checks hasattr(wf, 'assemble_js') safely
+            stub_wf = type('_Stub', (), {'has_js_modules': staticmethod(lambda *a, **kw: True)})()
+            with mock.patch.object(bf, '_wf_bf', return_value=stub_wf):
+                assembled = bf.assemble_js(sc.ROOT_DIR)
+                self.assertIn('const CONFIG', assembled)
+
+    def test_persistent_file_hash_and_detail_memo_invalidation(self):
+        import json
+        import generate_projects as gp
+        from tools.common.build_cache import atomic_write
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / 'detail.json'
+            atomic_write(p, json.dumps({'title': 'v1', 'tags': ['A']}), gp._FILE_HASH_MEMO)
+            d1 = gp.load_detail_json(str(p))
+            d1['tags'].append('MUTATED')
+            d2 = gp.load_detail_json(str(p))
+            self.assertEqual(d2['tags'], ['A'])
+            h1 = gp.get_file_hash(str(p))
+            h1_v = gp.get_file_hash(str(p), 'v2')
+            self.assertEqual(len(h1), 16)
+            self.assertNotEqual(h1, h1_v)
+            atomic_write(p, json.dumps({'title': 'v2', 'tags': ['B']}), gp._FILE_HASH_MEMO)
+            h2 = gp.get_file_hash(str(p))
+            self.assertNotEqual(h1, h2)
+
+
+    def test_thread_safe_hash_cache_engine_isolation_and_pruned_walk(self):
+        import json, os, sys
+        from concurrent.futures import ThreadPoolExecutor
+        import generate_projects as gp
+        from tools.common import build_cache as bc, version_bridge as vb
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            files = []
+            for i in range(12):
+                f = root / f'f{i}.bin'
+                f.write_bytes(f'payload-{i}'.encode())
+                files.append(f)
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                res1 = list(pool.map(bc.file_hash, files))
+                res2 = list(pool.map(bc.file_hash, files))
+            self.assertEqual(res1, res2)
+
+            # load_cache_json must not populate _DETAIL_JSON_MEMO
+            gp._DETAIL_JSON_MEMO.clear()
+            cj = root / 'meta.json'
+            cj.write_text('{"k": 1}', encoding='utf-8')
+            self.assertEqual(gp.load_cache_json(str(cj)), {'k': 1})
+            self.assertEqual(len(gp._DETAIL_JSON_MEMO), 0)
+
+            # Main-loop walk skips backups/ inside categories & articles
+            proj = root / 'projects' / '01_cat' / '01_p'
+            (proj / 'articles' / '01_a').mkdir(parents=True)
+            (proj / 'articles' / 'backups' / '99_old').mkdir(parents=True)
+            (root / 'projects' / '01_cat' / 'backups' / '99_old_p').mkdir(parents=True)
+            (root / 'projects' / '01_cat' / 'detail.json').write_text('{"title":"Cat"}', encoding='utf-8')
+            (proj / 'detail.json').write_text('{"title":"P1"}', encoding='utf-8')
+            (proj / 'articles' / '01_a' / 'detail.json').write_text('{"title":"A1"}', encoding='utf-8')
+            (proj / 'articles' / '01_a' / 'index.md').write_text('# hi', encoding='utf-8')
+            (proj / 'articles' / 'backups' / '99_old' / 'detail.json').write_text('{"title":"BAD_A"}', encoding='utf-8')
+            (root / 'projects' / '01_cat' / 'backups' / '99_old_p' / 'detail.json').write_text('{"title":"BAD_P"}', encoding='utf-8')
+            prev = os.getcwd()
+            try:
+                os.chdir(root)
+                gp.generate_projects_json()
+                data = json.loads((root / 'all_projects.json').read_text(encoding='utf-8'))
+            finally:
+                os.chdir(prev)
+            self.assertEqual([p['title'] for p in data['projects']], ['P1'])
+            self.assertEqual([a['title'] for a in data['projects'][0].get('articles', [])], ['A1'])
+
+            # _get_engine_module must not leave wf root in sys.path
+            wf = root / 'wf_eng'
+            (wf / 'scripts' / 'version_log_studio').mkdir(parents=True)
+            (wf / 'scripts' / 'version_log_studio' / 'version_engine.py').write_text('ENG = 7\n', encoding='utf-8')
+            prev_env = os.environ.get('AZU_WORKFLOWS_DIR')
+            os.environ['AZU_WORKFLOWS_DIR'] = str(wf)
+            try:
+                vb.clear_bridge_cache()
+                eng = vb._get_engine_module(sc.ROOT_DIR)
+                self.assertIsNotNone(eng)
+                self.assertEqual(eng.ENG, 7)
+                self.assertNotIn(str(wf), sys.path)
+            finally:
+                if prev_env is None:
+                    os.environ.pop('AZU_WORKFLOWS_DIR', None)
+                else:
+                    os.environ['AZU_WORKFLOWS_DIR'] = prev_env
+                vb.clear_bridge_cache()
 
 
 if __name__ == '__main__':

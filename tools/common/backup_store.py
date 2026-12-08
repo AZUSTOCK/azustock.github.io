@@ -69,6 +69,7 @@ class BackupStore:
         index_local_html: str = '',
         main_js: str = '',
         src_js_config: str = '',
+        src_js_modules: dict[str, str] | None = None,
     ) -> str:
         self.backup_dir.mkdir(parents=True, exist_ok=True)
         stamp = datetime.now().strftime('%Y%m%d_%H%M%S_%f')[:-3]
@@ -83,6 +84,7 @@ class BackupStore:
             'index_local_html': index_local_html,
             'main_js': main_js,
             'src_js_config': src_js_config,
+            'src_js_modules': dict(src_js_modules) if src_js_modules else {},
         }, ensure_ascii=False)
         atomic_write(path, payload)
         for old in self._iter_backup_files()[self.max_backups:]:

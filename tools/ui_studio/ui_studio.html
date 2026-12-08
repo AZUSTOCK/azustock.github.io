@@ -10,6 +10,7 @@
 <div class="studio-shell">
   <header class="topbar">
     <div class="topbar-group">
+      <button id="toggle-sidebar-btn" class="btn small" title="收合／展開左側控制面板" aria-expanded="true">◀ 側欄</button>
       <span class="brand">UI Live Studio</span>
       <span id="dirty-badge" class="badge">與檔案同步</span>
       <div class="seg" id="viewport-seg">
@@ -17,7 +18,7 @@
         <button data-w="768px">平板</button>
         <button data-w="390px">手機</button>
       </div>
-      <div class="seg" id="theme-seg"></div>
+      <div class="seg" id="theme-seg" title="切換右側預覽主站主題"></div>
       <button id="undo-btn" class="btn" title="復原 (Ctrl+Z)" disabled>↩ 復原</button>
       <button id="redo-btn" class="btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪ 重做</button>
       <button id="inspect-btn" class="btn">選取元件 / SVG</button>
@@ -26,14 +27,15 @@
     </div>
     <div class="topbar-group">
       <label class="check-label"><input type="checkbox" id="minify-chk" checked /> 同步壓縮 .min</label>
-      <button id="guide-btn" class="btn" title="開啟 UI Live Studio 使用說明書 (USER_GUIDE.md)">說明書</button>
+      <button id="ui-theme-btn" class="btn" title="切換工具介面深／淺色（同步所有本機工具，不影響右側主站預覽主題）">深／淺色</button>
+      <button id="guide-btn" class="btn" title="開啟 UI Live Studio 使用說明書">說明書</button>
       <button id="reset-btn" class="btn danger">還原預覽</button>
-      <button id="save-btn" class="btn primary">採用並寫入</button>
+      <button id="save-btn" class="btn primary" title="檢視差異並寫入硬碟 (Ctrl+S)">採用並寫入</button>
     </div>
   </header>
 
   <div class="workspace">
-    <aside class="sidebar">
+    <aside class="sidebar" id="studio-sidebar">
       <div class="tabs">
         <button class="active" data-tab="tokens">主題色</button>
         <button data-tab="inspect">元件 / Motion</button>
@@ -272,6 +274,7 @@
         <div id="backups-list"></div>
       </section>
     </aside>
+    <div id="sidebar-resizer" class="sidebar-resizer" title="拖曳調整側欄寬度（雙擊重設）" aria-hidden="true"></div>
 
     <main class="preview-stage">
       <div class="preview-frame-wrap" id="preview-wrap">
@@ -285,7 +288,7 @@
     <div class="guide-head">
       <div>
         <strong id="guide-modal-title" style="color:var(--accent);font-size:14px;"><span class="ui-ico" data-ui-svg="docIcon"></span>UI Live Studio 使用說明書</strong>
-        <span id="guide-file-badge" class="badge" style="margin-left:6px;">USER_GUIDE.md</span>
+        <span id="guide-file-badge" class="badge" style="margin-left:6px;">guide/*.md</span>
       </div>
       <div style="display:flex;gap:6px;align-items:center;">
         <select id="guide-select" style="width:auto;max-width:220px;padding:3px 6px;font-size:11.5px;"></select>

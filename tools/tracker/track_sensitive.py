@@ -145,15 +145,6 @@ class SensitiveTracker(JsonFieldTracker):
 APP = SensitiveTracker(globals())
 
 
-def collect_sensitive():
-    APP.collect()
-    return results
-
-
-def scan_sensitive(generate_html=True):
-    return APP.scan(generate_html)
-
-
 def write_dashboard():
     return APP.write_dashboard()
 

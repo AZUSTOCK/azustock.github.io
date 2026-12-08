@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.6",
+    VERSION: "U1.7.7",
     DEFAULT_THEME: "dark",
     THEMES: [
         "dark",
@@ -205,7 +205,10 @@ const GLOBAL_SVGS = {
     ],
     "palette": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"13.5\" cy=\"6.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"17.5\" cy=\"10.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"8.5\" cy=\"7.5\" r=\".5\" fill=\"currentColor\"/><circle cx=\"6.5\" cy=\"12.5\" r=\".5\" fill=\"currentColor\"/><path d=\"M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.926 0 1.648-.746 1.648-1.688 0-.437-.18-.835-.437-1.125-.29-.289-.438-.652-.438-1.125a1.64 1.64 0 0 1 1.668-1.668h1.996c3.051 0 5.555-2.503 5.555-5.554C21.965 6.012 17.461 2 12 2z\"/></svg>",
     "puzzle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z\"/></svg>",
-    "sparkle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z\"/></svg>"
+    "sparkle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z\"/></svg>",
+    "tabPickerList": "<svg class=\"tab-picker-icon\" width=\"15\" height=\"15\" viewBox=\"0 0 16 16\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2.5 4h11M2.5 8h11M2.5 12h7\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>",
+    "tabPickerCaret": "<svg class=\"tab-picker-caret\" width=\"10\" height=\"10\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3 4.5L6 7.5L9 4.5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+    "readingMeter": "<svg class=\"reading-meter-svg\" width=\"18\" height=\"18\" viewBox=\"-12 -12 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line class=\"rs-seg rs-seg-1\" x1=\"2.67\" y1=\"8.635\" x2=\"-6.81\" y2=\"-7.925\"/><line class=\"rs-seg rs-seg-2\" x1=\"-6.81\" y1=\"-7.925\" x2=\"5.95\" y2=\"-8.365\"/><line class=\"rs-seg rs-seg-3\" x1=\"5.95\" y1=\"-8.365\" x2=\"-1.73\" y2=\"0.275\"/><path class=\"rs-seg rs-seg-4\" d=\"M -6.69 0.715 C -7.29 2.755 -6.876 4.582 -6.01 5.875\"/><path class=\"rs-seg rs-seg-5\" d=\"M -6.01 5.875 C -5.144 7.169 -3.17 8.595 -1.49 8.475\"/><circle class=\"rs-seg rs-seg-6\" cx=\"5.23\" cy=\"0.795\" r=\"0.84\"/></svg>"
 };
 // END GENERATED GLOBAL SVGS
 
@@ -262,14 +265,19 @@ window.syncEndMarkers = function(root = document) {
 
 window.syncTextScaleButtonUI = function() {
     const sizes = ['100%', '110%', '125%'];
-    const idx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
+    const rawIdx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
+    const idx = Math.min(Math.max(rawIdx, 0), sizes.length - 1);
     const label = sizes[idx] || '100%';
     const scaleBtn = document.querySelector('#fullscreen-menu .menu-sys-btn[data-sys-role="text-scale"]')
         || document.querySelector('#fullscreen-menu .menu-sys-btn[onclick*="toggleTextScale"]');
     if (!scaleBtn) return;
     scaleBtn.classList.toggle('is-scaled', idx > 0);
-    const chip = scaleBtn.querySelector('.menu-sys-scale-chip');
-    if (chip) chip.textContent = label;
+    scaleBtn.setAttribute('aria-label', `調整全站字體：${label}`);
+    const valEl = scaleBtn.querySelector('#menu-text-scale-label, .menu-sys-scale-val');
+    if (valEl) valEl.textContent = label;
+    scaleBtn.querySelectorAll('.menu-sys-scale-dot').forEach((dot, i) => {
+        dot.classList.toggle('is-on', i <= idx);
+    });
 };
 
 window.initMenuFooterControls = function() {
@@ -279,13 +287,13 @@ window.initMenuFooterControls = function() {
     const scaleBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="toggleTextScale"]');
     if (scaleBtn) {
         scaleBtn.dataset.sysRole = 'text-scale';
-        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span>字體</span><span class="menu-sys-scale-chip" id="menu-text-scale-label">100%</span>`;
+        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span class="menu-sys-scale-val" id="menu-text-scale-label">100%</span><span class="menu-sys-scale-dots" aria-hidden="true"><span class="menu-sys-scale-dot is-on"></span><span class="menu-sys-scale-dot"></span><span class="menu-sys-scale-dot"></span></span>`;
     }
 
     const sysBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="showSystemReloadModal"]');
     if (sysBtn) {
         sysBtn.dataset.sysRole = 'sys-control';
-        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span>系統管理</span>`;
+        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span>系統管理</span><span class="menu-sys-chev" aria-hidden="true">${GLOBAL_SVGS.chevronRight}</span>`;
     }
 
     window.syncTextScaleButtonUI();
@@ -411,9 +419,27 @@ window.getResVersion = function(key) {
 
 // ✨ 共用輔助函式（由重複邏輯提取）
 window.withRetryParam = function(url, param = 'retry') {
-    const clean = String(url || '').replace(new RegExp(`([?&])${param}=[^&]*(&?)`, 'g'), (_, sep, trailing) => (sep === '?' && trailing ? '?' : trailing ? sep : '')).replace(/[?&]$/, '');
+    const raw = String(url || '');
+    const hashIdx = raw.indexOf('#');
+    const base = hashIdx >= 0 ? raw.slice(0, hashIdx) : raw;
+    const hash = hashIdx >= 0 ? raw.slice(hashIdx) : '';
+    const key = String(param || 'retry');
+    const safeParam = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const clean = base
+        .replace(new RegExp(`([?&])${safeParam}=[^&]*(&?)`, 'g'), (_, sep, trailing) => (sep === '?' && trailing ? '?' : trailing ? sep : ''))
+        .replace(/[?&]$/, '');
     const sep = clean.includes('?') ? '&' : '?';
-    return `${clean}${sep}${param}=${Date.now()}`;
+    return `${clean}${sep}${encodeURIComponent(key)}=${Date.now()}${hash}`;
+};
+
+window.isSafeHref = function(url) {
+    const raw = String(url || '').replace(/[\u0000-\u001f\u007f\s]+/g, '');
+    if (!raw) return false;
+    if (/^[/?#]/.test(raw) || raw.startsWith('./') || raw.startsWith('../')) return true;
+    const schemeMatch = raw.match(/^([a-zA-Z][a-zA-Z0-9+.-]*):/);
+    if (!schemeMatch) return true;
+    const scheme = schemeMatch[1].toLowerCase();
+    return scheme === 'http' || scheme === 'https' || scheme === 'mailto' || scheme === 'tel';
 };
 
 window.reloadWithCacheBust = function(delayMs = 1200) {
@@ -693,6 +719,14 @@ window.escapeJsSingleQuote = function(str) {
     return String(str ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'");
 };
 
+window.escapeCssAttrValue = function(str) {
+    const raw = String(str ?? '');
+    if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+        return CSS.escape(raw);
+    }
+    return raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]/g, ' ');
+};
+
 // ==========================================
 // ✨ 系統版本比對引擎 (SemVer)
 // ==========================================
@@ -713,6 +747,12 @@ window.compareVersions = function(v1, v2) {
 // ==========================================
 // Cache successful responses by resource ID and current Hash; deduplicate concurrent requests.
 const resourceCache = new Map();
+window.getFetchTimeoutMs = function(defaultMs = 8000) {
+    return (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0)
+        ? window.DEBUG_FETCH_TIMEOUT
+        : defaultMs;
+};
+
 window.loadSharedResource = async function(id, cacheKey, transform, fallback) {
     const version = window.getResVersion(id);
     const existing = resourceCache.get(id);
@@ -721,8 +761,7 @@ window.loadSharedResource = async function(id, cacheKey, transform, fallback) {
     entry.promise = Promise.resolve().then(async () => {
         let result = fallback;
         const controller = new AbortController();
-        const resTimeoutMs = (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0) ? window.DEBUG_FETCH_TIMEOUT : 8000;
-        const timeout = setTimeout(() => controller.abort(), resTimeoutMs);
+        const timeout = setTimeout(() => controller.abort(), window.getFetchTimeoutMs());
         try {
             const res = await fetch(`./${CONFIG.RESOURCES[id]}?v=${encodeURIComponent(version)}`, { signal: controller.signal });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -746,11 +785,40 @@ window.loadSharedResource = async function(id, cacheKey, transform, fallback) {
 
 window.loadDelimitedMarkdown = function(id, cacheKey) {
     return window.loadSharedResource(id, cacheKey,
-        text => text.split('---').map(n => n.trim()).filter(n => n.length > 0), []);
+        text => text.split(/^\s*---\s*$/m).map(n => n.trim()).filter(n => n.length > 0), []);
 };
 
 window.cachedKotobaList = null;
 window.getKotobaList = () => window.loadDelimitedMarkdown('kotoba', 'cachedKotobaList');
+window.getKotobaProgress = function(notes) {
+    const unique = new Set(Array.isArray(notes) ? notes : []);
+    const clicked = window.SysStorage?.getSet('sys_clicked_kotoba');
+    let unlocked = 0;
+    if (clicked) {
+        for (const note of unique) {
+            if (clicked.has(note)) unlocked++;
+        }
+    }
+    return { unlocked, total: unique.size };
+};
+window.pickKotoba = function(notes, { exclude = null, preferNewChance = 0.75 } = {}) {
+    const unique = Array.from(new Set(
+        (Array.isArray(notes) ? notes : []).filter(n => typeof n === 'string' && n.trim().length > 0)
+    ));
+    if (!unique.length) return null;
+    if (unique.length === 1) return unique[0];
+    const pool = exclude ? unique.filter(n => n !== exclude) : unique;
+    const clicked = window.SysStorage?.getSet('sys_clicked_kotoba');
+    const uncollected = clicked ? pool.filter(n => !clicked.has(n)) : pool;
+    const collected = clicked ? pool.filter(n => clicked.has(n)) : [];
+    let candidates = pool;
+    if (uncollected.length && collected.length) {
+        candidates = Math.random() < preferNewChance ? uncollected : collected;
+    } else if (uncollected.length) {
+        candidates = uncollected;
+    }
+    return candidates[Math.floor(Math.random() * candidates.length)];
+};
 
 window.cachedMermaidStyles = null;
 window.getMermaidStyles = () => window.loadSharedResource('mermaid_styles', 'cachedMermaidStyles', text => text, '');
@@ -877,8 +945,8 @@ window.safeFetchWithGuard = async function(url, options = {}) {
 
     let isTimeout = false;
     let status = null;
-    const guardTimeoutMs = (typeof window.DEBUG_FETCH_TIMEOUT === 'number' && window.DEBUG_FETCH_TIMEOUT > 0) ? window.DEBUG_FETCH_TIMEOUT : 8000;
-    const timeoutId = setTimeout(() => { isTimeout = true; controller.abort(); }, guardTimeoutMs);
+    let fetchSucceeded = false;
+    const timeoutId = setTimeout(() => { isTimeout = true; controller.abort(); }, window.getFetchTimeoutMs());
 
     try {
         await window.debugDelay(controller.signal);
@@ -890,6 +958,7 @@ window.safeFetchWithGuard = async function(url, options = {}) {
         if (!res.ok) throw new Error(`HTTP ${status}`);
         const data = await (options.isJson ? res.json() : res.text());
         if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
+        fetchSucceeded = true;
         return { success: true, data, status, controller };
     } catch (error) {
         const aborted = controller.signal.aborted && !isTimeout;
@@ -898,9 +967,12 @@ window.safeFetchWithGuard = async function(url, options = {}) {
     } finally {
         clearTimeout(timeoutId);
         if (window._activeFetcher === controller) {
-            document.body.style.cursor = '';
-            window.toggleLoading(false);
             window._activeFetcher = null;
+            const shouldKeep = Boolean(options.keepLoading && fetchSucceeded && !controller.signal.aborted);
+            if (!shouldKeep) {
+                document.body.style.cursor = '';
+                window.toggleLoading(false);
+            }
         }
     }
 };
@@ -929,6 +1001,160 @@ window.debugDelay = async function(signal = null) {
     }
 };
 
+// ==========================================
+// ✨ 文章閱讀時間格式化與續讀進度儲存 (Reading Progress)
+// ==========================================
+window.getReadingMeterInfo = function(article) {
+    if (!article || typeof article !== 'object') return null;
+    const wc = Number(article.word_count);
+    if (!Number.isFinite(wc) || wc <= 0) return null;
+    if (wc >= 2000) return { strokes: 6, label: 'LV5' };
+    if (wc >= 1000) return { strokes: 5, label: 'LV4' };
+    if (wc >= 100) return { strokes: 3, label: 'LV3' };
+    if (wc >= 30) return { strokes: 1, label: 'LV2' };
+    return { strokes: 0, label: 'LV1' };
+};
+
+window.ReadingProgress = (function() {
+    const STORAGE_KEY = 'azu_reading_progress_v1';
+    const MAX_ITEMS = 10;
+    const MIN_SCROLLABLE_PX = 400;
+    const MIN_RATIO = 0.05;
+    const COMPLETE_RATIO = 0.95;
+
+    function isActiveFlag(val) {
+        if (val === null || val === undefined || val === false || val === 0) return false;
+        if (typeof val === 'string') return val.trim().length > 0;
+        return Boolean(val);
+    }
+
+    function isEligible(proj, article, options = {}) {
+        if (!proj || !article) return false;
+        if (isActiveFlag(proj.is_hidden) || isActiveFlag(article.is_hidden)) return false;
+        if (String(proj.lock_mode || '').trim().toLowerCase() === 'hidden') return false;
+        if (String(article.lock_mode || '').trim().toLowerCase() === 'hidden') return false;
+        if (isActiveFlag(proj.required_key) || isActiveFlag(article.required_key)) return false;
+
+        const hasSensitive = isActiveFlag(proj.is_sensitive) || isActiveFlag(article.is_sensitive);
+        if (hasSensitive && options.sensitiveConfirmed !== true) {
+            if (options.sensitiveConfirmed === false) return false;
+            if (typeof window.getPendingSensitiveWarning === 'function') {
+                const pid = String(proj.id || '');
+                const aid = String(article.id ?? '');
+                const scope = typeof window.getMainAgreementScope === 'function'
+                    ? window.getMainAgreementScope(proj, article)
+                    : '';
+                const pWarn = window.getPendingSensitiveWarning(proj.is_sensitive, `PROJ_${pid}`, [`PROJ_${pid}`], scope);
+                if (pWarn) return false;
+                const aWarn = window.getPendingSensitiveWarning(article.is_sensitive, `ART_${pid}_${aid}`, [`ART_${pid}_${aid}`], scope);
+                if (aWarn) return false;
+            } else {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function _read() {
+        try {
+            const raw = localStorage.getItem(STORAGE_KEY);
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            if (!Array.isArray(parsed)) return [];
+            return parsed.filter(item =>
+                item && typeof item === 'object'
+                && typeof item.projectId === 'string' && item.projectId
+                && typeof item.articleId === 'string' && item.articleId
+                && Number.isFinite(Number(item.scrollRatio))
+                && Number(item.scrollRatio) > 0
+                && Number(item.scrollRatio) < 1
+            ).slice(0, MAX_ITEMS);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function _write(items) {
+        try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(items.slice(0, MAX_ITEMS)));
+        } catch (e) {
+            // 無痕模式或配額不足時靜默略過
+        }
+    }
+
+    function list() {
+        return _read().map(item => Object.assign({}, item));
+    }
+
+    function get(projectId, articleId) {
+        const pid = String(projectId || '');
+        const aid = String(articleId || '');
+        if (!pid || !aid) return null;
+        return _read().find(item => item.projectId === pid && item.articleId === aid) || null;
+    }
+
+    function remove(projectId, articleId) {
+        const pid = String(projectId || '');
+        const aid = String(articleId || '');
+        if (!pid || !aid) return false;
+        const current = _read();
+        const next = current.filter(item => !(item.projectId === pid && item.articleId === aid));
+        if (next.length !== current.length) {
+            _write(next);
+            return true;
+        }
+        return false;
+    }
+
+    function save(entry) {
+        if (!entry || typeof entry !== 'object') return 'ignored';
+        const pid = String(entry.projectId || '');
+        const aid = String(entry.articleId || '');
+        const maxScroll = Number(entry.maxScroll);
+        const scrollTop = Number(entry.scrollTop);
+        if (!pid || !aid || !Number.isFinite(maxScroll) || !Number.isFinite(scrollTop)) return 'ignored';
+        if (maxScroll < MIN_SCROLLABLE_PX) return 'ignored';
+
+        const clampedTop = Math.max(0, Math.min(maxScroll, scrollTop));
+        const ratio = clampedTop / maxScroll;
+        if (ratio >= COMPLETE_RATIO) {
+            remove(pid, aid);
+            return 'completed';
+        }
+        if (ratio < MIN_RATIO) {
+            remove(pid, aid);
+            return 'cleared';
+        }
+
+        const record = {
+            projectId: pid,
+            articleId: aid,
+            title: String(entry.title || aid),
+            projectTitle: String(entry.projectTitle || pid),
+            scrollRatio: Math.round(ratio * 1000) / 1000,
+            scrollTop: Math.round(clampedTop),
+            updatedAt: Number.isFinite(Number(entry.updatedAt)) ? Number(entry.updatedAt) : Date.now(),
+        };
+        const rest = _read().filter(item => !(item.projectId === pid && item.articleId === aid));
+        rest.unshift(record);
+        _write(rest);
+        return 'saved';
+    }
+
+    return {
+        STORAGE_KEY,
+        MAX_ITEMS,
+        MIN_SCROLLABLE_PX,
+        MIN_RATIO,
+        COMPLETE_RATIO,
+        isEligible,
+        list,
+        get,
+        save,
+        remove,
+    };
+})();
+// END READING PROGRESS HELPERS
 /* ========================================================================== */
 /* 3. 金鑰、權限與敏感內容引擎 (Key-Lock & Sensitive Content)                           */
 /* ========================================================================== */
@@ -1646,20 +1872,11 @@ window.applyTextScale = function() {
         }
     };
 
-    requestAnimationFrame(recalcTabs);
-    setTimeout(() => {
+    requestAnimationFrame(() => {
         recalcTabs();
         const activeContainer = window.getActiveScrollContainer();
         if (activeContainer) activeContainer.dispatchEvent(new Event('scroll'));
-    }, 350);
-
-    const onFontTransitionEnd = (e) => {
-        if (e.target === document.documentElement && e.propertyName === 'font-size') {
-            document.documentElement.removeEventListener('transitionend', onFontTransitionEnd);
-            recalcTabs();
-        }
-    };
-    document.documentElement.addEventListener('transitionend', onFontTransitionEnd);
+    });
 };
 
 window.toggleTextScale = function(event) {
@@ -1677,8 +1894,47 @@ window.toggleTextScale = function(event) {
 // ==========================================
 // ✨ 全域防止捲軸跳動控制器 (Scroll Lock Engine)
 // ==========================================
+const _reducedMotionQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null;
+
+window.prefersReducedMotion = function() {
+    return Boolean(_reducedMotionQuery?.matches);
+};
+
+window.shouldPauseMarqueeTrack = function(m) {
+    if (document.hidden || document.body.classList.contains('has-scroll-lock')) return true;
+    if (window.prefersReducedMotion()) return true;
+    if (!document.body.classList.contains('is-touch-device') && m?.closest?.('.marquee-container:hover')) return true;
+    return false;
+};
+
+window.syncMarqueePlayback = function() {
+    document.querySelectorAll('.marquee-content').forEach(m => {
+        const player = m.marqueePlayer;
+        if (!player) return;
+        if (window.shouldPauseMarqueeTrack(m)) {
+            if (player.playState === 'running') player.pause();
+        } else if (player.playState === 'paused') {
+            player.play();
+        }
+    });
+};
+
+function syncMarqueePauseForLock(paused) {
+    document.body.classList.toggle('has-scroll-lock', paused);
+    window.syncMarqueePlayback();
+}
+
+document.addEventListener('visibilitychange', () => {
+    document.body.classList.toggle('is-page-hidden', document.hidden);
+    window.syncMarqueePlayback();
+});
+_reducedMotionQuery?.addEventListener?.('change', () => window.syncMarqueePlayback());
+
 window.lockScroll = function() {
     document.body.style.overflow = 'hidden';
+    syncMarqueePauseForLock(true);
 };
 
 // 浮動層的視覺狀態與互動狀態同步：inert 同時阻止鍵盤焦點及滑鼠事件。
@@ -1709,7 +1965,10 @@ function hasActiveScrollLock() {
 }
 
 window.unlockScroll = function(overflow = '') {
-    if (!hasActiveScrollLock()) document.body.style.overflow = overflow;
+    if (!hasActiveScrollLock()) {
+        document.body.style.overflow = overflow;
+        syncMarqueePauseForLock(false);
+    }
 };
 
 // ==========================================
@@ -1770,7 +2029,7 @@ window.initPWAPullToRefresh = function() {
     const directionTolerance = 6;
     const returnTransition = 'transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease';
     const hiddenTransform = 'translate(-50%, -100%) scale(1)';
-    const ignoredTargets = '.gallery, .vertical-wrapper, .tab-buttons, .grid, .mermaid-wrapper, ' +
+    const ignoredTargets = '.gallery, .vertical-wrapper, .tab-bar-shell, .tab-buttons, .grid, .mermaid-wrapper, ' +
         'input, textarea, select, [contenteditable]:not([contenteditable="false"]), ' +
         'video, audio, canvas, [data-pwa-pull-ignore]';
 
@@ -1778,6 +2037,7 @@ window.initPWAPullToRefresh = function() {
     let ignoreUntilAllReleased = false;
     let isRefreshing = false;
     let lastPullEndTime = null;
+    let ignorePullUntil = 0;
 
     const getDynamicThreshold = () => Math.max(Math.min(Math.round(window.innerHeight * 0.12), 100), 50);
 
@@ -2041,7 +2301,6 @@ window.initPWAPullToRefresh = function() {
         ignoreUntilAllReleased = e.touches.length > 0;
     });
 
-    let ignorePullUntil = 0;
     document.addEventListener('visibilitychange', () => {
         if (gesture && !isRefreshing) cancelGesture();
         ignoreUntilAllReleased = false;
@@ -2054,45 +2313,38 @@ window.initPWAPullToRefresh = function() {
 window.handleCopy = function(element, shareUrl) {
     if (element.classList.contains('copied') || window.isCopying) return;
     window.isCopying = true;
-    
-    // 🔒 終極防抖魔法：在改變文字前，先精準鎖死按鈕當下的實際像素寬度！
-    const currentWidth = element.getBoundingClientRect().width;
-    element.style.width = `${currentWidth}px`;
-    
+
     const originalContent = element.innerHTML;
-    // ✨ 抓取原本的 tooltip (如果有)
     const originalTooltip = element.getAttribute('data-tooltip');
-    // ✨ 判斷這是不是一個「純圖示」按鈕
     const isIconOnly = element.classList.contains('icon-only-copy') || Boolean(element.closest('.is-icon-only'));
-    
-    // 依據按鈕類型，給予不同大小的打勾圖示
+
+    // 僅在文字模式鎖定版面寬度（使用不受 transform 縮放影響的 offsetWidth），避免縮放/切純圖示時擠壓按鈕
+    if (!isIconOnly && element.offsetWidth > 0) {
+        element.style.width = `${element.offsetWidth}px`;
+    }
+
     const checkSvg = isIconOnly ? GLOBAL_SVGS.checkBold16 : GLOBAL_SVGS.checkBold14;
-    
+
     navigator.clipboard.writeText(shareUrl).then(() => {
         element.classList.add('copied');
-        
-        // ✨ 如果是純圖示，我們只換打勾圖示，並動態把 Tooltip 改成「已複製！」
+
         if (isIconOnly) {
             element.innerHTML = checkSvg;
             if (originalTooltip) element.setAttribute('data-tooltip', '已複製！');
         } else {
-            // ✨ 加上 btn-text-hideable 確保手機版不會彈出這段文字
-            element.innerHTML = `<div style="display: flex; align-items: center; justify-content: center; gap: 4px;">${checkSvg} <span class="btn-text-hideable">已複製</span></div>`;
+            // 直接沿用按鈕本身的 flex 與 gap，避免額外包 div 造成圖文間距跳動
+            element.innerHTML = `${checkSvg}<span class="btn-text-hideable">已複製</span>`;
         }
-        
+
         setTimeout(() => {
             element.classList.remove('copied');
             element.innerHTML = originalContent;
-            
-            // 🔓 動畫結束後，解除寬度鎖定，把控制權還給 CSS
             element.style.width = '';
-            
-            // ✨ 把 Tooltip 換回原本的文字
             if (isIconOnly && originalTooltip) element.setAttribute('data-tooltip', originalTooltip);
-            window.isCopying = false; 
+            window.isCopying = false;
         }, 2000);
     }).catch(() => {
-        element.style.width = ''; // 發生錯誤時也要記得解鎖
+        element.style.width = '';
         window.isCopying = false;
     });
 };
@@ -2167,12 +2419,37 @@ window.scrollContainerByItem = function(container, itemSelector, direction) {
 // ==========================================
 // ✨ 全域智慧跳轉提示引擎 (Jump Toast Engine)
 // ==========================================
+window.cleanupJumpToast = function(container = null) {
+    const targetContainer = container || window._jumpToastContainer || document.querySelector('.modal-content');
+    if (window.indexScrollHandler && targetContainer) {
+        targetContainer.removeEventListener('scroll', window.indexScrollHandler);
+    }
+    if (window._jumpToastTransitionEnd && targetContainer) {
+        targetContainer.removeEventListener('transitionend', window._jumpToastTransitionEnd);
+    }
+    if (window._indexScrollRafId) {
+        cancelAnimationFrame(window._indexScrollRafId);
+        window._indexScrollRafId = null;
+    }
+    if (window._indexScrollSettleTimer) {
+        clearTimeout(window._indexScrollSettleTimer);
+        window._indexScrollSettleTimer = null;
+    }
+    if (window._jumpToastFlashTimer) {
+        clearTimeout(window._jumpToastFlashTimer);
+        window._jumpToastFlashTimer = null;
+    }
+    window.indexScrollHandler = null;
+    window._jumpToastTransitionEnd = null;
+    window._jumpToastContainer = null;
+
+    const jumpToast = document.getElementById('new-jump-toast');
+    if (jumpToast) jumpToast.classList.remove('is-visible');
+};
+
 window.initJumpToast = function(container, itemSelector) {
     if (!container) return;
 
-    const newArticles = Array.from(container.querySelectorAll(itemSelector))
-        .filter(el => el.querySelector('.status-badge[data-status="NEW"]'));
-    
     const modalOverlay = document.getElementById('md-modal');
     let jumpToast = document.getElementById('new-jump-toast');
     if (!jumpToast && modalOverlay) {
@@ -2182,26 +2459,73 @@ window.initJumpToast = function(container, itemSelector) {
         modalOverlay.appendChild(jumpToast);
     }
 
-    if (window.indexScrollHandler) {
-        container.removeEventListener('scroll', window.indexScrollHandler);
-        window.indexScrollHandler = null;
-    }
+    window.cleanupJumpToast(container);
+
+    const newArticles = Array.from(container.querySelectorAll(itemSelector))
+        .filter(el => el.querySelector('.status-badge[data-status="NEW"]'));
 
     if (newArticles.length > 0 && jumpToast) {
         let targetArticle = null;
-        const topBarHeight = document.querySelector('.modal-top-bar')?.offsetHeight || 80;
-        
-        window.indexScrollHandler = () => {
-            const containerRect = container.getBoundingClientRect(); 
+        let lastToastHtml = '';
+        const hideToast = () => {
+            targetArticle = null;
+            jumpToast.classList.remove('is-visible');
+        };
+
+        const evaluateJumpToast = () => {
+            window._indexScrollRafId = null;
+            if (window.indexScrollHandler !== throttledHandler) return;
+
+            const viewIndex = document.getElementById('view-index');
+            const modalBodyEl = document.getElementById('modal-body');
+            if (
+                !container.isConnected
+                || (modalOverlay && !modalOverlay.classList.contains('active'))
+                || (viewIndex && viewIndex.style.display === 'none')
+                || modalBodyEl?.classList.contains('content-fade-out')
+                || container.scrollHeight <= container.clientHeight + 2
+            ) {
+                hideToast();
+                return;
+            }
+
+            const containerRect = container.getBoundingClientRect();
+            if (containerRect.height <= 0) {
+                hideToast();
+                return;
+            }
+
+            // 以即時 getBoundingClientRect() 取得頂部列底緣，與縮放過場、換行及字級同步
+            const topBar = container.querySelector('.modal-top-bar') || document.querySelector('.modal-top-bar');
+            const topBarBottom = topBar ? topBar.getBoundingClientRect().bottom : containerRect.top;
+            const vv = window.visualViewport;
+            const vpBottom = vv ? (vv.offsetTop + vv.height) : window.innerHeight;
+            const topEdge = Math.max(containerRect.top, topBarBottom, 0);
+            const bottomEdge = Math.min(containerRect.bottom, vpBottom);
+            if (bottomEdge <= topEdge) {
+                hideToast();
+                return;
+            }
+
+            const tolerance = 2;
             let countAbove = 0, countVisible = 0, countBelow = 0;
             let closestAbove = null, closestBelow = null;
 
             newArticles.forEach(article => {
-                const rect = article.getBoundingClientRect();
-                if (rect.top < containerRect.top + topBarHeight) {
-                    countAbove++; closestAbove = article; 
-                } else if (rect.bottom > containerRect.bottom + 20) {
-                    countBelow++; if (!closestBelow) closestBelow = article; 
+                if (!article.isConnected) return;
+                const cs = getComputedStyle(article);
+                if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                // 量測內層連結本體，避免 .article-li 底部透明留白誤判為被切到
+                const boxEl = article.querySelector('a.article-link') || article;
+                const rect = boxEl.getBoundingClientRect();
+                if (rect.width <= 0 || rect.height <= 0) return;
+
+                if (rect.top < topEdge - tolerance) {
+                    countAbove++;
+                    closestAbove = article;
+                } else if (rect.bottom > bottomEdge + tolerance) {
+                    countBelow++;
+                    if (!closestBelow) closestBelow = article;
                 } else {
                     countVisible++;
                 }
@@ -2209,28 +2533,75 @@ window.initJumpToast = function(container, itemSelector) {
 
             if (countBelow > 0) {
                 targetArticle = closestBelow;
-                jumpToast.innerHTML = `${GLOBAL_SVGS.jumpDown} ${countVisible > 0 ? '下方還有' : '發現'} ${countBelow} 篇新內容`;
+                const nextHtml = `${GLOBAL_SVGS.jumpDown} ${countVisible > 0 ? '下方還有' : '發現'} ${countBelow} 篇新內容`;
+                if (nextHtml !== lastToastHtml) {
+                    jumpToast.innerHTML = nextHtml;
+                    lastToastHtml = nextHtml;
+                }
                 jumpToast.classList.add('is-visible');
             } else if (countAbove > 0) {
                 targetArticle = closestAbove;
-                jumpToast.innerHTML = `${GLOBAL_SVGS.jumpUp} ${countVisible > 0 ? '上方還有' : '發現'} ${countAbove} 篇新內容`;
+                const nextHtml = `${GLOBAL_SVGS.jumpUp} ${countVisible > 0 ? '上方還有' : '發現'} ${countAbove} 篇新內容`;
+                if (nextHtml !== lastToastHtml) {
+                    jumpToast.innerHTML = nextHtml;
+                    lastToastHtml = nextHtml;
+                }
                 jumpToast.classList.add('is-visible');
             } else {
-                targetArticle = null; jumpToast.classList.remove('is-visible');
+                hideToast();
             }
         };
-        
-        container.addEventListener('scroll', window.indexScrollHandler, { passive: true });
-        setTimeout(window.indexScrollHandler, 100);
+
+        const throttledHandler = () => {
+            if (window._indexScrollRafId) return;
+            window._indexScrollRafId = requestAnimationFrame(evaluateJumpToast);
+        };
+
+        window.indexScrollHandler = throttledHandler;
+        window._jumpToastContainer = container;
+        container.addEventListener('scroll', throttledHandler, { passive: true });
+
+        // 首次開啟彈窗時等 transform 縮放過場落地後再評估；已開啟時立即排程並於 280ms 補算一次
+        const onTransitionEnd = (e) => {
+            if (e.target === container && e.propertyName === 'transform') {
+                container.removeEventListener('transitionend', onTransitionEnd);
+                if (window._jumpToastTransitionEnd === onTransitionEnd) {
+                    window._jumpToastTransitionEnd = null;
+                }
+                throttledHandler();
+            }
+        };
+        window._jumpToastTransitionEnd = onTransitionEnd;
+        container.addEventListener('transitionend', onTransitionEnd);
+
+        if (modalOverlay?.classList.contains('active')) {
+            throttledHandler();
+        }
+        window._indexScrollSettleTimer = setTimeout(() => {
+            window._indexScrollSettleTimer = null;
+            throttledHandler();
+        }, 280);
 
         jumpToast.onclick = () => {
-            if (!targetArticle) return;
-            targetArticle.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            jumpToast.classList.remove('is-visible'); 
-            setTimeout(() => { newArticles.forEach(article => window.simulateHoverFlash(article, 1200)); }, 400);
+            if (!targetArticle || !targetArticle.isConnected) return;
+            const clickedTarget = targetArticle;
+            clickedTarget.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            jumpToast.classList.remove('is-visible');
+            if (window._jumpToastFlashTimer) clearTimeout(window._jumpToastFlashTimer);
+            window._jumpToastFlashTimer = setTimeout(() => {
+                window._jumpToastFlashTimer = null;
+                if (modalOverlay && !modalOverlay.classList.contains('active')) return;
+                newArticles.forEach(article => {
+                    if (!article.isConnected) return;
+                    const cs = getComputedStyle(article);
+                    if (cs.display === 'none' || cs.visibility === 'hidden') return;
+                    window.simulateHoverFlash(article, 1200);
+                });
+            }, 400);
         };
     } else if (jumpToast) {
         jumpToast.classList.remove('is-visible');
+        jumpToast.onclick = null;
     }
 };
 
@@ -2249,8 +2620,12 @@ window.initScrollHints = function(container, hintLeft, hintRight, beforeMeasure 
         if (measureLayout && beforeMeasure) beforeMeasure();
         const isScrollable = container.scrollWidth > container.clientWidth + 5;
         const atEnd = Math.ceil(container.scrollLeft + container.clientWidth) >= Math.floor(container.scrollWidth) - 10;
-        hintRight.classList.toggle('visible', isScrollable && !atEnd);
-        hintLeft.classList.toggle('visible', isScrollable && container.scrollLeft > 10);
+        const showRight = isScrollable && !atEnd;
+        const showLeft = isScrollable && container.scrollLeft > 10;
+        hintRight.classList.toggle('visible', showRight);
+        hintLeft.classList.toggle('visible', showLeft);
+        container.classList.toggle('has-scroll-right', showRight);
+        container.classList.toggle('has-scroll-left', showLeft);
     };
     const schedule = (layout = false) => {
         if (disposed) return;
@@ -2271,6 +2646,7 @@ window.initScrollHints = function(container, hintLeft, hintRight, beforeMeasure 
         container.removeEventListener('scroll', onScroll);
         images.forEach(img => img.removeEventListener('load', onImageLoad));
         if (frame !== null) window.cancelAnimationFrame(frame);
+        container.classList.remove('has-scroll-left', 'has-scroll-right');
         if (container._scrollHintsCleanup === cleanup) delete container._scrollHintsCleanup;
     };
     container._scrollHintsCleanup = cleanup;
@@ -2478,8 +2854,10 @@ window.toggleLoading = function(show, text = 'FETCHING_DATA...', options = {}) {
                 cancelBtn.onclick = null;
             }
         }
-        void loader.offsetWidth; // 強制重繪，確保動畫順暢
-        loader.classList.add('is-active');
+        if (!loader.classList.contains('is-active')) {
+            void loader.offsetWidth; // 強制重繪，確保動畫順暢
+            loader.classList.add('is-active');
+        }
     } else {
         if (cancelBtn) cancelBtn.onclick = null;
         loader.classList.remove('is-active');
@@ -2614,6 +2992,250 @@ function openActionSheet(markup) {
     return { overlay, close };
 }
 
+// ==========================================
+// ✨ 文章續讀進度追蹤與提示條 (Resume Reading Toast)
+// ==========================================
+window._resumeProgressState = null;
+
+window.cleanupResumeToast = function(options = {}) {
+    const state = window._resumeProgressState;
+    if (state) {
+        if (options && options.flush && typeof state.flush === 'function') {
+            state.flush();
+        }
+        if (state.container && state.onScroll) {
+            state.container.removeEventListener('scroll', state.onScroll);
+        }
+        if (state.onCancelSettle && state.container) {
+            state.container.removeEventListener('wheel', state.onCancelSettle);
+            state.container.removeEventListener('touchstart', state.onCancelSettle);
+        }
+        if (state.onSettleEnd && state.container) {
+            state.container.removeEventListener('scrollend', state.onSettleEnd);
+        }
+        if (state.onPageHide) {
+            window.removeEventListener('pagehide', state.onPageHide);
+        }
+        if (state.onVisChange) {
+            document.removeEventListener('visibilitychange', state.onVisChange);
+        }
+        if (state.throttleTimer) clearTimeout(state.throttleTimer);
+        if (state.promptTimer) clearTimeout(state.promptTimer);
+        if (state.settleTimer) clearTimeout(state.settleTimer);
+        window._resumeProgressState = null;
+    }
+    const toast = document.getElementById('resume-reading-toast');
+    if (toast) toast.classList.remove('is-visible');
+};
+
+window.initArticleReadingProgress = function(container, proj, article, options = {}) {
+    window.cleanupResumeToast({ flush: false });
+    if (!container || !proj || !article || !window.ReadingProgress) return;
+    if (!window.ReadingProgress.isEligible(proj, article, options)) return;
+
+    const projectId = String(proj.id || '');
+    const articleId = String(article.id ?? options.articleIndex ?? '');
+    if (!projectId || !articleId) return;
+
+    const cleanTitle = (raw, fallback) => {
+        const text = typeof window.parseDynamicText === 'function'
+            ? window.parseDynamicText(raw || fallback, 'TOOLTIP')
+            : String(raw || fallback || '');
+        return typeof window.stripHtml === 'function' ? window.stripHtml(text).trim() : text.trim();
+    };
+    const title = cleanTitle(article.title, articleId);
+    const projectTitle = cleanTitle(proj.title, projectId);
+    const saved = window.ReadingProgress.get(projectId, articleId);
+    const navToken = options.navigation ?? window._modalNavigation;
+
+    const state = {
+        container,
+        hasUserScrolled: false,
+        promptVisible: false,
+        throttleTimer: null,
+        promptTimer: null,
+        settleTimer: null,
+        onScroll: null,
+        onCancelSettle: null,
+        onSettleEnd: null,
+        onPageHide: null,
+        onVisChange: null,
+        flush: null,
+    };
+
+    const hideToast = () => {
+        state.promptVisible = false;
+        const el = document.getElementById('resume-reading-toast');
+        if (el) el.classList.remove('is-visible');
+    };
+
+    const isArticleViewActive = () => {
+        const modalOverlay = document.getElementById('md-modal');
+        const viewArticle = document.getElementById('view-article');
+        return Boolean(
+            container.isConnected
+            && (!modalOverlay || modalOverlay.classList.contains('active'))
+            && (!viewArticle || viewArticle.style.display !== 'none')
+        );
+    };
+
+    const saveNow = () => {
+        if (!state.hasUserScrolled || !isArticleViewActive()) return;
+        const maxScroll = container.scrollHeight - container.clientHeight;
+        if (maxScroll < window.ReadingProgress.MIN_SCROLLABLE_PX) return;
+        window.ReadingProgress.save({
+            projectId,
+            articleId,
+            title,
+            projectTitle,
+            scrollTop: container.scrollTop,
+            maxScroll,
+        });
+    };
+
+    state.flush = () => {
+        if (state.throttleTimer) {
+            clearTimeout(state.throttleTimer);
+            state.throttleTimer = null;
+        }
+        saveNow();
+    };
+
+    state.onScroll = () => {
+        if (window._resumeProgressState !== state) return;
+        const maxScroll = container.scrollHeight - container.clientHeight;
+        if (container.scrollTop > 0) {
+            state.hasUserScrolled = true;
+        }
+        // 使用者自行往下閱讀超過 15% 時自動收合續讀提示條
+        if (state.promptVisible && maxScroll > 0 && (container.scrollTop / maxScroll) >= 0.15) {
+            hideToast();
+        }
+        if (!state.hasUserScrolled) return;
+        if (state.throttleTimer) return;
+        state.throttleTimer = setTimeout(() => {
+            state.throttleTimer = null;
+            if (window._resumeProgressState === state) saveNow();
+        }, 400);
+    };
+
+    state.onPageHide = () => {
+        if (window._resumeProgressState === state) state.flush();
+    };
+    state.onVisChange = () => {
+        if (document.visibilityState === 'hidden' && window._resumeProgressState === state) {
+            state.flush();
+        }
+    };
+
+    container.addEventListener('scroll', state.onScroll, { passive: true });
+    window.addEventListener('pagehide', state.onPageHide);
+    document.addEventListener('visibilitychange', state.onVisChange);
+    window._resumeProgressState = state;
+
+    if (saved && !options.skipPrompt) {
+        const modalOverlay = document.getElementById('md-modal');
+        state.promptTimer = setTimeout(() => {
+            state.promptTimer = null;
+            if (window._resumeProgressState !== state || navToken !== window._modalNavigation) return;
+            if (!isArticleViewActive()) return;
+            const maxScroll = container.scrollHeight - container.clientHeight;
+            if (maxScroll < window.ReadingProgress.MIN_SCROLLABLE_PX) return;
+            if (container.scrollTop / maxScroll >= 0.15) return;
+
+            let toast = document.getElementById('resume-reading-toast');
+            if (!toast && modalOverlay) {
+                toast = document.createElement('div');
+                toast.id = 'resume-reading-toast';
+                toast.className = 'resume-reading-toast';
+                toast.setAttribute('role', 'status');
+                toast.setAttribute('aria-live', 'polite');
+
+                const label = document.createElement('span');
+                label.className = 'resume-toast-label';
+
+                const jumpBtn = document.createElement('button');
+                jumpBtn.type = 'button';
+                jumpBtn.className = 'resume-toast-btn is-primary';
+                jumpBtn.textContent = '跳轉';
+
+                const dismissBtn = document.createElement('button');
+                dismissBtn.type = 'button';
+                dismissBtn.className = 'resume-toast-btn is-dismiss';
+                dismissBtn.textContent = '略過';
+                dismissBtn.setAttribute('aria-label', '略過續讀提示');
+
+                toast.appendChild(label);
+                toast.appendChild(jumpBtn);
+                toast.appendChild(dismissBtn);
+                modalOverlay.appendChild(toast);
+            }
+            if (!toast) return;
+
+            const pct = Math.min(99, Math.max(1, Math.round(saved.scrollRatio * 100)));
+            const labelEl = toast.querySelector('.resume-toast-label');
+            const jumpBtn = toast.querySelector('.resume-toast-btn.is-primary');
+            const dismissBtn = toast.querySelector('.resume-toast-btn.is-dismiss');
+            if (labelEl) labelEl.textContent = `上次讀到 ${pct}%`;
+
+            const clearSettle = () => {
+                if (state.settleTimer) {
+                    clearTimeout(state.settleTimer);
+                    state.settleTimer = null;
+                }
+                if (state.onCancelSettle) {
+                    container.removeEventListener('wheel', state.onCancelSettle);
+                    container.removeEventListener('touchstart', state.onCancelSettle);
+                    state.onCancelSettle = null;
+                }
+                if (state.onSettleEnd) {
+                    container.removeEventListener('scrollend', state.onSettleEnd);
+                    state.onSettleEnd = null;
+                }
+            };
+
+            if (jumpBtn) {
+                jumpBtn.onclick = () => {
+                    hideToast();
+                    clearSettle();
+                    const curMax = Math.max(0, container.scrollHeight - container.clientHeight);
+                    const targetTop = Math.round(saved.scrollRatio * curMax);
+                    const reduced = Boolean(window.prefersReducedMotion?.());
+                    state.hasUserScrolled = true;
+                    container.scrollTo({ top: targetTop, behavior: reduced ? 'auto' : 'smooth' });
+
+                    const settle = () => {
+                        clearSettle();
+                        if (window._resumeProgressState !== state || !isArticleViewActive()) return;
+                        const nextMax = Math.max(0, container.scrollHeight - container.clientHeight);
+                        const nextTop = Math.round(saved.scrollRatio * nextMax);
+                        if (Math.abs(nextTop - container.scrollTop) > 24) {
+                            container.scrollTo({ top: nextTop, behavior: 'auto' });
+                        }
+                    };
+                    state.onCancelSettle = clearSettle;
+                    state.onSettleEnd = settle;
+                    container.addEventListener('wheel', clearSettle, { passive: true, once: true });
+                    container.addEventListener('touchstart', clearSettle, { passive: true, once: true });
+                    if ('onscrollend' in window) {
+                        container.addEventListener('scrollend', settle, { once: true });
+                        state.settleTimer = setTimeout(settle, 900);
+                    } else {
+                        state.settleTimer = setTimeout(settle, reduced ? 80 : 520);
+                    }
+                };
+            }
+            if (dismissBtn) {
+                dismissBtn.onclick = () => {
+                    hideToast();
+                };
+            }
+
+            state.promptVisible = true;
+            toast.classList.add('is-visible');
+        }, 120);
+    }
+};
 /* ========================================================================== */
 /* 5. 媒體與視覺引擎 (Image/Media, Lightbox, Mermaid, PDF, Fullscreen)             */
 /* ========================================================================== */
@@ -2705,6 +3327,18 @@ window.handleImageError = function(img) {
 // ==========================================
 // ✨ 全域影音破圖處理器 (Media Fallback & Retry Engine)
 // ==========================================
+window.buildMediaElementHtml = function({ src, ext, isVideo, poster = '', aspectStyle = '' }) {
+    const esc = window.escapeHtml;
+    const safeSrc = esc(src || '');
+    const safeExt = esc(String(ext || (isVideo ? 'mp4' : 'mp3')).replace(/[^a-zA-Z0-9.+-]/g, '') || (isVideo ? 'mp4' : 'mp3'));
+    if (isVideo) {
+        const posterAttr = poster ? ` poster="${esc(poster)}"` : '';
+        const styleAttr = aspectStyle ? ` style="${esc(aspectStyle)}"` : '';
+        return `<video preload="metadata" controls playsinline${posterAttr} class="md-video"${styleAttr}><source src="${safeSrc}" type="video/${safeExt}" onerror="window.handleMediaError(this)">您的瀏覽器不支援影片標籤。</video>`;
+    }
+    return `<audio preload="metadata" controls class="md-audio"><source src="${safeSrc}" type="audio/${safeExt}" onerror="window.handleMediaError(this)">您的瀏覽器不支援音樂標籤。</audio>`;
+};
+
 window.handleMediaError = function(sourceEl) {
     const wrapper = sourceEl.closest('.media-container-wrapper');
     if (!wrapper || wrapper.dataset.isBroken) return;
@@ -2712,17 +3346,24 @@ window.handleMediaError = function(sourceEl) {
 
     const isVideo = wrapper.querySelector('video') !== null;
     const mediaTag = wrapper.querySelector('.md-video, .md-audio');
-    
-    // 擷取副檔名與原網址
-    const origSrc = sourceEl.src;
-    const ext = sourceEl.type.split('/')[1] || (isVideo ? 'mp4' : 'mp3');
-    
-    const aspectStyle = isVideo ? "aspect-ratio: 16/9; min-height: 200px;" : "padding: 1rem 0;";
-    
-    // 拔除原本的媒體播放器，換成一顆巨大的互動式重試按鈕
+
+    // 擷取副檔名、原網址與原始樣式，改由 dataset 安全傳遞避免 inline JS 字串斷裂
+    const origSrc = sourceEl.getAttribute('src') || sourceEl.src || '';
+    const ext = (sourceEl.type || '').split('/')[1] || (isVideo ? 'mp4' : 'mp3');
+    const origPoster = mediaTag ? (mediaTag.getAttribute('poster') || '') : '';
+    const origStyle = mediaTag ? (mediaTag.getAttribute('style') || '') : '';
+    const fallbackStyle = isVideo ? "aspect-ratio: 16/9; min-height: 200px;" : "padding: 1rem 0;";
+
     if (mediaTag) {
+        const esc = window.escapeHtml;
         mediaTag.outerHTML = `
-            <div class="media-error-fallback" style="${aspectStyle}" onclick="window.retryMedia(this, '${origSrc}', '${ext}', ${isVideo})">
+            <div class="media-error-fallback" style="${fallbackStyle}"
+                 data-retry-src="${esc(origSrc)}"
+                 data-retry-ext="${esc(ext)}"
+                 data-retry-video="${isVideo ? '1' : '0'}"
+                 data-retry-poster="${esc(origPoster)}"
+                 data-retry-style="${esc(origStyle)}"
+                 onclick="window.retryMedia(this)">
                 ${GLOBAL_SVGS.mediaBroken}
                 <div class="media-error-title">MEDIA_NOT_FOUND</div>
                 <div class="retry-text">
@@ -2733,23 +3374,40 @@ window.handleMediaError = function(sourceEl) {
     }
 };
 
-// ✨ 新增：影音重試執行引擎
+// ✨ 影音重試執行引擎（優先讀取 dataset，保留舊版位置參數相容）
 window.retryMedia = function(btnEl, origSrc, ext, isVideo) {
-    const wrapper = btnEl.closest('.media-container-wrapper');
+    const wrapper = btnEl && btnEl.closest('.media-container-wrapper');
     if (!wrapper) return;
-    
-    // 清除破圖標記
     delete wrapper.dataset.isBroken;
-    
-    // 強制加上時間戳重抓 (繞過失敗的快取)
-    const retrySrc = window.withRetryParam(origSrc);
-    
-    const mediaTag = isVideo 
-        ? `<video preload="metadata" controls playsinline class="md-video"><source src="${retrySrc}" type="video/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援影片標籤。</video>`
-        : `<audio preload="metadata" controls class="md-audio"><source src="${retrySrc}" type="audio/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援音樂標籤。</audio>`;
-        
-    // 替換回去
-    btnEl.outerHTML = mediaTag;
+
+    const ds = btnEl.dataset || {};
+    const srcVal = origSrc !== undefined ? origSrc : (ds.retrySrc || '');
+    const isVidVal = isVideo !== undefined ? Boolean(isVideo) : (ds.retryVideo === '1');
+    const extVal = ext !== undefined ? ext : (ds.retryExt || (isVidVal ? 'mp4' : 'mp3'));
+    const retrySrc = window.withRetryParam(srcVal);
+
+    btnEl.outerHTML = window.buildMediaElementHtml({
+        src: retrySrc,
+        ext: extVal,
+        isVideo: isVidVal,
+        poster: ds.retryPoster || '',
+        aspectStyle: ds.retryStyle || '',
+    });
+};
+
+// ✨ 標題列重新整理按鈕（若已進入破圖 fallback 狀態，直接觸發重試避免 null TypeError）
+window.reloadMediaContainer = function(btnEl) {
+    const wrapper = btnEl && btnEl.closest('.media-container-wrapper');
+    if (!wrapper) return;
+    const media = wrapper.querySelector('.md-video, .md-audio');
+    const source = media ? media.querySelector('source') : null;
+    if (media && source) {
+        source.src = window.withRetryParam(source.getAttribute('src') || source.src || '');
+        media.load();
+        return;
+    }
+    const fallback = wrapper.querySelector('.media-error-fallback');
+    if (fallback) window.retryMedia(fallback);
 };
 
 // ==========================================
@@ -3211,6 +3869,23 @@ window.applyMermaidAspectRatio = function(mermaidDiv) {
 // ==========================================
 // ✨ 全域 Mermaid 渲染引擎 (自動修復大小自適應與高度裁切)
 // ==========================================
+function _clearMermaidPending(el) {
+    if (!el) return;
+    el.classList.remove('is-mermaid-pending');
+    el.style.minHeight = '';
+    el.style.maxHeight = '';
+}
+
+function _finalizeMermaidChart(el) {
+    _clearMermaidPending(el);
+    const svg = el.querySelector('svg');
+    if (svg) {
+        svg.style.maxWidth = '100%';
+        svg.style.height = 'auto';
+    }
+    window.applyMermaidAspectRatio(el);
+}
+
 window._mermaidRetryCount = 0;
 window.renderAllMermaidCharts = function(rootElement = document, onComplete = null) {
     if (window.mermaid) {
@@ -3224,10 +3899,7 @@ window.renderAllMermaidCharts = function(rootElement = document, onComplete = nu
         .catch(e => console.warn('Mermaid 語法錯誤:', e))
         .finally(() => {
             // ✨ 核心修復：強制 SVG 補上 height: auto，解決大小自適應錯亂
-            rootElement.querySelectorAll('.mermaid svg').forEach(svg => {
-                svg.style.maxWidth = '100%'; svg.style.height = 'auto';
-            });
-            rootElement.querySelectorAll('.mermaid').forEach(el => window.applyMermaidAspectRatio(el));
+            rootElement.querySelectorAll('.mermaid').forEach(_finalizeMermaidChart);
             window.initMermaidDrag(rootElement);
             
             if (onComplete) onComplete();
@@ -3237,6 +3909,94 @@ window.renderAllMermaidCharts = function(rootElement = document, onComplete = nu
         setTimeout(() => window.renderAllMermaidCharts(rootElement, onComplete), 300);
     } else {
         console.warn("Mermaid 引擎載入超時，放棄渲染。");
+    }
+};
+
+// ✨ 序列單張渲染與捲近懶載入（避免多張圖同時阻塞首屏或並發呼叫 mermaid.run 衝突）
+window._mermaidRenderQueue = Promise.resolve();
+window._renderSingleMermaidChart = function(chartEl, onComplete = null) {
+    const finishEarly = () => {
+        _clearMermaidPending(chartEl);
+        if (onComplete) onComplete();
+        return Promise.resolve();
+    };
+    if (!chartEl || !chartEl.isConnected || chartEl.getAttribute('data-processed') === 'true') {
+        return finishEarly();
+    }
+    const runTask = () => {
+        if (!chartEl.isConnected || chartEl.getAttribute('data-processed') === 'true') {
+            return finishEarly();
+        }
+        const runWithRetry = (attempt = 0) => {
+            if (!chartEl.isConnected) return finishEarly();
+            if (!window.mermaid) {
+                if (attempt < 10) {
+                    return new Promise(resolve => setTimeout(() => resolve(runWithRetry(attempt + 1)), 300));
+                }
+                console.warn("Mermaid 引擎載入超時，放棄渲染。");
+                return finishEarly();
+            }
+            const wrapper = chartEl.closest('.mermaid-wrapper');
+            const scroller = chartEl.closest('.modal-content');
+            const prevHeight = wrapper ? wrapper.offsetHeight : 0;
+            const currentTheme = document.documentElement.getAttribute('data-theme') || 'light';
+            window.initMermaidWithTheme(currentTheme);
+            return window.mermaid.run({ nodes: [chartEl] })
+                .catch(e => console.warn('Mermaid 語法錯誤:', e))
+                .finally(() => {
+                    _finalizeMermaidChart(chartEl);
+                    if (wrapper && scroller && prevHeight > 0 && !window._isAnchorScrollActive) {
+                        const delta = wrapper.offsetHeight - prevHeight;
+                        if (Math.abs(delta) >= 1) {
+                            const topBar = scroller.querySelector('.modal-top-bar');
+                            const topEdge = scroller.getBoundingClientRect().top + (topBar ? topBar.offsetHeight : 0);
+                            if (wrapper.getBoundingClientRect().top < topEdge) {
+                                scroller.scrollTop += delta;
+                            }
+                        }
+                    }
+                    const container = chartEl.closest('.mermaid-container') || chartEl.parentElement || document;
+                    window.initMermaidDrag(container);
+                    if (onComplete) onComplete();
+                });
+        };
+        return runWithRetry(0);
+    };
+    window._mermaidRenderQueue = window._mermaidRenderQueue.then(runTask, runTask);
+    return window._mermaidRenderQueue;
+};
+
+window.observeLazyMermaidCharts = function(rootElement = document, options = {}) {
+    if (!rootElement || typeof rootElement.querySelectorAll !== 'function') return;
+    const charts = Array.from(rootElement.querySelectorAll('.mermaid'))
+        .filter(el => el.getAttribute('data-processed') !== 'true');
+    if (!charts.length) return;
+    if (options.eager || typeof IntersectionObserver !== 'function') {
+        window.renderAllMermaidCharts(rootElement, options.onComplete || null);
+        return;
+    }
+    charts.forEach(el => {
+        el.classList.add('is-mermaid-pending');
+        const wrapper = el.closest('.mermaid-wrapper');
+        const customH = wrapper && Number(wrapper.getAttribute('data-custom-height'));
+        if (customH && customH > 0) {
+            const px = `${Math.max(120, Math.round(customH))}px`;
+            el.style.minHeight = px;
+            el.style.maxHeight = px;
+        }
+    });
+    const scrollRoot = options.scrollRoot || document.querySelector('.modal-content') || null;
+    const obs = new IntersectionObserver((entries) => {
+        entries.forEach(entry => {
+            if (!entry.isIntersecting) return;
+            const target = entry.target;
+            obs.unobserve(target);
+            window._renderSingleMermaidChart(target);
+        });
+    }, { root: scrollRoot, rootMargin: options.rootMargin || '400px 0px', threshold: 0.01 });
+    charts.forEach(el => obs.observe(el));
+    if (typeof window.registerArticleObserver === 'function') {
+        window.registerArticleObserver(obs);
     }
 };
 
@@ -3301,8 +4061,8 @@ window.reloadMermaid = function(btn) {
             mermaidDiv.removeAttribute('data-processed');
             mermaidDiv.innerHTML = window.processMermaidCssVars(originalText);
             
-            // ✨ 直接呼叫全域引擎，利用 onComplete 進行完美收尾！
-            window.renderAllMermaidCharts(container, () => {
+            // ✨ 走序列單圖佇列避免與懶渲染並發呼叫 mermaid.run()
+            window._renderSingleMermaidChart(mermaidDiv, () => {
                 wrapper.style.minHeight = ''; 
                 mermaidDiv.style.opacity = '1';
                 mermaidDiv.style.transition = 'transform 0.15s var(--ease-smooth)';
@@ -3733,23 +4493,18 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
     const hMatch = href.match(/[?&]h=(\d+)/i);
     if (hMatch) customHeight = hMatch[1] + "px";
     
-    const safeAltText = altText ? altText.replace(/'/g, "\\'") : "Document.pdf";
-    
-    // 🔥 修復 1：點擊事件升級！只有在遮罩「真的存在且沒被隱藏」時，才觸發銷毀與紀錄
-    const mobileClickHandler = `
-        event.stopPropagation();
-        const overlay = this.querySelector('.pdf-first-time-overlay');
-        if(overlay && window.getComputedStyle(overlay).display !== 'none' && window.dismissPdfHint) {
-            window.dismissPdfHint();
-        }
-        window.showPdfActionModal('${href}', '${safeAltText}');
-    `;
+    const esc = window.escapeHtml;
+    const safePdfHref = window.isSafeHref(href) ? String(href) : '';
+    const pdfTitle = String(altText || 'Document.pdf');
+    const escHref = esc(safePdfHref);
+    const escTitle = esc(pdfTitle);
+    const escPoster = posterUrl && window.isSafeHref(posterUrl) ? esc(posterUrl) : '';
 
-    const coverStyle = ar ? ` style="aspect-ratio: ${ar}; width: 100%; height: auto;"` : '';
-    const iframeStyle = `height: ${customHeight}; width: 100%; border: none; display: block; background: var(--bg);`;
+    const coverStyle = ar ? ` style="aspect-ratio: ${esc(ar)}; width: 100%; height: auto;"` : '';
+    const iframeStyle = `height: ${esc(customHeight)}; width: 100%; border: none; display: block; background: var(--bg);`;
 
-    const posterHtml = posterUrl 
-        ? `<img src="${posterUrl}" class="pdf-poster-img is-loading" alt="PDF Cover" onload="this.classList.remove('is-loading')" onerror="window.handlePdfPosterError(this)"${coverStyle}>` 
+    const posterHtml = escPoster
+        ? `<img src="${escPoster}" class="pdf-poster-img is-loading" alt="PDF Cover" onload="this.classList.remove('is-loading')" onerror="window.handlePdfPosterError(this)"${coverStyle}>`
         : '';
 
     // 🔥 修復 2：讓 Fallback 錯誤頁面框框也完美繼承算好的長寬比例！
@@ -3784,13 +4539,15 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
     ` : '';
 
     return `
-    <div class="pdf-container" 
-        onclick="if(document.body.classList.contains('is-touch-device')) { ${mobileClickHandler} }">
+    <div class="pdf-container"
+        data-pdf-href="${escHref}"
+        data-pdf-title="${escTitle}"
+        onclick="window.handlePdfContainerClick(this, event)">
         
         <div class="pdf-container-header" onclick="event.stopPropagation();">
             <div class="pdf-container-title">
                 ${GLOBAL_SVGS.docIcon}
-                <span style="transform: translateY(1px);">${altText || 'Document.pdf'}</span>
+                <span style="transform: translateY(1px);">${escTitle}</span>
             </div>
             
             <div style="display: flex; gap: 0.5rem; align-items: center;">
@@ -3798,13 +4555,13 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
                     ${GLOBAL_SVGS.mermaidReload}
                 </button>
                 <div class="action-btn-divider desktop-only"></div>
-                <button class="mermaid-btn desktop-only" data-tooltip="新分頁開啟" onclick="event.stopPropagation(); window.open('${href}', '_blank');">
+                <button class="mermaid-btn desktop-only" data-tooltip="新分頁開啟" onclick="window.openPdfInNewTab(this, event)">
                     ${GLOBAL_SVGS.newTab16}
                 </button>
             </div>
         </div>
         
-        <iframe class="pdf-iframe" src="${href}" style="${iframeStyle}">您的瀏覽器不支援 PDF 嵌入。</iframe>
+        <iframe class="pdf-iframe" src="${escHref}" loading="lazy" style="${iframeStyle}">您的瀏覽器不支援 PDF 嵌入。</iframe>
         
         <div class="pdf-mobile-cover">
             ${posterHtml}
@@ -3814,6 +4571,25 @@ function renderPDFIframe(href, altText, posterUrl = '', ar = '') {
         </div>
     </div>`;
 }
+
+window.handlePdfContainerClick = function(containerEl, event) {
+    if (!document.body.classList.contains('is-touch-device')) return;
+    if (event) event.stopPropagation();
+    const overlay = containerEl.querySelector('.pdf-first-time-overlay');
+    if (overlay && window.getComputedStyle(overlay).display !== 'none' && window.dismissPdfHint) {
+        window.dismissPdfHint();
+    }
+    const href = containerEl.dataset.pdfHref || '';
+    const title = containerEl.dataset.pdfTitle || 'Document.pdf';
+    if (href && window.isSafeHref(href)) window.showPdfActionModal(href, title);
+};
+
+window.openPdfInNewTab = function(btnEl, event) {
+    if (event) event.stopPropagation();
+    const containerEl = btnEl && btnEl.closest('.pdf-container');
+    const href = containerEl ? (containerEl.dataset.pdfHref || '') : '';
+    if (href && window.isSafeHref(href)) window.open(href, '_blank', 'noopener,noreferrer');
+};
 
 window.showPdfActionModal = function(href, title) {
     // ✨ 判斷是否為 PWA (Standalone) 模式
@@ -3827,7 +4603,7 @@ window.showPdfActionModal = function(href, title) {
     const { overlay, close } = openActionSheet(`
         <div class="pdf-action-sheet">
             <div class="pdf-drag-handle"></div>
-            <div class="pdf-sheet-title">${title}</div>
+            <div class="pdf-sheet-title">${window.escapeHtml(title || 'Document.pdf')}</div>
             <div class="pdf-sheet-subtitle">PDF DOCUMENT</div>
             <div class="pdf-btn-group">
                 <button id="pdf-view-btn" class="pdf-action-btn primary">
@@ -3979,24 +4755,22 @@ const renderer = new marked.Renderer();
 // ✨ 輔助函數：渲染影音標籤 (Video / Audio)
 // ==========================================
 function renderMediaTag(cleanMediaUrl, ext, isVideo, posterUrl, altText, imgTitle, ar = '') {
-    const displayTitle = altText || imgTitle || (isVideo ? '影片播放' : '音樂播放');
+    const esc = window.escapeHtml;
+    const displayTitle = esc(altText || imgTitle || (isVideo ? '影片播放' : '音樂播放'));
     const iconSvg = isVideo ? GLOBAL_SVGS.videoIcon : GLOBAL_SVGS.audioIcon;
-    const posterAttr = (isVideo && posterUrl) ? ` poster="${posterUrl}"` : '';
-    // 🔥 如果有算好的比例就用，沒有的話影片預設回退到 16/9
-    const aspectStyle = ar ? ` style="aspect-ratio: ${ar}; width: 100%;"` : (isVideo ? ` style="aspect-ratio: 16/9; width: 100%;"` : '');
-    
-    // 🔥 注入 aspectStyle 到 video 標籤裡
-    const mediaTag = isVideo 
-        ? `<video preload="metadata" controls playsinline${posterAttr} class="md-video"${aspectStyle}><source src="${cleanMediaUrl}" type="video/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援影片標籤。</video>`
-        : `<audio preload="metadata" controls class="md-audio"><source src="${cleanMediaUrl}" type="audio/${ext}" onerror="window.handleMediaError(this)">您的瀏覽器不支援音樂標籤。</audio>`;
+    const styleBody = ar ? `aspect-ratio: ${ar}; width: 100%;` : (isVideo ? 'aspect-ratio: 16/9; width: 100%;' : '');
+    const mediaTag = window.buildMediaElementHtml({
+        src: cleanMediaUrl,
+        ext,
+        isVideo,
+        poster: (isVideo && posterUrl) ? posterUrl : '',
+        aspectStyle: styleBody,
+    });
 
-    // ✨ 影音專屬：重載腳本 (加上時間戳防快取)
-    const reloadScript = `event.stopPropagation(); const media = this.closest('.media-container-wrapper').querySelector('.md-video, .md-audio'); const source = media.querySelector('source'); source.src = window.withRetryParam(source.src); media.load();`;
-
-    // ✨ 注入重新整理按鈕，並在有全螢幕按鈕時加入分隔線
+    // ✨ 注入重新整理按鈕（破圖時自動委派 retryMedia），並在有全螢幕按鈕時加入分隔線
     const actionBtns = `
         <div style="display: flex; gap: 0.5rem; align-items: center;">
-            <button class="mermaid-btn" data-tooltip="重新整理" onclick="${reloadScript}">${GLOBAL_SVGS.mermaidReload}</button>
+            <button class="mermaid-btn" data-tooltip="重新整理" onclick="event.stopPropagation(); window.reloadMediaContainer(this);">${GLOBAL_SVGS.mermaidReload}</button>
             ${isVideo ? `
             <div style="width: 1px; height: 16px; background: var(--card-border); margin: 0 2px; align-self: center;"></div>
             <button class="mermaid-btn" data-tooltip="全螢幕檢視" onclick="window.toggleWebFullscreen(this.closest('.media-container-wrapper').querySelector('video'))">${GLOBAL_SVGS.mermaidFull}</button>
@@ -4084,7 +4858,10 @@ renderer.image = function(token_or_href, title, text) {
     const sizeAttr = (w && h) ? `width="${w}" height="${h}" style="aspect-ratio: ${w}/${h};" ` : '';
 
     // 🔥 替換 imgTag，注入真實尺寸
-    const imgTag = `<img src="${srcUrl}" data-full="${fullUrl}" alt="${altText || ''}" class="is-loading" ${sizeAttr}loading="lazy" onload="this.classList.remove('is-loading')" onerror="window.handleImageError(this)">`;
+    const escImg = window.escapeHtml;
+    const safeSrcUrl = window.isSafeHref(srcUrl) ? escImg(srcUrl) : '';
+    const safeFullUrl = window.isSafeHref(fullUrl) ? escImg(fullUrl) : safeSrcUrl;
+    const imgTag = `<img src="${safeSrcUrl}" data-full="${safeFullUrl}" alt="${escImg(altText || '')}" class="is-loading" ${sizeAttr}loading="lazy" onload="this.classList.remove('is-loading')" onerror="window.handleImageError(this)">`;
     const zoomBtnHtml = `<button class="zoom-btn" data-tooltip="放大檢視" onclick="window.openLightbox(this, event)">${GLOBAL_SVGS.zoomIcon}</button>`;
     const floatingZoomBtnHtml = `<button class="zoom-btn floating" data-tooltip="放大檢視" onclick="window.openLightbox(this, event)">${GLOBAL_SVGS.zoomIcon}</button>`;
 
@@ -4170,15 +4947,18 @@ renderer.code = function(token_or_code, language, isEscaped) {
         fileName = titleMatch[1].trim();
     }
     
-    const cleanLang = fullLang ? fullLang.split('[')[0].trim() : 'text'; // 容錯處理，預設為 text
-    const escapedText = rawText.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const cleanLang = (fullLang ? fullLang.split('[')[0].trim() : '') || 'text'; // 容錯處理，預設為 text
+    const safeLang = window.escapeHtml(cleanLang);
+    const safeFileName = fileName ? window.escapeHtml(fileName) : '';
+    const codeClassLang = window.escapeHtml(cleanLang.replace(/[^a-zA-Z0-9_+-]/g, '') || 'text');
+    const escapedText = window.escapeHtml(rawText);
 
     const copyIcon = GLOBAL_SVGS.copy;
 
     // ✨ 核心修復：將語言與檔案名稱合併，中間加個分隔線，徹底解決重疊！
-    const labelContent = fileName 
-        ? `${cleanLang} <span style="opacity: 0.3; margin: 0 6px;">|</span> <span style="text-transform: none; color: var(--accent-2);">${fileName}</span>` 
-        : cleanLang;
+    const labelContent = safeFileName 
+        ? `${safeLang} <span style="opacity: 0.3; margin: 0 6px;">|</span> <span style="text-transform: none; color: var(--accent-2);">${safeFileName}</span>` 
+        : safeLang;
 
     return `
     <div class="code-block-wrapper" style="position: relative;">
@@ -4187,7 +4967,7 @@ renderer.code = function(token_or_code, language, isEscaped) {
         <button class="code-copy-btn" onclick="window.copyCodeBlock(this)">
             ${copyIcon} <span class="copy-text">Copy</span>
         </button>
-        <pre><code class="language-${cleanLang}">${escapedText}</code></pre>
+        <pre><code class="language-${codeClassLang}">${escapedText}</code></pre>
     </div>`;
 };
 
@@ -4242,39 +5022,41 @@ renderer.link = function(token_or_href, title, text) {
         }
     }
 
+    const esc = window.escapeHtml;
+    const titleAttr = linkTitle ? ` title="${esc(linkTitle)}"` : '';
+    if (!href || !window.isSafeHref(href)) {
+        return `<a${titleAttr} style="font-weight: 600;">${linkText}</a>`;
+    }
+    const escHref = esc(href);
+
     // ✨ 魔法 1：支援多重樣式按鈕！只要 title 是以 btn 開頭，就直接把它當作 class 塞入
     if (linkTitle && linkTitle.toLowerCase().startsWith('btn')) {
-        const btnClasses = linkTitle.toLowerCase(); // 例如 "btn btn-fill" 或 "btn btn-danger"
-        return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="${btnClasses}" style="margin: 0.5rem 0.5rem 0.5rem 0; text-decoration: none; display: inline-flex;">${linkText}</a>`;
+        const btnClasses = esc(linkTitle.toLowerCase().replace(/[^a-z0-9_\s-]/g, '').trim() || 'btn');
+        return `<a href="${escHref}" target="_blank" rel="noopener noreferrer" class="${btnClasses}" style="margin: 0.5rem 0.5rem 0.5rem 0; text-decoration: none; display: inline-flex;">${linkText}</a>`;
     }
-
-    const titleAttr = linkTitle ? ` title="${linkTitle}"` : '';
-    if (!href) return `<a${titleAttr} style="font-weight: 600;">${linkText}</a>`;
 
     // ✨ 魔法 2：智慧判斷如果連結裡面包的是圖片 (例如 GitHub 小徽章 Badge)，拔除外部箭頭與文字粗體
     const isImageLink = linkText.includes('<img');
     const baseStyle = isImageLink ? 'display: inline-block; vertical-align: middle; transition: transform 0.2s ease;' : 'font-weight: 600;';
     const hoverFx = isImageLink ? ' onmouseover="this.style.transform=\'scale(1.05)\'" onmouseout="this.style.transform=\'none\'"' : '';
 
-    // 攔截內部 SPA 跳轉
-    if (href.includes('?p=') && !href.startsWith('http')) {
-        const safeHref = href.replace(/'/g, "\\'");
-        return `<a href="${href}" onclick="window.handleSpaLink(event, '${safeHref}')"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+    // 攔截內部 SPA 跳轉（透過 this.getAttribute 避免 inline JS 引號與反斜線注入）
+    if (href.includes('?p=') && !/^https?:/i.test(href)) {
+        return `<a href="${escHref}" onclick="window.handleSpaLink(event, this.getAttribute('href'))"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
     }
 
     // 攔截內部錨點跳轉
     if (href.startsWith('#')) {
-        const safeHref = href.replace(/'/g, "\\'");
-        return `<a href="${href}" onclick="window.scrollToAnchor(event, '${safeHref}')"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
-    }
-    
-    // 外部連結 (替換小圖示)
-    if (href.startsWith('http')) {
-        const extIcon = isImageLink ? '' : GLOBAL_SVGS.extLinkSm;
-        return `<a href="${href}" target="_blank" rel="noopener noreferrer"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}${extIcon}</a>`;
+        return `<a href="${escHref}" onclick="window.scrollToAnchor(event, this.getAttribute('href'))"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
     }
 
-    return `<a href="${href}"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
+    // 外部連結 (替換小圖示)
+    if (/^https?:/i.test(href)) {
+        const extIcon = isImageLink ? '' : GLOBAL_SVGS.extLinkSm;
+        return `<a href="${escHref}" target="_blank" rel="noopener noreferrer"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}${extIcon}</a>`;
+    }
+
+    return `<a href="${escHref}"${titleAttr} style="${baseStyle}"${hoverFx}>${linkText}</a>`;
 };
 
 // 4. ✨ 攔截 Markdown 標題，同時用全域陣列記住最新出現的標題文字
@@ -4344,23 +5126,27 @@ const spoilerExtension = {
 // ✨ 自動偵測跨行或長句防雷文字：短詞保留撕紙貼紙，跨行／跨欄自動降級為純 inline 淡化遮擋
 window.syncSpoilerLayout = function(rootEl = document) {
     if (!rootEl || typeof rootEl.querySelectorAll !== 'function') return;
-    const spoilers = Array.from(rootEl.querySelectorAll('.spoiler-text'));
+    const spoilers = Array.from(rootEl.querySelectorAll('.spoiler-text')).filter(el => el.isConnected);
     if (spoilers.length === 0) return;
 
-    spoilers.forEach(el => {
-        if (!el.isConnected) return;
+    // 階段 1（批次寫）：統一暫切為純 inline 以便單次 layout 量測自然斷行
+    const states = spoilers.map(el => {
         const wasInline = el.classList.contains('is-inline-fade');
-        // 暫時以純 inline 狀態量測自然斷行片段，能同時偵測長句跨行與行尾被整塊踢到下一行的情況
-        el.classList.add('is-inline-fade');
-        const rects = Array.from(el.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
-        if (rects.length === 0) {
-            el.classList.toggle('is-inline-fade', wasInline);
-            return;
-        }
+        if (!wasInline) el.classList.add('is-inline-fade');
+        return { el, wasInline, nextInline: wasInline };
+    });
 
-        const isVertical = window.getComputedStyle(el).writingMode.startsWith('vertical');
+    // 階段 2（批次讀）：集中讀取全部 rect 與書寫方向，將多次強制 reflow 合併為 1 次
+    for (let i = 0; i < states.length; i++) {
+        const item = states[i];
+        const rects = Array.from(item.el.getClientRects()).filter(r => r.width > 0.5 && r.height > 0.5);
+        if (rects.length === 0) {
+            item.nextInline = item.wasInline;
+            continue;
+        }
         let wrapsAcrossLines = false;
         if (rects.length > 1) {
+            const isVertical = window.getComputedStyle(item.el).writingMode.startsWith('vertical');
             if (isVertical) {
                 const lefts = rects.map(r => r.left);
                 const refWidth = Math.max(...rects.map(r => r.width), 12);
@@ -4371,8 +5157,13 @@ window.syncSpoilerLayout = function(rootEl = document) {
                 wrapsAcrossLines = (Math.max(...tops) - Math.min(...tops)) > Math.max(6, refHeight * 0.5);
             }
         }
-        el.classList.toggle('is-inline-fade', wrapsAcrossLines);
-    });
+        item.nextInline = wrapsAcrossLines;
+    }
+
+    // 階段 3（批次寫）：一次寫回最終狀態
+    for (let i = 0; i < states.length; i++) {
+        states[i].el.classList.toggle('is-inline-fade', states[i].nextInline);
+    }
 };
 
 // ==========================================
@@ -4625,18 +5416,23 @@ const highlightExtension = {
             badge = meta.badge;
         }
 
-        const displayText = isKey ? 'KEY FOUND' : (badge ? badge : 'HIGHLIGHT'); 
-        const statusAttr = (badge && !isKey) ? ` data-status="${badge.toUpperCase()}"` : '';
-        const defaultStyle = (badge && !isKey) ? '' : ' style="--dynamic-glow: var(--accent-2);"';
-        
-        const repeatedText = `${displayText} • `.repeat(20);
-        const duration = Math.max(20, repeatedText.length * 0.4); 
-        
-        const bgHtml = `<span class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></span>`;
+        const displayText = isKey ? 'KEY FOUND' : (badge ? badge : 'HIGHLIGHT');
+        const safeStatus = (badge && !isKey) ? window.escapeHtml(badge.toUpperCase()) : '';
+        const statusAttr = safeStatus ? ` data-status="${safeStatus}"` : '';
+        const defaultStyle = safeStatus ? '' : ' style="--dynamic-glow: var(--accent-2);"';
+        const bgHtml = buildHighlightTrackHtml('span', displayText, 20);
         
         return `<span class="md-highlight-text"${statusAttr}${defaultStyle}${keyAttr}>${bgHtml}<span class="text-content">${this.parser.parseInline(token.tokens)}</span></span>`;
     }
 };
+
+function buildHighlightTrackHtml(tagName, displayText, repeatCount) {
+    const rawText = String(displayText);
+    const safeText = typeof window.escapeHtml === 'function' ? window.escapeHtml(rawText) : rawText;
+    const repeatedText = `${safeText} • `.repeat(repeatCount);
+    const duration = Math.max(20, (rawText.length + 3) * repeatCount * 0.4);
+    return `<${tagName} class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></${tagName}>`;
+}
 
 // ==========================================
 // ✨ 區塊型高光透視框 (Block Highlight)
@@ -4665,14 +5461,11 @@ const highlightBlockExtension = {
         }
 
         const badge = meta.badge;
-        const statusAttr = badge ? ` data-status="${badge.toUpperCase()}"` : '';
-        const defaultStyle = badge ? '' : ' style="--dynamic-glow: var(--accent);"';
-        const displayText = badge ? badge : 'HIGHLIGHT'; 
-        
-        const repeatedText = `${displayText} • `.repeat(50);
-        const duration = Math.max(20, repeatedText.length * 0.4); 
-        
-        const bgHtml = `<div class="marquee-text-track" style="--marquee-duration: ${duration}s;" aria-hidden="true"><span class="marquee-part">${repeatedText}</span><span class="marquee-part">${repeatedText}</span></div>`;
+        const safeStatus = badge ? window.escapeHtml(badge.toUpperCase()) : '';
+        const statusAttr = safeStatus ? ` data-status="${safeStatus}"` : '';
+        const defaultStyle = safeStatus ? '' : ' style="--dynamic-glow: var(--accent);"';
+        const displayText = badge ? badge : 'HIGHLIGHT';
+        const bgHtml = buildHighlightTrackHtml('div', displayText, 50);
         
         return `<div class="md-highlight-text is-block"${statusAttr}${defaultStyle}>${bgHtml}<div class="text-content">${this.parser.parse(token.tokens)}</div></div>`;
     }
@@ -4734,7 +5527,7 @@ window.applyArticleDefaultLanguage = function(root, article, project) {
 
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT, {
         acceptNode(el) {
-            if (skipSubtreeTags.has(el.tagName) || el.classList.contains('tab-buttons')) {
+            if (skipSubtreeTags.has(el.tagName) || el.classList.contains('tab-buttons') || el.classList.contains('tab-bar-shell')) {
                 return NodeFilter.FILTER_REJECT; // 直接跳過整顆子樹
             }
             if (el.hasAttribute('lang') || el.classList.contains('lang-wrapper') ||
@@ -4895,7 +5688,7 @@ window.switchBilingualTab = function(lang, btn) {
         if (el) el.style.display = (l === normalizedLang) ? 'block' : 'none';
     });
     // 2. 更新按鈕的 active 狀態
-    const targetBtn = btn || document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${normalizedLang}"]`);
+    const targetBtn = btn || document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${window.escapeCssAttrValue(normalizedLang)}"]`);
     if (targetBtn) {
         const tabs = targetBtn.closest('.lang-tabs');
         if (tabs) {
@@ -4911,11 +5704,176 @@ window.switchBilingualTab = function(lang, btn) {
 };
 
 // ==========================================
+// ✨ 共用可捲動頁籤列增強（邊緣羽化 ＋ 溢位左側固定跳轉選單 ＋ 選中滑至最左）
+// ==========================================
+window._activeTabPickerClose = null;
+if (!window._tabPickerGlobalBound && typeof document !== 'undefined') {
+    window._tabPickerGlobalBound = true;
+    document.addEventListener('click', (e) => {
+        if (typeof window._activeTabPickerClose === 'function' && !e.target?.closest?.('.tab-picker-wrap')) {
+            window._activeTabPickerClose();
+        }
+    });
+}
+
+window.scrollTabButtonToStart = function(tabBar, btn, behavior = 'smooth') {
+    if (!tabBar || !btn) return;
+    const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
+    if (maxScroll <= 1) return;
+    const padLeft = parseFloat(window.getComputedStyle?.(tabBar)?.paddingLeft || '0') || 0;
+    const target = Math.max(0, Math.min(btn.offsetLeft - padLeft - 4, maxScroll));
+    tabBar.scrollTo({ left: target, behavior: window.prefersReducedMotion?.() ? 'auto' : behavior });
+};
+
+window.enhanceScrollableTabBar = function(tabBar) {
+    if (!tabBar || !tabBar.parentNode) return null;
+    if (tabBar.parentElement?.classList?.contains('tab-bar-shell')) {
+        tabBar._syncTabBarShell?.();
+        return tabBar.parentElement;
+    }
+
+    const shell = document.createElement('div');
+    shell.className = 'tab-bar-shell';
+
+    const pickerWrap = document.createElement('div');
+    pickerWrap.className = 'tab-picker-wrap';
+
+    const pickerBtn = document.createElement('button');
+    pickerBtn.type = 'button';
+    pickerBtn.className = 'tab-picker-btn';
+    pickerBtn.setAttribute('aria-haspopup', 'menu');
+    pickerBtn.setAttribute('aria-expanded', 'false');
+    pickerBtn.setAttribute('aria-label', 'All tabs');
+    pickerBtn.setAttribute('data-tooltip', '切換分頁');
+    const iconMap = typeof GLOBAL_SVGS !== 'undefined' ? GLOBAL_SVGS : {};
+    pickerBtn.innerHTML = `${iconMap.tabPickerList || ''}${iconMap.tabPickerCaret || ''}`;
+
+    const pickerMenu = document.createElement('div');
+    pickerMenu.className = 'tab-picker-menu';
+    pickerMenu.setAttribute('role', 'menu');
+    pickerMenu.setAttribute('aria-label', '分頁清單');
+
+    pickerWrap.appendChild(pickerBtn);
+    pickerWrap.appendChild(pickerMenu);
+
+    tabBar.parentNode.insertBefore(shell, tabBar);
+    shell.appendChild(pickerWrap);
+    shell.appendChild(tabBar);
+
+    let menuOpen = false;
+    const closeMenu = (restoreFocus = false) => {
+        if (!menuOpen) return;
+        menuOpen = false;
+        shell.classList.remove('is-picker-open');
+        pickerMenu.classList.remove('is-open');
+        pickerBtn.setAttribute('aria-expanded', 'false');
+        if (window._activeTabPickerClose === closeMenu) {
+            window._activeTabPickerClose = null;
+        }
+        if (restoreFocus && typeof pickerBtn.focus === 'function') pickerBtn.focus();
+    };
+
+    const rebuildMenuItems = () => {
+        const tabBtns = Array.from(tabBar.querySelectorAll('.tab-btn'));
+        pickerBtn.setAttribute('data-tooltip', `切換分頁 (${tabBtns.length})`);
+        pickerMenu.replaceChildren();
+        tabBtns.forEach(tb => {
+            const isActive = tb.classList.contains('active');
+            const item = document.createElement('button');
+            item.type = 'button';
+            item.className = isActive ? 'tab-picker-item is-active' : 'tab-picker-item';
+            item.setAttribute('role', 'menuitemradio');
+            item.setAttribute('aria-checked', isActive ? 'true' : 'false');
+            const label = document.createElement('span');
+            label.className = 'tab-picker-item-label';
+            label.textContent = (tb.textContent || '').trim();
+            item.appendChild(label);
+            item.addEventListener('click', (e) => {
+                e.stopPropagation();
+                closeMenu();
+                tb.click();
+            });
+            pickerMenu.appendChild(item);
+        });
+    };
+
+    pickerBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (menuOpen) {
+            closeMenu();
+            return;
+        }
+        if (typeof window._activeTabPickerClose === 'function') {
+            window._activeTabPickerClose();
+        }
+        rebuildMenuItems();
+        menuOpen = true;
+        shell.classList.add('is-picker-open');
+        pickerMenu.classList.add('is-open');
+        pickerBtn.setAttribute('aria-expanded', 'true');
+        window._activeTabPickerClose = closeMenu;
+    });
+
+    const syncState = () => {
+        if (!tabBar.isConnected) return;
+        const tabCount = tabBar.querySelectorAll('.tab-btn').length;
+        pickerBtn.setAttribute('data-tooltip', `切換分頁 (${tabCount})`);
+        // 直接量測外殼內可用寬度（扣除左右 padding），精準計入 picker 寬度與 margin-right 且不震盪
+        const shellCs = window.getComputedStyle?.(shell);
+        const shellPadX = shellCs
+            ? ((parseFloat(shellCs.paddingLeft) || 0) + (parseFloat(shellCs.paddingRight) || 0))
+            : 0;
+        const availableWithoutPicker = shell.clientWidth > 0
+            ? Math.max(0, shell.clientWidth - shellPadX)
+            : tabBar.clientWidth;
+        const isOverflowing = tabCount > 1 && availableWithoutPicker > 0 && tabBar.scrollWidth > availableWithoutPicker + 2;
+        shell.classList.toggle('is-overflowing', isOverflowing);
+        if (!isOverflowing) {
+            closeMenu();
+            tabBar.classList.remove('has-scroll-left', 'has-scroll-right');
+            return;
+        }
+        const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
+        tabBar.classList.toggle('has-scroll-left', tabBar.scrollLeft > 4);
+        tabBar.classList.toggle('has-scroll-right', tabBar.scrollLeft < maxScroll - 4);
+    };
+
+    let rafId = 0;
+    const scheduleSync = () => {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+            rafId = 0;
+            syncState();
+        });
+    };
+
+    tabBar.addEventListener('scroll', scheduleSync, { passive: true });
+    tabBar._syncTabBarShell = syncState;
+
+    if (typeof ResizeObserver === 'function') {
+        const ro = new ResizeObserver(scheduleSync);
+        ro.observe(shell);
+        ro.observe(tabBar);
+        window.registerArticleObserver?.(ro);
+    }
+    window.registerArticleObserver?.({
+        disconnect() {
+            if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+            closeMenu();
+        }
+    });
+
+    syncState();
+    requestAnimationFrame(syncState);
+    return shell;
+};
+
+// ==========================================
 // ✨ 通用分頁/視角切換引擎 (Tabbed Content Switcher)
 // ==========================================
 window.switchTabPanel = function(panelId, btn, groupName) {
     const container = btn.closest('.markdown-body') || document;
-    container.querySelectorAll(`.tab-panel[data-group="${groupName}"]`).forEach(el => {
+    container.querySelectorAll(`.tab-panel[data-group="${window.escapeCssAttrValue(groupName)}"]`).forEach(el => {
         el.style.display = 'none';
     });
 
@@ -4928,14 +5886,12 @@ window.switchTabPanel = function(panelId, btn, groupName) {
     const tabs = btn.closest('.tab-buttons') || btn.parentElement;
     if (tabs) {
         tabs.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        
-        // ✨ 若頁籤列可橫向滑動，點擊時自動將該顆頁籤平滑移至中間視野
-        if (tabs.scrollWidth > tabs.clientWidth) {
-            const targetScrollLeft = btn.offsetLeft - (tabs.clientWidth / 2) + (btn.offsetWidth / 2);
-            tabs.scrollTo({ left: targetScrollLeft, behavior: 'smooth' });
-        }
     }
     btn.classList.add('active');
+    if (tabs) {
+        window.scrollTabButtonToStart(tabs, btn, 'smooth');
+        tabs._syncTabBarShell?.();
+    }
 };
 
 // ==========================================
@@ -4947,37 +5903,40 @@ window.initTabSections = function(rootEl = document) {
     // 1. 將每組 .tab-buttons 一路包覆到 .md-tab-end (若未設置，預設包覆至 .article-nav-cards 或下一組 .tab-buttons 強制結束)
     const tabBars = Array.from(rootEl.querySelectorAll('.tab-buttons'));
     tabBars.forEach(bar => {
-        if (bar.parentElement && bar.parentElement.classList.contains('tab-section-wrapper')) return;
+        if (!bar.closest('.tab-section-wrapper')) {
+            const barRoot = bar.parentElement?.classList?.contains('tab-bar-shell') ? bar.parentElement : bar;
+            let scan = barRoot.nextElementSibling;
+            let lastNode = null;
 
-        let scan = bar.nextElementSibling;
-        let lastNode = null;
-
-        while (scan) {
-            // ✨ 只有在遇到明確設置的 .md-tab-end、下一組 .tab-buttons、或文章底部的 .article-nav-cards 時才停止！
-            if (
-                scan.classList.contains('md-tab-end') ||
-                scan.classList.contains('tab-buttons') ||
-                scan.classList.contains('article-nav-cards')
-            ) {
-                break;
+            while (scan) {
+                // ✨ 只有在遇到明確設置的 .md-tab-end、下一組 .tab-buttons／.tab-bar-shell、或文章底部的 .article-nav-cards 時才停止！
+                if (
+                    scan.classList.contains('md-tab-end') ||
+                    scan.classList.contains('tab-buttons') ||
+                    scan.classList.contains('tab-bar-shell') ||
+                    scan.classList.contains('article-nav-cards')
+                ) {
+                    break;
+                }
+                lastNode = scan;
+                scan = scan.nextElementSibling;
             }
-            lastNode = scan;
-            scan = scan.nextElementSibling;
-        }
 
-        if (lastNode) {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'tab-section-wrapper';
-            bar.parentNode.insertBefore(wrapper, bar);
+            if (lastNode) {
+                const wrapper = document.createElement('div');
+                wrapper.className = 'tab-section-wrapper';
+                barRoot.parentNode.insertBefore(wrapper, barRoot);
 
-            let curr = bar;
-            while (curr) {
-                const next = curr.nextElementSibling;
-                wrapper.appendChild(curr);
-                if (curr === lastNode) break;
-                curr = next;
+                let curr = barRoot;
+                while (curr) {
+                    const next = curr.nextElementSibling;
+                    wrapper.appendChild(curr);
+                    if (curr === lastNode) break;
+                    curr = next;
+                }
             }
         }
+        window.enhanceScrollableTabBar(bar);
     });
 
     // 2. 初始載入時自動校正 .tab-btn.active 的顯示狀態
@@ -5105,18 +6064,96 @@ window.executeAnchorScroll = function(hash, forceInstantFirst = false) {
     const targetEl = window.findAnchorElement(hash);
     if (!targetEl) return null;
 
-    // ✨ 簡化版捲動引擎，移除會造成跳動的冗餘追蹤器
-    const topBar = document.querySelector('.modal-top-bar');
-    const topBarHeight = topBar ? topBar.offsetHeight : 80;
-    let itemTop = window.getRelativeOffsetTop(targetEl, activeContainer);
-    const targetScrollTop = itemTop - topBarHeight - 7; 
-    
-    if (Math.abs(activeContainer.scrollTop - targetScrollTop) > 2) {
+    window._cancelAnchorScrollSettle?.();
+
+    const getStickyTabOffset = () => {
+        const scopeWrapper = targetEl.closest?.('.tab-section-wrapper')
+            || targetEl.closest?.('.changelog-scope-panel')?.parentElement;
+        if (!scopeWrapper || !scopeWrapper.children) return 0;
+        const bar = Array.from(scopeWrapper.children).find(
+            el => el.classList?.contains('tab-bar-shell') || el.classList?.contains('tab-buttons')
+        );
+        if (!bar || bar.offsetHeight <= 0) return 0;
+        const cs = window.getComputedStyle?.(bar);
+        if (cs && cs.position !== 'sticky') return 0;
+        return bar.offsetHeight;
+    };
+
+    const computeDesiredTop = () => {
+        const topBar = document.querySelector('.modal-top-bar');
+        const topBarHeight = topBar ? topBar.offsetHeight : 80;
+        const stickyTabHeight = getStickyTabOffset();
+        const itemTop = window.getRelativeOffsetTop(targetEl, activeContainer);
+        const maxTop = Math.max(0, activeContainer.scrollHeight - activeContainer.clientHeight);
+        return Math.max(0, Math.min(itemTop - topBarHeight - stickyTabHeight - 7, maxTop));
+    };
+
+    const targetScrollTop = computeDesiredTop();
+    const needsScroll = Math.abs(activeContainer.scrollTop - targetScrollTop) > 2;
+    if (needsScroll) {
         activeContainer.scrollTo({ 
             top: targetScrollTop, 
             behavior: forceInstantFirst ? 'auto' : 'smooth' 
         });
     }
+
+    // 若捲動途中經過尚未渲染的懶載入 Mermaid／圖片導致高度變動，於停止捲動後做一次靜默校正（使用者手動操作立即取消）
+    const navToken = window._modalNavigation;
+    let settled = false;
+    let scrollEndHandled = false;
+    let fallbackTimer = null;
+    let finalTimer = null;
+    const cancelOnUser = () => cleanup();
+    const onScrollEnd = () => {
+        if (settled || scrollEndHandled) return;
+        scrollEndHandled = true;
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+        activeContainer.removeEventListener('scrollend', onScrollEnd);
+        correctOnce();
+        if (window._mermaidRenderQueue && typeof window._mermaidRenderQueue.then === 'function') {
+            window._mermaidRenderQueue.then(() => {
+                if (!settled) requestAnimationFrame(correctOnce);
+            });
+        }
+    };
+    const correctOnce = () => {
+        if (settled) return;
+        if (navToken !== window._modalNavigation || !targetEl.isConnected) {
+            cleanup();
+            return;
+        }
+        const desired = computeDesiredTop();
+        if (Math.abs(activeContainer.scrollTop - desired) > 4) {
+            activeContainer.scrollTo({ top: desired, behavior: 'auto' });
+        }
+    };
+    const cleanup = () => {
+        if (settled) return;
+        settled = true;
+        window._isAnchorScrollActive = false;
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+        if (finalTimer) { clearTimeout(finalTimer); finalTimer = null; }
+        activeContainer.removeEventListener('wheel', cancelOnUser);
+        activeContainer.removeEventListener('touchstart', cancelOnUser);
+        activeContainer.removeEventListener('pointerdown', cancelOnUser);
+        activeContainer.removeEventListener('scrollend', onScrollEnd);
+        window.removeEventListener('keydown', cancelOnUser);
+        if (window._cancelAnchorScrollSettle === cleanup) {
+            window._cancelAnchorScrollSettle = null;
+        }
+    };
+
+    window._isAnchorScrollActive = true;
+    window._cancelAnchorScrollSettle = cleanup;
+    activeContainer.addEventListener('wheel', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('touchstart', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('pointerdown', cancelOnUser, { passive: true, once: true });
+    activeContainer.addEventListener('scrollend', onScrollEnd, { once: true });
+    window.addEventListener('keydown', cancelOnUser, { once: true });
+    const supportsScrollEnd = 'onscrollend' in window || 'onscrollend' in activeContainer;
+    const fallbackMs = (!needsScroll || forceInstantFirst) ? 120 : (supportsScrollEnd ? 950 : 520);
+    fallbackTimer = setTimeout(onScrollEnd, fallbackMs);
+    finalTimer = setTimeout(() => { correctOnce(); cleanup(); }, forceInstantFirst ? 450 : 1200);
 
     let highlightEl = targetEl;
     if (highlightEl.textContent.trim() === '') {
@@ -5330,7 +6367,7 @@ window.syncProjectCardTags = function(card, proj) {
     if (card.dataset.tagSignature === signature) return;
     card.dataset.tagSignature = signature;
     card.setAttribute('data-tags', tags.join(','));
-    const statuses = new Set(window.STATUS_LIST.flat());
+    const statuses = _getStatusTagSet();
     container.replaceChildren(...tags.map(tag => {
         const el = document.createElement('span');
         el.className = statuses.has(tag) ? 'tag status-tag' : 'tag';
@@ -5340,6 +6377,103 @@ window.syncProjectCardTags = function(card, proj) {
         el.onclick = event => window.filterByTag(tag, event, el);
         return el;
     }));
+};
+
+let _cachedStatusListRef = null;
+let _cachedStatusTagSet = new Set();
+function _getStatusTagSet() {
+    if (_cachedStatusListRef !== window.STATUS_LIST) {
+        _cachedStatusListRef = window.STATUS_LIST;
+        _cachedStatusTagSet = new Set(Array.isArray(window.STATUS_LIST) ? window.STATUS_LIST.flat() : []);
+    }
+    return _cachedStatusTagSet;
+}
+
+function _shuffleArray(items) {
+    const arr = [...items];
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+}
+
+function _createMarqueeSeparator() {
+    const separator = document.createElement('span');
+    separator.className = 'marquee-sep';
+    separator.textContent = '|';
+    return separator;
+}
+
+function _stopMarqueeTrack(track, resetStyle = false) {
+    if (track.marqueePlayer) {
+        track.marqueePlayer.cancel();
+        track.marqueePlayer = null;
+    }
+    if (resetStyle) {
+        track.style.animation = '';
+        track.style.transform = '';
+        track.style.transition = '';
+        track.style.filter = '';
+    }
+}
+
+window.syncMarqueeDuration = function(captureBase = false) {
+    const first = document.querySelector('.marquee-content');
+    const baseSec = Number(CONFIG.MARQUEE_SPEED) > 0 ? Number(CONFIG.MARQUEE_SPEED) : 120;
+    const width = first ? first.offsetWidth : 0;
+    if (width <= 0) {
+        window._marqueeDurationSec = baseSec;
+        return baseSec;
+    }
+    if (captureBase || !window._marqueeBaseWidth) {
+        window._marqueeBaseWidth = width;
+    }
+    const scaled = Math.max(12, Number(((width / window._marqueeBaseWidth) * baseSec).toFixed(2)));
+    window._marqueeDurationSec = scaled;
+    document.documentElement.style.setProperty('--marquee-speed', `${scaled}s`);
+    return scaled;
+};
+
+window.resumeMarquee = function() {
+    const tracks = Array.from(document.querySelectorAll('.marquee-content'));
+    if (!tracks.length) return;
+    const durationSec = window.syncMarqueeDuration();
+    const baseWidth = tracks[0].offsetWidth;
+    if (baseWidth <= 0) {
+        tracks.forEach(m => _stopMarqueeTrack(m, true));
+        return;
+    }
+    // 必須先讀取當前動畫座標再 cancel()，避免 Web Animation 取消瞬間跳回舊靜態位置
+    const sharedX = window.getMarqueeCurrentX(tracks[0], baseWidth);
+    const remainingTime = Math.max(0, (durationSec * 1000) * (1 - (Math.abs(sharedX) / baseWidth)));
+    tracks.forEach(m => {
+        const width = m.offsetWidth || baseWidth;
+        const startX = width === baseWidth ? sharedX : window.getMarqueeCurrentX(m, width);
+        _stopMarqueeTrack(m);
+        if (remainingTime <= 16) {
+            _stopMarqueeTrack(m, true);
+            return;
+        }
+        m.style.transition = 'none';
+        m.style.animation = 'none';
+        m.style.transform = `translate3d(${startX}px, 0, 0)`;
+        const player = m.animate(
+            [
+                { transform: `translate3d(${startX}px, 0, 0)` },
+                { transform: `translate3d(-${width}px, 0, 0)` }
+            ],
+            { duration: remainingTime, easing: 'linear' }
+        );
+        m.marqueePlayer = player;
+        player.onfinish = () => {
+            if (m.marqueePlayer !== player) return;
+            _stopMarqueeTrack(m, true);
+        };
+        if (window.shouldPauseMarqueeTrack?.(m)) {
+            player.pause();
+        }
+    });
 };
 
 window.getVisibleMarqueeTags = function() {
@@ -5352,7 +6486,7 @@ window.createTickerTag = function(tag, index) {
     const ticker = document.createElement('span');
     ticker.className = 'clickable-ticker-tag';
     ticker.dataset.tag = tag;
-    if (window.STATUS_LIST.flat().includes(tag)) ticker.dataset.status = tag;
+    if (_getStatusTagSet().has(tag)) ticker.dataset.status = tag;
     ticker.onclick = event => window.filterByTag(tag, event);
     const name = document.createElement('span');
     name.className = 'ticker-name';
@@ -5362,10 +6496,7 @@ window.createTickerTag = function(tag, index) {
     change.className = up ? 'stock-up' : 'stock-down';
     change.textContent = `${up ? '▲ +' : '▼ -'}${(Math.random() * 3 + 0.1).toFixed(2)}%`;
     ticker.append(name, ' ', change);
-    const separator = document.createElement('span');
-    separator.style.cssText = 'color: var(--muted); opacity: 0.5; margin: 0 10rem; cursor: default;';
-    separator.textContent = '|';
-    wrapper.append(ticker, separator);
+    wrapper.append(ticker, _createMarqueeSeparator());
     return wrapper;
 };
 
@@ -5380,8 +6511,7 @@ window.syncVisibleMarqueeTags = function() {
     const added = [...wanted].filter(tag => !old.has(tag));
     const additions = added.map((tag, i) => window.createTickerTag(tag, current.length + i));
     tracks.forEach(track => {
-        if (track.marqueePlayer) { track.marqueePlayer.cancel(); track.marqueePlayer = null; }
-        track.style.animation = ''; track.style.transform = ''; track.style.transition = ''; track.style.filter = '';
+        _stopMarqueeTrack(track, true);
         for (const ticker of track.querySelectorAll('.clickable-ticker-tag')) {
             if (!wanted.has(ticker.dataset.tag)) ticker.closest('.marquee-tag-wrapper').remove();
         }
@@ -5394,6 +6524,7 @@ window.syncVisibleMarqueeTags = function() {
             node.addEventListener('animationend', () => node.classList.remove('ticker-unlock-flash'), { once: true });
         });
     });
+    window.syncMarqueeDuration();
     return true;
 };
 
@@ -5532,9 +6663,8 @@ window.updateFilterToast = function() {
     let count;
     if (kotoba) {
         // 跑馬燈有兩份相同的 DOM，但每則言葉只計一次；移除的舊言葉不算入現有總數。
-        const notes = new Set(window.cachedKotobaList || []);
-        const clicked = window.SysStorage.getSet('sys_clicked_kotoba');
-        count = `(${[...notes].filter(note => clicked.has(note)).length}/${notes.size})`;
+        const { unlocked, total: noteTotal } = window.getKotobaProgress(window.cachedKotobaList);
+        count = `(${unlocked}/${noteTotal})`;
     } else {
         count = `(${window.currentCardIndex + 1}/${total})`;
     }
@@ -5570,7 +6700,7 @@ window.centerKotobaTag = function(event) {
         return;
     }
     
-    window.clearFilter();
+    window.clearFilter(null, { resume: false });
     
     // ✨ 鎖定使用者實際點擊的那一顆言の箱元素
     const targetTagEl = event ? event.target.closest('.kotoba-whisper') : document.querySelector('.kotoba-whisper');
@@ -5590,11 +6720,12 @@ window.centerKotobaTag = function(event) {
     }
 };
 
-window.clearFilter = function(event) {
-    if (event) event.stopPropagation(); 
+window.clearFilter = function(event, options = {}) {
+    if (event) event.stopPropagation();
+    const shouldResume = options.resume !== false;
     window.currentActiveTag = null;
-    window.highlightedCards = []; 
-    window.currentCardIndex = 0;  
+    window.highlightedCards = [];
+    window.currentCardIndex = 0;
     window.isKotobaActive = false; // ✨ 重置言の箱狀態
     
     document.querySelectorAll('.card').forEach(c => c.classList.remove('highlighted', 'jump-bump'));
@@ -5606,24 +6737,14 @@ window.clearFilter = function(event) {
     });
 
     window.updateFilterToast();
-
-    document.querySelectorAll('.marquee-content').forEach(m => {
-        if (m.marqueePlayer) { m.marqueePlayer.cancel(); m.marqueePlayer = null; }
-        let currentX = window.getMarqueeCurrentX(m);
-      const remainingTime = (CONFIG.MARQUEE_SPEED * 1000) * (1 - (Math.abs(currentX) / m.offsetWidth));
-        m.style.transition = 'none';
-        m.style.animation = 'none';
-        
-        m.marqueePlayer = m.animate([{ transform: `translateX(${currentX}px)` }, { transform: `translateX(-${m.offsetWidth}px)` }], { duration: remainingTime, easing: 'linear' });
-        m.marqueePlayer.onfinish = () => { m.style.transform = ''; m.style.animation = ''; m.marqueePlayer = null; };
-    });
+    if (shouldResume) window.resumeMarquee();
 };
 
 window.filterByTag = function(targetTag, event, clickedElement) {
-    if (event) event.stopPropagation(); 
+    if (event) event.stopPropagation();
     if (window.currentActiveTag === targetTag) return window.clearFilter();
 
-    window.clearFilter();
+    window.clearFilter(null, { resume: false });
     window.currentActiveTag = targetTag;
     window.highlightedCards = []; 
     
@@ -5671,20 +6792,24 @@ window.filterByTag = function(targetTag, event, clickedElement) {
 // ✨ 抽出共用引擎：跑馬燈平滑定位動畫
 window.scrollMarqueeTo = function(targetX, contentWidth) {
     const tracks = Array.from(document.querySelectorAll('.marquee-content'));
+    if (!tracks.length || !contentWidth || contentWidth <= 0) return;
+    const reduced = Boolean(window.prefersReducedMotion?.());
+    // 先讀取當前座標再 cancel()，避免從 Web Animation 切入定位時瞬移
     const items = tracks.map(m => {
-        if (m.marqueePlayer) { m.marqueePlayer.cancel(); m.marqueePlayer = null; }
         const currentX = window.getMarqueeCurrentX(m, contentWidth);
-        return { m, currentX, duration: 0.8 + ((Math.abs(targetX - currentX) / contentWidth) * 0.7) };
+        _stopMarqueeTrack(m);
+        const duration = reduced ? 0.01 : (0.8 + ((Math.abs(targetX - currentX) / contentWidth) * 0.7));
+        return { m, currentX, duration };
     });
     items.forEach(({ m, currentX }) => {
         m.style.transition = 'none';
-        m.style.transform = `translateX(${currentX}px)`;
+        m.style.transform = `translate3d(${currentX}px, 0, 0)`;
         m.style.animation = 'none';
     });
-    if (tracks.length > 0) void tracks[0].offsetWidth;
+    void tracks[0].offsetWidth;
     items.forEach(({ m, duration }) => {
         m.style.transition = `transform ${duration}s cubic-bezier(0.22, 1, 0.36, 1)`;
-        m.style.transform = `translateX(${targetX}px)`;
+        m.style.transform = `translate3d(${targetX}px, 0, 0)`;
     });
 };
 
@@ -5707,7 +6832,7 @@ window.refreshUIAfterOverrideToggle = function() {
     window._listingRevision++;
     const changed = window.refreshHomeKeysUI();
     // 保留 Override 的光速注入動畫；不再依賴尚未顯示的機密 DOM 量測。
-    if (changed && window.isSystemOverrideActive() && !window.currentActiveTag && !window.isKotobaActive) {
+    if (changed && !window.prefersReducedMotion?.() && window.isSystemOverrideActive() && !window.currentActiveTag && !window.isKotobaActive) {
         tracks.forEach((track, i) => {
             const width = track.offsetWidth;
             if (!width) return;
@@ -5715,16 +6840,18 @@ window.refreshUIAfterOverrideToggle = function() {
             const distance = Math.abs(-width - start);
             const duration = Math.max(600, Math.min(1600, distance / width * 2000));
             track.style.animation = 'none';
-            track.marqueePlayer = track.animate([
-                { transform: `translateX(${start}px)`, filter: 'blur(0px)' },
-                { transform: `translateX(${start - distance * 0.5}px)`, filter: 'blur(3px)' },
-                { transform: `translateX(-${width}px)`, filter: 'blur(0px)' }
+            const player = track.animate([
+                { transform: `translate3d(${start}px, 0, 0)`, filter: 'blur(0px)' },
+                { transform: `translate3d(${start - distance * 0.5}px, 0, 0)`, filter: 'blur(3px)' },
+                { transform: `translate3d(-${width}px, 0, 0)`, filter: 'blur(0px)' }
             ], { duration, easing: 'ease-in-out' });
-            track.marqueePlayer.onfinish = () => {
-                track.style.transform = ''; track.style.filter = ''; track.style.animation = '';
-                track.marqueePlayer = null;
+            track.marqueePlayer = player;
+            player.onfinish = () => {
+                if (track.marqueePlayer !== player) return;
+                _stopMarqueeTrack(track, true);
             };
         });
+        window.syncMarqueePlayback?.();
     }
     window.dispatchEvent(new Event('resize'));
 };
@@ -5739,6 +6866,9 @@ async function loadProjects() {
         // ✨ 核心資料載入：從記憶體快取取得 projects 的專屬 Hash 版號
         const projVersion = window.getResVersion('projects');
         const response = await fetch(`${CONFIG.DATA_SOURCE}?v=${projVersion}`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status} (${CONFIG.DATA_SOURCE})`);
+        }
         const db = await response.json();
         
         const categories = db.categories;
@@ -5800,22 +6930,24 @@ async function loadProjects() {
         // 1. 只渲染當前可見的標籤；初始無標籤時也保留雙軌供之後解鎖使用。
         if (marquee) {
             const kotobaList = await window.getKotobaList();
-            const tags = window.getVisibleMarqueeTags().sort(() => Math.random() - 0.5);
+            const tags = _shuffleArray(window.getVisibleMarqueeTags());
             const nodes = tags.map(window.createTickerTag);
             window.currentKotobaNote = null;
             if (kotobaList.length) {
-                const note = kotobaList[Math.floor(Math.random() * kotobaList.length)];
-                window.currentKotobaNote = note;
-                const wrapper = document.createElement('span');
-                wrapper.className = 'marquee-tag-wrapper';
-                const whisper = document.createElement('span');
-                whisper.className = 'kotoba-whisper';
-                whisper.innerHTML = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
-                const separator = document.createElement('span');
-                separator.style.cssText = 'color: var(--muted); opacity: 0.5; margin: 0 10rem; cursor: default;';
-                separator.textContent = '|';
-                wrapper.append(whisper, separator);
-                nodes.splice(Math.floor(Math.random() * (nodes.length + 1)), 0, wrapper);
+                let lastMarqueeKotoba = null;
+                try { lastMarqueeKotoba = sessionStorage.getItem('sys_last_marquee_kotoba'); } catch (_) {}
+                const note = window.pickKotoba(kotobaList, { exclude: lastMarqueeKotoba });
+                if (note) {
+                    window.currentKotobaNote = note;
+                    try { sessionStorage.setItem('sys_last_marquee_kotoba', note); } catch (_) {}
+                    const wrapper = document.createElement('span');
+                    wrapper.className = 'marquee-tag-wrapper';
+                    const whisper = document.createElement('span');
+                    whisper.className = 'kotoba-whisper';
+                    whisper.textContent = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
+                    wrapper.append(whisper, _createMarqueeSeparator());
+                    nodes.splice(Math.floor(Math.random() * (nodes.length + 1)), 0, wrapper);
+                }
             }
             const container = marquee.parentElement;
             const tracks = [0, 1].map(() => {
@@ -5832,11 +6964,15 @@ async function loadProjects() {
                 return track;
             });
             container.replaceChildren(...tracks);
+            window.syncMarqueeDuration(true);
             container.onclick = e => {
                 if ((window.currentActiveTag || window.isKotobaActive) && !e.target.closest('.clickable-ticker-tag') && !e.target.closest('.kotoba-whisper')) window.clearFilter();
             };
-            container.onmouseenter = () => document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer) m.marqueePlayer.pause(); });
-            container.onmouseleave = () => document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer) m.marqueePlayer.play(); });
+            container.onmouseenter = () => {
+                if (document.body.classList.contains('is-touch-device')) return;
+                document.querySelectorAll('.marquee-content').forEach(m => { if (m.marqueePlayer) m.marqueePlayer.pause(); });
+            };
+            container.onmouseleave = () => window.syncMarqueePlayback?.();
         } else {
             window.syncVisibleMarqueeTags();
         }
@@ -6018,12 +7154,20 @@ window.beginModalNavigation = function() {
     if (window._activeFetcher) {
         window._activeFetcher.abort();
         window._activeFetcher = null;
-        window.toggleLoading(false);
     }
+    window.toggleLoading(false);
     if (document.body.style.cursor === 'wait') document.body.style.cursor = '';
     window._cancelModalTransition?.();
+    window._cancelAnchorScrollSettle?.();
+    window.cleanupResumeToast?.({ flush: true });
     window.clearArticleObservers();
     return navigation;
+};
+
+window.finishModalLoading = function(navigation) {
+    if (navigation !== window._modalNavigation) return;
+    if (document.body.style.cursor === 'wait') document.body.style.cursor = '';
+    window.toggleLoading(false);
 };
 
 // ==========================================
@@ -6300,7 +7444,9 @@ window.restoreItemIntoModalView = function(targetItemId, onScrollUpdated = null)
 
 window.buildHeadingTocMenu = function(rootEl, titleText, fallbackPrefix = 'article-heading') {
     const menuItems = [];
-    const headings = rootEl ? rootEl.querySelectorAll('h1, h2, h3') : [];
+    const headings = rootEl
+        ? Array.from(rootEl.querySelectorAll('h1, h2, h3')).filter(h => !h.closest('[hidden]'))
+        : [];
     if (headings.length > 1) {
         headings.forEach((h, index) => {
             if (!h.id) h.id = h.innerText.toLowerCase().replace(/[\s&]+/g, '-').replace(/-+/g, '-') || `${fallbackPrefix}-${index}`;
@@ -6507,8 +7653,50 @@ window.updateTopBarHeight = function() {
 };
 
 if (!window.modalBodyObserver) {
-    window.modalBodyObserver = new ResizeObserver(() => {
-        window.syncModalHeaderLayouts();
+    let lastTopBarWidth = -1;
+    let lastTopBarHeight = -1;
+    let lastTopRightWidth = -1;
+    window.modalBodyObserver = new ResizeObserver((entries) => {
+        let shouldSyncTopBar = false;
+        let shouldUpdateTopBarHeight = false;
+        let bodyResized = false;
+
+        for (const entry of entries) {
+            const target = entry.target;
+            if (target === modalBody) {
+                bodyResized = true;
+            } else if (target.classList?.contains('modal-top-bar')) {
+                const w = Math.round(target.clientWidth);
+                const h = Math.round(target.offsetHeight);
+                if (w !== lastTopBarWidth) {
+                    lastTopBarWidth = w;
+                    shouldSyncTopBar = true;
+                }
+                if (h !== lastTopBarHeight) {
+                    lastTopBarHeight = h;
+                    shouldUpdateTopBarHeight = true;
+                }
+            } else if (target.id === 'modal-top-right') {
+                const w = Math.round(target.offsetWidth);
+                if (w !== lastTopRightWidth) {
+                    lastTopRightWidth = w;
+                    shouldSyncTopBar = true;
+                }
+            }
+        }
+
+        if (shouldSyncTopBar) {
+            window.syncIndexHeaderLayout?.();
+            shouldUpdateTopBarHeight = true;
+        }
+        if (shouldUpdateTopBarHeight) {
+            window.updateTopBarHeight?.();
+        }
+        if (bodyResized) {
+            window.syncArticleHeaderLayout?.();
+            window.syncIndexDescWrap?.();
+            window.syncEndMarkers?.(document.getElementById('modal-body') || document);
+        }
 
         const activeContainer = window.getActiveScrollContainer();
         if (activeContainer) {
@@ -6537,27 +7725,85 @@ if (!window._responsiveHeaderFontsBound) {
     }
 }
 
-function switchModalContent(updateDOMCallback, afterUpdateCallback = null, animateTopBar = true) {
+const HEAVY_MODAL_HEIGHT_PX = 2500;
+const HEAVY_MODAL_NODE_COUNT = 350;
+window.HEAVY_MARKDOWN_LENGTH = 8000;
+
+function switchModalContent(updateDOMCallback, afterUpdateCallback = null, animateTopBar = true, options = {}) {
     window._cancelModalTransition?.();
     const isModalOpen = modalOverlay.classList.contains('active');
     const topLeft = document.getElementById('modal-top-left');
     const modalContainer = document.querySelector('.modal-content');
+    const onReady = typeof options?.onReady === 'function' ? options.onReady : null;
+    const isHeavyHint = Boolean(options?.isHeavyHint);
     const syncBodyTransformOrigin = () => {
         if (!modalBody || !modalContainer) return;
         const originY = Math.max(0, Math.round(modalContainer.scrollTop + modalContainer.clientHeight * 0.35));
         modalBody.style.transformOrigin = `50% ${originY}px`;
     };
+    const syncHeavyState = (hint = false) => {
+        if (!modalBody) return false;
+        const viewArticle = document.getElementById('view-article');
+        const isArticleVisible = Boolean(viewArticle && viewArticle.style.display !== 'none');
+        const heavy = Boolean(
+            hint ||
+            modalBody.scrollHeight > HEAVY_MODAL_HEIGHT_PX ||
+            (isArticleVisible && viewArticle.getElementsByTagName('*').length >= HEAVY_MODAL_NODE_COUNT)
+        );
+        modalBody.classList.toggle('is-heavy-content', heavy);
+        return heavy;
+    };
+
+    let readyRaf1 = 0;
+    let readyRaf2 = 0;
+    let readyDone = false;
+    const cancelReadyRafs = () => {
+        if (readyRaf1) { cancelAnimationFrame(readyRaf1); readyRaf1 = 0; }
+        if (readyRaf2) { cancelAnimationFrame(readyRaf2); readyRaf2 = 0; }
+    };
+    const scheduleReady = () => {
+        if (!onReady || readyDone) return;
+        readyRaf1 = requestAnimationFrame(() => {
+            readyRaf1 = 0;
+            readyRaf2 = requestAnimationFrame(() => {
+                readyRaf2 = 0;
+                if (readyDone) return;
+                readyDone = true;
+                onReady();
+            });
+        });
+    };
     
-    
-    if (window.indexScrollHandler) {
-        // ✨ 核心修復 1：改為從 modalContainer 移除捲動監聽，徹底消滅殘影！
-        if (modalContainer) modalContainer.removeEventListener('scroll', window.indexScrollHandler);
-        window.indexScrollHandler = null;
-    }
-    const jumpToast = document.getElementById('new-jump-toast');
-    if (jumpToast) jumpToast.classList.remove('is-visible');
+    // 統一清理捲動監聽、延遲計時器與過場監聽，避免切換視圖後殘留跳出
+    window.cleanupJumpToast?.(modalContainer);
+
+    const applyContentUpdate = ({ adjustViewport = false, forceReflow = false, restoreTopLeft = true } = {}) => {
+        window._cancelModalTransition = () => {
+            cancelReadyRafs();
+            window._cancelModalTransition = null;
+        };
+        try {
+            if (adjustViewport && window.adjustModalViewports) window.adjustModalViewports();
+            updateDOMCallback();
+            syncHeavyState(isHeavyHint);
+            window.syncModalHeaderLayouts();
+            if (afterUpdateCallback) afterUpdateCallback();
+            syncBodyTransformOrigin();
+            if (forceReflow) void modalContainer.offsetHeight;
+        } catch (err) {
+            if (onReady && !readyDone) { readyDone = true; onReady(); }
+            throw err;
+        }
+        modalBody.classList.remove('content-fade-out');
+        if (restoreTopLeft && topLeft) topLeft.classList.remove('content-fade-out');
+        requestAnimationFrame(() => {
+            window.syncModalHeaderLayouts();
+        });
+        scheduleReady();
+    };
 
     if (isModalOpen) {
+        syncHeavyState(isHeavyHint);
         syncBodyTransformOrigin();
         modalBody.classList.add('content-fade-out');
         if (animateTopBar && topLeft) {
@@ -6565,52 +7811,22 @@ function switchModalContent(updateDOMCallback, afterUpdateCallback = null, anima
         }
         
         const timer = setTimeout(() => {
-            window._cancelModalTransition = null;
-            modalContainer.style.transition = 'none'; 
-            modalContainer.style.height = ''; 
-            
-            // 執行 DOM 替換
-            updateDOMCallback();
-            
-            // ✨ DOM 替換完畢後，先依寬度校正目錄按鈕，再更新 TopBar 高度變數！
-            window.syncModalHeaderLayouts();
-            
-            if (afterUpdateCallback) afterUpdateCallback();
-            syncBodyTransformOrigin();
-
-            void modalContainer.offsetHeight; 
-            
-            modalBody.classList.remove('content-fade-out'); 
-            if (animateTopBar && topLeft) {
-                topLeft.classList.remove('content-fade-out');
-            }
-            
-            requestAnimationFrame(() => {
-                window.syncModalHeaderLayouts();
-            });
-            setTimeout(() => { 
-                modalContainer.style.transition = ''; 
+            modalContainer.style.transition = 'none';
+            modalContainer.style.height = '';
+            applyContentUpdate({ forceReflow: true, restoreTopLeft: animateTopBar });
+            setTimeout(() => {
+                modalContainer.style.transition = '';
             }, 50);
         }, 120);
         window._cancelModalTransition = () => {
             clearTimeout(timer);
+            cancelReadyRafs();
             window._cancelModalTransition = null;
             modalBody.classList.remove('content-fade-out');
             if (topLeft) topLeft.classList.remove('content-fade-out');
         };
     } else {
-        updateDOMCallback();
-        window.syncModalHeaderLayouts(); // ✨ 第一次開啟也要更新
-        if (afterUpdateCallback) afterUpdateCallback();
-        syncBodyTransformOrigin();
-        
-        modalBody.classList.remove('content-fade-out');
-        if (topLeft) topLeft.classList.remove('content-fade-out');
-        
-        if (window.adjustModalViewports) window.adjustModalViewports();
-        requestAnimationFrame(() => {
-            window.syncModalHeaderLayouts();
-        });
+        applyContentUpdate({ adjustViewport: true });
     }
 }
 
@@ -6723,11 +7939,13 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
 
                     // ✨ 動態判定提示文字
                     const lockPrompt = window.getLockPromptText(art);
+                    const safeLockAttr = window.escapeHtml(window.escapeJsSingleQuote(lockPrompt));
+                    const safeProjAttr = window.escapeHtml(window.escapeJsSingleQuote(projectId));
 
                     // ✨ 補上 window. 前綴
                     let onClickAttr = artLocked 
-                        ? `onclick="event.preventDefault(); window.showSystemToast('>_ ACCESS_DENIED', '存取被拒', '${lockPrompt} 才能解鎖', 4000, 'error');"` 
-                        : `onclick="event.preventDefault(); window.openArticle('${projectId}',${idx})"`;
+                        ? `onclick="event.preventDefault(); window.showSystemToast('>_ ACCESS_DENIED', '存取被拒', '${safeLockAttr} 才能解鎖', 4000, 'error');"` 
+                        : `onclick="event.preventDefault(); window.openArticle('${safeProjAttr}',${idx})"`;
 
                     let descHtml = art.description ? `<span class="article-item-desc">${window.parseDynamicText(art.description, 'INDEX_DESC')}</span>` : '';
                     let dateHtml = art.date ? `<span class="article-item-date">${art.date}</span>` : '';
@@ -7071,7 +8289,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
         : '';
     const navigation = window.beginModalNavigation();
     const fetchResult = hasContentPath
-        ? await window.safeFetchWithGuard(requestUrl, { isJson: true })
+        ? await window.safeFetchWithGuard(requestUrl, { isJson: true, keepLoading: true })
         : { success: false, isInvalidData: true };
 
     if (fetchResult.aborted || navigation !== window._modalNavigation) {
@@ -7090,9 +8308,29 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
         console.error('無法載入文章 contents.json:', fetchResult.error || '缺少有效的 content_path 或 content 欄位');
     }
     const markdownContent = hasContent ? fetchResult.data.content : '';
-    if (/\bmermaid\b/i.test(markdownContent)) {
-        await window.getMermaidStyles();
-        if (navigation !== window._modalNavigation) return;
+    const isHeavyArticle = markdownContent.length >= window.HEAVY_MARKDOWN_LENGTH;
+    let parsedArticleHtml = '';
+    window._lastMarkdownHeadings = [];
+    window._currentRenderPlace = projectId + '_' + articleIndex;
+
+    try {
+        if (hasContent && /\bmermaid\b/i.test(markdownContent)) {
+            await window.getMermaidStyles();
+            if (navigation !== window._modalNavigation) return;
+        }
+        if (hasContent) {
+            if (isHeavyArticle) {
+                window.toggleLoading(true, 'RENDERING_CONTENT...');
+                await new Promise(resolve => requestAnimationFrame(() => resolve()));
+                if (navigation !== window._modalNavigation) return;
+            }
+            // ✨ 核心修復：清除空行上的不換行空白 (\u00A0)，防止 <div class="tab-panel"> 吞掉內部的 :::lang 語法！
+            const cleanMarkdown = markdownContent.replace(/^[ \t\u00A0]+$/gm, '');
+            parsedArticleHtml = marked.parse(cleanMarkdown);
+        }
+    } catch (err) {
+        window.finishModalLoading(navigation);
+        throw err;
     }
 
     // ✨ 智慧判斷：如果彈窗是開著的... (這行以下維持原樣)
@@ -7104,7 +8342,6 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
         () => {
             setInteractiveLayer(modalOverlay, true);
             window.lockScroll();
-            window._lastMarkdownHeadings = [];
             
             const viewIndex = document.getElementById('view-index');
             const viewArticle = document.getElementById('view-article');
@@ -7113,12 +8350,8 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
             if (viewIndex) viewIndex.style.display = 'none';
             if (viewArticle) {
                 viewArticle.style.display = 'block';
-                // ✨ 賦予目前渲染環境的專屬 ID，供解鎖特效記憶使用
-                window._currentRenderPlace = projectId + '_' + articleIndex;
-                // ✨ 核心修復：清除空行上的不換行空白 (\u00A0)，防止 <div class="tab-panel"> 吞掉內部的 :::lang 語法！
                 if (hasContent) {
-                    const cleanMarkdown = markdownContent.replace(/^[ \t\u00A0]+$/gm, '');
-                    viewArticle.innerHTML = marked.parse(cleanMarkdown);
+                    viewArticle.innerHTML = parsedArticleHtml;
                     window.applyArticleDefaultLanguage(viewArticle, article, proj);
                     window.markArticleRead(projectId, article, articleIndex);
                     window.grantDetailKeys([proj.key, article.key]);
@@ -7214,9 +8447,10 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 const tooltipText = plainTitle.replace(/"/g, '&quot;');
                 const uiTitle = window.formatArticleTitleLanguage(window.parseDynamicText(item.art.title, 'NAV_BTN'), item.art, proj);
                 
-                const cardHtml = `<a href="javascript:void(0)" class="nav-card ${type}" onclick="window.openArticle('${projectId}', ${item.idx})"><div class="nav-label">${isPrev ? `${iconSvg}${text}` : `${text}${iconSvg}`}</div><div class="nav-title">${uiTitle}</div></a>`;
+                const navProjAttr = window.escapeHtml(window.escapeJsSingleQuote(projectId));
+                const cardHtml = `<a href="javascript:void(0)" class="nav-card ${type}" onclick="window.openArticle('${navProjAttr}', ${item.idx})"><div class="nav-label">${isPrev ? `${iconSvg}${text}` : `${text}${iconSvg}`}</div><div class="nav-title">${uiTitle}</div></a>`;
                 
-                const btnHtml = `<button class="capsule-btn ${type}" onclick="window.openArticle('${projectId}', ${item.idx})" data-tooltip="${tooltipText}">${iconSvg}</button>`;
+                const btnHtml = `<button class="capsule-btn ${type}" onclick="window.openArticle('${navProjAttr}', ${item.idx})" data-tooltip="${tooltipText}">${iconSvg}</button>`;
                 
                 return { cardHtml, btnHtml };
             };
@@ -7246,8 +8480,8 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 }
             });
 
-            // ✨ 呼叫全域 Mermaid 渲染引擎 (取代原本 30 幾行的 renderMermaid 函數)
-            window.renderAllMermaidCharts(activeView);
+            // ✨ 改用捲近懶渲染（序列單張執行），避免視窗外多張圖表阻塞首屏
+            window.observeLazyMermaidCharts(activeView, { scrollRoot: document.querySelector('.modal-content') });
 
             // ==========================================
             // ✨ 機密檔案解鎖監視引擎 (Secret Unlock Engine)
@@ -7293,7 +8527,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                         if (placeId) window.SysStorage.add('sys_animated_secrets', placeId);
                         
                         const secretId = block.getAttribute('data-secret-id');
-                        const targets = secretId ? document.querySelectorAll(`[data-secret-id="${secretId}"]`) : [block];
+                        const targets = secretId ? document.querySelectorAll(`[data-secret-id="${window.escapeCssAttrValue(secretId)}"]`) : [block];
                         targets.forEach(b => {
                             b.classList.remove('is-locked', 'pending-auto-unlock');
                             b.classList.add('is-unlocked');
@@ -7319,11 +8553,28 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 const leftGroup = document.createElement('div');
                 leftGroup.className = 'header-left';
                 leftGroup.appendChild(firstH1);
-                if (article.date) {
-                    const dateSpan = document.createElement('div');
-                    dateSpan.className = 'article-date';
-                    dateSpan.innerText = article.date;
-                    leftGroup.appendChild(dateSpan);
+                const readingInfo = window.getReadingMeterInfo?.(article) || null;
+                const readingSvg = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.readingMeter) || '';
+                const showReadingMeter = Boolean(readingInfo && readingSvg);
+                if (article.date || showReadingMeter) {
+                    const metaRow = document.createElement('div');
+                    metaRow.className = 'article-meta-row';
+                    if (article.date) {
+                        const dateSpan = document.createElement('span');
+                        dateSpan.className = 'article-date';
+                        dateSpan.innerText = article.date;
+                        metaRow.appendChild(dateSpan);
+                    }
+                    if (showReadingMeter) {
+                        const statsSpan = document.createElement('span');
+                        statsSpan.className = 'article-reading-stats';
+                        statsSpan.dataset.level = String(readingInfo.strokes);
+                        statsSpan.title = readingInfo.label;
+                        statsSpan.setAttribute('aria-label', readingInfo.label);
+                        statsSpan.innerHTML = readingSvg;
+                        metaRow.appendChild(statsSpan);
+                    }
+                    leftGroup.appendChild(metaRow);
                 }
                 wrapper.appendChild(leftGroup);
 
@@ -7391,7 +8642,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 <div class="top-nav-stack">
                     ${groupHtml}
                     <div class="unified-nav-capsule">
-                        <button class="capsule-btn main-back" onclick="window.openProjectIndex('${projectId}', true)" data-tooltip="返回目錄">${GLOBAL_SVGS.arrowLeft}<span class="capsule-back-text">目錄</span></button>${sequenceHtml}${historyBtnHtml}
+                        <button class="capsule-btn main-back" onclick="window.openProjectIndex('${window.escapeHtml(window.escapeJsSingleQuote(projectId))}', true)" data-tooltip="返回目錄">${GLOBAL_SVGS.arrowLeft}<span class="capsule-back-text">目錄</span></button>${sequenceHtml}${historyBtnHtml}
                     </div>
                 </div>
             `;
@@ -7451,10 +8702,21 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
             const modalContainer = document.querySelector('.modal-content');
             if (!modalContainer) return;
             
+            const attachReadingProgress = (skipPrompt) => {
+                window.initArticleReadingProgress?.(modalContainer, proj, article, {
+                    navigation,
+                    articleIndex,
+                    skipPrompt,
+                    sensitiveConfirmed: true,
+                });
+            };
             if (targetHash) {
                 const success = window.executeAnchorScroll(targetHash, true);
-                if (success) return; 
-            } 
+                if (success) {
+                    attachReadingProgress(true);
+                    return;
+                }
+            }
 
             if (isFromHistory) {
                 modalContainer.scrollTo({ top: restoreScrollTop, behavior: 'auto' }); 
@@ -7484,8 +8746,13 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                     wrappers.forEach(w => w.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
                 }, 10);
             }
+            attachReadingProgress(Boolean(isFromHistory || targetHash));
         },
-        animateTopBar
+        animateTopBar,
+        {
+            isHeavyHint: isHeavyArticle,
+            onReady: () => window.finishModalLoading(navigation)
+        }
     ); 
 };
 
@@ -7507,12 +8774,8 @@ function closeModal() {
     window.historyStack = []; 
     setInteractiveLayer(modalOverlay, false);
     
-    // ✨ 關閉 Modal 時，精準拔除 Jump Toast 捲動監聽器，防止 Memory Leak
-    if (window.indexScrollHandler) {
-        const modalContainer = document.querySelector('.modal-content');
-        if (modalContainer) modalContainer.removeEventListener('scroll', window.indexScrollHandler);
-        window.indexScrollHandler = null;
-    }
+    // 關閉 Modal 時統一清理 Jump Toast 監聽與計時器，防止延遲誤跳出
+    window.cleanupJumpToast?.(document.querySelector('.modal-content'));
     
     // ✨ 延遲解鎖，並在視窗完全隱形後，默默把捲軸推回頂部、清除快取！
     // 這樣下次開啟任何頁面時，絕對是從 0 乾淨開始，不會閃爍殘影。
@@ -7524,10 +8787,7 @@ function closeModal() {
         if (modalContainer) modalContainer.scrollTo({ top: 0, behavior: 'auto' });
         window._indexScrollTopCache = 0;
         window._changelogScrollTopCache = 0;
-    }, 300); 
-
-    const jumpToast = document.getElementById('new-jump-toast');
-    if (jumpToast) jumpToast.classList.remove('is-visible');
+    }, 300);
 
     window.history.replaceState(null, '', window.location.pathname);
 }
@@ -7635,7 +8895,7 @@ function show404Modal(title, message) {
 
                     // ✨ 等待 350ms 讓 closeModal 完成捲軸解鎖後，平滑捲動對準該張上鎖卡片並觸發彈跳與紅框閃爍
                     setTimeout(() => {
-                        const targetCard = document.querySelector(`.card[data-project-id="${project.id}"]`);
+                        const targetCard = document.querySelector(`.card[data-project-id="${window.escapeCssAttrValue(project.id)}"]`);
                         if (targetCard && targetCard.offsetWidth > 0) {
                             window.focusAndBumpCard(targetCard);
                             window.simulateHoverFlash(targetCard, 1500);
@@ -7719,7 +8979,7 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
     if (cached?.version === version) {
         mdText = cached.text;
     } else {
-        const fetchResult = await window.safeFetchWithGuard(`${fetchUrl}?v=${encodeURIComponent(version)}`, { isJson: false });
+        const fetchResult = await window.safeFetchWithGuard(`${fetchUrl}?v=${encodeURIComponent(version)}`, { isJson: false, keepLoading: true });
         lastFetchResult = fetchResult;
         if (fetchResult.aborted || navigation !== window._modalNavigation) return;
 
@@ -7789,6 +9049,11 @@ window.showSystemMarkdownModal = async function(title, badgeText, fetchUrl, cach
             const modalContainer = document.querySelector('.modal-content');
             if (modalContainer) modalContainer.scrollTo({ top: 0, behavior: 'auto' });
             window.syncEndMarkers?.(document.getElementById('modal-body') || document);
+        },
+        true,
+        {
+            isHeavyHint: String(mdText || '').length >= (window.HEAVY_MARKDOWN_LENGTH || 8000),
+            onReady: () => window.finishModalLoading(navigation)
         }
     );
 };
@@ -7822,7 +9087,7 @@ window.showLicenseModal = (initialLang = 'zh') => {
             routeKey: 'license',
             routeParams: activeLang !== 'zh' ? { lang: activeLang } : {},
             onAfterRender: () => {
-                const btn = document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${activeLang}"]`);
+                const btn = document.querySelector(`#bilingual-switcher .lang-btn[data-lang="${window.escapeCssAttrValue(activeLang)}"]`);
                 window.switchBilingualTab(activeLang, btn);
             }
         }
@@ -7834,6 +9099,137 @@ window.showLicenseModal = (initialLang = 'zh') => {
 // ==========================================
 window.cachedChangelogs = null;
 window.cachedChangelogVersion = null;
+
+// ✨ 若更新日誌採用「頂層 ## 分組（內含 ### 類別）」的純 Markdown 結構，自動升格為互動頁籤（維持 GitHub／Discord 純文字相容）
+window.enhanceChangelogScopeTabs = function(markdownEl, modalBodyEl, onTabChange = null) {
+    if (!markdownEl) return false;
+    const children = Array.from(markdownEl.children);
+    const h2Indices = [];
+    children.forEach((el, idx) => {
+        if (el.tagName === 'H2') h2Indices.push(idx);
+    });
+    if (h2Indices.length < 2) return false;
+
+    const rawSections = h2Indices.map((startIdx, i) => {
+        const endIdx = i + 1 < h2Indices.length ? h2Indices[i + 1] : children.length;
+        const nodes = children.slice(startIdx, endIdx);
+        const heading = nodes[0];
+        const hasSubHeadings = nodes.slice(1).some(n => n.tagName === 'H3' || Boolean(n.querySelector?.('h3')));
+        return { heading, nodes, hasSubHeadings };
+    });
+    if (!rawSections.every(sec => sec.hasSubHeadings)) return false;
+
+    const formatScopeLabel = (rawTitle) => {
+        const clean = String(rawTitle || '').trim();
+        if (/^frontend\b/i.test(clean)) return 'Frontend';
+        if (/^(tooling|backend|build|pipeline|dev\s*tools)\b/i.test(clean)) return 'Tools & Build';
+        if (/^docs?\b/i.test(clean)) return 'Docs';
+        return clean.replace(/\s*\([^)]*\)\s*$/, '').trim() || clean;
+    };
+
+    const toSlug = (text, fallback) =>
+        String(text || '').trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff]+/g, '-').replace(/^-+|-+$/g, '') || fallback;
+
+    const usedIds = new Set();
+    const makeUniqueId = (base) => {
+        let candidate = base;
+        let seq = 2;
+        while (usedIds.has(candidate)) {
+            candidate = `${base}-${seq++}`;
+        }
+        usedIds.add(candidate);
+        return candidate;
+    };
+
+    const tabBar = document.createElement('div');
+    tabBar.className = 'tab-buttons';
+    tabBar.setAttribute('role', 'tablist');
+    tabBar.setAttribute('aria-label', '更新分類篩選');
+
+    const panels = [];
+    let totalItems = 0;
+
+    rawSections.forEach((sec, idx) => {
+        const rawTitle = (sec.heading.textContent || '').trim();
+        const slug = toSlug(rawTitle, `scope-${idx + 1}`);
+        const panel = document.createElement('div');
+        panel.className = 'changelog-scope-panel';
+        panel.dataset.scopeKey = slug;
+        panel.setAttribute('role', 'tabpanel');
+        panel.id = `changelog-scope-panel-${idx + 1}`;
+
+        sec.nodes.forEach(node => panel.appendChild(node));
+
+        // 避免多個分組內同名 ### add / ### fix 的 heading ID 碰撞
+        sec.heading.id = makeUniqueId(sec.heading.id || `md-sys-${slug}`);
+        panel.querySelectorAll('h3').forEach((h3, hIdx) => {
+            const rawSub = (h3.id || '').replace(/^md-sys-/, '')
+                || toSlug(h3.textContent, `item-${hIdx + 1}`);
+            h3.id = makeUniqueId(`md-sys-${slug}-${rawSub}`);
+        });
+
+        const itemCount = panel.querySelectorAll('ol > li, ul > li').length;
+        totalItems += itemCount;
+        panels.push({ key: slug, label: formatScopeLabel(rawTitle), count: itemCount, el: panel });
+    });
+
+    markdownEl.appendChild(tabBar);
+    panels.forEach(p => markdownEl.appendChild(p.el));
+
+    const tabSpecs = [
+        { key: 'all', label: 'All', count: totalItems, controls: panels.map(p => p.el.id).join(' ') },
+        ...panels.map(p => ({ key: p.key, label: p.label, count: p.count, controls: p.el.id })),
+    ];
+
+    const buttons = tabSpecs.map((spec, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = idx === 0 ? 'tab-btn active' : 'tab-btn';
+        btn.setAttribute('role', 'tab');
+        btn.setAttribute('aria-selected', idx === 0 ? 'true' : 'false');
+        btn.setAttribute('aria-controls', spec.controls);
+        btn.dataset.scopeKey = spec.key;
+        const countSuffix = spec.count > 0 ? ` (${spec.count})` : '';
+        btn.textContent = `${spec.label}${countSuffix}`;
+        btn.addEventListener('click', () => activateTab(spec.key, btn));
+        tabBar.appendChild(btn);
+        return btn;
+    });
+
+    const activateTab = (key, activeBtn) => {
+        buttons.forEach(b => {
+            const isSel = b === activeBtn;
+            b.classList.toggle('active', isSel);
+            b.setAttribute('aria-selected', isSel ? 'true' : 'false');
+        });
+        panels.forEach(p => {
+            const visible = key === 'all' || p.key === key;
+            p.el.hidden = !visible;
+            p.el.style.display = visible ? '' : 'none';
+        });
+        window.scrollTabButtonToStart?.(tabBar, activeBtn, 'smooth');
+        tabBar._syncTabBarShell?.();
+        const scroller = document.querySelector('.modal-content');
+        if (scroller) {
+            const topBar = scroller.querySelector('.modal-top-bar');
+            const stickyBarEl = tabBar.parentElement?.classList?.contains('tab-bar-shell') ? tabBar.parentElement : tabBar;
+            const firstVisible = panels.find(p => !p.el.hidden)?.el;
+            if (firstVisible) {
+                const panelTop = window.getRelativeOffsetTop ? window.getRelativeOffsetTop(firstVisible, scroller) : firstVisible.offsetTop;
+                const barTop = panelTop - (topBar ? topBar.offsetHeight : 0) - stickyBarEl.offsetHeight;
+                if (scroller.scrollTop > barTop) {
+                    scroller.scrollTo({ top: Math.max(0, barTop), behavior: 'auto' });
+                }
+            }
+            scroller.dispatchEvent(new Event('scroll'));
+        }
+        if (typeof onTabChange === 'function') onTabChange(key);
+        window.syncEndMarkers?.(modalBodyEl || markdownEl);
+    };
+
+    window.enhanceScrollableTabBar?.(tabBar);
+    return true;
+};
 
 window.showChangelogModal = async function(isSystemFallback = false, targetLogId = null, forceRetry = false) {
     const navigation = window.beginModalNavigation();
@@ -8147,11 +9543,12 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
         let logContent = typeof targetLog.content === 'string' ? targetLog.content : null;
         let contentLoadError = false;
         let chunkResult = null;
+        let detailNav = null;
         if (logContent === null) {
-            const detailNav = window.beginModalNavigation();
+            detailNav = window.beginModalNavigation();
             const baseFetchUrl = targetLog.content_path || `./api/_changelogs/${encodeURIComponent(targetLog.id)}.json`;
             const fetchUrl = forceRetry ? window.withRetryParam(baseFetchUrl) : baseFetchUrl;
-            chunkResult = await window.safeFetchWithGuard(fetchUrl, { isJson: true });
+            chunkResult = await window.safeFetchWithGuard(fetchUrl, { isJson: true, keepLoading: true });
             if (chunkResult.aborted || detailNav !== window._modalNavigation) return;
             if (chunkResult.success && chunkResult.data && typeof chunkResult.data.content === 'string') {
                 logContent = chunkResult.data.content;
@@ -8199,7 +9596,12 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                     : '';
                 modalBody.innerHTML = `${renderedBody}${navCardsHtml}${endMarkerHtml}`;
 
-                window.buildHeadingTocMenu(contentLoadError ? null : modalBody.querySelector('.markdown-body'), '本頁目錄', 'changelog-heading');
+                const mdEl = contentLoadError ? null : modalBody.querySelector('.markdown-body');
+                const refreshChangelogToc = () => window.buildHeadingTocMenu(mdEl, '本頁目錄', 'changelog-heading');
+                if (mdEl && typeof window.enhanceChangelogScopeTabs === 'function') {
+                    window.enhanceChangelogScopeTabs(mdEl, modalBody, refreshChangelogToc);
+                }
+                refreshChangelogToc();
 
                 // ✨ 核心修復：閱讀進度條改為監聽真正的捲動容器 modalContainer
                 const modalOverlay = document.getElementById('md-modal');
@@ -8219,7 +9621,11 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                 const modalContainer = document.querySelector('.modal-content');
                 if (modalContainer) modalContainer.scrollTo({ top: 0, behavior: 'auto' });
             },
-            animateTopBar
+            animateTopBar,
+            {
+                isHeavyHint: String(logContent || '').length >= (window.HEAVY_MARKDOWN_LENGTH || 8000),
+                onReady: detailNav !== null ? () => window.finishModalLoading(detailNav) : null
+            }
         );
     };
 
@@ -8897,9 +10303,11 @@ document.addEventListener('keydown', (e) => {
         const tocBtn = document.querySelector('.toc-toggle-btn');
 
         if (e.key === 'Escape') {
-            // ✨ 智慧關閉：如果目錄開著就先關目錄，否則才關閉整篇文章
+            // ✨ 智慧關閉：依序先關右上目錄、再關左側頁籤選單，最後才關閉整篇文章
             if (tocDropdown && tocDropdown.classList.contains('active') && tocBtn) {
-                tocBtn.click(); 
+                tocBtn.click();
+            } else if (typeof window._activeTabPickerClose === 'function') {
+                window._activeTabPickerClose(true);
             } else {
                 closeModal();
             }
@@ -9108,8 +10516,9 @@ function initThemeAndMenu() {
         const activeTheme = available.includes(theme) ? theme : CONFIG.DEFAULT_THEME;
         const meta = CONFIG.THEME_META && CONFIG.THEME_META[activeTheme];
 
-        // 先切換 data-theme，再從 CSS 主題變數讀取最新底色與色彩提示。
+        // 先切換 data-theme 並清除舊的 inline color-scheme，避免 inline 樣式蓋過 CSS 主題規則導致 data-theme-scheme 卡死。
         root.setAttribute('data-theme', activeTheme);
+        root.style.removeProperty('color-scheme');
         const rootStyles = getComputedStyle(root);
         const fallbackScheme = (meta && meta.scheme) || (activeTheme === 'light' ? 'light' : 'dark');
         const fallbackBg = (meta && meta.bg) || (fallbackScheme === 'light' ? '#F1F5F9' : '#020617');
@@ -9127,21 +10536,30 @@ function initThemeAndMenu() {
             const moonImg = themeToggle.querySelector('#icon-moon');
             const oldCustom = themeToggle.querySelector('.theme-custom-icon');
             if (oldCustom) oldCustom.remove();
+            const svgMap = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS) ? GLOBAL_SVGS : {};
+            let customMarkup = '';
+            let customImgSrc = '';
             if (customIcon) {
+                if (customIcon.startsWith('svg:')) {
+                    customMarkup = svgMap[customIcon.slice(4)] || '';
+                } else if (customIcon.startsWith('<svg')) {
+                    customMarkup = customIcon;
+                } else {
+                    customImgSrc = customIcon;
+                }
+            }
+            if (customMarkup || customImgSrc) {
                 if (sunImg) sunImg.style.display = 'none';
                 if (moonImg) moonImg.style.display = 'none';
                 const wrap = document.createElement('span');
                 wrap.className = 'theme-custom-icon';
                 wrap.style.cssText = 'display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;';
-                const svgMap = (typeof SVGS !== 'undefined' && SVGS) || window.AZU_SVGS || {};
-                if (customIcon.startsWith('svg:') && svgMap[customIcon.slice(4)]) {
-                    wrap.innerHTML = svgMap[customIcon.slice(4)];
-                } else if (customIcon.startsWith('<svg')) {
-                    wrap.innerHTML = customIcon;
+                if (customMarkup) {
+                    wrap.innerHTML = customMarkup;
                 } else {
                     const img = document.createElement('img');
                     img.className = 'theme-img';
-                    img.src = customIcon;
+                    img.src = customImgSrc;
                     img.alt = activeTheme;
                     img.style.cssText = 'opacity:1;transform:none;position:static;width:22px;height:22px;object-fit:contain;';
                     wrap.appendChild(img);
@@ -9168,16 +10586,22 @@ function initThemeAndMenu() {
         if (window.mermaid) {
             window.initMermaidWithTheme(theme);
             
-            const mermaidEls = document.querySelectorAll('.mermaid');
+            const mermaidEls = Array.from(document.querySelectorAll('.mermaid'));
             if (mermaidEls.length > 0) {
+                const renderedTargets = [];
                 mermaidEls.forEach(el => {
                     const originalText = decodeURIComponent(el.getAttribute('data-original-text') || '');
-                    if (originalText) {
-                        el.textContent = window.processMermaidCssVars(originalText); 
-                        el.removeAttribute('data-processed'); 
-                    }
+                    if (!originalText) return;
+                    const isPendingLazy = el.classList.contains('is-mermaid-pending') && el.getAttribute('data-processed') !== 'true';
+                    el.textContent = window.processMermaidCssVars(originalText);
+                    el.removeAttribute('data-processed');
+                    if (!isPendingLazy) renderedTargets.push(el);
                 });
-                window.renderAllMermaidCharts(document);
+                if (typeof window._renderSingleMermaidChart === 'function') {
+                    renderedTargets.forEach(el => window._renderSingleMermaidChart(el));
+                } else if (renderedTargets.length > 0) {
+                    window.renderAllMermaidCharts(document);
+                }
             }
         }
         //主題網頁標籤示切換//
@@ -9280,6 +10704,7 @@ function initThemeAndMenu() {
     const profileSection = document.querySelector('main section p');
     let clickCount = 0;
     let clickTimer = null;
+    let lastWhisperedKotoba = null;
     const originalProfile = profileSection ? profileSection.innerHTML : '';
 
     if (siteTitle && profileSection) {
@@ -9314,14 +10739,22 @@ function initThemeAndMenu() {
                 try {
                     const notes = await window.getKotobaList();
                     if (notes.length === 0) throw new Error("無可用題庫");
-                    const randomNote = notes[Math.floor(Math.random() * notes.length)];
+                    const randomNote = window.pickKotoba(notes, { exclude: lastWhisperedKotoba });
+                    if (!randomNote) throw new Error("無可用題庫");
+                    lastWhisperedKotoba = randomNote;
+                    const hasValidNote = typeof randomNote === 'string' && randomNote.trim().length > 0;
+                    const isNewKotoba = Boolean(hasValidNote && window.SysStorage?.add('sys_clicked_kotoba', randomNote));
+                    if (hasValidNote && window.SysStorage && window.isKotobaActive) window.updateFilterToast?.();
+                    const { unlocked: unlockedCount, total: totalKotoba } = window.getKotobaProgress(notes);
+                    const progressText = ` (${unlockedCount}/${totalKotoba}${isNewKotoba ? ' · NEW' : ''})`;
                     
                     setTimeout(() => {
                         // ✨ 核心修改 2：只有「解鎖的當下」亮紅燈，其餘時候都是黃燈日誌！
-                        const statusText = isJustUnlocked ? "[ SYSTEM_OVERRIDE_ENABLED : CLASSIFIED_DATA_UNLOCKED ]" : "[ SYSTEM_LOG : KOTOBA_NO_BOX ]";
+                        const baseStatus = isJustUnlocked ? "[ SYSTEM_OVERRIDE_ENABLED : CLASSIFIED_DATA_UNLOCKED ]" : "[ SYSTEM_LOG : KOTOBA_NO_BOX ]";
+                        const statusText = `${baseStatus}${progressText}`;
                         const textColor = isJustUnlocked ? "var(--error-color)" : "var(--accent-2)";
                         
-                        const logHeader = `<div style="color: ${textColor}; font-family: 'Courier New', monospace; font-size: 0.85rem; margin-bottom: 0;">${statusText}</div>`;
+                        const logHeader = `<div style="color: ${textColor}; font-family: 'Courier New', monospace; font-size: 0.85rem; font-variant-numeric: tabular-nums; margin-bottom: 0;">${statusText}</div>`;
                         const parsedNote = `<div style="margin-top: -1rem; margin-bottom: 0;">${marked.parse(randomNote)}</div>`;
                         
                         profileSection.innerHTML = logHeader + parsedNote;

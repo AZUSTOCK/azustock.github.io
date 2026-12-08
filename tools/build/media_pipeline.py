@@ -66,7 +66,10 @@ def clear_media_caches():
 
 def convert_project_images(is_github_actions, overwrite_webp=False, target_folders=None):
     if is_github_actions:
-        return convert_to_webp_with_protection(directory="projects", quality=90, auto_mode=overwrite_webp)
+        report = convert_to_webp_with_protection(directory="projects", quality=90, auto_mode=overwrite_webp)
+        if isinstance(report, dict) and report.get('errors'):
+            raise RuntimeError("CI WebP 處理失敗，已停止後續生成；請修正錯誤後重試。")
+        return report
     from tools.media.webp_manifest import convert_local_webp
     report = convert_local_webp(
         directory="projects", quality=WEBP_QUALITY, max_size=WEBP_MAX_SIZE,

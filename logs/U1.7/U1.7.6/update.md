@@ -5,7 +5,7 @@
 4. Added project and article duplication, staged deletion with ZIP backups, markup repair previews, and improved text editing in Content Studio.
 5. Added configurable theme icons, side-by-side theme comparison, and bulk confirmation in EXIF Inspector.
 
-## hange / update
+## change / update
 1. Modularized UI Live Studio and shared Markdown rendering, theme handling, and version badges across all 6 web tools.
 2. Made Hub startup non-blocking and sped up version snapshots with a single Git history scan and a precomputed tag map.
 3. Accelerated builds and deployment with parallel repository fetching, hashing, and file copying, plus persistent build caches and separate media and API caches.
