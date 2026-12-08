@@ -128,6 +128,16 @@ h2,h3,p{margin:0}
 .backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:var(--surface-alt)}
 [hidden]{display:none!important}
 @media(max-width:860px){.shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:1fr}.main{padding:16px}}
+
+    .row-card[draggable="true"] .row-head { cursor: grab; }
+    .row-card[draggable="true"] .row-head:active { cursor: grabbing; }
+    .row-card.is-dragging { opacity: 0.42; border-style: dashed; }
+    .row-card.drag-over-top { box-shadow: inset 0 2px 0 0 var(--accent); border-top-color: var(--accent); }
+    .row-card.drag-over-bottom { box-shadow: inset 0 -2px 0 0 var(--accent); border-bottom-color: var(--accent); }
+    html, body, .panel, .modal-body { scrollbar-width: thin; }
+  [data-theme="light"] { --backdrop: rgba(15,23,42,.38); }
+  [data-theme="light"] .row-card { box-shadow: 0 4px 14px rgba(15,23,42,.05); }
+  [data-theme="light"] .mini-btn:hover:not(:disabled) { background: #e2e8f0; }
 </style>
 </head>
 <body>
@@ -441,24 +451,56 @@ function renderSocial(root) {
       ? h('div', { class: 'field' }, h('label', {}, '複製內容'), h('input', { value: state.config.site.url + '/（自動跟隨 site.url）', disabled: true, class: 'mono' }))
       : fieldInput(mode === 'copyUrl' ? '複製網址 (copyUrl)' : '連結網址 (url，留空代表停用灰階按鈕)', item[mode] || '', v => item[mode] = v, { mono: true });
 
-    root.append(
-      h('div', { class: 'row-card' },
-        h('div', { class: 'row-head' },
-          h('strong', {}, `#${idx + 1} ${item.name || '(未命名)'}`),
-          h('div', { class: 'actions' },
-            h('button', { class: 'mini-btn', type: 'button', disabled: idx === 0, onClick: () => { [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]]; updateDirty(); renderTab(); } }, '↑'),
-            h('button', { class: 'mini-btn', type: 'button', disabled: idx === list.length - 1, onClick: () => { [list[idx + 1], list[idx]] = [list[idx], list[idx + 1]]; updateDirty(); renderTab(); } }, '↓'),
-            h('button', { class: 'mini-btn danger', type: 'button', onClick: () => { list.splice(idx, 1); updateDirty(); renderTab(); } }, '刪除')
-          )
-        ),
-        h('div', { class: 'grid-2' },
-          fieldInput('顯示名稱 (name)', item.name, v => item.name = v),
-          h('div', { class: 'field' }, h('label', {}, '圖示名稱 (GLOBAL_SVGS key 或 inline SVG)'), iconControl),
-          h('div', { class: 'field' }, h('label', {}, '按鈕類型'), modeSel),
-          valueEl
+    const card = h('div', { class: 'row-card', draggable: 'true', 'data-social-idx': String(idx) },
+      h('div', { class: 'row-head', title: '可拖曳調整順序' },
+        h('strong', {}, `:: #${idx + 1} ${item.name || '(未命名)'}`),
+        h('div', { class: 'actions' },
+          h('button', { class: 'mini-btn', type: 'button', disabled: idx === 0, onClick: () => { [list[idx - 1], list[idx]] = [list[idx], list[idx - 1]]; updateDirty(); renderTab(); } }, '↑'),
+          h('button', { class: 'mini-btn', type: 'button', disabled: idx === list.length - 1, onClick: () => { [list[idx + 1], list[idx]] = [list[idx], list[idx + 1]]; updateDirty(); renderTab(); } }, '↓'),
+          h('button', { class: 'mini-btn danger', type: 'button', onClick: () => { list.splice(idx, 1); updateDirty(); renderTab(); } }, '刪除')
         )
+      ),
+      h('div', { class: 'grid-2' },
+        fieldInput('顯示名稱 (name)', item.name, v => item.name = v),
+        h('div', { class: 'field' }, h('label', {}, '圖示名稱 (GLOBAL_SVGS key 或 inline SVG)'), iconControl),
+        h('div', { class: 'field' }, h('label', {}, '按鈕類型'), modeSel),
+        valueEl
       )
     );
+    card.addEventListener('dragstart', (e) => {
+      if (e.target && e.target.closest('input, select, textarea, button')) { e.preventDefault(); return; }
+      root._dragSocialIdx = idx;
+      card.classList.add('is-dragging');
+      if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }
+    });
+    card.addEventListener('dragover', (e) => {
+      if (root._dragSocialIdx === undefined || root._dragSocialIdx < 0) return;
+      e.preventDefault();
+      const rect = card.getBoundingClientRect();
+      const isTop = (e.clientY - rect.top) < rect.height / 2;
+      root.querySelectorAll('.row-card').forEach(r => r.classList.remove('drag-over-top', 'drag-over-bottom'));
+      card.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
+    });
+    card.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const from = root._dragSocialIdx;
+      root._dragSocialIdx = -1;
+      if (from === undefined || from < 0) return;
+      const rect = card.getBoundingClientRect();
+      let dest = ((e.clientY - rect.top) >= rect.height / 2) ? idx + 1 : idx;
+      if (from < dest) dest -= 1;
+      if (dest !== from && dest >= 0 && dest < list.length) {
+        const [moved] = list.splice(from, 1);
+        list.splice(dest, 0, moved);
+        updateDirty();
+        renderTab();
+      }
+    });
+    card.addEventListener('dragend', () => {
+      root._dragSocialIdx = -1;
+      root.querySelectorAll('.row-card').forEach(r => r.classList.remove('is-dragging', 'drag-over-top', 'drag-over-bottom'));
+    });
+    root.append(card);
   });
 
   const dl = h('datalist', { id: 'social-icon-list' }, ...KNOWN_SOCIAL_ICONS.map(k => h('option', { value: k })));

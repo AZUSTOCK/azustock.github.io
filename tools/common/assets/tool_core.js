@@ -245,7 +245,8 @@
     btn.setAttribute('data-azu-close-tool', '1');
     btn.className = host.querySelector('.btn') ? 'btn small danger' : 'btn danger';
     btn.title = '關閉此工具分頁（不關閉 Hub）';
-    btn.textContent = '× 關閉工具';
+    btn.setAttribute('aria-label', '關閉此工具分頁');
+    btn.textContent = '×';
     btn.addEventListener('click', azuRequestCloseTool);
     host.appendChild(btn);
   }
@@ -255,6 +256,18 @@
     } else {
       setTimeout(_mountMainSiteHubCloseBtn, 0);
     }
+  }
+
+
+  if (typeof document !== 'undefined') {
+    document.addEventListener('keydown', function (e) {
+      if (!e || e.key !== 'Escape' || e.defaultPrevented) return;
+      const modals = document.querySelectorAll('.modal.open, .modal-backdrop.open, .guide-backdrop.open, .azu-modal-backdrop.open');
+      const top = modals.length ? modals[modals.length - 1] : null;
+      if (!top) return;
+      top.classList.remove('open');
+      top.setAttribute('aria-hidden', 'true');
+    });
   }
 
   global.azuRequestCloseTool = azuRequestCloseTool;

@@ -29,9 +29,14 @@
     <span class="ctrl-divider" aria-hidden="true"></span>
     <button class="btn icon-btn" id="refreshBtn" title="重新整理目錄"><span class="ico-svg" data-svg="refreshLg"></span></button>
     <button class="btn icon-btn" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="sysControl"></span></button>
-    <button class="btn small" id="normalizeAllBtn" title="批次整理所有 detail.json 鍵值順序並移除重複狀態標籤（寫入前自動備份）">整理 JSON</button>
-    <button class="btn small" id="searchReplaceBtn" title="跨文章搜尋取代、跨專案標籤批次改名與整批備份還原">搜尋取代</button>
-    <button class="btn small" id="auditHealthBtn" title="檢查缺封面、缺簡介、空標籤、異常日期與過期狀態標籤">健康檢查</button>
+    <div class="cs-batch-menu-wrap" id="csBatchMenuWrap">
+      <button type="button" class="btn small" id="csBatchMenuBtn" aria-expanded="false" aria-haspopup="menu" title="批次整理與檢查工具">批次工具 ▾</button>
+      <div class="cs-batch-dropdown" id="csBatchDropdown" role="menu">
+        <button type="button" class="cs-batch-item" id="normalizeAllBtn" role="menuitem" title="批次整理所有 detail.json 鍵值順序並移除重複狀態標籤（寫入前自動備份）">整理 JSON</button>
+        <button type="button" class="cs-batch-item" id="searchReplaceBtn" role="menuitem" title="跨文章搜尋取代、跨專案標籤批次改名與整批備份還原">搜尋取代</button>
+        <button type="button" class="cs-batch-item" id="auditHealthBtn" role="menuitem" title="檢查缺封面、缺簡介、空標籤、異常日期與過期狀態標籤">健康檢查</button>
+      </div>
+    </div>
     <span class="ctrl-divider" aria-hidden="true"></span>
     <button class="btn small" id="uiThemeBtn" title="切換編輯器介面深／淺色（同步所有本機工具，不影響右側主站預覽）">深／淺色</button>
     <button class="btn icon-btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span></button>

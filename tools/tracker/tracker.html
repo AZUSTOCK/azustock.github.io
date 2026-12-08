@@ -840,6 +840,9 @@ h2, h3, p {
 .p3-media-path { color: var(--muted); word-break: break-all; font-family: monospace; font-size: 0.72rem; }
 .p3-backup-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--paper); font-size: 0.8rem; }
 .p3-notice { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--alert-border, var(--line)); background: var(--alert-bg, var(--surface-alt)); color: var(--alert-ink, var(--ink)); font-size: 0.8rem; }
+  [data-theme="light"] { --backdrop: rgba(15,23,42,.38); }
+  [data-theme="light"] .card, [data-theme="light"] .modal { box-shadow: 0 8px 24px rgba(15,23,42,.08); }
+  [data-theme="light"] .btn:hover:not(:disabled) { background: #e2e8f0; }
 </style>
   </head>
   <body>
@@ -1111,8 +1114,8 @@ function updateMode() {
 }
 async function load(reset = true) {
   clearTimeout(state.timer);
-  if (state.mode === 'graph') return loadKeyGraph();
-  if (state.mode === 'media') return loadMediaCleaner();
+  if (state.mode === 'graph') return p3State.graphData ? renderKeyGraph() : loadKeyGraph();
+  if (state.mode === 'media') return p3State.mediaData ? renderMediaCleaner() : loadMediaCleaner();
   if (reset) state.page = 1;
   state.controller?.abort();
   const controller = new AbortController();
@@ -1507,6 +1510,18 @@ $('files-mode').onclick = () => {
 // Phase 3: 金鑰相依圖與孤兒媒體清理器前端邏輯
 const p3State = { graphFilter: 'all', graphData: null, mediaFilter: 'orphan', mediaData: null, mediaSelected: new Set() };
 
+function buildKpiBar(cards, activeKey, onSelect) {
+  const kpis = element('div', undefined, 'p3-kpis');
+  for (const [key, label, num, cls] of cards) {
+    const b = element('button', undefined, `p3-kpi ${cls} ${activeKey === key ? 'is-active' : ''}`);
+    b.type = 'button';
+    b.append(element('span', String(num), 'p3-kpi-num'), element('span', label, 'p3-kpi-label'));
+    b.onclick = () => onSelect(key);
+    kpis.append(b);
+  }
+  return kpis;
+}
+
 function jumpToInspector(filePath, line, title, kindLabel) {
   if (!filePath) return;
   select({ edit_path: filePath, edit_line: line || 1, group: title || filePath, kind: kindLabel || '定位', badges: [] }, -1);
@@ -1609,7 +1624,6 @@ function renderKeyGraph() {
   $('summary').textContent = `金鑰 ${s.total_keys} 個 · 項目 ${s.total_items} 個 · 關聯 ${s.total_edges} 條 · 靜默專用 ${s.silent_only_keys} 個`;
   panel.replaceChildren();
 
-  const kpis = element('div', undefined, 'p3-kpis');
   const cards = [
     ['cycles', '循環依賴（死鎖）', s.cycles, s.cycles > 0 ? 'is-danger' : ''],
     ['missing_sources', '無來源鑰匙', s.missing_sources, s.missing_sources > 0 ? 'is-danger' : ''],
@@ -1617,14 +1631,7 @@ function renderKeyGraph() {
     ['orphan_keys', '孤兒鑰匙', s.orphan_keys, s.orphan_keys > 0 ? 'is-warn' : ''],
     ['all', '全部診斷', s.cycles + s.missing_sources + s.unreachable_grants + s.orphan_keys, ''],
   ];
-  for (const [key, label, num, cls] of cards) {
-    const b = element('button', undefined, `p3-kpi ${cls} ${p3State.graphFilter === key ? 'is-active' : ''}`);
-    b.type = 'button';
-    b.append(element('span', String(num), 'p3-kpi-num'), element('span', label, 'p3-kpi-label'));
-    b.onclick = () => { p3State.graphFilter = key; renderKeyGraph(); };
-    kpis.append(b);
-  }
-  panel.append(kpis);
+  panel.append(buildKpiBar(cards, p3State.graphFilter, (key) => { p3State.graphFilter = key; renderKeyGraph(); }));
 
   const bar = element('div', undefined, 'p3-bar');
   bar.append(element('span', '點擊節點或位置按鈕可直接於右側檢視檔案與行號。', 'hint'));
@@ -1732,7 +1739,6 @@ function renderMediaCleaner() {
   $('summary').textContent = `媒體共 ${s.total} 檔 · 孤兒 ${s.orphan} 檔（可隔離 ${s.orphan_size_label}）· 已引用 ${s.referenced} 檔`;
   panel.replaceChildren();
 
-  const kpis = element('div', undefined, 'p3-kpis');
   const cats = [
     ['orphan', `孤兒 (${s.orphan_size_label})`, s.orphan, s.orphan > 0 ? 'is-warn' : ''],
     ['related_original', '_ori 關聯原圖', s.related_original, ''],
@@ -1740,14 +1746,7 @@ function renderMediaCleaner() {
     ['ignored', '規則忽略', s.ignored, ''],
     ['referenced', '已引用', s.referenced, ''],
   ];
-  for (const [st, label, num, cls] of cats) {
-    const b = element('button', undefined, `p3-kpi ${cls} ${p3State.mediaFilter === st ? 'is-active' : ''}`);
-    b.type = 'button';
-    b.append(element('span', String(num), 'p3-kpi-num'), element('span', label, 'p3-kpi-label'));
-    b.onclick = () => { p3State.mediaFilter = st; renderMediaCleaner(); };
-    kpis.append(b);
-  }
-  panel.append(kpis);
+  panel.append(buildKpiBar(cats, p3State.mediaFilter, (st) => { p3State.mediaFilter = st; renderMediaCleaner(); }));
 
   const q = ($('query').value || '').trim().toLowerCase();
   const visible = data.items.filter(it => it.status === p3State.mediaFilter && (!q || it.path.toLowerCase().includes(q)));
@@ -1903,6 +1902,8 @@ $('scan-button').onclick = async () => {
   button.textContent = '掃描中…';
   try {
     await post('/api/scan', {});
+    p3State.graphData = null;
+    p3State.mediaData = null;
     await status();
     await load();
   } catch (e) {error('alert', e.message);} finally {

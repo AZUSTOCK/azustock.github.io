@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-Hant" data-theme="dark">
 <head>
+  <script>(function(){try{var t=window.parent&&window.parent.document&&window.parent.document.documentElement.getAttribute("data-theme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);document.documentElement.style.colorScheme=t;}}catch(_){}})();</script>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Preview</title>
@@ -16,6 +17,10 @@
   *::-webkit-scrollbar { width: 7px; height: 7px; }
   *::-webkit-scrollbar-track { background: transparent; }
   *::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.35); border-radius: 999px; }
+  html[data-theme="light"] { scrollbar-color: rgba(100,116,139,0.42) #f8fafc; color-scheme: light; }
+  html[data-theme="light"] *::-webkit-scrollbar-track { background: #f8fafc; }
+  html[data-theme="light"] *::-webkit-scrollbar-thumb { background: rgba(100,116,139,0.42); }
+  html[data-theme="light"] *::-webkit-scrollbar-thumb:hover { background: rgba(71,85,105,0.65); }
   #lightbox-modal:not(.active):not(.show) { display: none !important; }
   #pv-top-strip {
     position: fixed; top: 0; left: 0; right: 0; height: 44px; z-index: 900;

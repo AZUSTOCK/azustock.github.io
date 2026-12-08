@@ -55,6 +55,7 @@ CLI_TASK_WATCH_PATHS: dict[str, tuple[str, ...]] = {
     'svg_audit': ('tools/config/svgs.json', 'tools/hub_config.json'),
     'link_check': ('tools/hub_config.json',),
     'site_health': ('tools/deployment', 'tools/hub_config.json'),
+    'pre_release': ('tools/deployment/pre_release_check.py', 'tools/hub_config.json'),
 }
 
 VERSION_SNAPSHOT_REL = 'tools/tool_versions.json'
@@ -112,6 +113,7 @@ TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
         'tools/config/start_config_editor.bat',
     ),
     'tracker': ('tools/tracker',),
+    'site_preview': ('tools/site_preview.py',),
 }
 
 

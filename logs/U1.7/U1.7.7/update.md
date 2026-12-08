@@ -38,12 +38,13 @@
 3. Added `tools/build/reading_stats.py` (`380 cpm` CJK / `200 wpm` Latin) to compute `word_count` and `read_minutes` during builds.
 4. Added key dependency graph & Tarjan SCC deadlock diagnostics (`track_keys.py` + `tracker.html`) and quarantine-backed orphan media cleaner (`track_media.py`).
 5. Added Content Studio batch tools (`studio_tools.py`): tag autocomplete & batch rename, cross-article search/replace with diff preview and backup restore, internal anchor picker, content health audit, and batch `detail.json` normalization.
-6. Added `Ctrl/Cmd+S` & `beforeunload` guards, synced tool themes, `i18n.en` translations and `svg_auditor` / `link_checker` / `site_health_check` tasks in `tools/hub_config.json`, Hub iframe auto close button, and 38 new regression tests (`171/171` passing).
+6. Added `tools/site_preview.py` (no-cache local static site live preview with `404.html` fallback), `tools/deployment/pre_release_check.py` (one-click pre-release chain), `svg_auditor` / `link_checker` / `site_health_check` tasks, and full `i18n.en` translations in local-first `tools/hub_config.json`.
+7. Added `Ctrl/Cmd+S` & `beforeunload` guards, unified `Esc` modal closing in `tool_core.js`, drag-and-drop list reordering in `Site Config Editor` and `UI Live Studio`, synced tool themes, compact Hub iframe close button, and 38 new regression tests (`171/171` passing).
 
 ### change / update
 1. Compacted staged `all_projects.json` / `changelogs.json` in `prepare_public_site.py` while keeping local files formatted, and synced `build_cache.py`, `markdown_code.py`, `json_utils.py`, `diff_ui.js`, and `markdown.js` via Shared Library.
 2. Accelerated builds via pruned single-pass walks, `detail.json` memoization, and persistent SHA-256 disk cache; updated `.gitignore` / `.gitattributes` to exclude generated SEO files and backups.
-3. Upgraded `tool_theme.js` to sync Hub custom palettes, polished Content Studio light theme and `#pvThemeBtn` state labels, and updated `tools/tests/run_tests.py` to emoji-free subcategory table output (defaulting to built-in `table`).
+3. Upgraded `tool_theme.js` to sync Hub custom palettes, grouped Content Studio batch actions into a `Batch Tools` dropdown, polished light-theme contrast/scrollbars across Content Studio (`preview_frame.html` theme sync), Tracker, and Site Config Editor, and updated `tools/tests/run_tests.py` to emoji-free subcategory table output (defaulting to built-in `table`).
 
 ### fix
 1. Fixed Hub/Content Studio theme and sidebar state bugs, `markdown.js` URL double-escaping, `json_utils.py` compatibility, `UIStudioEngine.save()` modular sync, and `version_bridge` loader isolation.

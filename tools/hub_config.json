@@ -2,11 +2,26 @@
   "schema_version": 1,
   "brand": "AZUSTOCK SITE HUB",
   "title": "Azustock 主站工具中心",
-  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 4 支本機工具（搭配共用工具）、建置測試指令與技術指南。",
+  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。",
   "tools": [
     {
-      "id": "ui_studio",
+      "id": "content_studio",
       "num": "1",
+      "name": "Content Studio",
+      "tag": "Content",
+      "mode": "subprocess",
+      "module": "tools.content_studio.content_studio",
+      "base_args": [],
+      "port": 8785,
+      "desc": "視覺化撰寫與裁切作品集 Markdown 與區塊內容。",
+      "paths": [
+        "tools/content_studio"
+      ],
+      "category": "project"
+    },
+    {
+      "id": "ui_studio",
+      "num": "2",
       "name": "UI Live Studio",
       "tag": "UI",
       "mode": "subprocess",
@@ -16,22 +31,8 @@
       "desc": "即時編輯多主題配色 Token、SVG 圖示與前端版面預覽。",
       "paths": [
         "tools/ui_studio"
-      ]
-    },
-    {
-      "id": "config_editor",
-      "num": "2",
-      "name": "Site Config Editor",
-      "tag": "Config",
-      "mode": "subprocess",
-      "module": "tools.config.site_config_editor",
-      "base_args": [],
-      "port": 8782,
-      "desc": "編輯 site_config.json 全站設定與除錯覆寫。",
-      "paths": [
-        "tools/config/site_config_editor.py",
-        "tools/config/site_config_editor.html"
-      ]
+      ],
+      "category": "project"
     },
     {
       "id": "tracker",
@@ -47,27 +48,45 @@
       "desc": "管理作品標籤、鍵值、隱藏／置頂與敏感內容規則。",
       "paths": [
         "tools/tracker"
-      ]
+      ],
+      "category": "project"
     },
     {
-      "id": "content_studio",
+      "id": "config_editor",
       "num": "4",
-      "name": "Content Studio",
-      "tag": "Content",
+      "name": "Site Config Editor",
+      "tag": "Config",
       "mode": "subprocess",
-      "module": "tools.content_studio.content_studio",
+      "module": "tools.config.site_config_editor",
       "base_args": [],
-      "port": 8785,
-      "desc": "視覺化撰寫與裁切作品集 Markdown 與區塊內容。",
+      "port": 8782,
+      "desc": "編輯 site_config.json 全站設定與除錯覆寫。",
       "paths": [
-        "tools/content_studio"
+        "tools/config/site_config_editor.py",
+        "tools/config/site_config_editor.html"
+      ],
+      "category": "project"
+    },
+    {
+      "id": "site_preview",
+      "num": "5",
+      "name": "整站本機預覽 (Site Preview)",
+      "tag": "Preview",
+      "category": "project",
+      "mode": "subprocess",
+      "module": "tools.site_preview",
+      "base_args": [],
+      "port": 8786,
+      "desc": "啟動本機靜態伺服器即時預覽完整主站（無快取、支援 404.html 頁面測試）。",
+      "paths": [
+        "tools/site_preview.py"
       ]
     }
   ],
   "tasks": [
     {
       "id": "site_config",
-      "num": "5",
+      "num": "6",
       "name": "同步設定與圖示注入 (site_config)",
       "cmd": [
         "-u",
@@ -78,7 +97,7 @@
     },
     {
       "id": "build",
-      "num": "6",
+      "num": "7",
       "name": "建置靜態網站 (generate_projects.py)",
       "cmd": [
         "generate_projects.py"
@@ -112,7 +131,7 @@
     },
     {
       "id": "test",
-      "num": "7",
+      "num": "8",
       "name": "執行主站單元測試",
       "cmd": [
         "-m",
@@ -143,7 +162,7 @@
     },
     {
       "id": "prepare",
-      "num": "8",
+      "num": "9",
       "name": "公開站點打包驗證 (prepare_public_site)",
       "cmd": [
         "-m",
@@ -153,7 +172,7 @@
     },
     {
       "id": "svg_audit",
-      "num": "9",
+      "num": "10",
       "name": "SVG 圖示稽核 (svg_auditor)",
       "cmd": [
         "{azu_workflows}/tools/svg_auditor.py",
@@ -163,7 +182,7 @@
     },
     {
       "id": "link_check",
-      "num": "10",
+      "num": "11",
       "name": "外部連結檢查 (link_checker)",
       "cmd": [
         "{azu_workflows}/tools/link_checker.py",
@@ -190,7 +209,7 @@
     },
     {
       "id": "site_health",
-      "num": "11",
+      "num": "12",
       "name": "站點健康與體積檢查 (site_health_check)",
       "cmd": [
         "{azu_workflows}/scripts/site_health_check.py",
@@ -200,6 +219,16 @@
         "--check-webp"
       ],
       "desc": "檢查 .gh-pages-temp 核心站點檔案、體積與 WebP 大小門檻。"
+    },
+    {
+      "id": "pre_release",
+      "num": "13",
+      "name": "發版前一站式總檢 (Pre-Release Check)",
+      "cmd": [
+        "-m",
+        "tools.deployment.pre_release_check"
+      ],
+      "desc": "依序執行設定同步、靜態建置、單元測試、公開打包驗證與站點健康檢查。"
     }
   ],
   "guides": [
@@ -252,7 +281,6 @@
   "i18n": {
     "en": {
       "Azustock 主站工具中心": "Azustock Site Tools Hub",
-      "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 4 支本機工具（搭配共用工具）、建置測試指令與技術指南。": "Powered by azu-workflows Project Hub — manages 4 site-local tools (with shared tools), build/test commands, and technical guides.",
       "即時編輯多主題配色 Token、SVG 圖示與前端版面預覽。": "Live-edit multi-theme color tokens, SVG icons, and frontend layout previews.",
       "編輯 site_config.json 全站設定與除錯覆寫。": "Edit site_config.json global settings and debug overrides.",
       "管理作品標籤、鍵值、隱藏／置頂與敏感內容規則。": "Manage project tags, keys, hidden/pinned items, and sensitive content rules.",
@@ -284,7 +312,19 @@
       "乾跑清單": "Dry Run (List Only)",
       "實際連線檢查": "Live HTTP Check",
       "站點健康與體積檢查 (site_health_check)": "Site Health & Size Check (site_health_check)",
-      "檢查 .gh-pages-temp 核心站點檔案、體積與 WebP 大小門檻。": "Verify .gh-pages-temp core site files, bundle sizes, and WebP size thresholds."
+      "檢查 .gh-pages-temp 核心站點檔案、體積與 WebP 大小門檻。": "Verify .gh-pages-temp core site files, bundle sizes, and WebP size thresholds.",
+      "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。": "Powered by azu-workflows Project Hub — manages 5 site-local tools (with shared tools), build/test commands, and technical guides.",
+      "整站本機預覽 (Site Preview)": "Site Live Preview",
+      "啟動本機靜態伺服器即時預覽完整主站（無快取、支援 404.html 頁面測試）。": "Run a local no-cache static server to preview the full built site (including 404.html).",
+      "發版前一站式總檢 (Pre-Release Check)": "One-Click Pre-Release Check",
+      "依序執行設定同步、靜態建置、單元測試、公開打包驗證與站點健康檢查。": "Run site_config, static build, unit tests, prepare_public_site, and site_health_check in one pass."
     }
-  }
+  },
+  "category_order": [
+    "project",
+    "release",
+    "guard",
+    "media",
+    "dev"
+  ]
 }

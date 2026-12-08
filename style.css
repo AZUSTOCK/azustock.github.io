@@ -2306,7 +2306,7 @@ body:not(.system-override-active) .article-li.is-key-locked-item.simulate-hover 
     width: 100%; box-sizing: border-box; 
     box-shadow: 30px 0 0 0 var(--glass-bg); 
     
-    height: 100vh; height: 100dvh; background: var(--glass-bg); backdrop-filter: blur(8px); z-index: 1050; display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s ease, visibility 0s linear 0.3s; will-change: opacity; overscroll-behavior: none; 
+    height: 100vh; height: 100dvh; background: var(--glass-bg); backdrop-filter: blur(8px); z-index: 1050; display: flex; justify-content: center; align-items: center; opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.18s ease, visibility 0s linear 0.18s; will-change: opacity; overscroll-behavior: none; 
 }
 /* 關閉時立即停止命中判定（包含自行啟用 pointer-events 的子元件），淡出後才隱藏。 */
 #md-modal:not(.active) *,
@@ -2340,7 +2340,7 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
     backface-visibility: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
-    transition: transform 0.25s var(--ease-smooth), background-color 0.5s ease, border-color 0.5s ease;
+    transition: transform 0.16s var(--ease-smooth), background-color 0.5s ease, border-color 0.5s ease;
 }
 .modal-overlay.active .modal-content { transform: translate3d(0, 0, 0) scale(1); }
 

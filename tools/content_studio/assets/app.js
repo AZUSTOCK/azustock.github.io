@@ -25,7 +25,7 @@ let activeConfirmIdx = 0;
 let activeFilter = "all";
 let isDirty = false;
 let previewReady = false;
-let previewTheme = "dark";
+let previewTheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 let sidebarMode = "tree";
 let sidebarCollapsed = false;
 let collapsedPaths = new Set();
@@ -2813,3 +2813,21 @@ if ($("delBackupBtn")) {
     } catch (err) { toast(err.message, true); }
   });
 }
+
+
+(function initBatchToolsMenu() {
+  const wrap = document.getElementById('csBatchMenuWrap');
+  const btn = document.getElementById('csBatchMenuBtn');
+  const dd = document.getElementById('csBatchDropdown');
+  if (!wrap || !btn || !dd) return;
+  const close = () => { wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const next = !wrap.classList.contains('open');
+    wrap.classList.toggle('open', next);
+    btn.setAttribute('aria-expanded', String(next));
+  });
+  dd.addEventListener('click', (e) => { if (e.target.closest('.cs-batch-item')) close(); });
+  document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && wrap.classList.contains('open')) close(); });
+})();

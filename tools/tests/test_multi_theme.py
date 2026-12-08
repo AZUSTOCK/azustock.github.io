@@ -248,7 +248,7 @@ class ToolsHubLauncherTests(unittest.TestCase):
         mgr = LauncherManager(root=sc.ROOT_DIR)
         st = mgr.get_status()
         tool_ids = [t['id'] for t in st['tools']]
-        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'content_studio'])
+        self.assertEqual(tool_ids, ['content_studio', 'ui_studio', 'tracker', 'config_editor', 'site_preview'])
         self.assertIsInstance(st.get('azu_workflows_available'), bool)
         bridge_ids = set()
         for t in st['tools']:
