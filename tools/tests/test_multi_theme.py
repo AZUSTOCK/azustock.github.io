@@ -248,7 +248,7 @@ class ToolsHubLauncherTests(unittest.TestCase):
         mgr = LauncherManager(root=sc.ROOT_DIR)
         st = mgr.get_status()
         tool_ids = [t['id'] for t in st['tools']]
-        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'check_exif', 'content_studio'])
+        self.assertEqual(tool_ids, ['ui_studio', 'config_editor', 'tracker', 'content_studio'])
         self.assertIsInstance(st.get('azu_workflows_available'), bool)
         bridge_ids = set()
         for t in st['tools']:
@@ -263,12 +263,10 @@ class ToolsHubLauncherTests(unittest.TestCase):
     def test_shared_lookup_terms_and_markdown_url_escaping(self):
         import subprocess, shutil
         from tools.common.paths import folder_lookup_terms, normalize_lookup_text
-        from tools.check_exif import check_exif_web
         from tools.tracker import tracker_web
         self.assertEqual(normalize_lookup_text('  ＡＢＣ '), 'abc')
         sample = '[01_demo] My Project'
         expected = folder_lookup_terms(sample)
-        self.assertEqual(check_exif_web.folder_terms(sample), expected)
         self.assertEqual(tracker_web.aliases(sample), expected)
         self.assertIn('1', expected)
         self.assertIn('demo', expected)

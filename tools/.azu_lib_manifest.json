@@ -9,24 +9,32 @@
   "modules": [
     "atomic_io",
     "json_utils",
+    "build_cache",
+    "markdown_code",
     "diff_ui",
     "markdown_ui"
   ],
   "packs": [
     "core",
+    "build_cache",
+    "markdown_code",
     "markdown_ui"
   ],
   "path_map": {
     "atomic_io.py": "tools/common/atomic_io.py",
     "json_utils.py": "tools/common/json_utils.py",
     "diff_ui.js": "tools/common/diff_ui.js",
-    "markdown.js": "tools/common/assets/markdown.js"
+    "markdown.js": "tools/common/assets/markdown.js",
+    "build_cache.py": "tools/common/build_cache.py",
+    "markdown_code.py": "tools/common/markdown_code.py"
   },
   "files": {
     "version_bridge.py": "22e7c28af343",
     "atomic_io.py": "c510bb667eb9",
-    "json_utils.py": "1617db08e631",
-    "diff_ui.js": "946943df83f2",
-    "markdown.js": "d959efc6e54a"
+    "json_utils.py": "7eb761462db5",
+    "build_cache.py": "022048a35456",
+    "markdown_code.py": "e518d65817ca",
+    "diff_ui.js": "561a4e1a4ff6",
+    "markdown.js": "6681e806b472"
   }
 }

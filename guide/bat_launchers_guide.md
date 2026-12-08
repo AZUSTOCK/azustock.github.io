@@ -11,7 +11,6 @@
 | `tools/ui_studio/start_ui_studio.bat` | `python -m tools.ui_studio.ui_studio %*` | 隨機空埠 | 獨立啟動 **UI Live Studio**（主題配色、Motion、圖示與靜態插槽）；支援 `--port`、`--no-open` |
 | `tools/config/start_config_editor.bat` | `python -m tools.config.site_config_editor %*` | 隨機空埠 | 獨立啟動 **Site Config Editor**（`site_config.json` 圖形設定器）；支援 `--port`、`--no-open` |
 | `tools/tracker/start_tracker.bat` | `python -m tools.tracker.tracker --web %*` | `8766`（衝突時自動改隨機空埠） | 獨立啟動 **Tracker Web**（金鑰／標籤／版本／隱藏／置頂／敏感全站追蹤）；支援 `--port`、`--no-open`、`--root` |
-| `tools/check_exif/start_check_exif.bat` | `python -m tools.check_exif.check_exif --web %*` | `8765`（衝突時自動改隨機空埠） | 獨立啟動 **EXIF 簽章檢測網頁介面**；支援 `--port`、`--no-open`、`--root` |
 
 ## 2. 統一腳本設計與行為規範
 
@@ -59,7 +58,7 @@ python -m tools.common.web_server --versions
 
 | 按鍵 | 對應動作 |
 | :--- | :--- |
-| `1` – `5` | 選取並高亮對應的**網頁互動工具**卡片（`1` UI Live Studio、`2` Site Config、`3` Tracker、`4` EXIF Inspector、`5` Content Studio） |
+| `1` – `4` | 選取並高亮對應的**網頁互動工具**卡片（`1` UI Live Studio、`2` Site Config、`3` Tracker、`4` Content Studio） |
 | `6` – `9` | 選取並高亮對應的**建置與驗證指令**卡片並展開主控台（`6` 同步設定、`7` 全站建置、`8` Python 單元測試、`9` 公開站點驗證） |
 | `Enter` | 啟動已選取的網頁互動工具、正式執行已選取的指令，或閱讀已選取的指南 |
 | `Shift + Enter` | 停止目前正在執行中的已選取指令 |

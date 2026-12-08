@@ -30,7 +30,6 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import urlopen
 
-from tools.check_exif import check_exif_web
 from tools.common import web_server
 from tools.common.web_server import (
     LocalToolHandler,
@@ -299,7 +298,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
             with urlopen(f'http://127.0.0.1:{port}/api/versions', timeout=15) as r:
                 vdata = json.loads(r.read().decode('utf-8'))
             self.assertTrue(vdata['hub_version']['version'])
-            self.assertTrue(len(vdata['tools']) >= 5)
+            self.assertTrue(len(vdata['tools']) >= 4)
             self.assertTrue(len(vdata['tasks']) >= 4)
             self.assertTrue(len(vdata['guides']) >= 1)
         finally:
@@ -346,14 +345,12 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
             light_root = Path(light_td)
             (light_root / 'projects').mkdir()
             tr_html = self._fetch_from_server(tracker_web.TrackerServer(light_root, port=0), 'tracker')
-            ex_html = self._fetch_from_server(check_exif_web.CatalogServer(light_root, port=0), 'check_exif')
 
         for name, html in [
             ('ui_studio', ui_html),
             ('content_studio', cs_html),
             ('site_config', sc_html),
             ('tracker', tr_html),
-            ('check_exif', ex_html),
         ]:
             with self.subTest(tool=name):
                 self.assertIn('data-azu-shared="core"', html)

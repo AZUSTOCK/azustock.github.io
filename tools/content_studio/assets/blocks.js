@@ -613,7 +613,7 @@ function renderProjectGroupsEditor() {
             ${info.highlight ? '<span class="mini">高光</span>' : ""}
           </div>
           <div class="vblock-actions">
-            <button type="button" class="btn small" data-pg-jump="${esc(gid)}" title="跳轉至預覽">${svgIcon("externalLink", "↗")}</button>
+            <button type="button" class="btn small" data-pg-jump="${esc(gid)}" title="跳轉至預覽">${svgIcon("extLinkSm", "↗")}</button>
             <button type="button" class="btn small" data-pg-move="${idx}:-1" ${idx === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
             <button type="button" class="btn small" data-pg-move="${idx}:1" ${idx === entries.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
             <button type="button" class="btn small danger" data-pg-del="${esc(gid)}" title="刪除群組">${svgIcon("trashLg", "")}</button>

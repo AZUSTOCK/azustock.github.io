@@ -112,7 +112,6 @@ class Phase12RefactorTests(unittest.TestCase):
             'tools.config.site_config_editor',
             'tools.ui_studio.ui_studio',
             'tools.tracker.tracker_web',
-            'tools.check_exif.check_exif_web',
         ):
             with self.subTest(mod=mod):
                 self.assertIsNotNone(importlib.import_module(mod))

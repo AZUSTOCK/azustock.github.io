@@ -224,5 +224,39 @@
   global.azuCopyWithReset = azuCopyWithReset;
   global.azuResetCopyBtn = azuResetCopyBtn;
   global.azuBindSaveGuard = azuBindSaveGuard;
+
+  function azuRequestCloseTool() {
+    if (global.self !== global.top) {
+      try { global.top.postMessage({ type: 'azu-hub-close-tool' }, '*'); } catch (_) {}
+      return true;
+    }
+    return false;
+  }
+
+  function _mountMainSiteHubCloseBtn() {
+    if (global.self === global.top) return;
+    if (document.getElementById('azuHubCloseToolBtn') || document.querySelector('[data-azu-close-tool]')) return;
+    const host =
+      document.querySelector('header.topbar .actions, header.top > div:last-child, .topbar .actions, .topbar-right, .topbar > div:last-child, header:not(.dialog-head) > div:last-child');
+    if (!host) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'azuHubCloseToolBtn';
+    btn.setAttribute('data-azu-close-tool', '1');
+    btn.className = host.querySelector('.btn') ? 'btn small danger' : 'btn danger';
+    btn.title = '關閉此工具分頁（不關閉 Hub）';
+    btn.textContent = '× 關閉工具';
+    btn.addEventListener('click', azuRequestCloseTool);
+    host.appendChild(btn);
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _mountMainSiteHubCloseBtn);
+    } else {
+      setTimeout(_mountMainSiteHubCloseBtn, 0);
+    }
+  }
+
+  global.azuRequestCloseTool = azuRequestCloseTool;
   global.azuBindArrowNav = azuBindArrowNav;
 })(window);

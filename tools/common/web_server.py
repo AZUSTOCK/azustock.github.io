@@ -52,6 +52,9 @@ CLI_TASK_WATCH_PATHS: dict[str, tuple[str, ...]] = {
     'build': ('generate_projects.py', 'tools/build'),
     'test': ('tools/tests',),
     'prepare': ('tools/deployment',),
+    'svg_audit': ('tools/config/svgs.json', 'tools/hub_config.json'),
+    'link_check': ('tools/hub_config.json',),
+    'site_health': ('tools/deployment', 'tools/hub_config.json'),
 }
 
 VERSION_SNAPSHOT_REL = 'tools/tool_versions.json'
@@ -109,7 +112,6 @@ TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
         'tools/config/start_config_editor.bat',
     ),
     'tracker': ('tools/tracker',),
-    'check_exif': ('tools/check_exif',),
 }
 
 
@@ -751,6 +753,18 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             return False
         return True
 
+    def _drain_request_body(self, max_drain: int = 64 * 1024) -> None:
+        """Drain small unread POST bodies before early 4xx replies to prevent Windows TCP RST (WinError 10053)."""
+        try:
+            length = int(self.headers.get('Content-Length') or '0')
+        except (TypeError, ValueError):
+            return
+        if 0 < length <= max_drain:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
+
     def _read_json_body(
         self,
         *,
@@ -764,6 +778,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         if token_header and expected_token is not None:
             token = self.headers.get(token_header, '')
             if not secrets.compare_digest(token, expected_token):
+                self._drain_request_body()
                 raise PermissionError('無效的安全性驗證權杖，請重新整理頁面。')
         length = int(self.headers.get('Content-Length') or '0')
         if require_non_empty and length <= 0:
@@ -773,6 +788,7 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         if require_content_type:
             ctype = self.headers.get('Content-Type', '').split(';')[0].strip()
             if ctype != 'application/json':
+                self._drain_request_body()
                 raise ValueError('請使用 application/json 請求。')
         raw = self.rfile.read(length).decode('utf-8') if length else '{}'
         return strict_json(raw) if strict else json.loads(raw)

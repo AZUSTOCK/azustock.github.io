@@ -273,10 +273,3 @@ def file_hash(path: Path | str, chunk_size: int = 1024 * 1024, *, cache_path: Pa
                 _ASSET_HASH_CACHE[cache_key] = [st.st_size, st.st_mtime_ns, hex_val]
                 _ASSET_HASH_DIRTY = True
     return hex_val
-
-
-try:
-    from tools.common.paths import CACHE_REL as _AZU_CACHE_REL
-    configure_hash_cache(_AZU_CACHE_REL / "asset_hash_cache.json")
-except Exception:
-    pass

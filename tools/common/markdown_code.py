@@ -2,14 +2,6 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
-from tools.common.version_bridge import load_azu_workflows_tool
-
-_REPO_ROOT = Path(__file__).resolve().parents[2]
-
-
-def _wf_md_code():
-    return load_azu_workflows_tool(_REPO_ROOT, "markdown_code")
 
 _RE_QUOTE_PREFIX = re.compile(r'^\s*(?:>\s*)*')
 _RE_FENCE_PLAIN = re.compile(r'(`{3,}|~{3,})(.*)$')
@@ -81,10 +73,6 @@ def _is_closing_fence(fence_char: str, fence_len: int, marker: str, rest: str) -
 
 def iter_fenced_lines(text: str, *, allow_list_prefix: bool = False):
     """Yield (offset, line, body, eol, in_fence) for each line in Markdown text."""
-    wf = _wf_md_code()
-    if wf is not None and hasattr(wf, "iter_fenced_lines"):
-        yield from wf.iter_fenced_lines(text, allow_list_prefix=allow_list_prefix)
-        return
     fence = None
     offset = 0
     for line in text.splitlines(keepends=True):
@@ -105,10 +93,6 @@ def iter_fenced_lines(text: str, *, allow_list_prefix: bool = False):
 
 def mask_fenced_code_chars(text: str, chars: list[str], *, allow_list_prefix: bool = False) -> None:
     """Replace fenced code block characters in `chars` with spaces, preserving CR/LF offsets."""
-    wf = _wf_md_code()
-    if wf is not None and hasattr(wf, "mask_fenced_code_chars"):
-        wf.mask_fenced_code_chars(text, chars, allow_list_prefix=allow_list_prefix)
-        return
     for offset, line, _body, _eol, in_fence in iter_fenced_lines(text, allow_list_prefix=allow_list_prefix):
         if in_fence:
             for i in range(offset, offset + len(line)):
@@ -118,9 +102,6 @@ def mask_fenced_code_chars(text: str, chars: list[str], *, allow_list_prefix: bo
 
 def scan_markdown_code(text: str, *, on_text=None, on_code_line=None, on_inline_code=None) -> str:
     """Scan Markdown fenced blocks and single-line inline code spans with callbacks."""
-    wf = _wf_md_code()
-    if wf is not None and hasattr(wf, "scan_markdown_code"):
-        return wf.scan_markdown_code(text, on_text=on_text, on_code_line=on_code_line, on_inline_code=on_inline_code)
     out = []
     for _offset, line, body, eol, in_fence in iter_fenced_lines(text):
         if in_fence:
@@ -144,17 +125,11 @@ def scan_markdown_code(text: str, *, on_text=None, on_code_line=None, on_inline_
 
 def transform_markdown_outside_code(text: str, transform_fn) -> str:
     """Apply `transform_fn` only to text segments outside fenced/inline Markdown code."""
-    wf = _wf_md_code()
-    if wf is not None and hasattr(wf, "transform_markdown_outside_code"):
-        return wf.transform_markdown_outside_code(text, transform_fn)
     return scan_markdown_code(text, on_text=transform_fn)
 
 
 def mask_markdown_code(text: str) -> str:
     """Mask fenced and inline code with equal-length spaces while preserving line endings."""
-    wf = _wf_md_code()
-    if wf is not None and hasattr(wf, "mask_markdown_code"):
-        return wf.mask_markdown_code(text)
     return scan_markdown_code(
         text,
         on_code_line=lambda body, eol: (' ' * len(body)) + eol,
@@ -164,9 +139,6 @@ def mask_markdown_code(text: str) -> str:
 
 def strip_markdown_code(text: str) -> str:
     """Remove HTML comments, fenced code blocks, and single-line inline code spans."""
-    wf = _wf_md_code()
-    if wf is not None and hasattr(wf, "strip_markdown_code"):
-        return wf.strip_markdown_code(text)
     cleaned = _RE_HTML_COMMENT.sub('', text)
     kept_lines = []
     for _o, _l, body, _e, in_fence in iter_fenced_lines(cleaned):

@@ -72,7 +72,6 @@ CLI_SHORTCUTS = {
     'studio': 'ui_studio',
     'config': 'config_editor',
     'tracker': 'tracker',
-    'exif': 'check_exif',
     'content': 'content_studio',
     'cms': 'content_studio',
 }
@@ -378,8 +377,13 @@ class LauncherManager:
             if st['status'] == 'running' and st['proc'] is not None and st['proc'].poll() is None:
                 return self._serialize_task(task_id, include_output=True)
 
+            wf_root = find_azu_workflows_root(self.root)
+            resolved_cmd = [
+                str(a).replace('{azu_workflows}', str(wf_root)) if wf_root is not None else str(a)
+                for a in spec['cmd']
+            ]
             proc = subprocess.Popen(
-                spec['cmd'],
+                resolved_cmd,
                 cwd=str(self.root),
                 env=_child_env(),
                 stdout=subprocess.PIPE,
@@ -554,7 +558,7 @@ def serve(root: Path = ROOT_DIR, *, port: int = 0, open_browser: bool = True, in
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description='Azustock 統一本機工具中心（網頁選單入口）')
-    parser.add_argument('shortcut', nargs='?', default='', help='可選捷徑：ui / config / tracker / exif')
+    parser.add_argument('shortcut', nargs='?', default='', help='可選捷徑：ui / config / tracker / content')
     parser.add_argument('--port', type=int, default=0, help='監聽埠號（預設 0 自動選擇空埠）')
     parser.add_argument('--no-open', action='store_true', help='啟動後不自動開啟瀏覽器')
     args = parser.parse_args(argv)

@@ -22,9 +22,9 @@
       .azu-diff-stat-add { color: #34d399; font-weight: 700; }
       .azu-diff-stat-del { color: #f87171; font-weight: 700; }
       .azu-diff-badge { display: inline-block; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; border: 1px solid rgba(148,163,184,.3); }
-      .azu-diff-badge.added { color: #34d399; border-color: rgba(52,211,153,.4); background: rgba(16,185,129,.12); }
-      .azu-diff-badge.modified { color: #fbbf24; border-color: rgba(251,191,36,.45); background: rgba(245,158,11,.12); }
-      .azu-diff-badge.deleted { color: #f87171; border-color: rgba(248,113,113,.45); background: rgba(239,68,68,.12); }
+      .azu-diff-badge.added, .azu-diff-badge.new { color: #34d399; border-color: rgba(52,211,153,.4); background: rgba(16,185,129,.12); }
+      .azu-diff-badge.modified, .azu-diff-badge.upd { color: #fbbf24; border-color: rgba(251,191,36,.45); background: rgba(245,158,11,.12); }
+      .azu-diff-badge.deleted, .azu-diff-badge.err { color: #f87171; border-color: rgba(248,113,113,.45); background: rgba(239,68,68,.12); }
       .azu-diff-pre { margin: 6px 0 0; padding: 10px 12px; border-radius: 8px; border: 1px solid rgba(148,163,184,.22); background: #020617; color: #cbd5e1; font: 12px/1.6 ui-monospace, Consolas, monospace; overflow: auto; max-height: 360px; white-space: pre; }
       .azu-diff-line { display: block; padding: 0 4px; border-radius: 3px; }
       .azu-diff-add { color: #34d399; background: rgba(16,185,129,.12); }
@@ -57,6 +57,38 @@
       :root[data-theme="light"] .azu-diff-dialog .azu-diff-btn:hover:not(:disabled) { background: #e2e8f0 !important; border-color: #0284c7 !important; }
       :root[data-theme="light"] .azu-diff-dialog .azu-diff-btn.primary { background: #0284c7 !important; color: #ffffff !important; border-color: #0284c7 !important; }
       :root[data-theme="light"] .azu-diff-dialog .azu-diff-btn.primary:hover:not(:disabled) { background: #0369a1 !important; border-color: #0369a1 !important; }
+      .azu-diff-dialog.azu-diff-modal { width: min(1120px, 95vw); height: 86vh; max-height: 88vh; background: var(--panel, #0f172a); color: var(--text, #e2e8f0); border-color: var(--border, rgba(148,163,184,.3)); }
+      .azu-diff-dialog.azu-diff-modal .azu-diff-head { flex-wrap: wrap; flex-shrink: 0; background: var(--panel, #0f172a); }
+      .azu-diff-dialog.azu-diff-modal .azu-diff-foot { justify-content: space-between; align-items: center; flex-shrink: 0; background: var(--panel, #0f172a); }
+      .azu-diff-foot-info { font-size: 12px; color: var(--muted, #94a3b8); }
+      .azu-diff-rev-split { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+      .azu-diff-rev-list { width: 300px; flex-shrink: 0; min-height: 0; border-right: 1px solid var(--border, #263248); overflow-y: auto; overscroll-behavior: contain; padding: 10px; display: flex; flex-direction: column; gap: 8px; background: rgba(2,6,23,.28); scrollbar-width: thin; scrollbar-color: rgba(148,163,184,.4) transparent; }
+      .azu-diff-rev-pane { flex: 1; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 16px; scrollbar-width: thin; scrollbar-color: rgba(148,163,184,.4) transparent; }
+      .azu-diff-rev-list::-webkit-scrollbar, .azu-diff-rev-pane::-webkit-scrollbar { width: 8px; height: 8px; }
+      .azu-diff-rev-list::-webkit-scrollbar-track, .azu-diff-rev-pane::-webkit-scrollbar-track { background: transparent; }
+      .azu-diff-rev-list::-webkit-scrollbar-thumb, .azu-diff-rev-pane::-webkit-scrollbar-thumb { background: rgba(148,163,184,.35); border-radius: 999px; }
+      .azu-diff-rev-list::-webkit-scrollbar-thumb:hover, .azu-diff-rev-pane::-webkit-scrollbar-thumb:hover { background: rgba(148,163,184,.6); }
+      .azu-diff-rev-item { flex-shrink: 0; padding: 8px 10px; border-radius: 8px; cursor: pointer; border: 1px solid var(--border, #263248); background: var(--panel, #0f172a); display: flex; flex-direction: column; gap: 5px; transition: border-color .15s ease, background .15s ease; }
+      .azu-diff-rev-item:hover { border-color: rgba(56,189,248,.6); }
+      .azu-diff-rev-item.is-selected { border-color: var(--accent, #38bdf8); background: rgba(56,189,248,.12); }
+      .azu-diff-rev-sec { margin-bottom: 16px; border: 1px solid var(--border, #263248); border-radius: 10px; overflow: hidden; background: rgba(15,23,42,.55); }
+      .azu-diff-rev-sec-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border, #263248); background: rgba(2,6,23,.55); position: sticky; top: 0; z-index: 2; }
+      .azu-diff-dialog .azu-diff-btn.is-accept { border-color: rgba(34,197,94,.55) !important; color: #4ade80 !important; background: rgba(34,197,94,.12) !important; }
+      .azu-diff-dialog .azu-diff-btn.is-keep { border-color: rgba(245,158,11,.55) !important; color: #fbbf24 !important; background: rgba(245,158,11,.12) !important; }
+      :root[data-theme="light"] .azu-diff-rev-list { background: #f8fafc; border-right-color: rgba(15,23,42,.12); scrollbar-color: rgba(15,23,42,.25) transparent; }
+      :root[data-theme="light"] .azu-diff-rev-pane { scrollbar-color: rgba(15,23,42,.25) transparent; }
+      :root[data-theme="light"] .azu-diff-rev-item { background: #ffffff; border-color: rgba(15,23,42,.15); }
+      :root[data-theme="light"] .azu-diff-rev-item.is-selected { background: #e0f2fe; border-color: #0284c7; }
+      :root[data-theme="light"] .azu-diff-rev-sec { background: #ffffff; border-color: rgba(15,23,42,.15); }
+      :root[data-theme="light"] .azu-diff-rev-sec-hdr { background: #f1f5f9; border-bottom-color: rgba(15,23,42,.12); }
+      :root[data-theme="light"] .azu-diff-dialog .azu-diff-btn.is-accept { border-color: rgba(5,150,105,.45) !important; color: #047857 !important; background: rgba(16,185,129,.12) !important; }
+      :root[data-theme="light"] .azu-diff-dialog .azu-diff-btn.is-keep { border-color: rgba(217,119,6,.45) !important; color: #b45309 !important; background: rgba(245,158,11,.12) !important; }
+      :root[data-theme="light"] .azu-diff-dialog.azu-diff-modal,
+      :root[data-theme="light"] .azu-diff-dialog.azu-diff-modal .azu-diff-head,
+      :root[data-theme="light"] .azu-diff-dialog.azu-diff-modal .azu-diff-foot { background: #ffffff; color: #0f172a; border-color: rgba(15,23,42,.15); }
+      :root[data-theme="light"] .azu-diff-badge.added, :root[data-theme="light"] .azu-diff-badge.new { color: #047857; border-color: rgba(5,150,105,.35); background: rgba(16,185,129,.1); }
+      :root[data-theme="light"] .azu-diff-badge.modified, :root[data-theme="light"] .azu-diff-badge.upd { color: #b45309; border-color: rgba(217,119,6,.35); background: rgba(245,158,11,.1); }
+      :root[data-theme="light"] .azu-diff-badge.deleted, :root[data-theme="light"] .azu-diff-badge.err { color: #b91c1c; border-color: rgba(220,38,38,.35); background: rgba(239,68,68,.1); }
     `;
     document.head.appendChild(style);
   }
@@ -291,7 +323,8 @@
   function bindCtrlS(handler) {
     if (typeof handler !== "function") return () => {};
     const listener = (e) => {
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && String(e.key || "").toLowerCase() === "s") {
+      const composing = typeof window.azuIsComposing === "function" ? window.azuIsComposing(e) : Boolean(e && (e.isComposing || e.keyCode === 229));
+      if (!composing && (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && String(e.key || "").toLowerCase() === "s") {
         e.preventDefault();
         handler(e);
       }
@@ -496,7 +529,7 @@
         return { label: 'MOD', cls: 'upd' };
       };
       backdrop.innerHTML = `
-        <div class="azu-diff-modal" role="dialog" aria-modal="true" style="max-width:1120px;height:86vh;">
+        <div class="azu-diff-dialog azu-diff-modal" role="dialog" aria-modal="true">
           <div class="azu-diff-head">
             <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
               <h3>${esc(tx(opts.title || 'Review Staged Changes'))}</h3>
@@ -512,9 +545,9 @@
               <button type="button" class="azu-diff-btn" data-act="cancel">Close (Esc)</button>
             </div>
           </div>
-          <div style="display:flex;flex:1;min-height:0;overflow:hidden;">
-            <div data-rev-list style="width:300px;flex-shrink:0;border-right:1px solid var(--border,#263248);overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;background:rgba(2,6,23,0.22);"></div>
-            <div data-rev-pane style="flex:1;min-width:0;overflow-y:auto;padding:14px 16px;"></div>
+          <div class="azu-diff-rev-split">
+            <div data-rev-list class="azu-diff-rev-list"></div>
+            <div data-rev-pane class="azu-diff-rev-pane"></div>
           </div>
           <div class="azu-diff-foot">
             <span class="azu-diff-foot-info" data-rev-foot-info></span>
@@ -551,10 +584,10 @@
           const acc = decisions.get(it.id);
           const b = opBadge(it.op);
           const isSel = it.id === activeId;
-          return `<div data-rev-item="${esc(it.id)}" style="padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid ${isSel ? 'var(--accent,#38bdf8)' : 'var(--border,#263248)'};background:${isSel ? 'rgba(56,189,248,0.12)' : 'var(--panel,#0f172a)'};display:flex;flex-direction:column;gap:5px;opacity:${acc ? '1' : '0.68'};">
+          return `<div data-rev-item="${esc(it.id)}" class="azu-diff-rev-item${isSel ? ' is-selected' : ''}" style="opacity:${acc ? '1' : '0.68'};">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;">
-              <span class="azu-diff-badge ${b.cls}" style="${b.cls === 'err' ? 'background:rgba(239,68,68,0.18);color:#fca5a5;' : ''}">${b.label}</span>
-              <button type="button" class="azu-diff-btn" data-toggle-id="${esc(it.id)}" style="padding:2px 8px;font-size:11px;${acc ? 'border-color:rgba(34,197,94,0.55);color:#4ade80;' : 'border-color:rgba(245,158,11,0.55);color:#fbbf24;'}">${acc ? 'Accept Change' : 'Keep Original'}</button>
+              <span class="azu-diff-badge ${b.cls}">${b.label}</span>
+              <button type="button" class="azu-diff-btn ${acc ? 'is-accept' : 'is-keep'}" data-toggle-id="${esc(it.id)}" style="padding:2px 8px;font-size:11px;">${acc ? 'Accept Change' : 'Keep Original'}</button>
             </div>
             <div style="font-size:12.5px;font-weight:600;color:var(--text,#e2e8f0);word-break:break-word;">${esc(it.title || it.relPath || it.id)}</div>
             <div style="font-size:11px;font-family:ui-monospace,Consolas,monospace;color:var(--muted,#94a3b8);word-break:break-all;">${esc(it.relPath || it.id)}</div>
@@ -590,8 +623,7 @@
         activeId = id;
         listEl.querySelectorAll('[data-rev-item]').forEach((row) => {
           const isSel = row.dataset.revItem === activeId;
-          row.style.borderColor = isSel ? 'var(--accent,#38bdf8)' : 'var(--border,#263248)';
-          row.style.background = isSel ? 'rgba(56,189,248,0.12)' : 'var(--panel,#0f172a)';
+          row.classList.toggle('is-selected', isSel);
           if (isSel && row.scrollIntoView) row.scrollIntoView({ block: 'nearest' });
         });
       };
@@ -616,11 +648,11 @@
           const acc = decisions.get(it.id);
           const sec = document.createElement('section');
           sec.dataset.revSec = it.id;
-          sec.style.cssText = 'margin-bottom:16px;border:1px solid var(--border,#263248);border-radius:10px;overflow:hidden;background:rgba(15,23,42,0.55);';
+          sec.className = 'azu-diff-rev-sec';
           const hdr = document.createElement('div');
-          hdr.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-bottom:1px solid var(--border,#263248);background:rgba(2,6,23,0.45);position:sticky;top:0;z-index:2;';
-          hdr.innerHTML = `<div style="display:flex;align-items:center;gap:8px;min-width:0;"><span class="azu-diff-badge ${b.cls}" style="${b.cls === 'err' ? 'background:rgba(239,68,68,0.18);color:#fca5a5;' : ''}">${b.label}</span><strong style="font-size:12.5px;color:var(--text,#e2e8f0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(it.title || it.relPath || it.id)}</strong></div>` +
-            `<button type="button" class="azu-diff-btn" data-sec-toggle="${esc(it.id)}" style="padding:2px 8px;font-size:11px;${acc ? 'border-color:rgba(34,197,94,0.55);color:#4ade80;' : 'border-color:rgba(245,158,11,0.55);color:#fbbf24;'}">${acc ? 'Accept Change' : 'Keep Original'}</button>`;
+          hdr.className = 'azu-diff-rev-sec-hdr';
+          hdr.innerHTML = `<div style="display:flex;align-items:center;gap:8px;min-width:0;"><span class="azu-diff-badge ${b.cls}">${b.label}</span><strong style="font-size:12.5px;color:var(--text,#e2e8f0);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(it.title || it.relPath || it.id)}</strong></div>` +
+            `<button type="button" class="azu-diff-btn ${acc ? 'is-accept' : 'is-keep'}" data-sec-toggle="${esc(it.id)}" style="padding:2px 8px;font-size:11px;">${acc ? 'Accept Change' : 'Keep Original'}</button>`;
           hdr.querySelector('[data-sec-toggle]').onclick = () => {
             decisions.set(it.id, !decisions.get(it.id));
             renderList(); updateSummary(); renderPane();
@@ -831,7 +863,7 @@
       const backdrop = document.createElement('div');
       backdrop.className = 'azu-diff-backdrop';
       backdrop.innerHTML = `
-        <div class="azu-diff-modal" role="dialog" aria-modal="true" style="max-width:1100px;height:84vh;">
+        <div class="azu-diff-dialog azu-diff-modal" role="dialog" aria-modal="true" style="max-width:1100px;height:84vh;">
           <div class="azu-diff-head">
             <div style="display:flex;align-items:center;gap:10px;">
               <h3>${esc(tx(opts.title || 'Backup History & Restore'))}</h3>
@@ -843,9 +875,9 @@
               <button type="button" class="azu-diff-btn" data-h-act="close">Close (Esc)</button>
             </div>
           </div>
-          <div style="display:flex;flex:1;min-height:0;overflow:hidden;">
-            <div data-h-list style="width:290px;flex-shrink:0;border-right:1px solid var(--border,#263248);overflow-y:auto;padding:10px;display:flex;flex-direction:column;gap:6px;background:rgba(2,6,23,0.22);"></div>
-            <div data-h-pane style="flex:1;min-width:0;overflow-y:auto;padding:14px 16px;"></div>
+          <div class="azu-diff-rev-split">
+            <div data-h-list class="azu-diff-rev-list" style="width:290px;"></div>
+            <div data-h-pane class="azu-diff-rev-pane"></div>
           </div>
           <div class="azu-diff-foot">
             <span class="azu-diff-foot-info" data-h-foot>Select a backup snapshot to inspect diff before restoring.</span>
@@ -871,7 +903,7 @@
           const isSel = i === activeIdx;
           const label = typeof b === 'string' ? b : (b.label || b.name || b.id || `Backup #${i + 1}`);
           const sub = typeof b === 'string' ? '' : (b.mtime || b.timestamp || b.summary || '');
-          return `<div data-h-idx="${i}" style="padding:8px 10px;border-radius:8px;cursor:pointer;border:1px solid ${isSel ? 'var(--accent,#38bdf8)' : 'var(--border,#263248)'};background:${isSel ? 'rgba(56,189,248,0.12)' : 'var(--panel,#0f172a)'};">
+          return `<div data-h-idx="${i}" class="azu-diff-rev-item${isSel ? ' is-selected' : ''}">
             <div style="font-size:12.5px;font-weight:600;color:var(--text,#e2e8f0);word-break:break-all;">${esc(label)}</div>
             ${sub ? `<div style="font-size:11px;color:var(--muted,#94a3b8);margin-top:3px;">${esc(sub)}</div>` : ''}
           </div>`;

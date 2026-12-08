@@ -1968,7 +1968,18 @@ $("pvPwaBtn").addEventListener("click", () => {
   $("pvFrameStage").classList.toggle("pwa-sim", previewPwaMode);
   pushPreview(-1, previewPwaMode ? "已切換為 PWA 行動測試模式" : "已切回桌面預覽模式");
 });
-$("pvThemeBtn").addEventListener("click", () => { previewTheme = previewTheme === "dark" ? "light" : "dark"; pushPreview(-1, "切換預覽主題"); });
+function syncPvThemeBtn() {
+  const b = $("pvThemeBtn");
+  if (!b) return;
+  b.textContent = previewTheme === "light" ? "預覽：淺色" : "預覽：深色";
+  b.classList.toggle("active-mode", previewTheme === "light");
+}
+syncPvThemeBtn();
+$("pvThemeBtn").addEventListener("click", () => {
+  previewTheme = previewTheme === "dark" ? "light" : "dark";
+  syncPvThemeBtn();
+  pushPreview(-1, previewTheme === "light" ? "預覽：淺色" : "預覽：深色");
+});
 
 $("expandTreeBtn").addEventListener("click", () => { collapsedPaths.clear(); renderTree(); });
 $("collapseTreeBtn").addEventListener("click", () => {

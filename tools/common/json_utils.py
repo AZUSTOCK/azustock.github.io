@@ -84,6 +84,10 @@ def atomic_write_text(path: Path | str, text: str, *, encoding: str = "utf-8", n
         with os.fdopen(fd, "wb") as stream:
             stream.write(data)
             stream.flush()
+        try:
+            tmp_path.chmod((p.stat().st_mode & 0o777) if p.exists() else 0o644)
+        except OSError:
+            pass
         os.replace(tmp_path, p)
     except BaseException:
         tmp_path.unlink(missing_ok=True)
