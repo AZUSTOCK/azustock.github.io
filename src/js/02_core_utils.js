@@ -462,12 +462,9 @@ window.pickKotoba = function(notes, { exclude = null, preferNewChance = 0.75 } =
     const clicked = window.SysStorage?.getSet('sys_clicked_kotoba');
     const uncollected = clicked ? pool.filter(n => !clicked.has(n)) : pool;
     const collected = clicked ? pool.filter(n => clicked.has(n)) : [];
-    let candidates = pool;
-    if (uncollected.length && collected.length) {
-        candidates = Math.random() < preferNewChance ? uncollected : collected;
-    } else if (uncollected.length) {
-        candidates = uncollected;
-    }
+    const candidates = (uncollected.length && collected.length)
+        ? (Math.random() < preferNewChance ? uncollected : collected)
+        : pool;
     return candidates[Math.floor(Math.random() * candidates.length)];
 };
 

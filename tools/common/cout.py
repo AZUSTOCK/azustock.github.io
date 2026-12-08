@@ -20,7 +20,18 @@ COUT_BACKEND = 'azucout' if AZUCOUT_AVAILABLE else 'builtin'
 if os.name == 'nt':
     os.system('')
 
-USE_COLOR = sys.stdout.isatty() and 'NO_COLOR' not in os.environ
+def use_color() -> bool:
+    if os.environ.get('NO_COLOR'):
+        return False
+    if os.environ.get('FORCE_COLOR') or os.environ.get('AZUCOUT_FORCE_COLOR'):
+        return True
+    try:
+        return bool(sys.stdout.isatty())
+    except Exception:
+        return False
+
+
+USE_COLOR = use_color()
 
 
 ANSI_STYLE_CODES = {
@@ -28,15 +39,55 @@ ANSI_STYLE_CODES = {
     'magenta': '35', 'blue': '34', 'gray': '90', 'bold': '1', 'dim': '2',
 }
 _RE_CTRL_CHARS = re.compile(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]')
+_RE_ANSI = re.compile(r'\033\[[0-9;]*m')
 
 
-def styled(value, *styles, use_color=None):
+def styled(value, *styles, use_color_flag=None, **kwargs):
+    if 'use_color' in kwargs and use_color_flag is None:
+        use_color_flag = kwargs['use_color']
     clean_val = _RE_CTRL_CHARS.sub('', str(value))
-    enabled = USE_COLOR if use_color is None else bool(use_color)
+    enabled = use_color() if use_color_flag is None else bool(use_color_flag)
     if not enabled or not styles:
         return clean_val
     seq = ';'.join(ANSI_STYLE_CODES[s] for s in styles if s in ANSI_STYLE_CODES)
     return '\033[' + seq + 'm' + clean_val + '\033[0m' if seq else clean_val
+
+
+def disp_width(text: object) -> int:
+    clean = _RE_ANSI.sub('', str(text))
+    return sum(2 if unicodedata.east_asian_width(ch) in ('W', 'F') else 1 for ch in clean)
+
+
+def pad_cell(text: object, width: int, align: str = 'left') -> str:
+    s = str(text)
+    gap = max(0, width - disp_width(s))
+    return ((' ' * gap) + s) if align == 'right' else (s + (' ' * gap))
+
+
+def render_box_table(headers, rows, *, title: str = '', aligns=None, divider_before_last: bool = False) -> None:
+    aligns = list(aligns) if aligns else ['left'] * len(headers)
+    str_rows = [[str(c) for c in r] for r in rows]
+    widths = [disp_width(h) for h in headers]
+    for r in str_rows:
+        for i, c in enumerate(r):
+            if i < len(widths):
+                widths[i] = max(widths[i], disp_width(c))
+    if title:
+        print(f'\n{styled(title, "bold")}', flush=True)
+    top = styled('┌' + '┬'.join('─' * (w + 2) for w in widths) + '┐', 'gray')
+    mid = styled('├' + '┼'.join('─' * (w + 2) for w in widths) + '┤', 'gray')
+    bot = styled('└' + '┴'.join('─' * (w + 2) for w in widths) + '┘', 'gray')
+    sep = styled('│', 'gray')
+    hdr = sep + sep.join(f' {styled(pad_cell(h, widths[i], aligns[i]), "bold")} ' for i, h in enumerate(headers)) + sep
+    print(top, flush=True)
+    print(hdr, flush=True)
+    print(mid, flush=True)
+    for idx, r in enumerate(str_rows):
+        if divider_before_last and len(str_rows) > 1 and idx == len(str_rows) - 1:
+            print(mid, flush=True)
+        line = sep + sep.join(f' {pad_cell(r[i], widths[i], aligns[i])} ' for i in range(len(headers))) + sep
+        print(line, flush=True)
+    print(bot, flush=True)
 
 
 class Cout:

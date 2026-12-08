@@ -881,16 +881,13 @@ def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float =
 
         def do_POST(self):
             path_only = self.path.split('?', 1)[0]
-            if path_only == '/__azu_heartbeat':
+            if path_only in ('/__azu_heartbeat', '/__azu_bye'):
                 if hasattr(self, '_drain_request_body'):
                     self._drain_request_body()
-                self._touch_auto_close(cancel_bye=True)
-                self._send_json(200, {'ok': True})
-                return
-            if path_only == '/__azu_bye':
-                if hasattr(self, '_drain_request_body'):
-                    self._drain_request_body()
-                state['bye_at'] = time.monotonic()
+                if path_only == '/__azu_heartbeat':
+                    self._touch_auto_close(cancel_bye=True)
+                else:
+                    state['bye_at'] = time.monotonic()
                 self._send_json(200, {'ok': True})
                 return
             self._touch_auto_close(cancel_bye=False)
