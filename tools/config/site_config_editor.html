@@ -467,41 +467,16 @@ function renderSocial(root) {
         valueEl
       )
     );
-    card.addEventListener('dragstart', (e) => {
-      if (e.target && e.target.closest('input, select, textarea, button')) { e.preventDefault(); return; }
-      root._dragSocialIdx = idx;
-      card.classList.add('is-dragging');
-      if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }
-    });
-    card.addEventListener('dragover', (e) => {
-      if (root._dragSocialIdx === undefined || root._dragSocialIdx < 0) return;
-      e.preventDefault();
-      const rect = card.getBoundingClientRect();
-      const isTop = (e.clientY - rect.top) < rect.height / 2;
-      root.querySelectorAll('.row-card').forEach(r => r.classList.remove('drag-over-top', 'drag-over-bottom'));
-      card.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
-    });
-    card.addEventListener('drop', (e) => {
-      e.preventDefault();
-      const from = root._dragSocialIdx;
-      root._dragSocialIdx = -1;
-      if (from === undefined || from < 0) return;
-      const rect = card.getBoundingClientRect();
-      let dest = ((e.clientY - rect.top) >= rect.height / 2) ? idx + 1 : idx;
-      if (from < dest) dest -= 1;
-      if (dest !== from && dest >= 0 && dest < list.length) {
-        const [moved] = list.splice(from, 1);
-        list.splice(dest, 0, moved);
-        updateDirty();
-        renderTab();
-      }
-    });
-    card.addEventListener('dragend', () => {
-      root._dragSocialIdx = -1;
-      root.querySelectorAll('.row-card').forEach(r => r.classList.remove('is-dragging', 'drag-over-top', 'drag-over-bottom'));
-    });
     root.append(card);
   });
+  if (typeof window.azuBindDragReorder === 'function') {
+    window.azuBindDragReorder(root, '.row-card', (from, dest) => {
+      const [moved] = list.splice(from, 1);
+      list.splice(dest, 0, moved);
+      updateDirty();
+      renderTab();
+    });
+  }
 
   const dl = h('datalist', { id: 'social-icon-list' }, ...KNOWN_SOCIAL_ICONS.map(k => h('option', { value: k })));
   root.append(dl);

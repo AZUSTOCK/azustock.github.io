@@ -518,6 +518,7 @@ function initThemeAndMenu() {
     const profileSection = document.querySelector('main section p');
     let clickCount = 0;
     let clickTimer = null;
+    let lastWhisperedKotoba = null;
     const originalProfile = profileSection ? profileSection.innerHTML : '';
 
     if (siteTitle && profileSection) {
@@ -552,7 +553,9 @@ function initThemeAndMenu() {
                 try {
                     const notes = await window.getKotobaList();
                     if (notes.length === 0) throw new Error("無可用題庫");
-                    const randomNote = notes[Math.floor(Math.random() * notes.length)];
+                    const randomNote = window.pickKotoba(notes, { exclude: lastWhisperedKotoba });
+                    if (!randomNote) throw new Error("無可用題庫");
+                    lastWhisperedKotoba = randomNote;
                     const hasValidNote = typeof randomNote === 'string' && randomNote.trim().length > 0;
                     const isNewKotoba = Boolean(hasValidNote && window.SysStorage?.add('sys_clicked_kotoba', randomNote));
                     if (hasValidNote && window.SysStorage && window.isKotobaActive) window.updateFilterToast?.();

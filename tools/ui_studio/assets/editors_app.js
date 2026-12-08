@@ -409,7 +409,6 @@ function renderSlotPanel() {
     box.innerHTML = '<div class="hint">此插槽目前為空，可從上方挑選站內積木加入。</div>';
     return;
   }
-  let dragSlotIdx = -1;
   blocks.forEach((htmlStr, idx) => {
     const card = document.createElement('div');
     card.className = 'slot-block-card';
@@ -445,44 +444,19 @@ function renderSlotPanel() {
       updateDirtyBadge();
       syncIframePreview();
     };
-    card.addEventListener('dragstart', (e) => {
-      if (e.target && e.target.closest('button, input, textarea')) { e.preventDefault(); return; }
-      dragSlotIdx = idx;
-      card.style.opacity = '0.42';
-      if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }
-    });
-    card.addEventListener('dragover', (e) => {
-      if (dragSlotIdx < 0) return;
-      e.preventDefault();
-      const rect = card.getBoundingClientRect();
-      const isTop = (e.clientY - rect.top) < rect.height / 2;
-      box.querySelectorAll('.slot-block-card').forEach(c => { c.style.boxShadow = ''; });
-      card.style.boxShadow = isTop ? 'inset 0 2px 0 0 var(--accent, #38bdf8)' : 'inset 0 -2px 0 0 var(--accent, #38bdf8)';
-    });
-    card.addEventListener('drop', (e) => {
-      e.preventDefault();
-      const from = dragSlotIdx;
-      dragSlotIdx = -1;
-      if (from < 0) return;
-      const arr = splitSlotBlocks(state.htmlSlots[state.activeSlot]);
-      const rect = card.getBoundingClientRect();
-      let dest = ((e.clientY - rect.top) >= rect.height / 2) ? idx + 1 : idx;
-      if (from < dest) dest -= 1;
-      if (dest !== from && dest >= 0 && dest < arr.length) {
-        const [moved] = arr.splice(from, 1);
-        arr.splice(dest, 0, moved);
-        state.htmlSlots[state.activeSlot] = arr.join('\n');
-        renderSlotPanel();
-        updateDirtyBadge();
-        syncIframePreview();
-      }
-    });
-    card.addEventListener('dragend', () => {
-      dragSlotIdx = -1;
-      box.querySelectorAll('.slot-block-card').forEach(c => { c.style.opacity = ''; c.style.boxShadow = ''; });
-    });
     box.appendChild(card);
   });
+  if (typeof window.azuBindDragReorder === 'function') {
+    window.azuBindDragReorder(box, '.slot-block-card', (from, dest) => {
+      const arr = splitSlotBlocks(state.htmlSlots[state.activeSlot]);
+      const [moved] = arr.splice(from, 1);
+      arr.splice(dest, 0, moved);
+      state.htmlSlots[state.activeSlot] = arr.join('\n');
+      renderSlotPanel();
+      updateDirtyBadge();
+      syncIframePreview();
+    }, { inlineHint: true });
+  }
 }
 document.getElementById('slot-select').addEventListener('change', (e) => {
   state.activeSlot = e.target.value;

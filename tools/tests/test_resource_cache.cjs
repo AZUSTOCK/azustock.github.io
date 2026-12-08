@@ -31,8 +31,8 @@ async function main() {
     versions.kotoba = 'one';
     const a = w.getKotobaList(), b = w.getKotobaList();
     await tick(); assert.equal(calls.length, 1); assert.equal(calls[0], './content/kotoba.md?v=one');
-    respond(' first --- second ');
-    assert.equal(JSON.stringify(await a), '["first","second"]');
+    respond(' first --- inline \n---\n second ');
+    assert.equal(JSON.stringify(await a), '["first --- inline","second"]');
     await b; await w.getKotobaList(); assert.equal(calls.length, 1);
     versions.kotoba = 'two';
     const slow = w.getKotobaList(); await tick();
@@ -52,5 +52,14 @@ async function main() {
     versions.quotes = 'q'; const quotes = w.getQuotesList(); await tick(); respond('quote');
     assert.equal(JSON.stringify(await quotes), '["quote"]');
     assert.equal(calls.at(-1), './content/quotes.md?v=q');
+
+    // pickKotoba: uncollected-pool priority & consecutive-repeat exclusion
+    assert.equal(w.pickKotoba([]), null);
+    assert.equal(w.pickKotoba(['only']), 'only');
+    assert.equal(w.pickKotoba(['only'], { exclude: 'only' }), 'only');
+    w.SysStorage = { getSet: () => new Set(['a', 'b']) };
+    assert.equal(w.pickKotoba(['a', 'b', 'c'], { preferNewChance: 1 }), 'c');
+    assert.equal(w.pickKotoba(['a', 'b', 'c'], { exclude: 'a', preferNewChance: 0 }), 'b');
+    assert.equal(w.pickKotoba(['a', 'b'], { exclude: 'a' }), 'b');
 }
 main().catch(error => { console.error(error); process.exitCode = 1; });

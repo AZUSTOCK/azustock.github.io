@@ -207,7 +207,8 @@ const GLOBAL_SVGS = {
     "puzzle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M19.439 7.85c-.049.322.059.648.289.878l1.568 1.568c.47.47.706 1.087.706 1.704s-.235 1.233-.706 1.704l-1.611 1.611a.98.98 0 0 1-.837.276c-.47-.07-.802-.48-.968-.925a2.501 2.501 0 1 0-3.214 3.214c.446.166.855.497.925.968a.979.979 0 0 1-.276.837l-1.61 1.61a2.404 2.404 0 0 1-1.705.707 2.402 2.402 0 0 1-1.704-.706l-1.568-1.568a1.026 1.026 0 0 0-.877-.29c-.493.074-.84.504-1.02.968a2.5 2.5 0 1 1-3.237-3.237c.464-.18.894-.527.967-1.02a1.026 1.026 0 0 0-.289-.877l-1.568-1.568A2.402 2.402 0 0 1 1.998 12c0-.617.236-1.234.706-1.704L4.23 8.77c.24-.24.581-.353.917-.303.515.077.877.528 1.073 1.01a2.5 2.5 0 1 0 3.259-3.259c-.482-.196-.933-.558-1.01-1.073-.05-.336.062-.676.303-.917l1.525-1.525A2.402 2.402 0 0 1 12 1.998c.617 0 1.234.236 1.704.706l1.568 1.568c.23.23.556.338.877.29.493-.074.84-.504 1.02-.968a2.5 2.5 0 1 1 3.237 3.237c-.464.18-.894.527-.967 1.02Z\"/></svg>",
     "sparkle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z\"/></svg>",
     "tabPickerList": "<svg class=\"tab-picker-icon\" width=\"15\" height=\"15\" viewBox=\"0 0 16 16\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2.5 4h11M2.5 8h11M2.5 12h7\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>",
-    "tabPickerCaret": "<svg class=\"tab-picker-caret\" width=\"10\" height=\"10\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3 4.5L6 7.5L9 4.5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>"
+    "tabPickerCaret": "<svg class=\"tab-picker-caret\" width=\"10\" height=\"10\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3 4.5L6 7.5L9 4.5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
+    "readingMeter": "<svg class=\"reading-meter-svg\" width=\"18\" height=\"18\" viewBox=\"-12 -12 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line class=\"rs-seg rs-seg-1\" x1=\"2.67\" y1=\"8.635\" x2=\"-6.81\" y2=\"-7.925\"/><line class=\"rs-seg rs-seg-2\" x1=\"-6.81\" y1=\"-7.925\" x2=\"5.95\" y2=\"-8.365\"/><line class=\"rs-seg rs-seg-3\" x1=\"5.95\" y1=\"-8.365\" x2=\"-1.73\" y2=\"0.275\"/><path class=\"rs-seg rs-seg-4\" d=\"M -6.69 0.715 C -7.29 2.755 -6.876 4.582 -6.01 5.875\"/><path class=\"rs-seg rs-seg-5\" d=\"M -6.01 5.875 C -5.144 7.169 -3.17 8.595 -1.49 8.475\"/><circle class=\"rs-seg rs-seg-6\" cx=\"5.23\" cy=\"0.795\" r=\"0.84\"/></svg>"
 };
 // END GENERATED GLOBAL SVGS
 
@@ -784,7 +785,7 @@ window.loadSharedResource = async function(id, cacheKey, transform, fallback) {
 
 window.loadDelimitedMarkdown = function(id, cacheKey) {
     return window.loadSharedResource(id, cacheKey,
-        text => text.split('---').map(n => n.trim()).filter(n => n.length > 0), []);
+        text => text.split(/^\s*---\s*$/m).map(n => n.trim()).filter(n => n.length > 0), []);
 };
 
 window.cachedKotobaList = null;
@@ -799,6 +800,24 @@ window.getKotobaProgress = function(notes) {
         }
     }
     return { unlocked, total: unique.size };
+};
+window.pickKotoba = function(notes, { exclude = null, preferNewChance = 0.75 } = {}) {
+    const unique = Array.from(new Set(
+        (Array.isArray(notes) ? notes : []).filter(n => typeof n === 'string' && n.trim().length > 0)
+    ));
+    if (!unique.length) return null;
+    if (unique.length === 1) return unique[0];
+    const pool = exclude ? unique.filter(n => n !== exclude) : unique;
+    const clicked = window.SysStorage?.getSet('sys_clicked_kotoba');
+    const uncollected = clicked ? pool.filter(n => !clicked.has(n)) : pool;
+    const collected = clicked ? pool.filter(n => clicked.has(n)) : [];
+    let candidates = pool;
+    if (uncollected.length && collected.length) {
+        candidates = Math.random() < preferNewChance ? uncollected : collected;
+    } else if (uncollected.length) {
+        candidates = uncollected;
+    }
+    return candidates[Math.floor(Math.random() * candidates.length)];
 };
 
 window.cachedMermaidStyles = null;
@@ -985,19 +1004,15 @@ window.debugDelay = async function(signal = null) {
 // ==========================================
 // ✨ 文章閱讀時間格式化與續讀進度儲存 (Reading Progress)
 // ==========================================
-window.formatArticleReadingStats = function(article) {
-    if (!article || typeof article !== 'object') return '';
+window.getReadingMeterInfo = function(article) {
+    if (!article || typeof article !== 'object') return null;
     const wc = Number(article.word_count);
-    const mins = Number(article.read_minutes);
-    const hasWc = Number.isFinite(wc) && wc > 0;
-    const hasMins = Number.isFinite(mins) && mins > 0;
-    if (hasWc && hasMins) {
-        return `約 ${Math.round(mins)} 分鐘 · ${Math.round(wc).toLocaleString('en-US')} 字`;
-    }
-    if (hasMins) {
-        return `約 ${Math.round(mins)} 分鐘`;
-    }
-    return '';
+    if (!Number.isFinite(wc) || wc <= 0) return null;
+    if (wc >= 2000) return { strokes: 6, label: 'LV5' };
+    if (wc >= 1000) return { strokes: 5, label: 'LV4' };
+    if (wc >= 100) return { strokes: 3, label: 'LV3' };
+    if (wc >= 30) return { strokes: 1, label: 'LV2' };
+    return { strokes: 0, label: 'LV1' };
 };
 
 window.ReadingProgress = (function() {
@@ -6919,15 +6934,20 @@ async function loadProjects() {
             const nodes = tags.map(window.createTickerTag);
             window.currentKotobaNote = null;
             if (kotobaList.length) {
-                const note = kotobaList[Math.floor(Math.random() * kotobaList.length)];
-                window.currentKotobaNote = note;
-                const wrapper = document.createElement('span');
-                wrapper.className = 'marquee-tag-wrapper';
-                const whisper = document.createElement('span');
-                whisper.className = 'kotoba-whisper';
-                whisper.textContent = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
-                wrapper.append(whisper, _createMarqueeSeparator());
-                nodes.splice(Math.floor(Math.random() * (nodes.length + 1)), 0, wrapper);
+                let lastMarqueeKotoba = null;
+                try { lastMarqueeKotoba = sessionStorage.getItem('sys_last_marquee_kotoba'); } catch (_) {}
+                const note = window.pickKotoba(kotobaList, { exclude: lastMarqueeKotoba });
+                if (note) {
+                    window.currentKotobaNote = note;
+                    try { sessionStorage.setItem('sys_last_marquee_kotoba', note); } catch (_) {}
+                    const wrapper = document.createElement('span');
+                    wrapper.className = 'marquee-tag-wrapper';
+                    const whisper = document.createElement('span');
+                    whisper.className = 'kotoba-whisper';
+                    whisper.textContent = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
+                    wrapper.append(whisper, _createMarqueeSeparator());
+                    nodes.splice(Math.floor(Math.random() * (nodes.length + 1)), 0, wrapper);
+                }
             }
             const container = marquee.parentElement;
             const tracks = [0, 1].map(() => {
@@ -8533,8 +8553,10 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 const leftGroup = document.createElement('div');
                 leftGroup.className = 'header-left';
                 leftGroup.appendChild(firstH1);
-                const readingStatsText = window.formatArticleReadingStats?.(article) || '';
-                if (article.date || readingStatsText) {
+                const readingInfo = window.getReadingMeterInfo?.(article) || null;
+                const readingSvg = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.readingMeter) || '';
+                const showReadingMeter = Boolean(readingInfo && readingSvg);
+                if (article.date || showReadingMeter) {
                     const metaRow = document.createElement('div');
                     metaRow.className = 'article-meta-row';
                     if (article.date) {
@@ -8543,10 +8565,13 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                         dateSpan.innerText = article.date;
                         metaRow.appendChild(dateSpan);
                     }
-                    if (readingStatsText) {
+                    if (showReadingMeter) {
                         const statsSpan = document.createElement('span');
                         statsSpan.className = 'article-reading-stats';
-                        statsSpan.innerText = readingStatsText;
+                        statsSpan.dataset.level = String(readingInfo.strokes);
+                        statsSpan.title = readingInfo.label;
+                        statsSpan.setAttribute('aria-label', readingInfo.label);
+                        statsSpan.innerHTML = readingSvg;
                         metaRow.appendChild(statsSpan);
                     }
                     leftGroup.appendChild(metaRow);
@@ -10679,6 +10704,7 @@ function initThemeAndMenu() {
     const profileSection = document.querySelector('main section p');
     let clickCount = 0;
     let clickTimer = null;
+    let lastWhisperedKotoba = null;
     const originalProfile = profileSection ? profileSection.innerHTML : '';
 
     if (siteTitle && profileSection) {
@@ -10713,7 +10739,9 @@ function initThemeAndMenu() {
                 try {
                     const notes = await window.getKotobaList();
                     if (notes.length === 0) throw new Error("無可用題庫");
-                    const randomNote = notes[Math.floor(Math.random() * notes.length)];
+                    const randomNote = window.pickKotoba(notes, { exclude: lastWhisperedKotoba });
+                    if (!randomNote) throw new Error("無可用題庫");
+                    lastWhisperedKotoba = randomNote;
                     const hasValidNote = typeof randomNote === 'string' && randomNote.trim().length > 0;
                     const isNewKotoba = Boolean(hasValidNote && window.SysStorage?.add('sys_clicked_kotoba', randomNote));
                     if (hasValidNote && window.SysStorage && window.isKotobaActive) window.updateFilterToast?.();

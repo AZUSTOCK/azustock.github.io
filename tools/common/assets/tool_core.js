@@ -271,5 +271,57 @@
   }
 
   global.azuRequestCloseTool = azuRequestCloseTool;
+
+  function azuBindDragReorder(container, itemSelector, onMove, opts) {
+    if (!container || typeof onMove !== 'function') return;
+    const cfg = opts || {};
+    const ignoreSel = cfg.ignoreSelector || 'input, select, textarea, button';
+    const items = Array.prototype.slice.call(container.querySelectorAll(itemSelector));
+    let fromIdx = -1;
+    const clearHints = function () {
+      items.forEach(function (el) {
+        el.classList.remove('is-dragging', 'drag-over-top', 'drag-over-bottom');
+        if (cfg.inlineHint) { el.style.opacity = ''; el.style.boxShadow = ''; }
+      });
+    };
+    items.forEach(function (el, idx) {
+      el.draggable = true;
+      el.addEventListener('dragstart', function (e) {
+        if (e.target && e.target.closest(ignoreSel)) { e.preventDefault(); return; }
+        fromIdx = idx;
+        el.classList.add('is-dragging');
+        if (cfg.inlineHint) el.style.opacity = '0.42';
+        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }
+      });
+      el.addEventListener('dragover', function (e) {
+        if (fromIdx < 0) return;
+        e.preventDefault();
+        const rect = el.getBoundingClientRect();
+        const isTop = (e.clientY - rect.top) < rect.height / 2;
+        items.forEach(function (r) {
+          r.classList.remove('drag-over-top', 'drag-over-bottom');
+          if (cfg.inlineHint) r.style.boxShadow = '';
+        });
+        el.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
+        if (cfg.inlineHint) {
+          el.style.boxShadow = isTop ? 'inset 0 2px 0 0 var(--accent, #38bdf8)' : 'inset 0 -2px 0 0 var(--accent, #38bdf8)';
+        }
+      });
+      el.addEventListener('drop', function (e) {
+        e.preventDefault();
+        const src = fromIdx;
+        fromIdx = -1;
+        clearHints();
+        if (src < 0) return;
+        const rect = el.getBoundingClientRect();
+        let dest = ((e.clientY - rect.top) >= rect.height / 2) ? idx + 1 : idx;
+        if (src < dest) dest -= 1;
+        if (dest !== src && dest >= 0 && dest < items.length) onMove(src, dest);
+      });
+      el.addEventListener('dragend', function () { fromIdx = -1; clearHints(); });
+    });
+  }
+
+  global.azuBindDragReorder = azuBindDragReorder;
   global.azuBindArrowNav = azuBindArrowNav;
 })(window);

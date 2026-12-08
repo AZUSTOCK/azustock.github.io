@@ -14,7 +14,7 @@ if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
 
 from tools.common.cout import cout
-from tools.common.web_server import LocalToolHandler, build_local_csp, read_site_version as _read_site_version, serve_local_http
+from tools.common.web_server import LocalToolHandler, build_local_csp, read_guide_doc, read_site_version as _read_site_version, serve_local_http
 from tools.content_studio.studio_ops import (
     ASSETS_DIR,
     BACKUP_DIR,
@@ -192,6 +192,7 @@ def create_handler():
 
         def do_POST(self):
             if not self._is_local_request():
+                self._drain_request_body()
                 self._send_json(403, {'error': 'Forbidden origin'})
                 return
             parsed = urlsplit(self.path)

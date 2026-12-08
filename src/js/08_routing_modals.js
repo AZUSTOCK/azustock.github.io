@@ -1422,8 +1422,10 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 const leftGroup = document.createElement('div');
                 leftGroup.className = 'header-left';
                 leftGroup.appendChild(firstH1);
-                const readingStatsText = window.formatArticleReadingStats?.(article) || '';
-                if (article.date || readingStatsText) {
+                const readingInfo = window.getReadingMeterInfo?.(article) || null;
+                const readingSvg = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.readingMeter) || '';
+                const showReadingMeter = Boolean(readingInfo && readingSvg);
+                if (article.date || showReadingMeter) {
                     const metaRow = document.createElement('div');
                     metaRow.className = 'article-meta-row';
                     if (article.date) {
@@ -1432,10 +1434,13 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                         dateSpan.innerText = article.date;
                         metaRow.appendChild(dateSpan);
                     }
-                    if (readingStatsText) {
+                    if (showReadingMeter) {
                         const statsSpan = document.createElement('span');
                         statsSpan.className = 'article-reading-stats';
-                        statsSpan.innerText = readingStatsText;
+                        statsSpan.dataset.level = String(readingInfo.strokes);
+                        statsSpan.title = readingInfo.label;
+                        statsSpan.setAttribute('aria-label', readingInfo.label);
+                        statsSpan.innerHTML = readingSvg;
                         metaRow.appendChild(statsSpan);
                     }
                     leftGroup.appendChild(metaRow);

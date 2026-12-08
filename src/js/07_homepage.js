@@ -766,15 +766,20 @@ async function loadProjects() {
             const nodes = tags.map(window.createTickerTag);
             window.currentKotobaNote = null;
             if (kotobaList.length) {
-                const note = kotobaList[Math.floor(Math.random() * kotobaList.length)];
-                window.currentKotobaNote = note;
-                const wrapper = document.createElement('span');
-                wrapper.className = 'marquee-tag-wrapper';
-                const whisper = document.createElement('span');
-                whisper.className = 'kotoba-whisper';
-                whisper.textContent = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
-                wrapper.append(whisper, _createMarqueeSeparator());
-                nodes.splice(Math.floor(Math.random() * (nodes.length + 1)), 0, wrapper);
+                let lastMarqueeKotoba = null;
+                try { lastMarqueeKotoba = sessionStorage.getItem('sys_last_marquee_kotoba'); } catch (_) {}
+                const note = window.pickKotoba(kotobaList, { exclude: lastMarqueeKotoba });
+                if (note) {
+                    window.currentKotobaNote = note;
+                    try { sessionStorage.setItem('sys_last_marquee_kotoba', note); } catch (_) {}
+                    const wrapper = document.createElement('span');
+                    wrapper.className = 'marquee-tag-wrapper';
+                    const whisper = document.createElement('span');
+                    whisper.className = 'kotoba-whisper';
+                    whisper.textContent = `『${note.replace(/\n/g, ' ').replace(/> /g, '').trim()}』`;
+                    wrapper.append(whisper, _createMarqueeSeparator());
+                    nodes.splice(Math.floor(Math.random() * (nodes.length + 1)), 0, wrapper);
+                }
             }
             const container = marquee.parentElement;
             const tracks = [0, 1].map(() => {

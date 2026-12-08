@@ -3528,6 +3528,10 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
     min-width: 0; 
 }
 
+.header-left:has(.article-reading-stats):not(:has(.article-date)) {
+    gap: 0.4rem 0.45rem;
+}
+
 .header-left h1 { 
     margin: 0 !important; 
     padding: 0 !important; 
@@ -3537,9 +3541,9 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
 
 .article-meta-row {
     display: inline-flex;
-    align-items: baseline;
+    align-items: center;
     flex-wrap: wrap;
-    gap: 0.2rem 0.65rem;
+    gap: 0.25rem 0.55rem;
 }
 
 .article-date { 
@@ -3550,18 +3554,43 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
 }
 
 .article-reading-stats {
-    font-size: 0.82rem;
-    color: var(--muted);
-    white-space: nowrap;
-    font-variant-numeric: tabular-nums;
-    opacity: 0.9;
+    display: inline-flex;
+    align-items: center;
+    line-height: 1;
+    cursor: default;
 }
 
-.article-date + .article-reading-stats::before {
-    content: '·';
-    margin-right: 0.65rem;
-    opacity: 0.55;
+.article-reading-stats .reading-meter-svg {
+    display: block;
+    width: 16px;
+    height: 16px;
+    overflow: visible;
 }
+
+.article-reading-stats .rs-seg {
+    stroke: var(--muted);
+    transition: stroke 0.22s ease;
+}
+
+/* 舊的已解鎖筆畫用 --accent，本階新增筆畫用 --accent-2 */
+.article-reading-stats[data-level="1"] .rs-seg-1 { stroke: var(--accent-2); }
+
+.article-reading-stats[data-level="3"] .rs-seg-1 { stroke: var(--accent); }
+.article-reading-stats[data-level="3"] .rs-seg-2,
+.article-reading-stats[data-level="3"] .rs-seg-3 { stroke: var(--accent-2); }
+
+.article-reading-stats[data-level="5"] .rs-seg-1,
+.article-reading-stats[data-level="5"] .rs-seg-2,
+.article-reading-stats[data-level="5"] .rs-seg-3 { stroke: var(--accent); }
+.article-reading-stats[data-level="5"] .rs-seg-4,
+.article-reading-stats[data-level="5"] .rs-seg-5 { stroke: var(--accent-2); }
+
+.article-reading-stats[data-level="6"] .rs-seg-1,
+.article-reading-stats[data-level="6"] .rs-seg-2,
+.article-reading-stats[data-level="6"] .rs-seg-3,
+.article-reading-stats[data-level="6"] .rs-seg-4,
+.article-reading-stats[data-level="6"] .rs-seg-5 { stroke: var(--accent); }
+.article-reading-stats[data-level="6"] .rs-seg-6 { stroke: var(--accent-2); }
 
 .header-right { 
     display: flex; 

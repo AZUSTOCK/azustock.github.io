@@ -436,7 +436,7 @@ window.loadSharedResource = async function(id, cacheKey, transform, fallback) {
 
 window.loadDelimitedMarkdown = function(id, cacheKey) {
     return window.loadSharedResource(id, cacheKey,
-        text => text.split('---').map(n => n.trim()).filter(n => n.length > 0), []);
+        text => text.split(/^\s*---\s*$/m).map(n => n.trim()).filter(n => n.length > 0), []);
 };
 
 window.cachedKotobaList = null;
@@ -451,6 +451,24 @@ window.getKotobaProgress = function(notes) {
         }
     }
     return { unlocked, total: unique.size };
+};
+window.pickKotoba = function(notes, { exclude = null, preferNewChance = 0.75 } = {}) {
+    const unique = Array.from(new Set(
+        (Array.isArray(notes) ? notes : []).filter(n => typeof n === 'string' && n.trim().length > 0)
+    ));
+    if (!unique.length) return null;
+    if (unique.length === 1) return unique[0];
+    const pool = exclude ? unique.filter(n => n !== exclude) : unique;
+    const clicked = window.SysStorage?.getSet('sys_clicked_kotoba');
+    const uncollected = clicked ? pool.filter(n => !clicked.has(n)) : pool;
+    const collected = clicked ? pool.filter(n => clicked.has(n)) : [];
+    let candidates = pool;
+    if (uncollected.length && collected.length) {
+        candidates = Math.random() < preferNewChance ? uncollected : collected;
+    } else if (uncollected.length) {
+        candidates = uncollected;
+    }
+    return candidates[Math.floor(Math.random() * candidates.length)];
 };
 
 window.cachedMermaidStyles = null;
@@ -637,19 +655,15 @@ window.debugDelay = async function(signal = null) {
 // ==========================================
 // ✨ 文章閱讀時間格式化與續讀進度儲存 (Reading Progress)
 // ==========================================
-window.formatArticleReadingStats = function(article) {
-    if (!article || typeof article !== 'object') return '';
+window.getReadingMeterInfo = function(article) {
+    if (!article || typeof article !== 'object') return null;
     const wc = Number(article.word_count);
-    const mins = Number(article.read_minutes);
-    const hasWc = Number.isFinite(wc) && wc > 0;
-    const hasMins = Number.isFinite(mins) && mins > 0;
-    if (hasWc && hasMins) {
-        return `約 ${Math.round(mins)} 分鐘 · ${Math.round(wc).toLocaleString('en-US')} 字`;
-    }
-    if (hasMins) {
-        return `約 ${Math.round(mins)} 分鐘`;
-    }
-    return '';
+    if (!Number.isFinite(wc) || wc <= 0) return null;
+    if (wc >= 2000) return { strokes: 6, label: 'LV5' };
+    if (wc >= 1000) return { strokes: 5, label: 'LV4' };
+    if (wc >= 100) return { strokes: 3, label: 'LV3' };
+    if (wc >= 30) return { strokes: 1, label: 'LV2' };
+    return { strokes: 0, label: 'LV1' };
 };
 
 window.ReadingProgress = (function() {
