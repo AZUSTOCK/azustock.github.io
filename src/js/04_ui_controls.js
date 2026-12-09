@@ -9,7 +9,9 @@ window.currentTextScale = parseInt(localStorage.getItem('sys_text_scale')) || 0;
 
 window.applyTextScale = function() {
     // ✨ 全站縮放：100% (標準) -> 110% (微放) -> 125% (大字)
-    const sizes = ['100%', '110%', '125%'];
+    const sizes = window.TEXT_SCALE_SIZES || ['100%', '110%', '125%'];
+    const rawIdx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
+    window.currentTextScale = Math.min(Math.max(rawIdx, 0), sizes.length - 1);
     document.documentElement.style.setProperty('--sys-base-font-size', sizes[window.currentTextScale]);
     if (window.syncTextScaleButtonUI) window.syncTextScaleButtonUI();
     
@@ -43,7 +45,8 @@ window.toggleTextScale = function(event) {
     const menu = triggerBtn?.closest?.('#fullscreen-menu') || null;
     const beforeTop = triggerBtn ? triggerBtn.getBoundingClientRect().top : null;
 
-    window.currentTextScale = (window.currentTextScale + 1) % 3;
+    const scaleCount = (window.TEXT_SCALE_SIZES || ['100%', '110%', '125%']).length;
+    window.currentTextScale = (window.currentTextScale + 1) % scaleCount;
     localStorage.setItem('sys_text_scale', window.currentTextScale);
     window.applyTextScale();
 

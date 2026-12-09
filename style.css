@@ -224,6 +224,7 @@ header p { color: var(--muted); max-width: 720px; margin: 0.5rem auto 0; font-si
     flex-wrap: wrap;
 }
 .header-social-link {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -1692,7 +1693,8 @@ body.is-page-hidden :is(.status-badge, .tag.status-tag) { animation-play-state: 
 /* ========================================================================== */
 
 /* ✨ 僅在實際會顯示 Tooltip 氣泡時提高層級，避免隱藏狀態也重建堆疊上下文造成文字抖動 */
-body:not(.is-touch-device) [data-tooltip]:not([data-tooltip=""]):hover {
+body:not(.is-touch-device) [data-tooltip]:not([data-tooltip=""]):hover,
+[data-tooltip].is-tooltip-open {
     z-index: 50; 
 }
 :is(.index-header-actions, .header-right):not(.is-icon-only) [data-tooltip]:hover,
@@ -1715,8 +1717,9 @@ body:not(.is-touch-device) [data-tooltip]:not([data-tooltip=""]):hover {
     content: ''; position: absolute; top: -12px; left: 50%; transform: translateX(-50%) translateY(8px); border-width: 5px; border-style: solid; border-color: var(--text) transparent transparent transparent; opacity: 0; pointer-events: none; transition: opacity 0.2s var(--ease-smooth), transform 0.2s var(--ease-smooth); z-index: 10000; 
 }
 
-/* 顯示 Hover 狀態 */
-[data-tooltip]:hover::after, [data-tooltip]:hover::before { 
+/* 顯示 Hover 狀態，以及觸控點擊展開狀態 */
+[data-tooltip]:hover::after, [data-tooltip]:hover::before,
+[data-tooltip].is-tooltip-open::after, [data-tooltip].is-tooltip-open::before { 
     opacity: 1; transform: translateX(-50%) translateY(0); 
 }
 
@@ -2759,7 +2762,7 @@ span.article-item-date {
 .capsule-btn { 
     display: inline-flex; align-items: center; justify-content: center; height: 100%; 
     background: transparent; border: none; color: var(--accent); cursor: pointer; 
-    font-family: inherit; line-height: 1;
+    font-family: inherit; line-height: 1; text-decoration: none; box-sizing: border-box;
     padding: 0 0.5rem; position: relative; flex-shrink: 0;
     -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;
     transition: background-color 0.2s ease, color 0.2s ease, opacity 0.2s ease;
@@ -3606,6 +3609,16 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
     height: 18px;
     line-height: 1;
     cursor: default;
+}
+/* 18px 閱讀量圖示上方空間緊貼 .modal-top-bar，改以 bottom 緊密定位避免上方氣泡被頂欄切掉 */
+.article-reading-stats[data-tooltip]::after {
+    top: auto;
+    bottom: calc(100% + 6px);
+    padding: 3px 8px;
+}
+.article-reading-stats[data-tooltip]::before {
+    top: auto;
+    bottom: calc(100% - 4px);
 }
 
 .article-reading-stats .reading-meter-svg {
@@ -5261,10 +5274,13 @@ body.system-override-active .article-li.sys-hidden-item:not(.key-hidden-item) {
 /* ✨ 觸控裝置專屬 (is-touch-device) 全域優化                                     */
 /* ========================================================================== */
 
-/* 1. 隱藏觸控裝置 Tooltip (全面封殺所有氣泡，防止點擊後卡住殘影) */
-body.is-touch-device [data-tooltip]::after, 
-body.is-touch-device [data-tooltip]::before { 
+/* 1. 隱藏觸控裝置 Tooltip (封殺一般按鈕氣泡防止點擊後卡住殘影；僅放行明確點擊展開的閱讀量提示) */
+body.is-touch-device [data-tooltip]:not(.is-tooltip-open)::after, 
+body.is-touch-device [data-tooltip]:not(.is-tooltip-open)::before { 
     display: none !important; 
+}
+body.is-touch-device .article-reading-stats {
+    cursor: pointer;
 }
 
 /* ✨ 新增這段：強制觸控裝置隱藏桌面專屬元素，徹底解決平板穿透問題！ */

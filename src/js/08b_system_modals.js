@@ -423,9 +423,10 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                     return `<button class="capsule-btn ${type} disabled" disabled>${iconSvg}</button>`;
                 }
                 const label = type === 'prev' ? '較新版本' : '較舊版本';
-                const safeId = window.escapeJsSingleQuote(item.id);
+                const safeId = window.escapeHtml(window.escapeJsSingleQuote(item.id));
                 const safeVer = String(item.version || item.id).replace(/"/g, '&quot;');
-                return `<button class="capsule-btn ${type}" onclick="window.renderChangelogDetail('${safeId}')" data-tooltip="${label}：${safeVer}">${iconSvg}</button>`;
+                const navLogHref = window.escapeHtml(`?sys=changelog&v=${encodeURIComponent(item.id)}`);
+                return `<a href="${navLogHref}" class="capsule-btn ${type}" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.renderChangelogDetail('${safeId}'); }" data-tooltip="${label}：${safeVer}" aria-label="${label}：${safeVer}">${iconSvg}</a>`;
             };
 
             const sequenceHtml = (logs.length > 1 && logIndex >= 0)
@@ -446,7 +447,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                     <div class="top-nav-stack">
                         ${groupHtml}
                         <div class="unified-nav-capsule">
-                            <button class="capsule-btn main-back" onclick="window.renderChangelogIndex(true)" data-tooltip="返回清單">${GLOBAL_SVGS.arrowLeft}<span class="capsule-back-text">清單</span></button>${sequenceHtml}
+                            <a href="?sys=changelog" class="capsule-btn main-back" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.renderChangelogIndex(true); }" data-tooltip="返回清單">${GLOBAL_SVGS.arrowLeft}<span class="capsule-back-text">清單</span></a>${sequenceHtml}
                         </div>
                     </div>
                     <div class="changelog-meta">
@@ -491,11 +492,12 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                         const renderLogLi = (log, isHighlightGroup, themeClass = '', customStyle = '') => {
                             const activeStatus = log.status;
                             const badgeHTML = `<span class="status-badge title-badge" data-status="${activeStatus}">${log.status}</span>`;
-                            const safeId = window.escapeJsSingleQuote(log.id);
+                            const safeId = window.escapeHtml(window.escapeJsSingleQuote(log.id));
+                            const logHref = window.escapeHtml(`?sys=changelog&v=${encodeURIComponent(log.id)}`);
                             const liClass = isHighlightGroup ? `article-li is-highlight changelog-list-item${themeClass}` : `article-li is-highlight changelog-list-item`;
                             return `
                                 <li id="changelog-item-${log.id}" class="${liClass}" data-status="${activeStatus}"${customStyle}>
-                                    <a href="javascript:void(0)" class="article-link" onclick="window.renderChangelogDetail('${safeId}')" >
+                                    <a href="${logHref}" class="article-link" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.renderChangelogDetail('${safeId}'); }" >
                                         <div class="article-item-icon-wrap">
                                             <div class="article-item-fallback changelog-item-icon">${GLOBAL_SVGS.docIconLg}</div>
                                         </div>
@@ -640,18 +642,19 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                     if (!item) return '';
                     const isPrev = type === 'prev';
                     const safeId = window.escapeJsSingleQuote(item.id);
+                    const navLogHref = window.escapeHtml(`?sys=changelog&v=${encodeURIComponent(item.id)}`);
                     const labelHtml = isPrev
                         ? `${GLOBAL_SVGS.chevronLeft} 較新版本`
                         : `較舊版本 ${GLOBAL_SVGS.chevronRight}`;
                     const descText = item.description ? ` - ${item.description}` : '';
-                    return `<a href="javascript:void(0)" class="nav-card ${type}" onclick="window.renderChangelogDetail('${safeId}')"><span class="nav-label">${labelHtml}</span><span class="nav-title">${item.version}${descText}</span></a>`;
+                    return `<a href="${navLogHref}" class="nav-card ${type}" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.renderChangelogDetail('${safeId}'); }"><span class="nav-label">${labelHtml}</span><span class="nav-title">${item.version}${descText}</span></a>`;
                 };
 
                 const navCardsHtml = (prevLog || nextLog)
                     ? `<div class="article-nav-cards">${makeNavCard(prevLog, 'prev')}${makeNavCard(nextLog, 'next')}</div>`
                     : '';
 
-                const safeLogId = window.escapeJsSingleQuote(targetLog.id);
+                const safeLogId = window.escapeHtml(window.escapeJsSingleQuote(targetLog.id));
                 const logRetryBtn = `<button type="button" class="btn sys-error-btn" onclick="window.renderChangelogDetail('${safeLogId}', true)">${GLOBAL_SVGS.retry} 重新載入</button>`;
                 const renderedBody = contentLoadError
                     ? window.getSystemErrorHtml('Loading failed', `無法讀取該版本的更新記錄。<br>${window.formatFetchErrorReason(chunkResult)}`, logRetryBtn)

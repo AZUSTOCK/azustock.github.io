@@ -153,7 +153,8 @@ window.getArticleSequence = function(projectId) {
 // ✨ 全域 SPA 路由跳轉攔截器 (支援錨點擷取版 + 防呆)
 // ==========================================
 window.handleSpaLink = function(event, url) {
-    event.preventDefault(); 
+    if (event && !window.isPlainLeftClick(event)) return;
+    if (event) event.preventDefault();
     // 防呆：防止 Marked.js 偷偷把網址裡的 & 轉譯成 &amp;
     const cleanUrl = url.replace(/&amp;/g, '&');
     
@@ -811,10 +812,12 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
                     const safeLockAttr = window.escapeHtml(window.escapeJsSingleQuote(lockPrompt));
                     const safeProjAttr = window.escapeHtml(window.escapeJsSingleQuote(projectId));
 
-                    // ✨ 補上 window. 前綴
-                    let onClickAttr = artLocked 
-                        ? `onclick="event.preventDefault(); window.showSystemToast('>_ ACCESS_DENIED', '存取被拒', '${safeLockAttr} 才能解鎖', 4000, 'error');"` 
-                        : `onclick="event.preventDefault(); window.openArticle('${safeProjAttr}',${idx})"`;
+                    const artHref = artLocked
+                        ? '#'
+                        : window.escapeHtml(`?p=${encodeURIComponent(projectId)}&a=${encodeURIComponent(String(art.id ?? idx))}`);
+                    let onClickAttr = artLocked
+                        ? `onclick="event.preventDefault(); window.showSystemToast('>_ ACCESS_DENIED', '存取被拒', '${safeLockAttr} 才能解鎖', 4000, 'error');"`
+                        : `onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.openArticle('${safeProjAttr}',${idx}); }"`;
 
                     let descHtml = art.description ? `<span class="article-item-desc">${window.parseDynamicText(art.description, 'INDEX_DESC')}</span>` : '';
                     let dateHtml = art.date ? `<span class="article-item-date">${art.date}</span>` : '';
@@ -838,7 +841,7 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
 
                     return `
                         <li id="article-item-${idx}" class="article-li ${isHighlightGroup ? 'is-highlight' : 'is-normal'}${hiddenClass}${themeClass}"${customStyle}>
-                                <a href="#" ${onClickAttr} class="article-link">
+                                <a href="${artHref}" ${onClickAttr} class="article-link">
                                     ${iconHtml}
                                     <div class="article-item-content">
                                         <div class="article-item-title-row">
@@ -1317,9 +1320,10 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 const uiTitle = window.formatArticleTitleLanguage(window.parseDynamicText(item.art.title, 'NAV_BTN'), item.art, proj);
                 
                 const navProjAttr = window.escapeHtml(window.escapeJsSingleQuote(projectId));
-                const cardHtml = `<a href="javascript:void(0)" class="nav-card ${type}" onclick="window.openArticle('${navProjAttr}', ${item.idx})"><div class="nav-label">${isPrev ? `${iconSvg}${text}` : `${text}${iconSvg}`}</div><div class="nav-title">${uiTitle}</div></a>`;
+                const navHref = window.escapeHtml(`?p=${encodeURIComponent(projectId)}&a=${encodeURIComponent(String(item.art.id ?? item.idx))}`);
+                const cardHtml = `<a href="${navHref}" class="nav-card ${type}" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.openArticle('${navProjAttr}', ${item.idx}); }"><div class="nav-label">${isPrev ? `${iconSvg}${text}` : `${text}${iconSvg}`}</div><div class="nav-title">${uiTitle}</div></a>`;
                 
-                const btnHtml = `<button class="capsule-btn ${type}" onclick="window.openArticle('${navProjAttr}', ${item.idx})" data-tooltip="${tooltipText}">${iconSvg}</button>`;
+                const btnHtml = `<a href="${navHref}" class="capsule-btn ${type}" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.openArticle('${navProjAttr}', ${item.idx}); }" data-tooltip="${tooltipText}" aria-label="${text}：${tooltipText}">${iconSvg}</a>`;
                 
                 return { cardHtml, btnHtml };
             };
@@ -1497,7 +1501,10 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                     ? window.stripHtml(window.parseDynamicText(prevArt.title, 'TOOLTIP')).replace(/"/g, '&quot;') 
                     : '跳轉前頁面';
                 
-                historyBtnHtml = `<div class="capsule-divider"></div><button class="capsule-btn history-btn" onclick="window.goBackInHistory()" data-tooltip="返回：${prevTitle}">${GLOBAL_SVGS.historyBack}</button>`;
+                const prevHref = prevEntry && prevEntry.projectId
+                    ? window.escapeHtml(`?p=${encodeURIComponent(prevEntry.projectId)}&a=${encodeURIComponent(String(prevArt?.id ?? prevEntry.articleIndex))}`)
+                    : '#';
+                historyBtnHtml = `<div class="capsule-divider"></div><a href="${prevHref}" class="capsule-btn history-btn" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.goBackInHistory(); }" data-tooltip="返回：${prevTitle}" aria-label="返回：${prevTitle}">${GLOBAL_SVGS.historyBack}</a>`;
             }
 
             let sequenceHtml = (flatSequence.length > 1) ? `<div class="capsule-divider"></div>${prevData.btnHtml}<span class="capsule-progress">${seqIndex + 1} / ${flatSequence.length}</span>${nextData.btnHtml}` : '';
@@ -1524,7 +1531,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 <div class="top-nav-stack">
                     ${groupHtml}
                     <div class="unified-nav-capsule">
-                        <button class="capsule-btn main-back" onclick="window.openProjectIndex('${window.escapeHtml(window.escapeJsSingleQuote(projectId))}', true)" data-tooltip="返回目錄">${GLOBAL_SVGS.arrowLeft}<span class="capsule-back-text">目錄</span></button>${sequenceHtml}${historyBtnHtml}
+                        <a href="${window.escapeHtml(`?p=${encodeURIComponent(projectId)}`)}" class="capsule-btn main-back" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.openProjectIndex('${window.escapeHtml(window.escapeJsSingleQuote(projectId))}', true); }" data-tooltip="返回目錄">${GLOBAL_SVGS.arrowLeft}<span class="capsule-back-text">目錄</span></a>${sequenceHtml}${historyBtnHtml}
                     </div>
                 </div>
             `;

@@ -634,6 +634,31 @@ function initMobileLayoutAndLightboxGestures() {
         document.addEventListener('touchstart', function() {}, {passive: true});
     }
 
+    // 觸控裝置點擊閱讀量圖示 (.article-reading-stats) 切換顯示 LV 氣泡，點他處或逾時自動收起
+    let readingTooltipTimer = null;
+    document.addEventListener('click', (e) => {
+        const active = document.querySelector('.article-reading-stats.is-tooltip-open');
+        const target = e.target?.closest?.('.article-reading-stats[data-tooltip]');
+        if (!document.body.classList.contains('is-touch-device')) {
+            if (active) active.classList.remove('is-tooltip-open');
+            return;
+        }
+        if (target) {
+            const willOpen = !target.classList.contains('is-tooltip-open');
+            if (active && active !== target) active.classList.remove('is-tooltip-open');
+            clearTimeout(readingTooltipTimer);
+            target.classList.toggle('is-tooltip-open', willOpen);
+            if (willOpen) {
+                readingTooltipTimer = setTimeout(() => target.classList.remove('is-tooltip-open'), 2500);
+            }
+            return;
+        }
+        if (active) {
+            clearTimeout(readingTooltipTimer);
+            active.classList.remove('is-tooltip-open');
+        }
+    });
+
     // 3. ✨ Lightbox 多指觸控與拖曳引擎
     const wrapper = document.querySelector('.lightbox-img-wrapper');
     // 移除原本寫死的 const lightboxImg = ...

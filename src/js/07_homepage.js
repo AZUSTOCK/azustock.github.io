@@ -20,7 +20,7 @@ window.renderSocialLinks = function() {
         const iconSvg = /^<svg[\s>]/i.test(rawIcon) ? rawIcon : (GLOBAL_SVGS[rawIcon] || GLOBAL_SVGS.linkLg);
         const safeName = window.escapeHtml(item.name || '');
         if (item.copyUrl) {
-            return `<button type="button" class="header-social-link icon-only-copy" data-social-copy-idx="${idx}" aria-label="${safeName}">${iconSvg}</button>`;
+            return `<button type="button" class="header-social-link icon-only-copy" data-social-copy-idx="${idx}" aria-label="${safeName}" data-tooltip="${safeName}">${iconSvg}</button>`;
         }
         const rawUrl = typeof item.url === 'string' ? item.url.trim() : '';
         if (!rawUrl) {
@@ -126,9 +126,30 @@ window.syncProjectCardUI = function(card, proj) {
             }
         }
     } else {
+        const mountCardOverlay = (href, onClick, isExternal = false) => {
+            card.onclick = null;
+            const overlay = document.createElement('a');
+            overlay.className = 'card-link-overlay';
+            overlay.href = href;
+            if (isExternal) {
+                overlay.target = '_blank';
+                overlay.rel = 'noopener noreferrer';
+            }
+            const plainTitle = typeof window.stripHtml === 'function'
+                ? window.stripHtml(window.parseDynamicText(proj.title || pid, 'TOOLTIP')).trim()
+                : String(proj.title || pid);
+            overlay.setAttribute('aria-label', plainTitle);
+            overlay.onclick = onClick;
+            card.appendChild(overlay);
+        };
         if (proj.articles && proj.articles.length > 0) {
             card.style.cursor = 'pointer';
-            card.onclick = () => { if (window.currentActiveTag) window.clearFilter(); window.openProjectIndex(pid); };
+            mountCardOverlay(`?p=${encodeURIComponent(pid)}`, (e) => {
+                if (!window.isPlainLeftClick(e)) return;
+                e.preventDefault();
+                if (window.currentActiveTag) window.clearFilter();
+                window.openProjectIndex(pid);
+            });
             if (actionBtn) {
                 actionBtn.style.color = '';
                 const visibleCount = window.getVisibleArticleCount(proj);
@@ -137,21 +158,10 @@ window.syncProjectCardUI = function(card, proj) {
         } else if (proj.link) {
             card.style.cursor = 'pointer';
             if (typeof window.isSafeHref !== 'function' || window.isSafeHref(proj.link)) {
-                card.onclick = null;
-                const overlay = document.createElement('a');
-                overlay.className = 'card-link-overlay';
-                overlay.href = proj.link;
-                overlay.target = '_blank';
-                overlay.rel = 'noopener noreferrer';
-                const plainTitle = typeof window.stripHtml === 'function'
-                    ? window.stripHtml(window.parseDynamicText(proj.title || pid, 'TOOLTIP')).trim()
-                    : String(proj.title || pid);
-                overlay.setAttribute('aria-label', plainTitle);
-                overlay.onclick = () => {
+                mountCardOverlay(proj.link, () => {
                     if (window.currentActiveTag) window.clearFilter();
                     window.grantDetailKeys(proj.key);
-                };
-                card.appendChild(overlay);
+                }, true);
             } else {
                 card.onclick = () => { if (window.currentActiveTag) window.clearFilter(); };
             }

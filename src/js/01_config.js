@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.8.1",
+    VERSION: "U1.7.9",
     DEFAULT_THEME: "dark",
     THEMES: [
         "dark",
@@ -266,11 +266,20 @@ window.syncEndMarkers = function(root = document) {
     });
 };
 
+window.TEXT_SCALE_SIZES = ['100%', '110%', '125%'];
+
 window.syncTextScaleButtonUI = function() {
-    const sizes = ['100%', '110%', '125%'];
+    const sizes = window.TEXT_SCALE_SIZES;
     const rawIdx = Number.isInteger(window.currentTextScale) ? window.currentTextScale : 0;
     const idx = Math.min(Math.max(rawIdx, 0), sizes.length - 1);
     const label = sizes[idx] || '100%';
+
+    const modalScaleBtn = document.getElementById('modal-text-scale-btn');
+    if (modalScaleBtn) {
+        modalScaleBtn.setAttribute('data-tooltip', `字體 ${label}`);
+        modalScaleBtn.setAttribute('aria-label', `調整全站字體：${label}`);
+    }
+
     const scaleBtn = document.querySelector('#fullscreen-menu .menu-sys-btn[data-sys-role="text-scale"]')
         || document.querySelector('#fullscreen-menu .menu-sys-btn[onclick*="toggleTextScale"]');
     if (!scaleBtn) return;

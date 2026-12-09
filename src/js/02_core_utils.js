@@ -83,6 +83,10 @@ window.withRetryParam = function(url, param = 'retry') {
     return `${clean}${sep}${encodeURIComponent(key)}=${Date.now()}${hash}`;
 };
 
+window.isPlainLeftClick = function(e) {
+    return Boolean(e) && !e.defaultPrevented && e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
+};
+
 window.isSafeHref = function(url) {
     const raw = String(url || '').replace(/[\u0000-\u001f\u007f\s]+/g, '');
     if (!raw) return false;
