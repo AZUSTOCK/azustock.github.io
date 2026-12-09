@@ -15,6 +15,7 @@
 
 * **主站工具啟動檔**：各工具子資料夾既有 `start_*.bat` 與根目錄 `azu_project_hub.bat` 維持不動（已符合 `chcp 65001`、`PYTHONUTF8=1`、`py -3` 降級 `python` 規範）。
 * **跨專案版本與日誌管理**：於 `azu-workflows` 開啟 **Log Studio** 並選擇主站，點一次 **Install .bat（導入 `.bat`）**，即會在主站根目錄產生 `azu_log_manager.bat` 與 `logs/_template/`（兩者皆會自動寫入 `.gitignore`，不推上 Git）。
+* **工作台單庫鎖定與一鍵建置**：從主站 `azu_project_hub.bat` 開啟 **Version & Release Log** 時會自動鎖定主站（不顯示其他儲存庫切換選單），並自動銜接 `tools/hub_config.json` 的 `build` 任務（`generate_projects.py` 與 `AZU_BUILD_MODE` 四種模式），可在右上角直接點 **「執行建置 ▾」** 跑建置與同步快照。
 
 ## 3. 發版日誌與雙語 Discord 推播規範
 

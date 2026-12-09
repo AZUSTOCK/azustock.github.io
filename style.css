@@ -1748,11 +1748,6 @@ body:not(.is-touch-device) [data-tooltip]:not([data-tooltip=""]):hover {
 #pdf-view-btn svg,
 #toggle-sort-btn svg,
 .share-link-btn svg,
-.footer-btn svg,
-.modal-tool-btn svg,
-.mermaid-btn svg,
-.toolbar-btn svg,
-.code-copy-btn svg,
 .toast-btn svg {
     transform-origin: center center;
     shape-rendering: geometricPrecision;

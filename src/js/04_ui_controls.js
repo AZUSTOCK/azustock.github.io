@@ -1103,15 +1103,18 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
     
     // ✨ 核心修改：一出生就自帶 is-start 呼吸燈狀態，改以純合成層 scaleX 驅動避免重排
     const minPx = type === 'vertical' ? 15 : 10;
-    const getMinScale = () => {
+    let cachedMinScale = null;
+    const measureMinScale = () => {
         const trackWidth = mountEl.clientWidth || bar.offsetWidth || 0;
-        return trackWidth > 0 ? Math.min(1, minPx / trackWidth) : 0.02;
+        cachedMinScale = trackWidth > 0 ? Math.min(1, minPx / trackWidth) : null;
+        return cachedMinScale !== null ? cachedMinScale : 0.02;
     };
+    const getMinScale = () => (cachedMinScale !== null ? cachedMinScale : measureMinScale());
 
     bar.className = `sys-progress-bar ${type === 'vertical' ? 'is-vertical-bar' : 'is-top-bar'} is-start`;
     bar.style.display = 'block';
     bar.style.width = '';
-    bar.style.transform = `scaleX(${getMinScale().toFixed(4)})`;
+    bar.style.transform = `scaleX(${measureMinScale().toFixed(4)})`;
     bar.classList.remove('is-complete');
 
     let ticking = false; // ✨ 防抖鎖
@@ -1156,6 +1159,7 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
     };
 
     if (bar._scrollHandler) scrollEl.removeEventListener('scroll', bar._scrollHandler);
+    if (bar._resizeHandler) window.removeEventListener('resize', bar._resizeHandler);
     
     // ✨ 只有在沒被鎖住時，才發送繪製請求給 GPU
     bar._scrollHandler = () => {
@@ -1164,8 +1168,13 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
             ticking = true;
         }
     };
+    bar._resizeHandler = () => {
+        measureMinScale();
+        bar._scrollHandler();
+    };
     
     scrollEl.addEventListener('scroll', bar._scrollHandler, { passive: true });
+    window.addEventListener('resize', bar._resizeHandler, { passive: true });
     setTimeout(updateProgress, 100);
     return bar;
 };
@@ -1628,12 +1637,21 @@ window.initArticleReadingProgress = function(container, proj, article, options =
                             }
                             panel = panel.parentElement?.closest('.tab-panel') || null;
                         }
-                        // 以即時幾何位置將直書區塊頂部對齊至視窗可視區，不受字級或螢幕旋轉影響
+                        // 直書還原以區塊內水平進度為主；僅在直書區塊超出可視區時才捲動外層頁面，並依頂部列實測高度預留間距
                         const curPageMax = Math.max(0, container.scrollHeight - container.clientHeight);
                         if (curPageMax > 0) {
-                            const relTop = container.scrollTop + (targetWrapper.getBoundingClientRect().top - container.getBoundingClientRect().top) - 72;
-                            const outerTop = Math.max(0, Math.min(curPageMax, Math.round(relTop)));
-                            container.scrollTo({ top: outerTop, behavior: reduced ? 'auto' : 'smooth' });
+                            const topBar = container.querySelector('.modal-top-bar');
+                            const topInset = Math.ceil((topBar ? topBar.getBoundingClientRect().height : 72) + 16);
+                            const cRect = container.getBoundingClientRect();
+                            const wRect = targetWrapper.getBoundingClientRect();
+                            const isFullyVisible = wRect.top >= (cRect.top + topInset - 2) && wRect.bottom <= (cRect.bottom + 2);
+                            if (!isFullyVisible) {
+                                const relTop = container.scrollTop + (wRect.top - cRect.top) - topInset;
+                                const outerTop = Math.max(0, Math.min(curPageMax, Math.round(relTop)));
+                                if (Math.abs(outerTop - container.scrollTop) > 4) {
+                                    container.scrollTo({ top: outerTop, behavior: reduced ? 'auto' : 'smooth' });
+                                }
+                            }
                         }
                         const curVm = getVerticalMetrics(targetWrapper);
                         if (curVm.max < curVm.min) {
