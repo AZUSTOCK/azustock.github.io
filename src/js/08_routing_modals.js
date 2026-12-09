@@ -1441,6 +1441,19 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                         statsSpan.title = readingInfo.label;
                         statsSpan.setAttribute('aria-label', readingInfo.label);
                         statsSpan.innerHTML = readingSvg;
+                        const meterSvg = statsSpan.querySelector('svg');
+                        if (meterSvg && readingInfo.strokes > 0) {
+                            const tiers = [0, 1, 3, 5, 6];
+                            const prevStrokes = tiers[Math.max(0, tiers.indexOf(readingInfo.strokes) - 1)] || 0;
+                            const segs = Array.from(meterSvg.querySelectorAll('.rs-seg'));
+                            segs.map((el, i) => ({
+                                el,
+                                i,
+                                r: (i + 1) > readingInfo.strokes ? 0 : ((i + 1) > prevStrokes ? 2 : 1),
+                            }))
+                                .sort((a, b) => (a.r - b.r) || (a.i - b.i))
+                                .forEach(({ el }) => meterSvg.appendChild(el));
+                        }
                         metaRow.appendChild(statsSpan);
                     }
                     leftGroup.appendChild(metaRow);

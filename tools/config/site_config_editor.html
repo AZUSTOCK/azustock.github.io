@@ -78,7 +78,11 @@ h2,h3,p{margin:0}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .status{font-size:12px;color:var(--muted)}
 .status.dirty{color:var(--warn);font-weight:600}
-.banner{margin:10px 20px 0;padding:10px 14px;border-radius:9px;font-size:12px;white-space:pre-wrap;flex-shrink:0}
+.banner{margin:10px 20px 0;padding:10px 14px;border-radius:9px;font-size:12px;white-space:pre-wrap;flex-shrink:0;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.banner[hidden]{display:none}
+.banner-msg{flex:1;min-width:0}
+.banner-action-btn{flex-shrink:0;padding:4px 10px;font-size:12px;font-weight:600;border-color:currentColor;background:transparent;color:inherit}
+.banner-action-btn:hover:enabled{background:color-mix(in srgb,currentColor 16%,transparent);border-color:currentColor}
 .banner.warn{border:1px solid var(--alert-border);background:var(--alert-bg);color:var(--alert-ink)}
 .banner.ok{border:1px solid var(--ok-border);background:var(--ok-bg);color:var(--ok-ink)}
 .banner.err{border:1px solid var(--danger-border);background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
@@ -105,6 +109,36 @@ h2,h3,p{margin:0}
 .row-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
 .row-head strong{font-size:13px}
 .mini-btn{padding:4px 8px;font-size:12px}
+.preset-btn{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;font-size:12px}
+.preset-btn.is-active{background:var(--soft);border-color:var(--accent);color:var(--accent);font-weight:700}
+.preset-btn.is-active::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--accent);flex-shrink:0}
+.dbg-notice{margin-top:10px;padding:8px 11px;border-radius:8px;font-size:12px;border:1px solid var(--alert-border);background:var(--alert-bg);color:var(--alert-ink)}
+.dbg-label-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:space-between}
+.dbg-pills{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.dbg-pill{display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:11px;font-weight:700;line-height:1.45}
+.dbg-pill.is-on{background:var(--soft);border:1px solid var(--soft-border);color:var(--accent)}
+.dbg-pill.is-dirty{background:var(--alert-bg);border:1px solid var(--alert-border);color:var(--alert-ink)}
+.dbg-pill.is-mutex{background:transparent;border:1px dashed var(--line);color:var(--muted);font-weight:500}
+.dbg-field.is-active input,.dbg-field.is-active select{border-color:var(--accent);background:var(--soft)}
+.dbg-field.is-dirty input,.dbg-field.is-dirty select{box-shadow:inset 3px 0 0 var(--warn)}
+.row-card.is-active{border-color:var(--accent);background:var(--soft)}
+.row-card.is-dirty{box-shadow:inset 3px 0 0 var(--warn)}
+.primary.has-unsaved{box-shadow:0 0 0 2px var(--warn)}
+.dbg-status-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;border:1px solid var(--line);background:var(--surface-alt);color:var(--muted);white-space:nowrap}
+.dbg-status-chip[hidden]{display:none}
+.dbg-status-chip.is-on{border-color:var(--soft-border);background:var(--soft);color:var(--accent)}
+.dbg-status-chip.is-dirty{border-color:var(--alert-border);background:var(--alert-bg);color:var(--alert-ink)}
+.dbg-collapse-head{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;user-select:none;list-style:none}
+.dbg-collapse-head h3{margin:0;display:inline-flex;align-items:center;gap:7px}
+.dbg-collapse-caret{display:inline-block;font-size:11px;transition:transform .18s ease;color:var(--muted)}
+.dbg-collapse-head[aria-expanded="false"] .dbg-collapse-caret{transform:rotate(-90deg)}
+.dbg-collapse-body{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.dbg-collapse-body[hidden]{display:none}
+.dbg-preset-group{border:1px solid var(--line);background:var(--surface-alt);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+.dbg-preset-group.has-active{border-color:var(--soft-border)}
+.dbg-preset-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.dbg-preset-group-title{font-size:12px;font-weight:700;color:var(--ink)}
+.dbg-preset-group-hint{font-size:11px;color:var(--muted)}
 .theme-table{width:100%;border-collapse:collapse;font-size:12px}
 .theme-table th,.theme-table td{border-bottom:1px solid var(--line);padding:8px 6px;vertical-align:middle;text-align:left}
 .theme-table th{color:var(--muted);font-size:11px;position:sticky;top:0;background:var(--paper);z-index:2}
@@ -222,12 +256,19 @@ const state = {
 
 const KNOWN_SOCIAL_ICONS = ['socialGithub','socialYoutube','socialPiapro','socialPixiv','socialX','socialDiscord','socialNiconico','socialShare','linkLg'];
 
-function showBanner(msg, type = 'ok') {
+function showBanner(msg, type = 'ok', action = null) {
   if (msg && window.azuToast) window.azuToast(msg, type === 'err' || type === 'error');
   const b = $('banner');
-  if (!msg) { b.hidden = true; return; }
+  if (!msg) { b.hidden = true; b.replaceChildren(); return; }
   b.className = 'banner ' + type;
-  b.textContent = msg;
+  b.replaceChildren(h('span', { class: 'banner-msg' }, msg));
+  if (action && action.label && typeof action.onClick === 'function') {
+    b.append(h('button', {
+      class: 'banner-action-btn',
+      type: 'button',
+      onClick: action.onClick
+    }, action.label));
+  }
   b.hidden = false;
 }
 
@@ -264,7 +305,7 @@ async function loadConfig() {
   state.backups = data.backups || [];
     $('side-meta').textContent = data.config_path;
     if (!data.valid) showBanner('目前設定檔驗證警告：' + data.validation_error, 'warn');
-    try { state.debug = await api('/api/debug'); } catch {}
+    try { state.debug = await api('/api/debug'); state.debugApplied = state.debug ? { ...state.debug } : null; state.debugNotice = ''; } catch {}
     updateDebugBadge();
     updateDirty();
     renderTab();
@@ -804,23 +845,74 @@ function renderTab() {
   else if (state.tab === 'debug') renderDebug(main);
 }
 
-function updateDebugBadge() {
-  const el = $('cnt-debug');
-  if (!el || !state.debug) return;
+const DEBUG_STATE_KEYS = [
+  'delay_ms', 'fetch_timeout_ms', 'bg_cooldown_ms', 'current_version', 'expire_days',
+  'force_fail', 'force_pwa', 'force_pwa_prompt', 'force_override', 'force_touch', 'force_revert'
+];
+
+function _normDebugVal(key, val) {
+  if (key === 'bg_cooldown_ms') return (val === null || val === '' || val === undefined) ? null : Number(val);
+  if (key === 'delay_ms' || key === 'fetch_timeout_ms' || key === 'expire_days') return Number(val || 0);
+  if (key === 'force_pwa_prompt' || key === 'current_version') return String(val || '');
+  return Boolean(val);
+}
+
+function isDebugKeyDirty(key) {
+  if (!state.debug || !state.debugApplied) return false;
+  return _normDebugVal(key, state.debug[key]) !== _normDebugVal(key, state.debugApplied[key]);
+}
+
+function hasUnsavedDebugChanges() {
+  return Boolean(state.debug && state.debugApplied && DEBUG_STATE_KEYS.some(isDebugKeyDirty));
+}
+
+function getDebugActiveCount() {
+  if (!state.debug) return 0;
   const d = state.debug;
-  const activeCount = [
+  return [
     d.delay_ms > 0,
     d.fetch_timeout_ms > 0,
     d.bg_cooldown_ms !== null && d.bg_cooldown_ms !== '',
     d.force_fail,
     d.force_pwa,
+    Boolean(d.force_pwa_prompt),
     d.force_override,
     d.force_touch,
     d.force_revert,
     d.current_version && d.real_version && d.current_version !== d.real_version,
     Number(d.expire_days) !== Number(d.default_expire_days)
   ].filter(Boolean).length;
-  el.textContent = activeCount > 0 ? `${activeCount} 項啟用` : 'OFF';
+}
+
+function updateDebugBadge() {
+  const el = $('cnt-debug');
+  if (!el || !state.debug) return;
+  el.textContent = getDebugActiveCount() > 0 ? 'ON' : 'OFF';
+}
+
+function resolveDebugConflicts(d, changedKey) {
+  const notes = [];
+  if (changedKey === 'force_pwa' && d.force_pwa && d.force_pwa_prompt) {
+    d.force_pwa_prompt = '';
+    notes.push('已自動關閉互斥項「強制顯示 PWA 安裝提示」');
+  } else if (changedKey === 'force_pwa_prompt' && d.force_pwa_prompt && d.force_pwa) {
+    d.force_pwa = false;
+    notes.push('已自動關閉互斥項「模擬 PWA 模式」');
+  } else if (changedKey === 'force_fail' && d.force_fail && (d.delay_ms > 0 || d.fetch_timeout_ms > 0)) {
+    d.delay_ms = 0;
+    d.fetch_timeout_ms = 0;
+    notes.push('已自動關閉互斥項「延時／逾時設定」');
+  } else if ((changedKey === 'delay_ms' || changedKey === 'fetch_timeout_ms') && (d.delay_ms > 0 || d.fetch_timeout_ms > 0) && d.force_fail) {
+    d.force_fail = false;
+    notes.push('已自動關閉互斥項「模擬載入失敗」');
+  } else if (changedKey === 'force_revert' && d.force_revert && d.bg_cooldown_ms !== null && d.bg_cooldown_ms !== '') {
+    d.bg_cooldown_ms = null;
+    notes.push('已自動關閉互斥項「背景更新冷卻覆寫」');
+  } else if (changedKey === 'bg_cooldown_ms' && d.bg_cooldown_ms !== null && d.bg_cooldown_ms !== '' && d.force_revert) {
+    d.force_revert = false;
+    notes.push('已自動關閉互斥項「模擬重啟回退上限」');
+  }
+  return notes;
 }
 
 function renderDebug(root) {
@@ -829,17 +921,18 @@ function renderDebug(root) {
     return;
   }
   const d = state.debug;
+  if (!state.debugApplied) state.debugApplied = { ...d };
+  if (typeof state.debugPresetsOpen !== 'boolean') state.debugPresetsOpen = true;
 
-  const makeCheck = (key, title, desc) => {
-    const cb = h('input', { type: 'checkbox', checked: Boolean(d[key]), style: 'width:auto;margin-top:3px' });
-    cb.addEventListener('change', () => { d[key] = cb.checked; updateDebugBadge(); });
-    return h('label', { class: 'row-card', style: 'display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin-bottom:8px' },
-      cb,
-      h('div', {}, h('strong', {}, title), h('div', { class: 'hint' }, desc))
-    );
+  const commitDebugResponse = (res) => {
+    state.debug = res.debug;
+    state.debugApplied = { ...res.debug };
+    state.debugNotice = '';
+    updateDebugBadge();
+    renderTab();
   };
 
-  const applyDebug = async () => {
+  const applyDebug = async (forceMinify = false) => {
     try {
       const payload = {
         delay_ms: Number(d.delay_ms || 0),
@@ -847,19 +940,21 @@ function renderDebug(root) {
         bg_cooldown_ms: (d.bg_cooldown_ms === null || d.bg_cooldown_ms === '') ? null : Number(d.bg_cooldown_ms),
         force_fail: Boolean(d.force_fail),
         force_pwa: Boolean(d.force_pwa),
+        force_pwa_prompt: d.force_pwa_prompt || '',
         force_override: Boolean(d.force_override),
         force_touch: Boolean(d.force_touch),
         force_revert: Boolean(d.force_revert),
         debug_version: d.current_version || d.real_version,
         expire_days: Number(d.expire_days ?? d.default_expire_days),
-        minify: Boolean(state.debugMinify)
+        minify: Boolean(forceMinify === true || state.debugMinify)
       };
       const res = await post('/api/debug/apply', payload);
-      state.debug = res.debug;
-      updateDebugBadge();
-      renderTab();
-      const extra = res.minified ? '（已同步更新 main.min.js）' : (res.minify_note ? `（${res.minify_note}）` : '（請以 index_local.html 測試，或勾選同步壓縮）');
-      showBanner('已將本地測試開關套用至 main.js' + extra, 'ok');
+      commitDebugResponse(res);
+      const extra = res.minified ? '（已同步更新 main.min.js）' : (res.minify_note ? `（${res.minify_note}）` : '（請以 index_local.html 測試，或點右側同步壓縮）');
+      const action = (!res.minified && !res.minify_note)
+        ? { label: '同步壓縮', onClick: () => applyDebug(true) }
+        : null;
+      showBanner('已將本地測試開關套用至 main.js' + extra, 'ok', action);
     } catch (e) {
       showBanner('套用測試設定失敗：' + e.message, 'err');
     }
@@ -868,72 +963,375 @@ function renderDebug(root) {
   const resetDebug = async () => {
     try {
       const res = await post('/api/debug/reset', { minify: Boolean(state.debugMinify) });
-      state.debug = res.debug;
-      updateDebugBadge();
-      renderTab();
+      commitDebugResponse(res);
       showBanner('已將 main.js 的所有本地測試開關歸零還原！', 'ok');
     } catch (e) {
       showBanner('重設失敗：' + e.message, 'err');
     }
   };
 
-  const preset = (label, patch) => h('button', { class: 'mini-btn', type: 'button', onClick: () => {
-    Object.assign(d, {
-      delay_ms: 0, fetch_timeout_ms: 0, bg_cooldown_ms: null,
-      force_fail: false, force_pwa: false, force_override: false, force_touch: false, force_revert: false,
-      current_version: d.real_version, expire_days: d.default_expire_days
-    }, patch);
-    updateDebugBadge();
-    renderTab();
-  }}, label);
+  const statusChip = h('span', { class: 'dbg-status-chip', hidden: true });
+  const applyBtn = h('button', {
+    class: 'primary',
+    type: 'button',
+    onClick: () => applyDebug(false)
+  }, '套用至 main.js');
 
-  const minCb = h('input', { type: 'checkbox', checked: Boolean(state.debugMinify), style: 'width:auto' });
+  const syncHeaderStatus = () => {
+    const activeCount = getDebugActiveCount();
+    const dirty = hasUnsavedDebugChanges();
+    applyBtn.classList.toggle('has-unsaved', dirty);
+    if (activeCount === 0 && !dirty) {
+      statusChip.hidden = true;
+      statusChip.textContent = '';
+      return;
+    }
+    statusChip.hidden = false;
+    statusChip.className = 'dbg-status-chip' + (dirty ? ' is-dirty' : ' is-on');
+    if (activeCount > 0 && dirty) statusChip.textContent = `${activeCount} 項啟用 · 未套用`;
+    else if (activeCount > 0) statusChip.textContent = `${activeCount} 項啟用`;
+    else statusChip.textContent = '未套用';
+  };
+  syncHeaderStatus();
+
+  const makePwaPromptPreset = (mode, label) => ({
+    label,
+    isActive: () => d.force_pwa_prompt === mode,
+    apply: () => {
+      const hadConflict = Boolean(d.force_pwa || (d.force_pwa_prompt && d.force_pwa_prompt !== mode));
+      d.force_pwa_prompt = mode;
+      d.force_pwa = false;
+      return hadConflict ? `已切換為「${label}」，並自動關閉互斥的 PWA 模式設定。` : '';
+    },
+    clear: () => { d.force_pwa_prompt = ''; }
+  });
+
+  const PRESET_GROUPS = [
+    {
+      title: '載入行為',
+      hint: '同組互斥（單選）',
+      items: [
+        {
+          label: '測載入膠囊取消（延時）',
+          isActive: () => !d.force_fail && d.delay_ms > 0 && d.fetch_timeout_ms === 0,
+          apply: () => {
+            const hadConflict = Boolean(d.force_fail || d.fetch_timeout_ms > 0);
+            d.delay_ms = 3000; d.fetch_timeout_ms = 0; d.force_fail = false;
+            return hadConflict ? '已切換為「測載入膠囊取消（延時）」，並自動關閉互斥的載入設定。' : '';
+          },
+          clear: () => { d.delay_ms = 0; }
+        },
+        {
+          label: '測逾時重試（延時）',
+          isActive: () => !d.force_fail && d.delay_ms > 0 && d.fetch_timeout_ms > 0,
+          apply: () => {
+            const hadConflict = Boolean(d.force_fail);
+            d.delay_ms = 1500; d.fetch_timeout_ms = 500; d.force_fail = false;
+            return hadConflict ? '已切換為「測逾時重試（延時）」，並自動關閉互斥項「模擬載入失敗」。' : '';
+          },
+          clear: () => { d.delay_ms = 0; d.fetch_timeout_ms = 0; }
+        },
+        {
+          label: '測強制載入失敗',
+          isActive: () => Boolean(d.force_fail),
+          apply: () => {
+            const hadConflict = Boolean(d.delay_ms > 0 || d.fetch_timeout_ms > 0);
+            d.force_fail = true; d.delay_ms = 0; d.fetch_timeout_ms = 0;
+            return hadConflict ? '已切換為「測強制載入失敗」，並自動關閉互斥的延時／逾時設定。' : '';
+          },
+          clear: () => { d.force_fail = false; }
+        }
+      ]
+    },
+    {
+      title: '版本更新',
+      hint: '同組互斥（單選）',
+      items: [
+        {
+          label: '測更新回退落後版本',
+          isActive: () => Boolean(d.force_revert) && d.current_version !== d.real_version,
+          apply: () => {
+            const hadConflict = (d.bg_cooldown_ms !== null && d.bg_cooldown_ms !== '');
+            d.current_version = 'U1.0.0'; d.force_revert = true; d.bg_cooldown_ms = null;
+            return hadConflict ? '已切換為「測更新回退落後版本」，並自動關閉互斥的「無冷卻」設定。' : '';
+          },
+          clear: () => { d.force_revert = false; d.current_version = d.real_version; }
+        },
+        {
+          label: '測背景更新 Toast（無冷卻）',
+          isActive: () => !d.force_revert && d.bg_cooldown_ms === 0 && d.current_version !== d.real_version,
+          apply: () => {
+            const hadConflict = Boolean(d.force_revert);
+            d.current_version = 'U1.0.0'; d.bg_cooldown_ms = 0; d.force_revert = false;
+            return hadConflict ? '已切換為「測背景更新 Toast（無冷卻）」，並自動關閉互斥項「模擬重啟回退上限」。' : '';
+          },
+          clear: () => { d.bg_cooldown_ms = null; d.current_version = d.real_version; }
+        }
+      ]
+    },
+    {
+      title: 'PWA 狀態',
+      hint: '同組互斥（單選）',
+      items: [
+        {
+          label: '測 PWA + 觸控模式',
+          isActive: () => Boolean(d.force_pwa) && Boolean(d.force_touch),
+          apply: () => {
+            const hadConflict = Boolean(d.force_pwa_prompt);
+            d.force_pwa = true; d.force_touch = true; d.force_pwa_prompt = '';
+            return hadConflict ? '已切換為「測 PWA + 觸控模式」，並自動關閉互斥項「強制顯示 PWA 安裝提示」。' : '';
+          },
+          clear: () => { d.force_pwa = false; d.force_touch = false; }
+        },
+        makePwaPromptPreset('native', '測 PWA 安裝橫幅 (Android/PC)'),
+        makePwaPromptPreset('ios', '測 PWA 安裝橫幅 (iOS)')
+      ]
+    }
+  ];
+
+  let activePresetCount = 0;
+  const groupEls = PRESET_GROUPS.map(g => {
+    let groupHasActive = false;
+    const btns = g.items.map(p => {
+      const active = p.isActive();
+      if (active) {
+        groupHasActive = true;
+        activePresetCount += 1;
+      }
+      return h('button', {
+        class: 'preset-btn' + (active ? ' is-active' : ''),
+        type: 'button',
+        'aria-pressed': active ? 'true' : 'false',
+        onClick: () => {
+          if (p.isActive()) {
+            p.clear();
+            state.debugNotice = `已取消「${p.label}」。`;
+          } else {
+            state.debugNotice = p.apply() || '';
+          }
+          updateDebugBadge();
+          renderTab();
+        }
+      }, p.label);
+    });
+    return h('div', { class: 'dbg-preset-group' + (groupHasActive ? ' has-active' : '') },
+      h('div', { class: 'dbg-preset-group-head' },
+        h('span', { class: 'dbg-preset-group-title' }, g.title),
+        h('span', { class: 'dbg-preset-group-hint' }, g.hint)
+      ),
+      h('div', { class: 'actions' }, ...btns)
+    );
+  });
+
+  const collapseBody = h('div', { class: 'dbg-collapse-body', hidden: !state.debugPresetsOpen }, ...groupEls);
+  const summaryPills = h('span', { class: 'dbg-pills' });
+  if (activePresetCount > 0) {
+    summaryPills.append(h('span', { class: 'dbg-pill is-on' }, `${activePresetCount} 組啟用`));
+  }
+  summaryPills.append(h('span', { class: 'hint' }, state.debugPresetsOpen ? '點擊收合' : '點擊展開'));
+
+  const collapseHead = h('div', {
+    class: 'dbg-collapse-head',
+    role: 'button',
+    tabindex: '0',
+    'aria-expanded': state.debugPresetsOpen ? 'true' : 'false'
+  },
+    h('h3', {}, h('span', { class: 'dbg-collapse-caret', 'aria-hidden': 'true' }, '▼'), '一鍵測試情境預設（跨組可疊加，再點一次可取消）'),
+    summaryPills
+  );
+  const togglePresets = () => {
+    state.debugPresetsOpen = !state.debugPresetsOpen;
+    collapseBody.hidden = !state.debugPresetsOpen;
+    collapseHead.setAttribute('aria-expanded', state.debugPresetsOpen ? 'true' : 'false');
+    const hintNode = summaryPills.lastElementChild;
+    if (hintNode) hintNode.textContent = state.debugPresetsOpen ? '點擊收合' : '點擊展開';
+  };
+  collapseHead.addEventListener('click', togglePresets);
+  collapseHead.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); togglePresets(); }
+  });
+
+  const presetCardNodes = [collapseHead, collapseBody];
+  if (state.debugNotice) {
+    presetCardNodes.push(h('div', { class: 'dbg-notice' }, state.debugNotice));
+  }
+
+  const makeDebugNumberField = ({ key, label, value, getActiveLabel, onValue, inputOpts = {} }) => {
+    const wrap = h('div', { class: 'field dbg-field' });
+    const pillsEl = h('span', { class: 'dbg-pills' });
+    const inp = h('input', {
+      type: inputOpts.type || 'text',
+      value: value ?? '',
+      class: inputOpts.mono ? 'mono' : '',
+      min: inputOpts.min,
+      placeholder: inputOpts.placeholder || ''
+    });
+
+    const refresh = () => {
+      const activeTag = getActiveLabel();
+      const dirty = isDebugKeyDirty(key);
+      wrap.classList.toggle('is-active', Boolean(activeTag));
+      wrap.classList.toggle('is-dirty', dirty);
+      pillsEl.replaceChildren();
+      if (activeTag) pillsEl.append(h('span', { class: 'dbg-pill is-on' }, activeTag));
+      if (dirty) pillsEl.append(h('span', { class: 'dbg-pill is-dirty' }, '未套用'));
+    };
+
+    inp.addEventListener('input', () => {
+      onValue(inp.value);
+      const notes = resolveDebugConflicts(d, key);
+      updateDebugBadge();
+      if (notes.length) {
+        state.debugNotice = notes.join('；');
+        renderTab();
+      } else {
+        refresh();
+        syncHeaderStatus();
+      }
+    });
+
+    refresh();
+    wrap.append(h('div', { class: 'dbg-label-row' }, h('label', {}, label), pillsEl), inp);
+    return wrap;
+  };
+
+  const makeCheck = (key, title, desc, mutexHint = '') => {
+    const active = Boolean(d[key]);
+    const dirty = isDebugKeyDirty(key);
+    const cb = h('input', { type: 'checkbox', checked: active, style: 'width:auto;margin-top:3px' });
+    cb.addEventListener('change', () => {
+      d[key] = cb.checked;
+      const notes = resolveDebugConflicts(d, key);
+      state.debugNotice = notes.join('；');
+      updateDebugBadge();
+      renderTab();
+    });
+    const pills = h('span', { class: 'dbg-pills' });
+    if (active) pills.append(h('span', { class: 'dbg-pill is-on' }, '已啟用'));
+    if (dirty) pills.append(h('span', { class: 'dbg-pill is-dirty' }, '未套用'));
+    if (mutexHint) pills.append(h('span', { class: 'dbg-pill is-mutex' }, mutexHint));
+
+    return h('label', {
+      class: 'row-card' + (active ? ' is-active' : '') + (dirty ? ' is-dirty' : ''),
+      style: 'display:flex;gap:10px;align-items:flex-start;cursor:pointer;margin-bottom:8px'
+    },
+      cb,
+      h('div', { style: 'flex:1;min-width:0' },
+        h('div', { class: 'dbg-label-row' }, h('strong', {}, title), pills),
+        h('div', { class: 'hint' }, desc)
+      )
+    );
+  };
+
+  const pwaPromptCard = (() => {
+    const active = Boolean(d.force_pwa_prompt);
+    const dirty = isDebugKeyDirty('force_pwa_prompt');
+    const sel = h('select', { style: 'width:auto;min-width:210px' },
+      h('option', { value: '' }, '關閉（依瀏覽器真實條件）'),
+      h('option', { value: 'native' }, 'native（Android / 電腦安裝橫幅）'),
+      h('option', { value: 'ios' }, 'ios（iOS 兩步驟展開指引）')
+    );
+    sel.value = d.force_pwa_prompt || '';
+    sel.addEventListener('change', () => {
+      d.force_pwa_prompt = sel.value;
+      const notes = resolveDebugConflicts(d, 'force_pwa_prompt');
+      state.debugNotice = notes.join('；');
+      updateDebugBadge();
+      renderTab();
+    });
+    const pills = h('span', { class: 'dbg-pills' });
+    if (active) pills.append(h('span', { class: 'dbg-pill is-on' }, d.force_pwa_prompt === 'ios' ? 'iOS 引導' : 'Android/PC'));
+    if (dirty) pills.append(h('span', { class: 'dbg-pill is-dirty' }, '未套用'));
+    pills.append(h('span', { class: 'dbg-pill is-mutex' }, '與「模擬 PWA 模式」互斥'));
+
+    return h('div', {
+      class: 'row-card' + (active ? ' is-active' : '') + (dirty ? ' is-dirty' : ''),
+      style: 'display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:8px'
+    },
+      h('div', { style: 'flex:1;min-width:240px' },
+        h('div', { class: 'dbg-label-row' }, h('strong', {}, 'DEBUG_FORCE_PWA_PROMPT · 強制顯示 PWA 安裝提示'), pills),
+        h('div', { class: 'hint' }, '直接於頁面顯示頂部安裝橫幅與選單三按鈕，略過瀏覽器冷卻與已關閉記錄（CI 與一般建置會自動歸零）。')
+      ),
+      sel
+    );
+  })();
+
+  const minCb = h('input', { type: 'checkbox', checked: Boolean(state.debugMinify), style: 'width:auto;margin:0' });
   minCb.addEventListener('change', () => { state.debugMinify = minCb.checked; });
+  const minLabel = h('label', {
+    class: 'check-pill',
+    title: '套用／還原時同步更新 main.min.js（給正式 index.html 測試用，需已安裝 rjsmin）',
+    style: 'padding:5px 10px'
+  }, minCb, '同步壓縮');
 
   root.append(
     h('div', { class: 'sec-head' },
       h('h2', {}, '本地測試控制台 (直接控制 main.js)'),
       h('div', { class: 'actions' },
+        statusChip,
+        minLabel,
         h('button', { class: 'danger', type: 'button', onClick: resetDebug }, '↺ 全部歸零還原'),
-        h('button', { class: 'primary', type: 'button', onClick: applyDebug }, '套用至 main.js')
+        applyBtn
       )
     ),
     h('p', { class: 'hint', style: 'margin-bottom:14px' }, '只修改本地 main.js 的測試開關，不動 site_config.json 與 version.json；下次一般建置或上 GitHub Actions 會自動歸零。'),
-    h('div', { class: 'card' },
-      h('h3', {}, '一鍵測試情境預設（點選後再按右上角「套用至 main.js」）'),
-      h('div', { class: 'actions' },
-        preset('測載入膠囊取消 (3秒)', { delay_ms: 3000 }),
-        preset('測逾時重試 (500ms 逾時)', { delay_ms: 1500, fetch_timeout_ms: 500 }),
-        preset('測強制載入失敗', { force_fail: true }),
-        preset('測更新回退落後版本', { current_version: 'U1.0.0', force_revert: true }),
-        preset('測背景更新 Toast (無冷卻)', { current_version: 'U1.0.0', bg_cooldown_ms: 0 }),
-        preset('測 PWA + 觸控模式', { force_pwa: true, force_touch: true })
-      )
-    ),
+    h('div', { class: 'card' }, ...presetCardNodes),
     h('div', { class: 'card' },
       h('h3', {}, '數值覆寫'),
       h('div', { class: 'grid-2' },
-        fieldInput('載入延遲毫秒 (DEBUG_FETCH_DELAY，0=關閉)', d.delay_ms, v => { d.delay_ms = Math.max(0, Math.trunc(v || 0)); updateDebugBadge(); }, { type: 'number', min: 0 }),
-        fieldInput('Fetch 逾時毫秒 (DEBUG_FETCH_TIMEOUT，0=預設8000)', d.fetch_timeout_ms, v => { d.fetch_timeout_ms = Math.max(0, Math.trunc(v || 0)); updateDebugBadge(); }, { type: 'number', min: 0 }),
-        fieldInput('背景檢查冷卻毫秒 (留空=預設300000，0=無冷卻)', d.bg_cooldown_ms ?? '', v => { d.bg_cooldown_ms = v === '' ? null : Math.max(0, Math.trunc(Number(v))); updateDebugBadge(); }, { placeholder: '留空使用預設 5 分鐘' }),
-        fieldInput(`模擬前端版號 CONFIG.VERSION (目前正式版: ${d.real_version})`, d.current_version, v => { d.current_version = v; updateDebugBadge(); }, { mono: true }),
-        fieldInput(`標籤／高光過期天數 TAG_EXPIRE_DAYS (預設 ${d.default_expire_days})`, d.expire_days, v => { d.expire_days = Math.max(0, Math.trunc(v || 0)); updateDebugBadge(); }, { type: 'number', min: 0 })
+        makeDebugNumberField({
+          key: 'delay_ms',
+          label: '載入延遲 (DEBUG_FETCH_DELAY，0=關閉)',
+          value: d.delay_ms,
+          getActiveLabel: () => d.delay_ms > 0 ? '延時' : '',
+          onValue: v => { d.delay_ms = Math.max(0, Math.trunc(Number(v) || 0)); },
+          inputOpts: { type: 'number', min: 0 }
+        }),
+        makeDebugNumberField({
+          key: 'fetch_timeout_ms',
+          label: 'Fetch 逾時 (DEBUG_FETCH_TIMEOUT，0=預設)',
+          value: d.fetch_timeout_ms,
+          getActiveLabel: () => d.fetch_timeout_ms > 0 ? '延時' : '',
+          onValue: v => { d.fetch_timeout_ms = Math.max(0, Math.trunc(Number(v) || 0)); },
+          inputOpts: { type: 'number', min: 0 }
+        }),
+        makeDebugNumberField({
+          key: 'bg_cooldown_ms',
+          label: '背景檢查冷卻 (留空=預設，0=無冷卻)',
+          value: d.bg_cooldown_ms ?? '',
+          getActiveLabel: () => (d.bg_cooldown_ms === null || d.bg_cooldown_ms === '') ? '' : (Number(d.bg_cooldown_ms) === 0 ? '無冷卻' : '延時'),
+          onValue: v => { d.bg_cooldown_ms = v === '' ? null : Math.max(0, Math.trunc(Number(v))); },
+          inputOpts: { placeholder: '留空使用預設冷卻' }
+        }),
+        makeDebugNumberField({
+          key: 'current_version',
+          label: `模擬前端版號 CONFIG.VERSION (正式版: ${d.real_version})`,
+          value: d.current_version,
+          getActiveLabel: () => (d.current_version && d.real_version && d.current_version !== d.real_version) ? '已覆寫' : '',
+          onValue: v => { d.current_version = v; },
+          inputOpts: { mono: true }
+        }),
+        makeDebugNumberField({
+          key: 'expire_days',
+          label: `標籤／高光過期天數 TAG_EXPIRE_DAYS (預設 ${d.default_expire_days})`,
+          value: d.expire_days,
+          getActiveLabel: () => Number(d.expire_days) !== Number(d.default_expire_days) ? '已覆寫' : '',
+          onValue: v => { d.expire_days = Math.max(0, Math.trunc(Number(v) || 0)); },
+          inputOpts: { type: 'number', min: 0 }
+        })
       )
     ),
     h('div', { class: 'card' },
-      h('h3', {}, '布林開關'),
-      makeCheck('force_fail', 'DEBUG_FORCE_FETCH_FAIL · 模擬載入失敗', '讓文章、日誌與系統頁的 safeFetchWithGuard 強制失敗，直接驗收 Loading failed 與重試按鈕。'),
-      makeCheck('force_pwa', 'DEBUG_FORCE_PWA · 模擬 PWA 模式', '強制 isPWAEnvironment() 回傳 true 並套用 html.is-debug-pwa 樣式（下拉重整、PDF 選單、影片自製全螢幕）。'),
+      h('h3', {}, '布林開關與提示覆寫'),
+      makeCheck('force_fail', 'DEBUG_FORCE_FETCH_FAIL · 模擬載入失敗', '讓文章、日誌與系統頁的 safeFetchWithGuard 強制失敗，直接驗收 Loading failed 與重試按鈕。', '與延時／逾時互斥'),
+      makeCheck('force_pwa', 'DEBUG_FORCE_PWA · 模擬 PWA 模式', '強制 isPWAEnvironment() 回傳 true 並套用 html.is-debug-pwa 樣式（下拉重整、PDF 選單、影片自製全螢幕）。', '與「PWA 安裝提示」互斥'),
+      pwaPromptCard,
       makeCheck('force_touch', 'DEBUG_FORCE_TOUCH · 強制觸控裝置模式', '在桌面寬度下強制加上 body.is-touch-device（隱藏 .desktop-only、PDF 封面模式、Mermaid 簡化工具列）。'),
       makeCheck('force_override', 'DEBUG_FORCE_OVERRIDE · 啟動自動解封隱藏內容', '頁面載入時自動套用 system-override-active，不用連點 5 次首頁標題。'),
-      makeCheck('force_revert', 'DEBUG_FORCE_REVERT · 模擬重啟回退上限', '強制 sys_reboot_count >= 2；搭配將版號改為 U1.0.0 可立即驗收「已還原為落後版本」提示。')
-    ),
-    h('label', { class: 'hint', style: 'display:inline-flex;align-items:center;gap:6px;cursor:pointer' },
-      minCb, '套用／還原時同步更新 main.min.js（給正式 index.html 測試用，需已安裝 rjsmin）'
+      makeCheck('force_revert', 'DEBUG_FORCE_REVERT · 模擬重啟回退上限', '強制 sys_reboot_count >= 2；搭配將版號改為 U1.0.0 可立即驗收「已還原為落後版本」提示。', '與「背景檢查冷卻」互斥')
     )
   );
 }
-
 function renderDiff(container, diffText) {
   container.replaceChildren();
   if (!diffText) {

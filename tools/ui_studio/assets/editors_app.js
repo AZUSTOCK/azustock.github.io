@@ -857,17 +857,6 @@ if (window.azuBindSaveGuard) {
 (function initSidebarLayout() {
   const sidebar = document.getElementById('studio-sidebar');
   const toggleBtn = document.getElementById('toggle-sidebar-btn');
-  const resizer = document.getElementById('sidebar-resizer');
-  const W_KEY = 'azu_us_sidebar_w';
-  const applyWidth = (px) => {
-    const clamped = Math.max(300, Math.min(680, Math.round(px)));
-    document.documentElement.style.setProperty('--sidebar-w', clamped + 'px');
-    return clamped;
-  };
-  try {
-    const saved = Number(localStorage.getItem(W_KEY));
-    if (saved >= 300 && saved <= 680) applyWidth(saved);
-  } catch {}
   if (toggleBtn && sidebar) {
     toggleBtn.addEventListener('click', () => {
       const collapsed = sidebar.classList.toggle('collapsed');
@@ -875,29 +864,17 @@ if (window.azuBindSaveGuard) {
       toggleBtn.setAttribute('aria-expanded', String(!collapsed));
     });
   }
-  if (resizer && sidebar) {
-    let dragging = false;
-    resizer.addEventListener('mousedown', (e) => {
-      if (sidebar.classList.contains('collapsed')) return;
-      dragging = true;
-      resizer.classList.add('dragging');
-      document.body.classList.add('resizing-sidebar');
-      e.preventDefault();
-    });
-    window.addEventListener('mousemove', (e) => {
-      if (!dragging) return;
-      const w = applyWidth(e.clientX);
-      try { localStorage.setItem(W_KEY, String(w)); } catch {}
-    });
-    window.addEventListener('mouseup', () => {
-      if (!dragging) return;
-      dragging = false;
-      resizer.classList.remove('dragging');
-      document.body.classList.remove('resizing-sidebar');
-    });
-    resizer.addEventListener('dblclick', () => {
-      applyWidth(440);
-      try { localStorage.removeItem(W_KEY); } catch {}
+  if (typeof window.azuBindSplitResizer === 'function' && sidebar) {
+    window.azuBindSplitResizer({
+      resizer: '#sidebar-resizer',
+      cssVar: '--sidebar-w',
+      storageKey: 'azu_us_sidebar_w',
+      min: 300,
+      max: 680,
+      defaultWidth: 440,
+      direction: 'left',
+      bodyClass: 'resizing-sidebar',
+      canStart: () => !sidebar.classList.contains('collapsed'),
     });
   }
 })();

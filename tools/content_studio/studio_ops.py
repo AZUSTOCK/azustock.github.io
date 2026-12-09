@@ -425,6 +425,25 @@ def _snapshot_current_item(folder: Path, rel_norm: str) -> str:
     return write_item_backup(rel_norm, cur_detail, md_path.name if md_path else '', cur_md)
 
 
+def _media_file_url(file_path: Path, rel_str: str) -> str:
+    if not file_path.is_file():
+        return ''
+    base = f'/media/{quote(rel_str, safe="/")}'
+    try:
+        return f'{base}?v={file_path.stat().st_mtime_ns}'
+    except OSError:
+        return base
+
+
+def _is_detail_noindex(detail: dict) -> bool:
+    return bool(
+        detail.get('hidden')
+        or _extract_key(detail)
+        or str(detail.get('lock_mode') or '').strip().lower() == 'hidden'
+        or detail.get('sensitive')
+    )
+
+
 def load_item(rel_path: str) -> dict:
     folder = _safe_rel_path(rel_path)
     if not folder.is_dir():
@@ -437,15 +456,51 @@ def load_item(rel_path: str) -> dict:
 
     parts = Path(rel_norm).parts
     kind = 'category' if len(parts) == 2 else ('article' if 'articles' in parts else 'project')
+    root_dir = _ctx()[0]
+    api_dir = root_dir / 'api'
+
     available_groups = {}
     default_group = ''
-    if kind == 'article' and 'articles' in parts:
+    parent_project = None
+    proj_id = ''
+    art_id = ''
+    built_og_url = ''
+    if kind == 'project':
+        proj_id = parse_folder_meta(folder.name)[1]
+        built_og_url = _media_file_url(api_dir / proj_id / 'og.jpg', f'api/{proj_id}/og.jpg')
+    elif kind == 'article' and 'articles' in parts:
         art_idx = parts.index('articles')
-        proj_folder = _ctx()[0].joinpath(*parts[:art_idx])
+        proj_folder = root_dir.joinpath(*parts[:art_idx])
+        proj_id = parse_folder_meta(proj_folder.name)[1]
+        art_id = parse_folder_meta(folder.name)[1]
+        built_og_url = _media_file_url(api_dir / proj_id / art_id / 'og.jpg', f'api/{proj_id}/{art_id}/og.jpg')
         p_det = _read_detail(proj_folder / 'detail.json')
         if isinstance(p_det.get('groups'), dict):
             available_groups = p_det['groups']
             default_group = next((gid for gid, gi in available_groups.items() if isinstance(gi, dict) and gi.get('default')), '')
+        p_cov = _resolve_cover_media(proj_folder, str(p_det.get('cover') or ''), allow_auto=('cover' not in p_det))
+        parent_project = {
+            'id': proj_id,
+            'rel_path': _norm_rel(proj_folder),
+            'folder': proj_folder.name,
+            'title': str(p_det.get('title') or proj_folder.name),
+            'description': str(p_det.get('description') or '查看專案內容'),
+            'cover_url': p_cov.get('cover_url') or '',
+            'built_og_url': _media_file_url(api_dir / proj_id / 'og.jpg', f'api/{proj_id}/og.jpg'),
+            'noindex': _is_detail_noindex(p_det),
+        }
+    site_url, site_banner = site_cfg.SITE_URL.rstrip('/'), site_cfg.BANNER_PATH.lstrip('/')
+    sc_path = root_dir / 'tools' / 'config' / 'site_config.json'
+    if sc_path.is_file():
+        try:
+            sc_site = site_cfg.load_config(sc_path).get('site') or {}
+            site_url = str(sc_site.get('url') or site_url).rstrip('/')
+            site_banner = str(sc_site.get('banner') or site_banner).lstrip('/')
+        except Exception:
+            pass
+    cov_info = _resolve_cover_media(folder, str(detail.get('cover') or ''), allow_auto=('cover' not in detail and kind != 'category'))
+    saved_cover = str(detail.get('cover') if 'cover' in detail else (cov_info.get('auto_cover_name') or '')).strip()
+    og_base_url = _media_file_url(root_dir / 'assets' / 'og_base.png', 'assets/og_base.png')
     return {
         'available_groups': available_groups,
         'default_group': default_group,
@@ -458,7 +513,17 @@ def load_item(rel_path: str) -> dict:
         'md_text': md_text,
         'media': _list_folder_media(folder),
         'backups': list_item_backups(rel_norm),
-        **_resolve_cover_media(folder, str(detail.get('cover') or ''), allow_auto=('cover' not in detail and kind != 'category')),
+        'og_context': {
+            'site_url': site_url,
+            'site_banner': site_banner,
+            'og_base_url': og_base_url,
+            'proj_id': proj_id,
+            'art_id': art_id,
+            'built_og_url': built_og_url,
+            'saved_cover': saved_cover,
+            'parent_project': parent_project,
+        },
+        **cov_info,
     }
 
 

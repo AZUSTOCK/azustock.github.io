@@ -39,10 +39,32 @@ window.applyTextScale = function() {
 
 window.toggleTextScale = function(event) {
     if (event) event.stopPropagation();
+    const triggerBtn = event?.target?.closest?.('#fullscreen-menu .menu-sys-btn') || null;
+    const menu = triggerBtn?.closest?.('#fullscreen-menu') || null;
+    const beforeTop = triggerBtn ? triggerBtn.getBoundingClientRect().top : null;
+
     window.currentTextScale = (window.currentTextScale + 1) % 3;
     localStorage.setItem('sys_text_scale', window.currentTextScale);
     window.applyTextScale();
-    
+
+    // 在全螢幕選單內切換字體大小時，補償捲動位移讓按鈕留在原位／可視範圍內，方便連續點擊
+    if (menu && triggerBtn && beforeTop !== null) {
+        const keepButtonAnchored = () => {
+            const delta = triggerBtn.getBoundingClientRect().top - beforeTop;
+            if (Math.abs(delta) > 0.5) menu.scrollTop += delta;
+            const afterRect = triggerBtn.getBoundingClientRect();
+            const menuRect = menu.getBoundingClientRect();
+            const margin = 12;
+            if (afterRect.bottom > menuRect.bottom - margin) {
+                menu.scrollTop += afterRect.bottom - (menuRect.bottom - margin);
+            } else if (afterRect.top < menuRect.top + margin) {
+                menu.scrollTop -= (menuRect.top + margin) - afterRect.top;
+            }
+        };
+        keepButtonAnchored();
+        requestAnimationFrame(keepButtonAnchored);
+    }
+
     const scaleNames = ['標準字體 100%', '全站放大 110%', '全站特大 125%'];
     if (window.showSystemToast) {
          window.showSystemToast('>_ SYS_PREFERENCE', '排版尺寸已更新', scaleNames[window.currentTextScale], 2500, 'success');
@@ -79,8 +101,23 @@ window.syncMarqueePlayback = function() {
     });
 };
 
+let _marqueeLockPausedAt = 0;
+
 function syncMarqueePauseForLock(paused) {
-    document.body.classList.toggle('has-scroll-lock', paused);
+    if (paused) {
+        if (!document.body.classList.contains('has-scroll-lock')) {
+            _marqueeLockPausedAt = performance.now();
+        }
+        document.body.classList.add('has-scroll-lock');
+        window.syncMarqueePlayback();
+        return;
+    }
+    const elapsedMs = _marqueeLockPausedAt ? Math.max(0, performance.now() - _marqueeLockPausedAt) : 0;
+    _marqueeLockPausedAt = 0;
+    document.body.classList.remove('has-scroll-lock');
+    if (elapsedMs >= 150 && typeof window.advanceMarqueeByElapsed === 'function') {
+        window.advanceMarqueeByElapsed(elapsedMs);
+    }
     window.syncMarqueePlayback();
 }
 
@@ -91,7 +128,9 @@ document.addEventListener('visibilitychange', () => {
 _reducedMotionQuery?.addEventListener?.('change', () => window.syncMarqueePlayback());
 
 window.lockScroll = function() {
+    document.documentElement.style.overflow = 'hidden';
     document.body.style.overflow = 'hidden';
+    document.documentElement.classList.add('is-scroll-locked');
     syncMarqueePauseForLock(true);
 };
 
@@ -124,10 +163,40 @@ function hasActiveScrollLock() {
 
 window.unlockScroll = function(overflow = '') {
     if (!hasActiveScrollLock()) {
+        document.documentElement.style.overflow = '';
         document.body.style.overflow = overflow;
+        document.documentElement.classList.remove('is-scroll-locked');
         syncMarqueePauseForLock(false);
     }
 };
+
+function isScrollableContainer(node, checkX = false) {
+    const cs = window.getComputedStyle(node);
+    if (/^(auto|scroll|overlay)$/.test(cs.overflowY) && node.scrollHeight > node.clientHeight + 1) return true;
+    return checkX && /^(auto|scroll|overlay)$/.test(cs.overflowX) && node.scrollWidth > node.clientWidth + 1;
+}
+
+// iOS Safari / SFSafariViewController 彈窗防穿透：無可捲動容器時阻擋背景捲動與工具列縮合，避免固定層按鈕命中偏移。
+if (!window.__iosModalTouchGuardInitialized) {
+    window.__iosModalTouchGuardInitialized = true;
+    document.addEventListener('touchmove', (e) => {
+        if (!hasActiveScrollLock() || e.touches.length !== 1 || !e.cancelable || e.defaultPrevented) return;
+        if (document.getElementById('lightbox-modal')?.classList.contains('is-active')) return;
+        const target = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
+        if (!target) return;
+        if (window.isPWAEnvironment && window.isPWAEnvironment() && target.closest('.modal-content, #fullscreen-menu')) return;
+        const activeLayer = target.closest('#md-modal.active, #fullscreen-menu.active, #pdf-action-modal.is-active, #sensitive-modal-overlay');
+        if (!activeLayer) {
+            e.preventDefault();
+            return;
+        }
+        for (let node = target; node; node = node.parentElement) {
+            if (isScrollableContainer(node, true)) return;
+            if (node === activeLayer) break;
+        }
+        e.preventDefault();
+    }, { passive: false });
+}
 
 // ==========================================
 // ✨ 全域視窗安全高度與座標引擎 + PWA 頂部實體遮罩守護器
@@ -243,10 +312,7 @@ window.initPWAPullToRefresh = function() {
     const getNestedScrollers = (target, contextElement) => {
         const result = [];
         for (let node = target; node && node !== contextElement; node = node.parentElement) {
-            const overflowY = window.getComputedStyle(node).overflowY;
-            if (/^(auto|scroll|overlay)$/.test(overflowY) && node.scrollHeight > node.clientHeight + 1) {
-                result.push(node);
-            }
+            if (isScrollableContainer(node)) result.push(node);
         }
         return result;
     };
@@ -1035,10 +1101,17 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
         mountEl.appendChild(bar);
     }
     
-    // ✨ 核心修改：一出生就自帶 is-start 呼吸燈狀態
+    // ✨ 核心修改：一出生就自帶 is-start 呼吸燈狀態，改以純合成層 scaleX 驅動避免重排
+    const minPx = type === 'vertical' ? 15 : 10;
+    const getMinScale = () => {
+        const trackWidth = mountEl.clientWidth || bar.offsetWidth || 0;
+        return trackWidth > 0 ? Math.min(1, minPx / trackWidth) : 0.02;
+    };
+
     bar.className = `sys-progress-bar ${type === 'vertical' ? 'is-vertical-bar' : 'is-top-bar'} is-start`;
     bar.style.display = 'block';
-    bar.style.width = '0%';
+    bar.style.width = '';
+    bar.style.transform = `scaleX(${getMinScale().toFixed(4)})`;
     bar.classList.remove('is-complete');
 
     let ticking = false; // ✨ 防抖鎖
@@ -1063,7 +1136,9 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
             progress = (maxScroll - currentScroll <= 5) ? 100 : (currentScroll / maxScroll) * 100;
         }
 
-        bar.style.width = `${progress}%`;
+        const ratio = Math.max(0, Math.min(1, progress / 100));
+        const scale = Math.max(getMinScale(), ratio);
+        bar.style.transform = `scaleX(${scale.toFixed(4)})`;
         
         // ✨ 核心神修復：動態切換「起點呼吸」、「滑動中」、「終點發光」三種狀態
         if (progress >= 100) {
@@ -1145,7 +1220,8 @@ function openActionSheet(markup) {
         }, 300);
     };
 
-    overlay.querySelector('.cancel').onclick = close;
+    const cancelBtn = overlay.querySelector('.cancel');
+    if (cancelBtn) cancelBtn.onclick = close;
     overlay.onclick = (event) => { if (event.target === overlay) close(); };
     return { overlay, close };
 }
@@ -1164,12 +1240,23 @@ window.cleanupResumeToast = function(options = {}) {
         if (state.container && state.onScroll) {
             state.container.removeEventListener('scroll', state.onScroll);
         }
-        if (state.onCancelSettle && state.container) {
-            state.container.removeEventListener('wheel', state.onCancelSettle);
-            state.container.removeEventListener('touchstart', state.onCancelSettle);
+        if (state.container && state.onScrollFlush) {
+            state.container.removeEventListener('touchend', state.onScrollFlush);
+            state.container.removeEventListener('scrollend', state.onScrollFlush);
         }
-        if (state.onSettleEnd && state.container) {
-            state.container.removeEventListener('scrollend', state.onSettleEnd);
+        if (Array.isArray(state.verticalBindings)) {
+            state.verticalBindings.forEach(({ el, onScroll }) => {
+                if (!el) return;
+                if (onScroll) el.removeEventListener('scroll', onScroll);
+                if (state.onScrollFlush) {
+                    el.removeEventListener('touchend', state.onScrollFlush);
+                    el.removeEventListener('scrollend', state.onScrollFlush);
+                }
+            });
+            state.verticalBindings = [];
+        }
+        if (state.clearSettle) {
+            state.clearSettle();
         }
         if (state.onPageHide) {
             window.removeEventListener('pagehide', state.onPageHide);
@@ -1179,11 +1266,21 @@ window.cleanupResumeToast = function(options = {}) {
         }
         if (state.throttleTimer) clearTimeout(state.throttleTimer);
         if (state.promptTimer) clearTimeout(state.promptTimer);
-        if (state.settleTimer) clearTimeout(state.settleTimer);
+        if (state.autoHideTimer) clearTimeout(state.autoHideTimer);
         window._resumeProgressState = null;
     }
     const toast = document.getElementById('resume-reading-toast');
-    if (toast) toast.classList.remove('is-visible');
+    if (toast) {
+        toast.classList.remove('is-visible');
+        toast.onmouseenter = null;
+        toast.onmouseleave = null;
+        toast.onfocusin = null;
+        toast.onfocusout = null;
+        const jumpBtn = toast.querySelector('.resume-toast-btn.is-primary');
+        const dismissBtn = toast.querySelector('.resume-toast-btn.is-dismiss');
+        if (jumpBtn) jumpBtn.onclick = null;
+        if (dismissBtn) dismissBtn.onclick = null;
+    }
 };
 
 window.initArticleReadingProgress = function(container, proj, article, options = {}) {
@@ -1206,25 +1303,75 @@ window.initArticleReadingProgress = function(container, proj, article, options =
     const saved = window.ReadingProgress.get(projectId, articleId);
     const navToken = options.navigation ?? window._modalNavigation;
 
+    const AUTO_HIDE_MS = 5500;
+    const AUTO_HIDE_RESUME_MS = 2500;
+    const THROTTLE_MS = 200;
+    const MIN_PROMPT_RATIO = window.ReadingProgress.MIN_PROMPT_RATIO ?? 0.15;
+
+    const getVerticalWrappers = () => {
+        const viewArticle = document.getElementById('view-article');
+        return viewArticle ? Array.from(viewArticle.querySelectorAll('.vertical-wrapper')) : [];
+    };
+
+    const getMinPageScrollable = () => Math.max(
+        window.ReadingProgress.MIN_SCROLLABLE_PX,
+        Math.round((container.clientHeight || 0) * 0.8)
+    );
+
+    const getMinVerticalScrollable = (wrapper) => Math.max(
+        window.ReadingProgress.MIN_VERTICAL_SCROLLABLE_PX || 400,
+        Math.round((wrapper?.clientWidth || 0) * 0.6)
+    );
+
+    const getVerticalMetrics = (wrapper) => {
+        if (!wrapper || !wrapper.isConnected) return { max: 0, pos: 0, ratio: 0, min: 400 };
+        const max = Math.max(0, wrapper.scrollWidth - wrapper.clientWidth);
+        const pos = Math.min(max, Math.abs(wrapper.scrollLeft));
+        const ratio = max > 0 ? pos / max : 0;
+        return { max, pos, ratio, min: getMinVerticalScrollable(wrapper) };
+    };
+
     const state = {
         container,
         hasUserScrolled: false,
+        activeVerticalIndex: null,
+        isJumping: false,
         promptVisible: false,
         throttleTimer: null,
         promptTimer: null,
+        autoHideTimer: null,
         settleTimer: null,
         onScroll: null,
-        onCancelSettle: null,
-        onSettleEnd: null,
+        onScrollFlush: null,
+        verticalBindings: [],
+        clearSettle: null,
         onPageHide: null,
         onVisChange: null,
         flush: null,
     };
 
+    const clearAutoHide = () => {
+        if (state.autoHideTimer) {
+            clearTimeout(state.autoHideTimer);
+            state.autoHideTimer = null;
+        }
+    };
+
     const hideToast = () => {
+        clearAutoHide();
         state.promptVisible = false;
         const el = document.getElementById('resume-reading-toast');
         if (el) el.classList.remove('is-visible');
+    };
+
+    const scheduleAutoHide = (delayMs = AUTO_HIDE_MS) => {
+        clearAutoHide();
+        state.autoHideTimer = setTimeout(() => {
+            state.autoHideTimer = null;
+            if (window._resumeProgressState === state && state.promptVisible) {
+                hideToast();
+            }
+        }, delayMs);
     };
 
     const isArticleViewActive = () => {
@@ -1237,18 +1384,50 @@ window.initArticleReadingProgress = function(container, proj, article, options =
         );
     };
 
+    const persistProgress = (scrollTop, maxScroll, minScrollable, verticalIndex = null) => {
+        const entry = { projectId, articleId, title, projectTitle, scrollTop, maxScroll, minScrollable };
+        if (Number.isInteger(verticalIndex) && verticalIndex >= 0) {
+            entry.verticalIndex = verticalIndex;
+            entry.pageScrollTop = container.scrollTop;
+        }
+        window.ReadingProgress.save(entry);
+    };
+
     const saveNow = () => {
         if (!state.hasUserScrolled || !isArticleViewActive()) return;
-        const maxScroll = container.scrollHeight - container.clientHeight;
-        if (maxScroll < window.ReadingProgress.MIN_SCROLLABLE_PX) return;
-        window.ReadingProgress.save({
-            projectId,
-            articleId,
-            title,
-            projectTitle,
-            scrollTop: container.scrollTop,
-            maxScroll,
-        });
+
+        const wrappers = getVerticalWrappers();
+        if (state.activeVerticalIndex !== null && wrappers[state.activeVerticalIndex]) {
+            const vm = getVerticalMetrics(wrappers[state.activeVerticalIndex]);
+            if (vm.max >= vm.min) {
+                persistProgress(vm.pos, vm.max, vm.min, state.activeVerticalIndex);
+                return;
+            }
+        }
+
+        const pageMax = container.scrollHeight - container.clientHeight;
+        const minPage = getMinPageScrollable();
+        if (pageMax >= minPage) {
+            persistProgress(container.scrollTop, pageMax, minPage);
+            return;
+        }
+
+        // 外層頁面不夠長時，若文章內有可捲動的直書區塊則改以直書進度為主
+        for (let i = 0; i < wrappers.length; i++) {
+            const vm = getVerticalMetrics(wrappers[i]);
+            if (vm.max >= vm.min) {
+                persistProgress(vm.pos, vm.max, vm.min, i);
+                return;
+            }
+        }
+    };
+
+    const scheduleSave = () => {
+        if (!state.hasUserScrolled || state.throttleTimer) return;
+        state.throttleTimer = setTimeout(() => {
+            state.throttleTimer = null;
+            if (window._resumeProgressState === state) saveNow();
+        }, THROTTLE_MS);
     };
 
     state.flush = () => {
@@ -1261,21 +1440,49 @@ window.initArticleReadingProgress = function(container, proj, article, options =
 
     state.onScroll = () => {
         if (window._resumeProgressState !== state) return;
-        const maxScroll = container.scrollHeight - container.clientHeight;
+        const pageMax = container.scrollHeight - container.clientHeight;
         if (container.scrollTop > 0) {
             state.hasUserScrolled = true;
+            // 外層主動捲動且非跳轉過場中，若原直書進度已歸零或外層已滑到底則切回頁面進度
+            if (!state.isJumping && state.activeVerticalIndex !== null) {
+                const wrappers = getVerticalWrappers();
+                const curWrapper = wrappers[state.activeVerticalIndex];
+                const vm = getVerticalMetrics(curWrapper);
+                if (!curWrapper || vm.ratio < window.ReadingProgress.MIN_RATIO || (pageMax >= getMinPageScrollable() && (container.scrollTop / pageMax) >= window.ReadingProgress.COMPLETE_RATIO)) {
+                    state.activeVerticalIndex = null;
+                }
+            }
         }
-        // 使用者自行往下閱讀超過 15% 時自動收合續讀提示條
-        if (state.promptVisible && maxScroll > 0 && (container.scrollTop / maxScroll) >= 0.15) {
+        if (state.promptVisible && pageMax > 0 && (container.scrollTop / pageMax) >= MIN_PROMPT_RATIO) {
             hideToast();
         }
-        if (!state.hasUserScrolled) return;
-        if (state.throttleTimer) return;
-        state.throttleTimer = setTimeout(() => {
-            state.throttleTimer = null;
-            if (window._resumeProgressState === state) saveNow();
-        }, 400);
+        scheduleSave();
     };
+
+    state.onScrollFlush = () => {
+        if (window._resumeProgressState === state && state.hasUserScrolled) {
+            state.flush();
+        }
+    };
+
+    getVerticalWrappers().forEach((wrapper, idx) => {
+        const onVScroll = () => {
+            if (window._resumeProgressState !== state) return;
+            const vm = getVerticalMetrics(wrapper);
+            if (vm.pos > 0) {
+                state.hasUserScrolled = true;
+                state.activeVerticalIndex = idx;
+            }
+            if (state.promptVisible && vm.max > 0 && vm.ratio >= MIN_PROMPT_RATIO) {
+                hideToast();
+            }
+            scheduleSave();
+        };
+        wrapper.addEventListener('scroll', onVScroll, { passive: true });
+        wrapper.addEventListener('touchend', state.onScrollFlush, { passive: true });
+        wrapper.addEventListener('scrollend', state.onScrollFlush, { passive: true });
+        state.verticalBindings.push({ el: wrapper, onScroll: onVScroll });
+    });
 
     state.onPageHide = () => {
         if (window._resumeProgressState === state) state.flush();
@@ -1287,6 +1494,8 @@ window.initArticleReadingProgress = function(container, proj, article, options =
     };
 
     container.addEventListener('scroll', state.onScroll, { passive: true });
+    container.addEventListener('touchend', state.onScrollFlush, { passive: true });
+    container.addEventListener('scrollend', state.onScrollFlush, { passive: true });
     window.addEventListener('pagehide', state.onPageHide);
     document.addEventListener('visibilitychange', state.onVisChange);
     window._resumeProgressState = state;
@@ -1297,9 +1506,32 @@ window.initArticleReadingProgress = function(container, proj, article, options =
             state.promptTimer = null;
             if (window._resumeProgressState !== state || navToken !== window._modalNavigation) return;
             if (!isArticleViewActive()) return;
-            const maxScroll = container.scrollHeight - container.clientHeight;
-            if (maxScroll < window.ReadingProgress.MIN_SCROLLABLE_PX) return;
-            if (container.scrollTop / maxScroll >= 0.15) return;
+
+            const wrappers = getVerticalWrappers();
+            const isSavedVertical = Number.isInteger(saved.verticalIndex) && saved.verticalIndex >= 0;
+            const targetWrapper = isSavedVertical ? wrappers[saved.verticalIndex] : null;
+            const targetInHiddenTab = Boolean(
+                targetWrapper
+                && targetWrapper.clientWidth === 0
+                && targetWrapper.closest('.tab-panel')
+            );
+            const targetVm = targetWrapper && !targetInHiddenTab ? getVerticalMetrics(targetWrapper) : null;
+            const pageMax = container.scrollHeight - container.clientHeight;
+            const minPage = getMinPageScrollable();
+
+            const canResumeVertical = Boolean(
+                (targetVm && targetVm.max >= targetVm.min)
+                || targetInHiddenTab
+            );
+            const canResumePage = !isSavedVertical && pageMax >= minPage;
+
+            if (!canResumeVertical && !canResumePage) {
+                window.ReadingProgress.remove(projectId, articleId);
+                return;
+            }
+            if (saved.scrollRatio < MIN_PROMPT_RATIO) return;
+            if (targetVm && targetVm.ratio >= MIN_PROMPT_RATIO) return;
+            if (canResumePage && (container.scrollTop / pageMax) >= MIN_PROMPT_RATIO) return;
 
             let toast = document.getElementById('resume-reading-toast');
             if (!toast && modalOverlay) {
@@ -1321,7 +1553,7 @@ window.initArticleReadingProgress = function(container, proj, article, options =
                 dismissBtn.type = 'button';
                 dismissBtn.className = 'resume-toast-btn is-dismiss';
                 dismissBtn.textContent = '略過';
-                dismissBtn.setAttribute('aria-label', '略過續讀提示');
+                dismissBtn.setAttribute('aria-label', '略過並清除續讀進度');
 
                 toast.appendChild(label);
                 toast.appendChild(jumpBtn);
@@ -1336,19 +1568,43 @@ window.initArticleReadingProgress = function(container, proj, article, options =
             const dismissBtn = toast.querySelector('.resume-toast-btn.is-dismiss');
             if (labelEl) labelEl.textContent = `上次讀到 ${pct}%`;
 
+            let activeSettleTarget = null;
+            let activeSettleEnd = null;
+
             const clearSettle = () => {
+                state.isJumping = false;
                 if (state.settleTimer) {
                     clearTimeout(state.settleTimer);
                     state.settleTimer = null;
                 }
-                if (state.onCancelSettle) {
-                    container.removeEventListener('wheel', state.onCancelSettle);
-                    container.removeEventListener('touchstart', state.onCancelSettle);
-                    state.onCancelSettle = null;
+                if (activeSettleTarget) {
+                    activeSettleTarget.removeEventListener('wheel', clearSettle);
+                    activeSettleTarget.removeEventListener('touchstart', clearSettle);
+                    if (activeSettleEnd) {
+                        activeSettleTarget.removeEventListener('scrollend', activeSettleEnd);
+                    }
                 }
-                if (state.onSettleEnd) {
-                    container.removeEventListener('scrollend', state.onSettleEnd);
-                    state.onSettleEnd = null;
+                activeSettleTarget = null;
+                activeSettleEnd = null;
+            };
+            state.clearSettle = clearSettle;
+
+            const bindJumpSettle = (targetEl, reduced, applyCorrection) => {
+                const settle = () => {
+                    clearSettle();
+                    if (window._resumeProgressState !== state || !isArticleViewActive() || !targetEl.isConnected) return;
+                    applyCorrection();
+                    state.flush();
+                };
+                activeSettleTarget = targetEl;
+                activeSettleEnd = settle;
+                targetEl.addEventListener('wheel', clearSettle, { passive: true, once: true });
+                targetEl.addEventListener('touchstart', clearSettle, { passive: true, once: true });
+                if ('onscrollend' in window) {
+                    targetEl.addEventListener('scrollend', settle, { once: true });
+                    state.settleTimer = setTimeout(settle, 900);
+                } else {
+                    state.settleTimer = setTimeout(settle, reduced ? 80 : 520);
                 }
             };
 
@@ -1356,41 +1612,76 @@ window.initArticleReadingProgress = function(container, proj, article, options =
                 jumpBtn.onclick = () => {
                     hideToast();
                     clearSettle();
-                    const curMax = Math.max(0, container.scrollHeight - container.clientHeight);
-                    const targetTop = Math.round(saved.scrollRatio * curMax);
                     const reduced = Boolean(window.prefersReducedMotion?.());
                     state.hasUserScrolled = true;
-                    container.scrollTo({ top: targetTop, behavior: reduced ? 'auto' : 'smooth' });
+                    state.isJumping = true;
 
-                    const settle = () => {
-                        clearSettle();
-                        if (window._resumeProgressState !== state || !isArticleViewActive()) return;
+                    if (canResumeVertical && targetWrapper) {
+                        state.activeVerticalIndex = saved.verticalIndex;
+                        // 若直書位於未展開的分頁內，先自動切換至所屬分頁再計算座標
+                        const viewArticle = document.getElementById('view-article');
+                        let panel = targetWrapper.closest('.tab-panel');
+                        while (panel && viewArticle) {
+                            if (panel.id && window.getComputedStyle(panel).display === 'none') {
+                                const btn = viewArticle.querySelector(`.tab-btn[onclick*="'${panel.id}'"]`);
+                                if (btn) btn.click();
+                            }
+                            panel = panel.parentElement?.closest('.tab-panel') || null;
+                        }
+                        // 以即時幾何位置將直書區塊頂部對齊至視窗可視區，不受字級或螢幕旋轉影響
+                        const curPageMax = Math.max(0, container.scrollHeight - container.clientHeight);
+                        if (curPageMax > 0) {
+                            const relTop = container.scrollTop + (targetWrapper.getBoundingClientRect().top - container.getBoundingClientRect().top) - 72;
+                            const outerTop = Math.max(0, Math.min(curPageMax, Math.round(relTop)));
+                            container.scrollTo({ top: outerTop, behavior: reduced ? 'auto' : 'smooth' });
+                        }
+                        const curVm = getVerticalMetrics(targetWrapper);
+                        if (curVm.max < curVm.min) {
+                            window.ReadingProgress.remove(projectId, articleId);
+                            clearSettle();
+                            return;
+                        }
+                        targetWrapper.scrollTo({ left: -Math.round(saved.scrollRatio * curVm.max), behavior: reduced ? 'auto' : 'smooth' });
+                        bindJumpSettle(targetWrapper, reduced, () => {
+                            const nextVm = getVerticalMetrics(targetWrapper);
+                            const nextLeft = -Math.round(saved.scrollRatio * nextVm.max);
+                            if (Math.abs(nextLeft - targetWrapper.scrollLeft) > 24) {
+                                targetWrapper.scrollTo({ left: nextLeft, behavior: 'auto' });
+                            }
+                        });
+                        return;
+                    }
+
+                    const curMax = Math.max(0, container.scrollHeight - container.clientHeight);
+                    container.scrollTo({ top: Math.round(saved.scrollRatio * curMax), behavior: reduced ? 'auto' : 'smooth' });
+                    bindJumpSettle(container, reduced, () => {
                         const nextMax = Math.max(0, container.scrollHeight - container.clientHeight);
                         const nextTop = Math.round(saved.scrollRatio * nextMax);
                         if (Math.abs(nextTop - container.scrollTop) > 24) {
                             container.scrollTo({ top: nextTop, behavior: 'auto' });
                         }
-                    };
-                    state.onCancelSettle = clearSettle;
-                    state.onSettleEnd = settle;
-                    container.addEventListener('wheel', clearSettle, { passive: true, once: true });
-                    container.addEventListener('touchstart', clearSettle, { passive: true, once: true });
-                    if ('onscrollend' in window) {
-                        container.addEventListener('scrollend', settle, { once: true });
-                        state.settleTimer = setTimeout(settle, 900);
-                    } else {
-                        state.settleTimer = setTimeout(settle, reduced ? 80 : 520);
-                    }
+                    });
                 };
             }
             if (dismissBtn) {
                 dismissBtn.onclick = () => {
                     hideToast();
+                    window.ReadingProgress.remove(projectId, articleId);
                 };
             }
 
+            toast.onmouseenter = clearAutoHide;
+            toast.onfocusin = clearAutoHide;
+            toast.onmouseleave = () => {
+                if (state.promptVisible) scheduleAutoHide(AUTO_HIDE_RESUME_MS);
+            };
+            toast.onfocusout = () => {
+                if (state.promptVisible) scheduleAutoHide(AUTO_HIDE_RESUME_MS);
+            };
+
             state.promptVisible = true;
             toast.classList.add('is-visible');
+            scheduleAutoHide(AUTO_HIDE_MS);
         }, 120);
     }
 };

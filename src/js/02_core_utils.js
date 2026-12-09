@@ -666,9 +666,11 @@ window.getReadingMeterInfo = function(article) {
 window.ReadingProgress = (function() {
     const STORAGE_KEY = 'azu_reading_progress_v1';
     const MAX_ITEMS = 10;
-    const MIN_SCROLLABLE_PX = 400;
-    const MIN_RATIO = 0.05;
-    const COMPLETE_RATIO = 0.95;
+    const MIN_SCROLLABLE_PX = 600;
+    const MIN_VERTICAL_SCROLLABLE_PX = 400;
+    const MIN_RATIO = 0.15;
+    const MIN_PROMPT_RATIO = 0.15;
+    const COMPLETE_RATIO = 0.90;
 
     function isActiveFlag(val) {
         if (val === null || val === undefined || val === false || val === 0) return false;
@@ -761,7 +763,11 @@ window.ReadingProgress = (function() {
         const maxScroll = Number(entry.maxScroll);
         const scrollTop = Number(entry.scrollTop);
         if (!pid || !aid || !Number.isFinite(maxScroll) || !Number.isFinite(scrollTop)) return 'ignored';
-        if (maxScroll < MIN_SCROLLABLE_PX) return 'ignored';
+        const isVertical = Number.isInteger(entry.verticalIndex) && entry.verticalIndex >= 0;
+        const minScrollable = Number.isFinite(Number(entry.minScrollable))
+            ? Math.max(0, Number(entry.minScrollable))
+            : (isVertical ? MIN_VERTICAL_SCROLLABLE_PX : MIN_SCROLLABLE_PX);
+        if (maxScroll < minScrollable) return 'ignored';
 
         const clampedTop = Math.max(0, Math.min(maxScroll, scrollTop));
         const ratio = clampedTop / maxScroll;
@@ -774,15 +780,21 @@ window.ReadingProgress = (function() {
             return 'cleared';
         }
 
+        const pageScrollTop = Number.isFinite(Number(entry.pageScrollTop))
+            ? Math.max(0, Number(entry.pageScrollTop))
+            : clampedTop;
         const record = {
             projectId: pid,
             articleId: aid,
             title: String(entry.title || aid),
             projectTitle: String(entry.projectTitle || pid),
             scrollRatio: Math.round(ratio * 1000) / 1000,
-            scrollTop: Math.round(clampedTop),
+            scrollTop: Math.round(pageScrollTop),
             updatedAt: Number.isFinite(Number(entry.updatedAt)) ? Number(entry.updatedAt) : Date.now(),
         };
+        if (isVertical) {
+            record.verticalIndex = entry.verticalIndex;
+        }
         const rest = _read().filter(item => !(item.projectId === pid && item.articleId === aid));
         rest.unshift(record);
         _write(rest);
@@ -793,7 +805,9 @@ window.ReadingProgress = (function() {
         STORAGE_KEY,
         MAX_ITEMS,
         MIN_SCROLLABLE_PX,
+        MIN_VERTICAL_SCROLLABLE_PX,
         MIN_RATIO,
+        MIN_PROMPT_RATIO,
         COMPLETE_RATIO,
         isEligible,
         list,

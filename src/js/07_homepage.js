@@ -267,21 +267,11 @@ window.syncMarqueeDuration = function(captureBase = false) {
     return scaled;
 };
 
-window.resumeMarquee = function() {
-    const tracks = Array.from(document.querySelectorAll('.marquee-content'));
-    if (!tracks.length) return;
-    const durationSec = window.syncMarqueeDuration();
-    const baseWidth = tracks[0].offsetWidth;
-    if (baseWidth <= 0) {
-        tracks.forEach(m => _stopMarqueeTrack(m, true));
-        return;
-    }
-    // 必須先讀取當前動畫座標再 cancel()，避免 Web Animation 取消瞬間跳回舊靜態位置
-    const sharedX = window.getMarqueeCurrentX(tracks[0], baseWidth);
+function _startMarqueeFromX(tracks, sharedX, baseWidth, durationSec) {
     const remainingTime = Math.max(0, (durationSec * 1000) * (1 - (Math.abs(sharedX) / baseWidth)));
     tracks.forEach(m => {
         const width = m.offsetWidth || baseWidth;
-        const startX = width === baseWidth ? sharedX : window.getMarqueeCurrentX(m, width);
+        const startX = width === baseWidth ? sharedX : -((Math.abs(sharedX) / baseWidth) * width);
         _stopMarqueeTrack(m);
         if (remainingTime <= 16) {
             _stopMarqueeTrack(m, true);
@@ -306,6 +296,36 @@ window.resumeMarquee = function() {
             player.pause();
         }
     });
+}
+
+window.resumeMarquee = function() {
+    const tracks = Array.from(document.querySelectorAll('.marquee-content'));
+    if (!tracks.length) return;
+    const durationSec = window.syncMarqueeDuration();
+    const baseWidth = tracks[0].offsetWidth;
+    if (baseWidth <= 0) {
+        tracks.forEach(m => _stopMarqueeTrack(m, true));
+        return;
+    }
+    // 必須先讀取當前動畫座標再 cancel()，避免 Web Animation 取消瞬間跳回舊靜態位置
+    const sharedX = window.getMarqueeCurrentX(tracks[0], baseWidth);
+    _startMarqueeFromX(tracks, sharedX, baseWidth, durationSec);
+};
+
+// 彈窗／文章解除捲動鎖定時，依暫停經過秒數往前補償跑馬燈座標，保留背景省電同時維持持續流動感
+window.advanceMarqueeByElapsed = function(elapsedMs) {
+    if (!elapsedMs || elapsedMs < 150) return;
+    if (window.prefersReducedMotion?.() || document.hidden) return;
+    if (window.currentActiveTag || window.isKotobaActive) return;
+    const tracks = Array.from(document.querySelectorAll('.marquee-content'));
+    if (!tracks.length) return;
+    const durationSec = window.syncMarqueeDuration();
+    const baseWidth = tracks[0].offsetWidth;
+    if (baseWidth <= 0 || durationSec <= 0) return;
+    const currentX = window.getMarqueeCurrentX(tracks[0], baseWidth);
+    const deltaPx = ((elapsedMs / (durationSec * 1000)) * baseWidth) % baseWidth;
+    const nextX = -((Math.abs(currentX) + deltaPx) % baseWidth);
+    _startMarqueeFromX(tracks, nextX, baseWidth, durationSec);
 };
 
 window.getVisibleMarqueeTags = function() {

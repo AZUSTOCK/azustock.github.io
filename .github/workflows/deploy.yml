@@ -42,7 +42,7 @@ jobs:
             main.min.js
             style.min.css
             tools/.cache/minify_cache.json
-          key: minify-cache-${{ hashFiles('src/js/**', 'main.js', 'style.css', 'tools/config/site_config.json', 'tools/config/svgs.json', 'logs/**') }}
+          key: minify-cache-${{ hashFiles('src/js/**', 'style.css', 'tools/config/site_config.json', 'tools/config/svgs.json', 'logs/**') }}
           restore-keys: |
             minify-cache-
 
@@ -82,6 +82,11 @@ jobs:
 
       - name: Run repository guard (backups / secrets / _ori)
         run: python .azu-shared-workflows/tools/repo_guard.py . --forbid-ori
+
+      - name: Bundle frontend JS (src/js -> main.js)
+        env:
+          AZU_WORKFLOWS_DIR: ${{ github.workspace }}/.azu-shared-workflows
+        run: python -m tools.build.bundle_frontend
 
       - name: Test deployment and shared configuration
         env:

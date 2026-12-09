@@ -483,7 +483,7 @@ def run_cout_universal_test(instance=None, interactive=False):
             c.stats_table(mock_stats, [
                 ("專案 HTML (index)", "proj"),
                 ("文章 HTML (index)", "art"),
-                ("分享圖 (og.webp)", "og"),
+                ("分享圖 (og.jpg)", "og"),
             ], title=f"專案統計報表測試 ({test_mode})")
 
             # 4. 提醒收集器測試

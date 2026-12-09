@@ -1,0 +1,33 @@
+name: Create Release from Logs
+
+on:
+  workflow_dispatch:
+    inputs:
+      draft:
+        description: "建立為草稿 Release（勾選後可先進網頁檢查再發布）"
+        required: false
+        type: boolean
+        default: true
+      prerelease:
+        description: "標記為預發布版本 (Pre-release)"
+        required: false
+        type: boolean
+        default: false
+      tag_override:
+        description: "指定特定版號（留空則自動讀取最新 logs/，例如 U1.7.7）"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  log-release:
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-log-release.yml@main
+    with:
+      logs_dir: "logs"
+      tag_prefix: "U"
+      tag_override: ${{ inputs.tag_override || '' }}
+      draft: ${{ inputs.draft }}
+      prerelease: ${{ inputs.prerelease }}

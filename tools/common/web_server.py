@@ -113,7 +113,7 @@ TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
         'tools/config/start_config_editor.bat',
     ),
     'tracker': ('tools/tracker',),
-    'site_preview': ('tools/site_preview.py',),
+    'site_preview': ('tools/site_preview.py', 'tools/site_preview_shell.html'),
 }
 
 

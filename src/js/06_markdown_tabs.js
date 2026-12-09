@@ -977,7 +977,9 @@ window.scrollTabButtonToStart = function(tabBar, btn, behavior = 'smooth') {
     const maxScroll = Math.max(0, tabBar.scrollWidth - tabBar.clientWidth);
     if (maxScroll <= 1) return;
     const padLeft = parseFloat(window.getComputedStyle?.(tabBar)?.paddingLeft || '0') || 0;
-    const target = Math.max(0, Math.min(btn.offsetLeft - padLeft - 4, maxScroll));
+    // tab-bar-shell 左側有 28px 漸層淡出遮罩，預留 32px 讓跳轉目標頁籤完整避開陰影
+    const leadOffset = tabBar.parentElement?.classList?.contains('tab-bar-shell') ? 32 : 4;
+    const target = Math.max(0, Math.min(btn.offsetLeft - padLeft - leadOffset, maxScroll));
     tabBar.scrollTo({ left: target, behavior: window.prefersReducedMotion?.() ? 'auto' : behavior });
 };
 

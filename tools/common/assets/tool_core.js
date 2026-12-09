@@ -322,6 +322,229 @@
     });
   }
 
+
+  function azuGetTaToggleSvg(expanded) {
+    const key = expanded ? 'textareaCollapse' : 'textareaExpand';
+    const raw = global.AZU_SVGS && global.AZU_SVGS[key];
+    return (typeof raw === 'string' && raw.trim().startsWith('<svg')) ? raw : (expanded ? '收合' : '展開');
+  }
+
+  function azuSyncTaToggleBtn(btn, expanded) {
+    if (!btn) return;
+    const isExp = Boolean(expanded);
+    const label = isExp ? '收合文字區塊' : '展開文字區塊';
+    btn.innerHTML = azuGetTaToggleSvg(isExp);
+    btn.setAttribute('data-tooltip', label);
+    btn.setAttribute('aria-label', label);
+    btn.setAttribute('aria-expanded', String(isExp));
+  }
+
+  function _ensureTextareaToggleStyles() {
+    if (typeof document === 'undefined' || document.getElementById('azu-ta-toggle-style')) return;
+    const st = document.createElement('style');
+    st.id = 'azu-ta-toggle-style';
+    st.textContent = [
+      '.azu-ta-wrap{position:relative;width:100%;display:block;}',
+      '.azu-ta-wrap>textarea{width:100%;box-sizing:border-box;}',
+      '.azu-ta-toggle-btn{position:absolute;top:8px;right:20px;z-index:6;display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;padding:0;border-radius:7px;border:1px solid rgba(148,163,184,.30);background:rgba(15,23,42,.78);color:#94a3b8;backdrop-filter:blur(4px);cursor:pointer;opacity:.78;transition:opacity .15s ease,color .15s ease,border-color .15s ease,background .15s ease;}',
+      '.azu-ta-toggle-btn:hover,.azu-ta-toggle-btn:focus-visible{opacity:1;color:var(--accent,#38bdf8);border-color:rgba(56,189,248,.58);background:rgba(15,23,42,.94);}',
+      '.azu-ta-toggle-btn[aria-expanded="true"]{color:var(--accent,#38bdf8);border-color:rgba(56,189,248,.46);}',
+      'html[data-theme="light"] .azu-ta-toggle-btn{background:rgba(255,255,255,.88);color:#475569;border-color:rgba(100,116,139,.32);}',
+      'html[data-theme="light"] .azu-ta-toggle-btn:hover,html[data-theme="light"] .azu-ta-toggle-btn:focus-visible{color:var(--accent,#0284c7);border-color:rgba(2,132,199,.58);background:#ffffff;}',
+      'html[data-theme="light"] .azu-ta-toggle-btn[aria-expanded="true"]{color:var(--accent,#0284c7);border-color:rgba(2,132,199,.46);}',
+      '.azu-ta-toggle-btn svg,.azu-ta-inline-btn svg{display:block;width:15px;height:15px;flex:0 0 auto;pointer-events:none;}',
+      '.azu-ta-inline-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;padding:3px 6px;}',
+      '.azu-ta-toggle-btn[data-tooltip]::after,.azu-ta-inline-btn[data-tooltip]::after{content:attr(data-tooltip);position:absolute;right:calc(100% + 7px);top:50%;transform:translateY(-50%);padding:4px 8px;border-radius:6px;background:#0f172a;color:#e2e8f0;border:1px solid rgba(56,189,248,.36);box-shadow:0 4px 12px rgba(0,0,0,.35);font:600 11.5px/1.2 system-ui,sans-serif;white-space:nowrap;pointer-events:none;opacity:0;transition:opacity .12s ease;z-index:20;}',
+      '.azu-ta-toggle-btn[data-tooltip]:hover::after,.azu-ta-toggle-btn[data-tooltip]:focus-visible::after,.azu-ta-inline-btn[data-tooltip]:hover::after,.azu-ta-inline-btn[data-tooltip]:focus-visible::after{opacity:1;}',
+      'html[data-theme="light"] .azu-ta-toggle-btn[data-tooltip]::after,html[data-theme="light"] .azu-ta-inline-btn[data-tooltip]::after{background:#1e293b;color:#f8fafc;border-color:rgba(148,163,184,.4);}'
+    ].join('');
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function _attachTextareaToggle(ta) {
+    if (!ta || ta.nodeType !== 1 || ta.tagName !== 'TEXTAREA') return;
+    if (ta.dataset.azuTaBound === '1' || ta.hasAttribute('data-azu-no-expand')) return;
+    if (ta.closest && ta.closest('#visualBlocksMount')) return;
+    if (ta.id === 'f_md' && !ta.classList.contains('cs-md-hl-ta')) return;
+    const parent = ta.parentElement;
+    if (!parent) return;
+
+    _ensureTextareaToggleStyles();
+    ta.dataset.azuTaBound = '1';
+
+    const isMdHl = parent.classList.contains('cs-md-hl-wrap');
+    let host = parent;
+    if (!isMdHl) {
+      const wrap = document.createElement('div');
+      wrap.className = 'azu-ta-wrap';
+      const syncVis = function () {
+        wrap.style.display = (ta.hidden || ta.style.display === 'none') ? 'none' : '';
+      };
+      parent.insertBefore(wrap, ta);
+      wrap.appendChild(ta);
+      syncVis();
+      if (typeof MutationObserver === 'function') {
+        new MutationObserver(syncVis).observe(ta, { attributes: true, attributeFilter: ['style', 'hidden'] });
+      }
+      host = wrap;
+    }
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'azu-ta-toggle-btn';
+    let expanded = false;
+    let savedHeight = '';
+    let savedMaxHeight = '';
+    let savedWrapHeight = '';
+
+    btn.addEventListener('click', function () {
+      if (!expanded) {
+        savedHeight = ta.style.height;
+        savedMaxHeight = ta.style.maxHeight;
+        savedWrapHeight = isMdHl ? host.style.height : '';
+        const curH = ta.getBoundingClientRect().height || ta.offsetHeight || 120;
+        const targetH = Math.min(6000, Math.max(ta.scrollHeight + 24, Math.round(curH) + 180, 360));
+        ta.style.height = targetH + 'px';
+        ta.style.maxHeight = 'none';
+        if (isMdHl) host.style.height = targetH + 'px';
+        expanded = true;
+      } else {
+        ta.style.height = savedHeight;
+        ta.style.maxHeight = savedMaxHeight;
+        if (isMdHl) host.style.height = savedWrapHeight;
+        expanded = false;
+      }
+      azuSyncTaToggleBtn(btn, expanded);
+    });
+
+    azuSyncTaToggleBtn(btn, false);
+    host.appendChild(btn);
+  }
+
+  function azuEnhanceTextareas(root) {
+    if (typeof document === 'undefined') return;
+    const scope = root && root.querySelectorAll ? root : document;
+    const list = scope.querySelectorAll('textarea');
+    for (let i = 0; i < list.length; i++) _attachTextareaToggle(list[i]);
+  }
+
+  function _hasUnboundTextarea(nodes) {
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (!n || n.nodeType !== 1) continue;
+      if (n.tagName === 'TEXTAREA' && n.dataset.azuTaBound !== '1') return true;
+      if (n.querySelector && n.querySelector('textarea:not([data-azu-ta-bound="1"])')) return true;
+    }
+    return false;
+  }
+
+  if (typeof document !== 'undefined') {
+    let _taScanQueued = false;
+    const scheduleTaScan = function () {
+      if (_taScanQueued) return;
+      _taScanQueued = true;
+      setTimeout(function () {
+        _taScanQueued = false;
+        azuEnhanceTextareas(document);
+      }, 0);
+    };
+    const startTaAutoEnhance = function () {
+      _ensureTextareaToggleStyles();
+      azuEnhanceTextareas(document);
+      if (typeof MutationObserver === 'function' && document.body) {
+        const obs = new MutationObserver(function (muts) {
+          for (let i = 0; i < muts.length; i++) {
+            if (muts[i].addedNodes && muts[i].addedNodes.length && _hasUnboundTextarea(muts[i].addedNodes)) {
+              scheduleTaScan();
+              return;
+            }
+          }
+        });
+        obs.observe(document.body, { childList: true, subtree: true });
+      }
+    };
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', startTaAutoEnhance);
+    } else {
+      setTimeout(startTaAutoEnhance, 0);
+    }
+  }
+
+  global.azuGetTaToggleSvg = azuGetTaToggleSvg;
+  global.azuSyncTaToggleBtn = azuSyncTaToggleBtn;
+  global.azuEnhanceTextareas = azuEnhanceTextareas;
+
+
+  function azuBindSplitResizer(opts) {
+    if (!opts) return null;
+    const resizer = typeof opts.resizer === 'string' ? document.querySelector(opts.resizer) : opts.resizer;
+    if (!resizer) return null;
+    const min = Number.isFinite(Number(opts.min)) ? Number(opts.min) : 240;
+    const getMax = typeof opts.max === 'function'
+      ? opts.max
+      : () => (Number.isFinite(Number(opts.max)) ? Number(opts.max) : 1200);
+    const defaultWidth = Number.isFinite(Number(opts.defaultWidth)) ? Number(opts.defaultWidth) : null;
+    const direction = opts.direction === 'right' ? 'right' : 'left';
+    const cssVar = opts.cssVar || '';
+    const storageKey = opts.storageKey || '';
+    const bodyClass = opts.bodyClass || 'resizing-col';
+    const canStart = typeof opts.canStart === 'function' ? opts.canStart : () => true;
+
+    const apply = (px) => {
+      const hi = Math.max(min, Number(getMax()) || min);
+      const clamped = Math.max(min, Math.min(hi, Math.round(px)));
+      if (cssVar) document.documentElement.style.setProperty(cssVar, clamped + 'px');
+      if (typeof opts.onResize === 'function') opts.onResize(clamped);
+      return clamped;
+    };
+
+    if (storageKey) {
+      try {
+        const saved = Number(localStorage.getItem(storageKey));
+        if (Number.isFinite(saved) && saved >= min && saved <= (Number(getMax()) || 1200)) {
+          apply(saved);
+        }
+      } catch (_) {}
+    }
+
+    let dragging = false;
+    let lastWidth = null;
+    resizer.addEventListener('mousedown', (e) => {
+      if (!canStart()) return;
+      e.preventDefault();
+      dragging = true;
+      resizer.classList.add('dragging');
+      if (bodyClass) document.body.classList.add(bodyClass);
+    });
+    window.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      const raw = direction === 'right' ? (window.innerWidth - e.clientX) : e.clientX;
+      lastWidth = apply(raw);
+    });
+    window.addEventListener('mouseup', () => {
+      if (!dragging) return;
+      dragging = false;
+      resizer.classList.remove('dragging');
+      if (bodyClass) document.body.classList.remove(bodyClass);
+      if (storageKey && lastWidth) {
+        try { localStorage.setItem(storageKey, String(lastWidth)); } catch (_) {}
+      }
+    });
+    resizer.addEventListener('dblclick', () => {
+      if (!canStart()) return;
+      if (defaultWidth !== null) {
+        apply(defaultWidth);
+      } else if (cssVar) {
+        document.documentElement.style.removeProperty(cssVar);
+      }
+      if (storageKey) {
+        try { localStorage.removeItem(storageKey); } catch (_) {}
+      }
+    });
+    return { apply };
+  }
+
+  global.azuBindSplitResizer = azuBindSplitResizer;
   global.azuBindDragReorder = azuBindDragReorder;
   global.azuBindArrowNav = azuBindArrowNav;
 })(window);

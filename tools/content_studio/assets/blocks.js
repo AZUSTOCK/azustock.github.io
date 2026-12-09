@@ -201,7 +201,9 @@ function renderVisualBlocks() {
     const canFold = Boolean(bodyHtml);
     const _uiSt = textBlockUiState.get(i); const _isTaExp = _uiSt ? Boolean(_uiSt.expanded) : Boolean(b._taExpanded);
     const _hasTa = bodyHtml.includes("<textarea");
-    const taToggleBtn = _hasTa ? `<button type="button" class="btn small" data-vb-ta-toggle="${i}" title="展開或收小文字輸入區塊">${_isTaExp ? "收小輸入" : "展開輸入"}</button>` : "";
+    const _taTip = _isTaExp ? "收合文字區塊" : "展開文字區塊";
+    const _taIco = typeof window.azuGetTaToggleSvg === "function" ? window.azuGetTaToggleSvg(_isTaExp) : (_isTaExp ? "收合" : "展開");
+    const taToggleBtn = _hasTa ? `<button type="button" class="btn small azu-ta-inline-btn" data-vb-ta-toggle="${i}" data-tooltip="${_taTip}" aria-label="${_taTip}" aria-expanded="${_isTaExp}">${_taIco}</button>` : "";
     const foldBtn = taToggleBtn + (canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "");
     return `
       <div class="vblock${wrapCls}${selCls}${foldCls}" data-block-card="${i}">
@@ -343,13 +345,13 @@ function syncRowThumbnail(el, srcVal) {
   if (img) img.src = resolveMediaPreviewSrc(srcVal);
 }
 
-function scrollCardIntoViewSmart(card) {
+function scrollCardIntoViewSmart(card, alignTop = false) {
   const mainCol = document.querySelector(".col-main");
   if (!card || !mainCol) return;
   const cRect = card.getBoundingClientRect();
   const mRect = mainCol.getBoundingClientRect();
   const relTop = cRect.top - mRect.top + mainCol.scrollTop;
-  if (cRect.height > mRect.height - 28) {
+  if (alignTop || cRect.height > mRect.height - 28) {
     mainCol.scrollTo({ top: Math.max(0, relTop - 12), behavior: "smooth" });
   } else if (cRect.top < mRect.top + 12) {
     mainCol.scrollTo({ top: Math.max(0, relTop - 16), behavior: "smooth" });
@@ -363,19 +365,22 @@ function syncSelectedBlockDom() {
     el.classList.toggle("selected-block", Number(el.dataset.blockCard) === selectedBlockIdx);
   });
 }
-function selectVisualBlock(idx, scrollToCard = true, jumpPreview = true, allowToggleDeselect = false) {
+function selectVisualBlock(idx, scrollToCard = true, jumpPreview = true, allowToggleDeselect = false, alignTop = false) {
   if (idx < 0 || idx >= parsedBlocks.length) return;
   if (allowToggleDeselect && selectedBlockIdx === idx) {
     selectedBlockIdx = -1;
     syncSelectedBlockDom();
     return;
   }
+  const needUnfold = alignTop && foldedBlockIndices.has(idx);
+  if (needUnfold) foldedBlockIndices.delete(idx);
   if (selectedBlockIdx !== idx) {
     selectedBlockIdx = idx;
-    syncSelectedBlockDom();
+    if (!needUnfold) syncSelectedBlockDom();
   }
+  if (needUnfold) renderVisualBlocks();
   const card = vbMount.querySelector(`[data-block-card="${idx}"]`);
-  if (scrollToCard && card) scrollCardIntoViewSmart(card);
+  if (scrollToCard && card) scrollCardIntoViewSmart(card, alignTop);
   if (jumpPreview && previewReady) {
     const frame = $("previewFrame");
     const lbl = BLOCK_META[parsedBlocks[idx]?.type]?.[0] || "積木";
@@ -458,13 +463,12 @@ vbMount.addEventListener("click", (e) => {
         parsedBlocks[i]._taHeight = maxH;
         textBlockUiState.set(i, { expanded: true, height: maxH });
         tas.forEach((t) => { t.style.height = Math.max(320, t.scrollHeight + 16) + "px"; t.style.minHeight = "240px"; });
-        btn.textContent = "收小輸入";
       } else {
         delete parsedBlocks[i]._taHeight;
         textBlockUiState.delete(i);
         tas.forEach((t) => { t.style.height = ""; t.style.minHeight = ""; });
-        btn.textContent = "展開輸入";
       }
+      if (typeof window.azuSyncTaToggleBtn === "function") window.azuSyncTaToggleBtn(btn, nextExp);
     }
     return;
   }

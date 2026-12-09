@@ -11,8 +11,18 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
+SHELL_HTML_PATH = Path(__file__).resolve().with_name("site_preview_shell.html")
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+
+
+def _ensure_fresh_main_js(serve_dir: Path) -> None:
+    try:
+        from tools.build.bundle_frontend import bundle_js, has_js_modules
+        if has_js_modules(serve_dir):
+            bundle_js(serve_dir)
+    except Exception:
+        pass
 
 
 class SitePreviewHandler(SimpleHTTPRequestHandler):
@@ -23,12 +33,33 @@ class SitePreviewHandler(SimpleHTTPRequestHandler):
         self.send_header("Pragma", "no-cache")
         super().end_headers()
 
+    def _resolve_site_entry(self) -> str:
+        base = Path(self.directory)
+        return "/index_local.html" if (base / "index_local.html").is_file() else "/index.html"
+
+    def _serve_preview_shell(self) -> bool:
+        if not SHELL_HTML_PATH.is_file():
+            return False
+        html = SHELL_HTML_PATH.read_text(encoding="utf-8").replace("__SITE_ENTRY__", self._resolve_site_entry())
+        body = html.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+        return True
+
     def do_GET(self) -> None:
         parsed = urllib.parse.urlsplit(self.path)
-        if parsed.path in ("", "/"):
-            base = Path(self.directory)
-            entry = "/index_local.html" if (base / "index_local.html").is_file() else "/index.html"
-            self.path = entry + (f"?{parsed.query}" if parsed.query else "")
+        if parsed.path == "/main.js":
+            _ensure_fresh_main_js(Path(self.directory))
+        elif parsed.path in ("", "/"):
+            qs = urllib.parse.parse_qs(parsed.query)
+            raw_flag = (qs.get("raw") or [""])[0].strip().lower()
+            if raw_flag not in ("1", "true", "yes") and self._serve_preview_shell():
+                return
+            self.path = self._resolve_site_entry() + (f"?{parsed.query}" if parsed.query else "")
         super().do_GET()
 
     def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
@@ -51,6 +82,7 @@ class SitePreviewHandler(SimpleHTTPRequestHandler):
 
 
 def create_preview_server(serve_dir: Path, port: int = 8786) -> ThreadingHTTPServer:
+    _ensure_fresh_main_js(serve_dir)
     handler_cls = partial(SitePreviewHandler, directory=str(serve_dir))
     try:
         return ThreadingHTTPServer(("127.0.0.1", port), handler_cls)

@@ -142,7 +142,11 @@ def create_og_image(original_path, output_path, bg_path=None, *, cout_obj=cout):
         exif_bytes = get_copyright_exif(final_img)
 
         os.makedirs(os.path.dirname(output_path), exist_ok=True)
-        final_img.save(output_path, "WEBP", quality=OG_QUALITY, exif=exif_bytes)
+        out_ext = os.path.splitext(output_path)[1].lower()
+        if out_ext in ('.jpg', '.jpeg'):
+            final_img.save(output_path, "JPEG", quality=OG_QUALITY, optimize=True, progressive=True, exif=exif_bytes)
+        else:
+            final_img.save(output_path, "WEBP", quality=OG_QUALITY, exif=exif_bytes)
         return True
     except Exception as e:
         cout_obj.warn(f"生成 OG 圖片失敗 {original_path}: {e}")
@@ -185,14 +189,16 @@ def _execute_img_task(task: ImageTask, *, hash_memo=None, cout_obj=cout):
     try:
         directory = os.path.dirname(os.path.abspath(task.dest))
         os.makedirs(directory, exist_ok=True)
-        with tempfile.NamedTemporaryFile(dir=directory, prefix='.image-build-', suffix='.webp', delete=False) as stream:
+        dest_ext = os.path.splitext(task.dest)[1].lower()
+        expected_formats = ('JPEG',) if dest_ext in ('.jpg', '.jpeg') else ('WEBP',)
+        with tempfile.NamedTemporaryFile(dir=directory, prefix='.image-build-', suffix=(dest_ext or '.webp'), delete=False) as stream:
             temporary = stream.name
         staged_args = list(task.args)
         staged_args[1] = temporary
         ok = task.fn(*staged_args)
         if not ok or not os.path.isfile(temporary) or not os.path.getsize(temporary):
             raise OSError('影像任務未成功生成檔案')
-        with Image.open(temporary, formats=('WEBP',)) as image:
+        with Image.open(temporary, formats=expected_formats) as image:
             image.load()
         try:
             mode = os.stat(task.dest).st_mode & 0o777

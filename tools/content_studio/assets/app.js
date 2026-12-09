@@ -12,6 +12,7 @@ let parsedBlocks = [];
 let selectedBlockIdx = -1;
 let pvInspectOn = false;
 let previewPwaMode = false;
+let previewOgMode = false;
 let pendingRestoreScrollY = 0;
 let foldedBlockIndices = new Set();
 let selectedTreePath = "";
@@ -211,30 +212,17 @@ $("tabTreeBtn").addEventListener("click", () => setSidebarMode("tree"));
 $("tabPaletteBtn").addEventListener("click", () => setSidebarMode("palette"));
 
 /* ---- Resizable Preview Column ---- */
-(() => {
-  try {
-    const savedW = Number(localStorage.getItem("azu_cs_preview_w"));
-    if (savedW >= 260 && savedW <= 1200) document.documentElement.style.setProperty("--preview-w", savedW + "px");
-  } catch {}
-  const resizer = $("previewResizer");
-  let dragging = false;
-  resizer.addEventListener("mousedown", (e) => {
-    e.preventDefault(); dragging = true; resizer.classList.add("dragging"); document.body.classList.add("resizing-col");
+if (typeof window.azuBindSplitResizer === "function") {
+  window.azuBindSplitResizer({
+    resizer: $("previewResizer"),
+    cssVar: "--preview-w",
+    storageKey: "azu_cs_preview_w",
+    min: 260,
+    max: () => Math.min(1200, window.innerWidth * 0.68),
+    direction: "right",
+    bodyClass: "resizing-col",
   });
-  window.addEventListener("mousemove", (e) => {
-    if (!dragging) return;
-    const w = Math.max(260, Math.min(window.innerWidth * 0.68, window.innerWidth - e.clientX));
-    document.documentElement.style.setProperty("--preview-w", Math.round(w) + "px");
-  });
-  window.addEventListener("mouseup", () => {
-    if (!dragging) return;
-    dragging = false; resizer.classList.remove("dragging"); document.body.classList.remove("resizing-col");
-    try {
-      const w = parseInt(getComputedStyle(document.documentElement).getPropertyValue("--preview-w"), 10);
-      if (w) localStorage.setItem("azu_cs_preview_w", String(w));
-    } catch {}
-  });
-})();
+}
 
 /* ---- Collapsible Zones & Sub-Sections ---- */
 document.querySelectorAll(".zone-card > .zone-head").forEach((hdr) => {
@@ -1305,6 +1293,7 @@ function populateEditor() {
 }
 
 function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
+  if (previewOgMode) renderOgPreview();
   if (!previewReady || !currentItem || !draftDetail) return;
   const frame = $("previewFrame");
   if (!frame || !frame.contentWindow) return;
@@ -1343,7 +1332,7 @@ window.addEventListener("message", async (ev) => {
     if (!Number.isNaN(idx) && idx >= 0) {
       if (mdEditorMode !== "blocks") setMdMode("blocks");
       $("mdSection").classList.remove("collapsed");
-      selectVisualBlock(idx, true, false);
+      selectVisualBlock(idx, true, false, false, true);
       toast(`已跳轉並選取積木 #${idx + 1}`);
     }
   } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "select-group") {
@@ -1968,10 +1957,254 @@ $("pvPwaBtn").addEventListener("click", () => {
   $("pvFrameStage").classList.toggle("pwa-sim", previewPwaMode);
   pushPreview(-1, previewPwaMode ? "已切換為 PWA 行動測試模式" : "已切回桌面預覽模式");
 });
+
+function _cleanOgDynamicText(str) {
+  return String(str || "")
+    .replace(/\?\?\[(.*?)\](?:[ \t]*"([^"]+)")?\s*([\s\S]*?)\s*\?\?/g, (_, _k, fallback) => fallback || "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function _encodeRelUrl(rel) {
+  return String(rel || "").split("/").filter(Boolean).map(encodeURIComponent).join("/");
+}
+
+function _computeOgPreviewData() {
+  if (!currentItem || !draftDetail) return null;
+  if (currentItem.kind === "category") return { unsupported: true };
+  const ctx = currentItem.og_context || {};
+  const siteUrl = String(ctx.site_url || "https://azustock.com").replace(/\/+$/, "");
+  const siteBanner = String(ctx.site_banner || "assets/og.png").replace(/^\/+/, "");
+  const isArt = currentItem.kind === "article";
+  const parentProj = ctx.parent_project || null;
+  const _stripOrder = (s) => String(s || "").replace(/^\d+[_.-]+/, "");
+  const ogBaseUrl = String(ctx.og_base_url || "/media/assets/og_base.png");
+  const projId = String(ctx.proj_id || (parentProj && (parentProj.id || _stripOrder(parentProj.folder))) || _stripOrder(currentItem.folder) || "");
+  const artId = isArt ? String(ctx.art_id || _stripOrder(currentItem.folder) || "") : "";
+
+  const rawTitle = _cleanOgDynamicText(draftDetail.title || currentItem.folder || "");
+  const projTitle = isArt ? _cleanOgDynamicText((parentProj && parentProj.title) || projId) : "";
+  const ogTitle = isArt && projTitle ? `${rawTitle} | ${projTitle}` : rawTitle;
+  const rawDesc = _cleanOgDynamicText(draftDetail.description || "");
+  const ogDesc = rawDesc || (isArt ? _cleanOgDynamicText((parentProj && parentProj.description) || "") : "查看專案內容");
+
+  const apiSegs = isArt ? ["api", projId, artId] : ["api", projId];
+  const apiUrlPath = _encodeRelUrl(apiSegs.join("/"));
+  const shareUrl = `${siteUrl}/${apiUrlPath}/index.html`;
+  const targetUrl = isArt
+    ? `/?p=${encodeURIComponent(projId)}&a=${encodeURIComponent(artId)}`
+    : `/?p=${encodeURIComponent(projId)}`;
+
+  const ownCover = String(draftDetail.cover !== undefined ? draftDetail.cover : (currentItem.auto_cover_name || "")).trim();
+  const savedCover = String(ctx.saved_cover || "").trim();
+  const groupId = isArt ? String(draftDetail.group || currentItem.default_group || "").trim() : "";
+  const groupInfo = (isArt && groupId && currentItem.available_groups) ? currentItem.available_groups[groupId] : null;
+  const groupCover = groupInfo && typeof groupInfo.cover === "string" ? groupInfo.cover.trim() : "";
+
+  let imgSrc = `/media/${_encodeRelUrl(siteBanner)}`;
+  let ogImageUrl = `${siteUrl}/${_encodeRelUrl(siteBanner)}`;
+  let imgSourceLabel = `全站預設橫幅 (${siteBanner})`;
+  let compositeWithBase = false;
+
+  if (ownCover) {
+    if (/^https?:\/\//i.test(ownCover)) {
+      imgSrc = ownCover;
+      ogImageUrl = ownCover;
+      imgSourceLabel = `外部封面 (${ownCover})`;
+    } else {
+      ogImageUrl = `${siteUrl}/${apiUrlPath}/og.jpg`;
+      if (ctx.built_og_url && ownCover === savedCover) {
+        imgSrc = ctx.built_og_url;
+        imgSourceLabel = `已建置 OG 圖 (${apiSegs.join("/")}/og.jpg)`;
+      } else {
+        const relImg = ownCover.startsWith("projects/") || ownCover.startsWith("assets/")
+          ? ownCover
+          : `${currentItem.rel_path}/${ownCover.replace(/^\.\//, "")}`;
+        imgSrc = `/media/${_encodeRelUrl(relImg)}`;
+        compositeWithBase = true;
+        imgSourceLabel = `即時模擬合成 (og_base + ${ownCover})`;
+      }
+    }
+  } else if (groupCover && parentProj) {
+    if (/^https?:\/\//i.test(groupCover)) {
+      imgSrc = groupCover;
+      ogImageUrl = groupCover;
+      imgSourceLabel = `分組外部封面 (${groupId})`;
+    } else {
+      const relImg = `${parentProj.rel_path}/${groupCover.replace(/^\.\//, "")}`;
+      imgSrc = `/media/${_encodeRelUrl(relImg)}`;
+      ogImageUrl = `${siteUrl}/${_encodeRelUrl(relImg)}`;
+      compositeWithBase = true;
+      imgSourceLabel = `即時模擬合成 (og_base + 分組 ${groupId})`;
+    }
+  } else if (isArt && parentProj && (parentProj.built_og_url || parentProj.cover_url)) {
+    ogImageUrl = `${siteUrl}/${_encodeRelUrl(["api", projId].join("/"))}/og.jpg`;
+    if (parentProj.built_og_url) {
+      imgSrc = parentProj.built_og_url;
+      imgSourceLabel = `父專案 OG 圖 (api/${projId}/og.jpg)`;
+    } else {
+      imgSrc = parentProj.cover_url;
+      compositeWithBase = true;
+      imgSourceLabel = `即時模擬合成 (og_base + 父專案封面)`;
+    }
+  }
+
+  const noindexReasons = [];
+  if (draftDetail.hidden) noindexReasons.push("hidden");
+  if (String(draftDetail.required_key || draftDetail.key || "").trim()) noindexReasons.push("required_key");
+  if (String(draftDetail.lock_mode || "").trim().toLowerCase() === "hidden") noindexReasons.push("lock_mode: hidden");
+  if (draftDetail.sensitive) noindexReasons.push("sensitive");
+  if (isArt && parentProj && parentProj.noindex) noindexReasons.push("父專案非公開");
+  const noindex = noindexReasons.length > 0;
+
+  const imgExt = ogImageUrl.split("?")[0].toLowerCase();
+  const imageType = imgExt.endsWith(".jpg") || imgExt.endsWith(".jpeg") ? "image/jpeg"
+    : imgExt.endsWith(".png") ? "image/png"
+    : imgExt.endsWith(".gif") ? "image/gif"
+    : "image/webp";
+
+  const warnings = [];
+  if (!rawTitle) warnings.push("標題為空");
+  if (!rawDesc) warnings.push("尚未填寫本頁摘要（已套用預設值）");
+  else if (ogDesc.length > 160) warnings.push(`摘要較長（${ogDesc.length} 字，建議 ≤ 160）`);
+
+  let host = "azustock.com";
+  try { host = new URL(siteUrl).host; } catch {}
+
+  const metaLines = [
+    ...(noindex ? ['<meta name="robots" content="noindex, nofollow">'] : []),
+    `<title>${esc(ogTitle)}</title>`,
+    '<meta property="og:type" content="article">',
+    `<meta property="og:url" content="${esc(shareUrl)}">`,
+    `<meta property="og:title" content="${esc(ogTitle)}">`,
+    `<meta property="og:description" content="${esc(ogDesc)}">`,
+    `<meta property="og:image" content="${esc(ogImageUrl)}">`,
+    `<meta property="og:image:type" content="${imageType}">`,
+    '<meta property="og:image:width" content="1200">',
+    '<meta property="og:image:height" content="630">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    `<meta name="twitter:title" content="${esc(ogTitle)}">`,
+    `<meta name="twitter:description" content="${esc(ogDesc)}">`,
+    `<meta name="twitter:image" content="${esc(ogImageUrl)}">`,
+  ].join("\n");
+
+  return {
+    host, ogTitle, ogDesc, shareUrl, targetUrl, imgSrc, ogImageUrl,
+    ogBaseUrl, compositeWithBase,
+    imgSourceLabel, noindex, noindexReasons, warnings, metaLines,
+  };
+}
+
+function _renderOgImgHtml(d, extraClass = "") {
+  const cls = extraClass ? ` ${extraClass}` : "";
+  if (d.compositeWithBase) {
+    const bgAttr = (d.ogBaseUrl && d.ogBaseUrl !== "/media/assets/og_base.png") ? ` style="background-image:url('${esc(d.ogBaseUrl)}')"` : "";
+    return `<div class="og-img-frame og-img-composite${cls}"${bgAttr}><div class="og-img-content"><img src="${esc(d.imgSrc)}" alt="OG Preview Image" /></div></div>`;
+  }
+  return `<div class="og-img-frame${cls}"><img class="og-img-full" src="${esc(d.imgSrc)}" alt="OG Preview Image" /></div>`;
+}
+
+function renderOgPreview() {
+  const stage = $("pvOgStage");
+  if (!stage) return;
+  const prevDetails = stage.querySelector(".og-meta-details");
+  const metaOpen = !!(prevDetails && prevDetails.open);
+  stage.classList.toggle("is-light", previewTheme === "light");
+  const d = _computeOgPreviewData();
+  if (!d) {
+    stage.innerHTML = '<div class="og-empty">請先從左側選擇任一專案或文章以預覽 OG 分享頁。</div>';
+    return;
+  }
+  if (d.unsupported) {
+    stage.innerHTML = '<div class="og-empty">分類目錄本身不會產生獨立 OG 分享頁；請選擇底下的專案或文章。</div>';
+    return;
+  }
+  const idxPill = d.noindex
+    ? `<span class="og-pill warn" title="${esc(d.noindexReasons.join("、"))}">禁止索引 · noindex (${esc(d.noindexReasons.join(" / "))})</span>`
+    : '<span class="og-pill ok">公開可索引 · index</span>';
+  const warnPills = d.warnings.map((w) => `<span class="og-pill warn">${esc(w)}</span>`).join("");
+
+  stage.innerHTML = `
+    <div class="og-head-bar">
+      <div class="og-pills">
+        ${idxPill}
+        <span class="og-pill accent">${esc(d.imgSourceLabel)}</span>
+        ${warnPills}
+      </div>
+      <div class="og-url-row">
+        <span class="og-url-code" title="${esc(d.shareUrl)}">${esc(d.shareUrl)}</span>
+        <button type="button" class="btn small" data-og-copy-url="1">複製分享網址</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="og-sec-label">Discord Embed 預覽</div>
+      <div class="og-discord-card">
+        <div class="og-dc-site">${esc(d.host)}</div>
+        <div class="og-dc-title">${esc(d.ogTitle || "（未命名標題）")}</div>
+        ${d.ogDesc ? `<div class="og-dc-desc">${esc(d.ogDesc)}</div>` : ""}
+        ${_renderOgImgHtml(d, "is-dc")}
+      </div>
+    </div>
+
+    <div>
+      <div class="og-sec-label">X (Twitter) / LINE 大圖卡片（summary_large_image · 1200×630）</div>
+      <div class="og-social-card">
+        ${_renderOgImgHtml(d)}
+        <div class="og-social-body">
+          <div class="og-social-host">${esc(d.host)}</div>
+          <div class="og-social-title">${esc(d.ogTitle || "（未命名標題）")}</div>
+          ${d.ogDesc ? `<div class="og-social-desc">${esc(d.ogDesc)}</div>` : ""}
+        </div>
+      </div>
+    </div>
+
+    <div>
+      <div class="og-sec-label">跳轉中繼頁預覽（api/.../index.html）</div>
+      <div class="og-redirect-card">
+        <div class="og-redirect-brand">梓本投資控股</div>
+        <div class="og-redirect-sub">System is routing to:</div>
+        <div class="og-redirect-title">${esc(d.ogTitle || "（未命名標題）")}</div>
+        <div class="og-redirect-div"></div>
+        <p class="og-redirect-hint">
+          若系統未自動跳轉，請 <span class="og-redirect-link" title="${esc(d.targetUrl)}">點擊此處前往</span>。<br />
+          If not redirected, click the link above.
+        </p>
+        <p class="og-redirect-sign">— 風川梓 | Azustock —</p>
+        <div class="og-redirect-route">自動導向目標：<code>${esc(d.targetUrl)}</code></div>
+      </div>
+    </div>
+
+    <details class="og-meta-details"${metaOpen ? " open" : ""}>
+      <summary>檢視產生的 &lt;meta&gt; 標籤原碼</summary>
+      <pre class="og-meta-pre">${esc(d.metaLines)}</pre>
+    </details>
+  `;
+  const copyBtn = stage.querySelector("[data-og-copy-url]");
+  if (copyBtn) {
+    copyBtn.addEventListener("click", () => {
+      if (typeof window.azuCopyWithReset === "function") {
+        window.azuCopyWithReset(copyBtn, d.shareUrl, { resetText: "複製分享網址", copiedText: "已複製" });
+      }
+    });
+  }
+}
+
+if ($("pvOgBtn")) {
+  $("pvOgBtn").addEventListener("click", () => {
+    previewOgMode = !previewOgMode;
+    $("pvOgBtn").classList.toggle("active-mode", previewOgMode);
+    $("pvFrameStage").hidden = previewOgMode;
+    $("pvOgStage").hidden = !previewOgMode;
+    if (previewOgMode) renderOgPreview();
+    toast(previewOgMode ? "已切換至 OG 分享頁預覽" : "已切回真實主站即時預覽");
+  });
+}
 function syncPvThemeBtn() {
   const b = $("pvThemeBtn");
   if (!b) return;
   b.textContent = previewTheme === "light" ? "預覽：淺色" : "預覽：深色";
+  if (previewOgMode) renderOgPreview();
   b.classList.toggle("active-mode", previewTheme === "light");
 }
 syncPvThemeBtn();

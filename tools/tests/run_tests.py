@@ -306,6 +306,16 @@ def _build_summary_rows(module_stats: dict[str, dict]) -> list[list[object]]:
     return rows
 
 
+
+def _ensure_frontend_bundle() -> bool:
+    """Ensure gitignored main.js is freshly bundled from src/js/*.js before tests run."""
+    from tools.build.bundle_frontend import bundle_js, has_js_modules
+
+    if not has_js_modules(ROOT):
+        return False
+    return bool(bundle_js(ROOT))
+
+
 def main(argv: list[str] | None = None) -> int:
     global cout, styled, BACKEND_TAG
     default_output = (os.environ.get("AZU_TEST_OUTPUT") or "table").strip().lower()
@@ -317,6 +327,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-q", "--quiet", action="store_true", help="Hide per-test OK lines and show summary table only")
     ap.add_argument("-c", "--category", default="", help="Filter tests by subcategory or module substring")
     ap.add_argument("-p", "--pattern", default="test_*.py", help="Test file glob pattern (default: test_*.py)")
+    ap.add_argument("--no-bundle", action="store_true", help="Skip auto-bundling src/js/*.js into main.js before running tests")
     ap.add_argument(
         "--output",
         choices=("azucout", "table", "unittest"),
@@ -326,6 +337,8 @@ def main(argv: list[str] | None = None) -> int:
     args, _ = ap.parse_known_args(argv)
     mode = args.output if args.output in ("azucout", "table", "unittest") else "table"
     icon_mode = (os.environ.get("AZU_TEST_ICON_MODE") or "text").strip().lower()
+
+    bundled_main_js = False if args.no_bundle else _ensure_frontend_bundle()
 
     loader = unittest.TestLoader()
     raw_suite = loader.discover(start_dir=str(TESTS_DIR), pattern=args.pattern)
@@ -342,6 +355,8 @@ def main(argv: list[str] | None = None) -> int:
     total_tests = suite.countTestCases()
     cat_note = f" | Filter: {args.category}" if args.category else ""
     cout.info(f"Tests dir: {TESTS_DIR} | Discovered {total_tests} test(s){cat_note}")
+    if bundled_main_js:
+        cout.info("Auto-bundled main.js from src/js/*.js")
 
     result = CoutTestResult(quiet=args.quiet)
     with cout.timer("Total Duration", icon_key="timer"):

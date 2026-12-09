@@ -79,7 +79,8 @@
       "port": 8786,
       "desc": "啟動本機靜態伺服器即時預覽完整主站（無快取、支援 404.html 頁面測試）。",
       "paths": [
-        "tools/site_preview.py"
+        "tools/site_preview.py",
+        "tools/site_preview_shell.html"
       ]
     }
   ],

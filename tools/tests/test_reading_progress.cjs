@@ -102,13 +102,22 @@ function boot(storage = makeStorage(), extraWindow = {}) {
     assert.equal(rec.scrollRatio, 0.62);
     assert.equal(rec.scrollTop, 620);
 
-    // Near bottom (>= 0.95) clears completed entry
-    assert.equal(rp.save({ projectId: 'p', articleId: 'a1', title: 'A1', projectTitle: 'P', scrollTop: 960, maxScroll: 1000 }), 'completed');
+    // Near bottom (>= 0.90) clears completed entry
+    assert.equal(rp.save({ projectId: 'p', articleId: 'a1', title: 'A1', projectTitle: 'P', scrollTop: 910, maxScroll: 1000 }), 'completed');
     assert.equal(rp.get('p', 'a1'), null);
 
-    // Save then return near top (< 0.05) clears entry
+    // Vertical wrapper progress save & completion
+    assert.equal(rp.save({ projectId: 'p', articleId: 'v1', title: 'V1', projectTitle: 'P', scrollTop: 220, maxScroll: 500, pageScrollTop: 120, verticalIndex: 0 }), 'saved');
+    const vrec = rp.get('p', 'v1');
+    assert.equal(vrec.verticalIndex, 0);
+    assert.equal(vrec.scrollRatio, 0.44);
+    assert.equal(vrec.scrollTop, 120);
+    assert.equal(rp.save({ projectId: 'p', articleId: 'v1', title: 'V1', projectTitle: 'P', scrollTop: 460, maxScroll: 500, pageScrollTop: 120, verticalIndex: 0 }), 'completed');
+    assert.equal(rp.get('p', 'v1'), null);
+
+    // Save then return near top (< 0.15) clears entry
     rp.save({ projectId: 'p', articleId: 'a2', title: 'A2', projectTitle: 'P', scrollTop: 400, maxScroll: 1000 });
-    assert.equal(rp.save({ projectId: 'p', articleId: 'a2', title: 'A2', projectTitle: 'P', scrollTop: 20, maxScroll: 1000 }), 'cleared');
+    assert.equal(rp.save({ projectId: 'p', articleId: 'a2', title: 'A2', projectTitle: 'P', scrollTop: 100, maxScroll: 1000 }), 'cleared');
     assert.equal(rp.get('p', 'a2'), null);
 
     // LRU cap of 10

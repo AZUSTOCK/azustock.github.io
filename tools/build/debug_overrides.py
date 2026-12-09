@@ -63,6 +63,9 @@ def read_local_debug_state(root=ROOT_DIR, config_path=None):
     }
     for key, flag in BOOL_DEBUG_FLAGS:
         state[key] = _get_bool(flag)
+    pm = re.search(r"window\.DEBUG_FORCE_PWA_PROMPT\s*=\s*['\"]([^'\"]*)['\"]", js)
+    raw_prompt = pm.group(1) if pm else ''
+    state['force_pwa_prompt'] = raw_prompt if raw_prompt in ('native', 'ios') else ''
     return state
 
 
@@ -72,6 +75,7 @@ def apply_local_debug_overrides(
     delay_ms=None,
     force_fail=False,
     force_pwa=False,
+    force_pwa_prompt='',
     fetch_timeout_ms=None,
     bg_cooldown_ms=None,
     force_override=False,
@@ -92,6 +96,7 @@ def apply_local_debug_overrides(
         delay_ms = 0
         force_fail = False
         force_pwa = False
+        force_pwa_prompt = ''
         fetch_timeout_ms = 0
         bg_cooldown_ms = None
         force_override = False
@@ -123,6 +128,20 @@ def apply_local_debug_overrides(
             if cnt == 0:
                 raise ValueError(f"在 {jp} 找不到 window.{flag_name} 欄位。")
             applied.append(f"{flag_name}=true")
+
+    clean_pwa_prompt = str(force_pwa_prompt or '').strip().lower()
+    if clean_pwa_prompt not in ('', 'native', 'ios'):
+        raise ValueError(f"無效的 DEBUG_FORCE_PWA_PROMPT 值：{force_pwa_prompt!r}")
+    new_js, pp_cnt = re.subn(
+        r"(window\.DEBUG_FORCE_PWA_PROMPT\s*=\s*)(?:'[^']*'|\"[^\"]*\")",
+        rf"\g<1>'{clean_pwa_prompt}'",
+        new_js,
+        count=1,
+    )
+    if clean_pwa_prompt:
+        if pp_cnt == 0:
+            raise ValueError(f"在 {jp} 找不到 window.DEBUG_FORCE_PWA_PROMPT 欄位。")
+        applied.append(f"DEBUG_FORCE_PWA_PROMPT={clean_pwa_prompt}")
 
     clean_timeout = max(0, int(fetch_timeout_ms)) if fetch_timeout_ms is not None else 0
     new_js, to_cnt = re.subn(r'(window\.DEBUG_FETCH_TIMEOUT\s*=\s*)\d+', rf'\g<1>{clean_timeout}', new_js, count=1)
@@ -171,6 +190,7 @@ def apply_and_maybe_minify(root, body: dict, *, lock_path=None, config_path=None
             delay_ms=0 if (body.get('delay_ms') is None or str(body.get('delay_ms')).strip() == '') else body.get('delay_ms'),
             force_fail=bool(body.get('force_fail')),
             force_pwa=bool(body.get('force_pwa')),
+            force_pwa_prompt=str(body.get('force_pwa_prompt') or '').strip().lower(),
             fetch_timeout_ms=0 if (body.get('fetch_timeout_ms') is None or str(body.get('fetch_timeout_ms')).strip() == '') else body.get('fetch_timeout_ms'),
             bg_cooldown_ms=body.get('bg_cooldown_ms'),
             force_override=bool(body.get('force_override')),
@@ -200,6 +220,7 @@ def reset_local_debug_overrides(root=ROOT_DIR, *, minify: bool = False, lock_pat
             'bg_cooldown_ms': None,
             'force_fail': False,
             'force_pwa': False,
+            'force_pwa_prompt': '',
             'force_override': False,
             'force_touch': False,
             'force_revert': False,
@@ -217,6 +238,7 @@ def parse_cli_args(argv=None):
     parser.add_argument("--debug-delay", type=int, default=None, metavar="MS", help="本地測試：設定 DEBUG_FETCH_DELAY (毫秒)")
     parser.add_argument("--debug-fail", action="store_true", help="本地測試：模擬文章／日誌載入失敗")
     parser.add_argument("--debug-pwa", action="store_true", help="本地測試：模擬 PWA 模式（下拉重整／PDF／影片／樣式）")
+    parser.add_argument("--debug-pwa-prompt", choices=("", "native", "ios"), default="", help="本地測試：強制顯示 PWA 安裝提示橫幅（native / ios）")
     parser.add_argument("--debug-timeout", type=int, default=None, metavar="MS", help="本地測試：覆寫 Fetch 逾時時間 (毫秒，預設 8000)")
     parser.add_argument("--debug-cooldown", type=int, default=None, metavar="MS", help="本地測試：覆寫背景更新檢查冷卻 (毫秒，0 代表無冷卻)")
     parser.add_argument("--debug-override", action="store_true", help="本地測試：啟動即啟用 system-override-active（隱藏內容解封）")
@@ -268,6 +290,7 @@ def build_debug_opts(cli_args, *, ci: bool = False):
         'delay_ms': None if ci else cli_args.debug_delay,
         'force_fail': False if ci else bool(cli_args.debug_fail),
         'force_pwa': False if ci else bool(cli_args.debug_pwa),
+        'force_pwa_prompt': '' if ci else str(getattr(cli_args, 'debug_pwa_prompt', '') or '').strip().lower(),
         'fetch_timeout_ms': None if ci else cli_args.debug_timeout,
         'bg_cooldown_ms': None if ci else cli_args.debug_cooldown,
         'force_override': False if ci else bool(cli_args.debug_override),

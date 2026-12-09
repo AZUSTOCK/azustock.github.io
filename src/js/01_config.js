@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.7",
+    VERSION: "U1.7.7.1",
     DEFAULT_THEME: "dark",
     THEMES: [
         "dark",
@@ -101,6 +101,7 @@ const CONFIG = {
 // 本地測試開關（由 generate_projects.py 或 site_config_editor 本地測試控制台控制；正式環境與一般建置一律歸零／關閉）
 window.DEBUG_FORCE_FETCH_FAIL = false;
 window.DEBUG_FORCE_PWA = false;
+window.DEBUG_FORCE_PWA_PROMPT = '';
 window.DEBUG_FETCH_TIMEOUT = 0;
 window.DEBUG_BG_COOLDOWN_MS = null;
 window.DEBUG_FORCE_OVERRIDE = false;
@@ -208,7 +209,9 @@ const GLOBAL_SVGS = {
     "sparkle": "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z\"/></svg>",
     "tabPickerList": "<svg class=\"tab-picker-icon\" width=\"15\" height=\"15\" viewBox=\"0 0 16 16\" fill=\"none\" aria-hidden=\"true\"><path d=\"M2.5 4h11M2.5 8h11M2.5 12h7\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\"/></svg>",
     "tabPickerCaret": "<svg class=\"tab-picker-caret\" width=\"10\" height=\"10\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3 4.5L6 7.5L9 4.5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
-    "readingMeter": "<svg class=\"reading-meter-svg\" width=\"18\" height=\"18\" viewBox=\"-12 -12 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line class=\"rs-seg rs-seg-1\" x1=\"2.67\" y1=\"8.635\" x2=\"-6.81\" y2=\"-7.925\"/><line class=\"rs-seg rs-seg-2\" x1=\"-6.81\" y1=\"-7.925\" x2=\"5.95\" y2=\"-8.365\"/><line class=\"rs-seg rs-seg-3\" x1=\"5.95\" y1=\"-8.365\" x2=\"-1.73\" y2=\"0.275\"/><path class=\"rs-seg rs-seg-4\" d=\"M -6.69 0.715 C -7.29 2.755 -6.876 4.582 -6.01 5.875\"/><path class=\"rs-seg rs-seg-5\" d=\"M -6.01 5.875 C -5.144 7.169 -3.17 8.595 -1.49 8.475\"/><circle class=\"rs-seg rs-seg-6\" cx=\"5.23\" cy=\"0.795\" r=\"0.84\"/></svg>"
+    "readingMeter": "<svg class=\"reading-meter-svg\" width=\"18\" height=\"18\" viewBox=\"-12 -12 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line class=\"rs-seg rs-seg-1\" x1=\"2.67\" y1=\"8.635\" x2=\"-6.81\" y2=\"-7.925\"/><line class=\"rs-seg rs-seg-2\" x1=\"-6.81\" y1=\"-7.925\" x2=\"5.95\" y2=\"-8.365\"/><line class=\"rs-seg rs-seg-3\" x1=\"5.95\" y1=\"-8.365\" x2=\"-1.73\" y2=\"0.275\"/><path class=\"rs-seg rs-seg-4\" d=\"M -6.69 0.715 C -7.29 2.755 -6.876 4.582 -6.01 5.875\"/><path class=\"rs-seg rs-seg-5\" d=\"M -6.01 5.875 C -5.144 7.169 -3.17 8.595 -1.49 8.475\"/><circle class=\"rs-seg rs-seg-6\" cx=\"5.23\" cy=\"0.795\" r=\"0.84\"/></svg>",
+    "textareaExpand": "<svg viewBox=\"-12 -12 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line x1=\"7.64\" y1=\"-9.28\" x2=\"-7.56\" y2=\"-9.28\"/><line x1=\"7.64\" y1=\"9.28\" x2=\"-7.56\" y2=\"9.28\"/><line x1=\"0\" y1=\"-2\" x2=\"0\" y2=\"-6\"/><line x1=\"0\" y1=\"-7.315\" x2=\"-3.45\" y2=\"-5.155\"/><line x1=\"0\" y1=\"-7.315\" x2=\"3.45\" y2=\"-5.155\"/><line x1=\"0\" y1=\"2\" x2=\"0\" y2=\"6\"/><line x1=\"0\" y1=\"7.315\" x2=\"-3.45\" y2=\"5.155\"/><line x1=\"0\" y1=\"7.315\" x2=\"3.45\" y2=\"5.155\"/></svg>",
+    "textareaCollapse": "<svg viewBox=\"-12 -12 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line x1=\"7.6\" y1=\"0\" x2=\"-7.6\" y2=\"0\"/><line x1=\"-0.05\" y1=\"-2.685\" x2=\"-0.05\" y2=\"-9.965\"/><line x1=\"-0.09\" y1=\"-2.685\" x2=\"-3.45\" y2=\"-4.845\"/><line x1=\"0.09\" y1=\"-2.685\" x2=\"3.45\" y2=\"-4.845\"/><line x1=\"-0.05\" y1=\"2.685\" x2=\"-0.05\" y2=\"9.965\"/><line x1=\"-0.09\" y1=\"2.685\" x2=\"-3.45\" y2=\"4.845\"/><line x1=\"0.09\" y1=\"2.685\" x2=\"3.45\" y2=\"4.845\"/></svg>"
 };
 // END GENERATED GLOBAL SVGS
 
@@ -287,13 +290,19 @@ window.initMenuFooterControls = function() {
     const scaleBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="toggleTextScale"]');
     if (scaleBtn) {
         scaleBtn.dataset.sysRole = 'text-scale';
-        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span class="menu-sys-scale-val" id="menu-text-scale-label">100%</span><span class="menu-sys-scale-dots" aria-hidden="true"><span class="menu-sys-scale-dot is-on"></span><span class="menu-sys-scale-dot"></span><span class="menu-sys-scale-dot"></span></span>`;
+        scaleBtn.innerHTML = `${GLOBAL_SVGS.textScale}<span class="menu-sys-scale-stack"><span class="menu-sys-scale-val" id="menu-text-scale-label">100%</span><span class="menu-sys-scale-dots" aria-hidden="true"><span class="menu-sys-scale-dot is-on"></span><span class="menu-sys-scale-dot"></span><span class="menu-sys-scale-dot"></span></span></span>`;
     }
 
     const sysBtn = menuFooter.querySelector('.menu-sys-btn[onclick*="showSystemReloadModal"]');
     if (sysBtn) {
         sysBtn.dataset.sysRole = 'sys-control';
-        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span>系統管理</span><span class="menu-sys-chev" aria-hidden="true">${GLOBAL_SVGS.chevronRight}</span>`;
+        sysBtn.innerHTML = `${GLOBAL_SVGS.sysControl}<span class="menu-sys-text-full">系統管理</span><span class="menu-sys-text-short" aria-hidden="true">系統</span><span class="menu-sys-chev" aria-hidden="true">${GLOBAL_SVGS.chevronRight}</span>`;
+    }
+
+    const pwaBtn = menuFooter.querySelector('#menu-pwa-install-btn, .menu-sys-btn[data-sys-role="pwa-install"]');
+    if (pwaBtn) {
+        pwaBtn.dataset.sysRole = 'pwa-install';
+        pwaBtn.innerHTML = `${GLOBAL_SVGS.download}<span class="menu-sys-text-full">安裝 App</span><span class="menu-sys-text-short" aria-hidden="true">安裝</span>`;
     }
 
     window.syncTextScaleButtonUI();

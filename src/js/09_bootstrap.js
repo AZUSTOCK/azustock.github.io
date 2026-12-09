@@ -835,4 +835,226 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     document.documentElement.classList.toggle('is-debug-pwa', Boolean(window.DEBUG_FORCE_PWA));
     window.initPWAPullToRefresh();
+    if (typeof window.initPWAInstallPrompt === 'function') window.initPWAInstallPrompt();
 });
+
+// ==========================================
+// ✨ PWA 安裝提示（樣式 3：頂部細長橫幅 + 選單常駐入口 + 極簡 SW 註冊）
+// ==========================================
+(function () {
+    const DISMISS_KEY = 'sys_pwa_install_dismissed';
+    let deferredInstallPrompt = null;
+    let installMode = null; // 'native' | 'ios' | null
+    let bannerTimer = null;
+    let domReady = false;
+
+    function isStandalone() {
+        return typeof window.isPWAEnvironment === 'function' && window.isPWAEnvironment();
+    }
+
+    function isIOSDevice() {
+        const ua = navigator.userAgent || '';
+        return /iPad|iPhone|iPod/i.test(ua)
+            || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    }
+
+    function isBannerDismissed() {
+        try { return localStorage.getItem(DISMISS_KEY) === '1'; } catch (_) { return false; }
+    }
+
+    function markBannerDismissed() {
+        try { localStorage.setItem(DISMISS_KEY, '1'); } catch (_) {}
+    }
+
+    function setMenuButtonVisible(visible) {
+        const menuBtn = document.getElementById('menu-pwa-install-btn');
+        const menuFooter = document.querySelector('#fullscreen-menu .fullscreen-nav-footer');
+        if (menuBtn) menuBtn.hidden = !visible;
+        if (menuFooter) menuFooter.classList.toggle('has-pwa-btn', Boolean(visible));
+    }
+
+    function setBannerVisible(visible) {
+        const banner = document.getElementById('pwa-install-banner');
+        if (!banner) return;
+        if (!visible && document.activeElement && banner.contains(document.activeElement)) {
+            try { document.activeElement.blur(); } catch (_) {}
+        }
+        banner.inert = !visible;
+        banner.classList.toggle('is-visible', Boolean(visible));
+        banner.setAttribute('aria-hidden', visible ? 'false' : 'true');
+    }
+
+    window.showIOSPWAInstallGuide = function () {
+        if (typeof openActionSheet !== 'function') return;
+        const shareSvg = '<svg class="pwa-ios-share-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8"/><polyline points="16 6 12 2 8 6"/><line x1="12" y1="2" x2="12" y2="15"/></svg>';
+        const chevronDownSvg = '<svg class="pwa-ios-share-ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"/></svg>';
+        const { overlay, close } = openActionSheet(`
+            <div class="pdf-action-sheet sys-memory-sheet pwa-ios-guide-sheet">
+                <div class="pdf-drag-handle"></div>
+                <div class="pdf-sheet-title" style="color: var(--accent);">如何將 Azustock 加入主畫面？</div>
+                <div class="pdf-sheet-subtitle">IOS_PWA_INSTALL_GUIDE</div>
+                <ol class="pwa-ios-guide-list">
+                    <li class="pwa-ios-guide-step">
+                        <span class="pwa-ios-guide-num">1</span>
+                        <div class="pwa-ios-guide-body">
+                            <div class="pwa-ios-guide-head">開啟分享頁</div>
+                            <p>點選瀏覽器工具列的 <kbd class="pwa-ios-guide-kbd">分享 ${shareSvg}</kbd> 按鈕。</p>
+                        </div>
+                    </li>
+                    <li class="pwa-ios-guide-step">
+                        <span class="pwa-ios-guide-num">2</span>
+                        <div class="pwa-ios-guide-body">
+                            <div class="pwa-ios-guide-head">檢視較多 <span class="pwa-ios-guide-opt">視系統版本</span></div>
+                            <p>若選單未直接顯示，請點選 <kbd class="pwa-ios-guide-kbd">檢視較多 ${chevronDownSvg}</kbd> 或往下捲動動作列表。</p>
+                        </div>
+                    </li>
+                    <li class="pwa-ios-guide-step">
+                        <span class="pwa-ios-guide-num">3</span>
+                        <div class="pwa-ios-guide-body">
+                            <div class="pwa-ios-guide-head">加入主畫面</div>
+                            <p>選擇 <kbd class="pwa-ios-guide-kbd">加入主畫面 ＋</kbd>，再點右上角「新增」即可像 App 一樣開啟。</p>
+                        </div>
+                    </li>
+                </ol>
+                <p class="pwa-ios-guide-hint">若無法操作，請改用 Safari 瀏覽。</p>
+                <div class="pdf-btn-group">
+                    <button type="button" id="pwa-ios-guide-ok" class="pdf-action-btn primary">我知道了</button>
+                </div>
+            </div>
+        `);
+        const okBtn = overlay.querySelector('#pwa-ios-guide-ok');
+        if (okBtn) {
+            okBtn.onclick = (e) => {
+                e.stopPropagation();
+                if (typeof window.triggerHaptic === 'function') window.triggerHaptic('selection');
+                close();
+            };
+        }
+    };
+
+    function syncBannerCopy(mode) {
+        const fullEl = document.getElementById('pwa-banner-text-full');
+        const shortEl = document.getElementById('pwa-banner-text-short');
+        const ctaEl = document.getElementById('pwa-banner-cta');
+        if (mode === 'ios') {
+            if (fullEl) fullEl.textContent = '將 Azustock 作為 App 加入主畫面';
+            if (shortEl) shortEl.textContent = '以 App 加入主畫面';
+            if (ctaEl) ctaEl.textContent = '教學';
+        } else {
+            if (fullEl) fullEl.textContent = '可將 Azustock 安裝為應用程式';
+            if (shortEl) shortEl.textContent = '安裝 Azustock App';
+            if (ctaEl) ctaEl.textContent = '安裝';
+        }
+    }
+
+    function hideAllPWAInstallUI() {
+        if (bannerTimer) { clearTimeout(bannerTimer); bannerTimer = null; }
+        installMode = null;
+        setBannerVisible(false);
+        setMenuButtonVisible(false);
+    }
+
+    function enableInstallUI(mode, delayMs) {
+        if (isStandalone()) return;
+        installMode = mode;
+        syncBannerCopy(mode);
+        setMenuButtonVisible(true);
+        if (!isBannerDismissed()) {
+            if (bannerTimer) clearTimeout(bannerTimer);
+            bannerTimer = setTimeout(() => {
+                if (!isStandalone() && installMode) setBannerVisible(true);
+            }, delayMs);
+        }
+    }
+
+    // 同步提早攔截 beforeinstallprompt，避免事件在 DOMContentLoaded 之前觸發而漏接
+    if (!window.__pwaEarlyListenersBound) {
+        window.__pwaEarlyListenersBound = true;
+        window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            deferredInstallPrompt = e;
+            if (domReady) enableInstallUI('native', 1200);
+        });
+        window.addEventListener('appinstalled', () => {
+            deferredInstallPrompt = null;
+            hideAllPWAInstallUI();
+        });
+    }
+
+    window.dismissPWAInstallBanner = function (event) {
+        if (event) event.stopPropagation();
+        if (typeof window.triggerHaptic === 'function') window.triggerHaptic('selection');
+        markBannerDismissed();
+        setBannerVisible(false);
+    };
+
+    window.triggerPWAInstall = async function (event, source) {
+        if (event) event.stopPropagation();
+        if (typeof window.triggerHaptic === 'function') window.triggerHaptic('selection');
+
+        if (deferredInstallPrompt) {
+            const promptEvent = deferredInstallPrompt;
+            deferredInstallPrompt = null;
+            try {
+                await promptEvent.prompt();
+                const choice = await promptEvent.userChoice;
+                if (choice && choice.outcome === 'accepted') {
+                    hideAllPWAInstallUI();
+                    return;
+                }
+            } catch (_) {}
+            setBannerVisible(false);
+            setMenuButtonVisible(false);
+            return;
+        }
+
+        if (installMode === 'ios') {
+            window.showIOSPWAInstallGuide();
+        }
+    };
+
+    // 本機除錯預覽輔助：在 DevTools Console 呼叫 previewPWAInstallPrompt('native' | 'ios' | 'off')
+    window.previewPWAInstallPrompt = function (mode = 'native') {
+        if (mode === 'off' || mode === false) {
+            hideAllPWAInstallUI();
+            return;
+        }
+        installMode = mode === 'ios' ? 'ios' : 'native';
+        syncBannerCopy(installMode);
+        setMenuButtonVisible(true);
+        setBannerVisible(true);
+    };
+
+    window.initPWAInstallPrompt = function () {
+        if (window.__pwaInstallPromptInitialized) return;
+        window.__pwaInstallPromptInitialized = true;
+        domReady = true;
+
+        if ('serviceWorker' in navigator && (
+            window.location.protocol === 'https:'
+            || window.location.hostname === 'localhost'
+            || window.location.hostname === '127.0.0.1'
+        )) {
+            navigator.serviceWorker.register('./sw.js').catch(() => {});
+        }
+
+        const forcedPrompt = (window.DEBUG_FORCE_PWA_PROMPT === 'native' || window.DEBUG_FORCE_PWA_PROMPT === 'ios')
+            ? window.DEBUG_FORCE_PWA_PROMPT
+            : '';
+        if (forcedPrompt) {
+            window.previewPWAInstallPrompt(forcedPrompt);
+            return;
+        }
+
+        if (isStandalone()) {
+            hideAllPWAInstallUI();
+            return;
+        }
+
+        if (deferredInstallPrompt) {
+            enableInstallUI('native', 1200);
+        } else if (isIOSDevice()) {
+            enableInstallUI('ios', 2200);
+        }
+    };
+})();

@@ -1937,6 +1937,15 @@ document.addEventListener('keydown', event => {
   }
 });
 if (window.azuBindArrowNav) window.azuBindArrowNav({getCount:() => state.items?.length || 0, getCurrentIndex:() => state.items.indexOf(state.selected), onSelect:i => select(state.items[i], i), getItemElement:i => $('records').children[i]});
+if (window.azuBindSaveGuard) {
+  window.azuBindSaveGuard({
+    isDirty: () => Boolean($('edit-dialog')?.open),
+    onSave: () => {
+      if ($('preview-dialog')?.open) { $('apply-button')?.click(); return; }
+      if ($('edit-dialog')?.open) { $('edit-form')?.requestSubmit(); }
+    },
+  });
+}
 if (location.protocol === 'file:') error('alert', '請使用 python tools/tracker/tracker.py --web 啟動介面。');
 else status().then(() => load()).catch (e => error('alert', e.message));
 </script>

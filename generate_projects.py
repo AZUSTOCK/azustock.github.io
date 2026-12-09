@@ -71,8 +71,8 @@ from tools.deployment.release_validation import (
 # 🧠 細項 Hash 快取與版本控制設定
 # ==========================================
 API_LOGIC_VERSION = "U2026-11-18"
-HTML_LOGIC_VERSION = "U2026-12-07"
-IMAGE_LOGIC_VERSION = "U2026-09-24"
+HTML_LOGIC_VERSION = "U2026-12-08"
+IMAGE_LOGIC_VERSION = "U2026-12-08"
 
 BASE_URL = SITE_URL
 API_DIR = "api"
@@ -102,6 +102,9 @@ SHARE_HTML_TEMPLATE = """<!DOCTYPE html>
     <meta property="og:title" content="{title}">
     <meta property="og:description" content="{description}">
     <meta property="og:image" content="{image}">
+    <meta property="og:image:type" content="{image_type}">
+    <meta property="og:image:width" content="{image_width}">
+    <meta property="og:image:height" content="{image_height}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{title}">
     <meta name="twitter:description" content="{description}">
@@ -182,11 +185,23 @@ class ShareHtmlTask:
         if self.project_title is not _UNSET:
             title = f"{title} | {clean_dynamic_text(self.project_title)}"
         robots_meta = '    <meta name="robots" content="noindex, nofollow">\n' if self.noindex else ''
+        img_path = urlsplit(str(image_url)).path.lower()
+        if img_path.endswith(('.jpg', '.jpeg')):
+            image_type = 'image/jpeg'
+        elif img_path.endswith('.png'):
+            image_type = 'image/png'
+        elif img_path.endswith('.gif'):
+            image_type = 'image/gif'
+        else:
+            image_type = 'image/webp'
         return SHARE_HTML_TEMPLATE.format(
             robots_meta=robots_meta,
             title=html_lib.escape(str(title or ''), quote=True),
             description=html_lib.escape(str(clean_dynamic_text(self.description) or ''), quote=True),
             image=html_lib.escape(str(image_url), quote=True),
+            image_type=image_type,
+            image_width=OG_OUTPUT_SIZE[0],
+            image_height=OG_OUTPUT_SIZE[1],
             target_url=html_lib.escape(str(self.target_url), quote=True),
             target_url_js=json.dumps(self.target_url).replace("</", r"<\/"),
             share_url=html_lib.escape(str(self.share_url), quote=True),
@@ -470,7 +485,8 @@ def thumbnail_name(source, base_dir, prefix='thumb'):
             relative = '_shared/' + identity
     parent, filename = posixpath.split(relative)
     stem, extension = posixpath.splitext(filename)
-    parts = [extension.lstrip('.').lower() or 'file', parent, stem + '.webp']
+    out_ext = '.jpg' if prefix == 'group_og' else '.webp'
+    parts = [extension.lstrip('.').lower() or 'file', parent, stem + out_ext]
     if prefix == 'group_og':
         parts.insert(0, 'group_og')
     return posixpath.join(*parts)
@@ -1001,7 +1017,7 @@ def process_article(
 
         art_title = meta_title
         art_desc = meta_desc if meta_desc else proj_desc
-        og_local_path = os.path.join(art_dir, "og.webp")
+        og_local_path = os.path.join(art_dir, "og.jpg")
 
         art_group = sub_data.get('group')
         if not art_group and 'groups' in proj_data:
@@ -1048,7 +1064,7 @@ def process_article(
                 target_url="/?" + urlencode({'p': proj_id, 'a': art_id}),
                 share_url=f"{BASE_URL}/{art_api_url}/index.html",
                 og_local=og_local_path if meta_cover else None,
-                og_url=f"{BASE_URL}/{art_api_url}/og.webp" if meta_cover else None,
+                og_url=f"{BASE_URL}/{art_api_url}/og.jpg" if meta_cover else None,
                 fallback_local=local_cover_path,
                 fallback_url=f"{BASE_URL}/{quote(f'{rel_base}/{meta_cover}', safe='/')}" if meta_cover else None,
                 group_owner=proj_data, group_id=art_group, proj_og_local=proj_og_local_path,
@@ -1313,14 +1329,14 @@ def generate_projects_json(
 
             proj_cover = raw_proj_data.get('cover')
             local_proj_cover = f"{proj_path.replace(os.sep, '/')}/{proj_cover}" if proj_cover else None
-            proj_og_local_path = os.path.join(proj_api_dir, "og.webp")
+            proj_og_local_path = os.path.join(proj_api_dir, "og.jpg")
 
             if local_proj_cover and not os.path.isfile(local_proj_cover):
                 cout.warn(f"專案 {proj_folder} 指定的封面圖不存在：{proj_cover}")
                 local_proj_cover = None
 
             if local_proj_cover:
-                proj_img_base = f"{BASE_URL}/{proj_api_url}/og.webp"
+                proj_img_base = f"{BASE_URL}/{proj_api_url}/og.jpg"
                 proj_thumb_filename = "cover_thumb.webp"
                 proj_thumb_local_path = os.path.join(proj_api_dir, proj_thumb_filename)
                 if state.register_cover_pair(
@@ -1612,6 +1628,7 @@ if __name__ == "__main__":
             delay_ms=debug_opts['delay_ms'],
             force_fail=debug_opts['force_fail'],
             force_pwa=debug_opts['force_pwa'],
+            force_pwa_prompt=debug_opts.get('force_pwa_prompt', ''),
             fetch_timeout_ms=debug_opts['fetch_timeout_ms'],
             bg_cooldown_ms=debug_opts['bg_cooldown_ms'],
             force_override=debug_opts['force_override'],

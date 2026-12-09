@@ -147,6 +147,9 @@
             <button class="menu-sys-btn" onclick="event.stopPropagation(); window.showSystemReloadModal(); triggerHaptic('selection');">
                 &gt;_ RELOAD_SYS
             </button>
+            <button id="menu-pwa-install-btn" class="menu-sys-btn menu-sys-pwa-btn" data-sys-role="pwa-install" onclick="window.triggerPWAInstall(event, 'menu')" hidden>
+                安裝 App
+            </button>
         </div>
     </div>
   </nav>
@@ -267,6 +270,23 @@
     
     <!-- 底部浮動說明文字膠囊 -->
     <div id="lightbox-caption" class="lightbox-caption"></div>
+  </div>
+
+  <!-- ✨ PWA 安裝提示橫幅（樣式 3：頂部細長橫幅，僅於支援安裝且未安裝時顯示） -->
+  <div id="pwa-install-banner" class="pwa-install-banner" role="region" aria-label="安裝應用程式提示" aria-hidden="true" inert>
+    <div class="pwa-banner-row">
+      <div class="pwa-banner-left">
+        <img class="pwa-banner-icon" src="./assets/favicon-96x96.png" alt="Azustock" width="24" height="24" decoding="async">
+        <span class="pwa-banner-text">
+          <span class="pwa-text-full" id="pwa-banner-text-full">可將 Azustock 安裝為應用程式</span>
+          <span class="pwa-text-short" id="pwa-banner-text-short">安裝 Azustock App</span>
+        </span>
+      </div>
+      <div class="pwa-banner-actions">
+        <button type="button" id="pwa-banner-cta" class="pwa-banner-cta" onclick="window.triggerPWAInstall(event, 'banner')">安裝</button>
+        <button type="button" id="pwa-banner-close" class="pwa-banner-close" onclick="window.dismissPWAInstallBanner(event)" aria-label="關閉安裝提示">&times;</button>
+      </div>
+    </div>
   </div>
 
   <div id="filter-toast" class="filter-toast">

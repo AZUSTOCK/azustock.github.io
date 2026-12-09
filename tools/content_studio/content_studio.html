@@ -325,7 +325,7 @@
   </main>
 
   <!-- Resizable Splitter -->
-  <div class="col-resizer" id="previewResizer" title="拖曳調整預覽區寬度"></div>
+  <div class="col-resizer" id="previewResizer" title="拖曳調整預覽區寬度（雙擊還原預設）"></div>
 
   <!-- Right: Fixed & Resizable Real-Parser Preview Iframe -->
   <section class="col-preview" id="previewCol">
@@ -339,6 +339,7 @@
         </select>
         <button class="btn small" id="pvInspectBtn" title="點擊預覽區塊跳轉至對應積木"><span class="ico-svg" data-svg="crosshair"></span>選取積木</button>
         <button class="btn small" id="pvPwaBtn" title="切換 PWA 行動視窗測試模式">PWA 測試</button>
+        <button class="btn small" id="pvOgBtn" title="預覽社群 OG 分享卡片與 Meta 標籤">OG 分享預覽</button>
         <button class="btn small" id="pvReloadBtn" title="重新載入預覽並保持捲動位置"><span class="ico-svg" data-svg="refreshLg"></span>重整</button>
         <button class="btn small" id="pvThemeBtn" title="切換右側主站預覽深／淺色（不影響編輯器介面）">預覽主題</button>
       </div>
@@ -347,6 +348,7 @@
     <div class="pv-frame-stage" id="pvFrameStage">
       <iframe id="previewFrame" src="/preview-frame" title="Live Site Preview"></iframe>
     </div>
+    <div class="pv-og-stage" id="pvOgStage" hidden></div>
   </section>
 </div>
 
