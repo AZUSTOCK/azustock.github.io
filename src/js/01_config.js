@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.7.1",
+    VERSION: "U1.7.8",
     DEFAULT_THEME: "dark",
     THEMES: [
         "dark",

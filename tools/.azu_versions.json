@@ -54,14 +54,6 @@
       ]
     },
     {
-      "id": "check_exif",
-      "name": "EXIF Inspector",
-      "category": "tool",
-      "paths": [
-        "tools/check_exif"
-      ]
-    },
-    {
       "id": "media",
       "name": "Media & WebP Tools",
       "category": "tool",
