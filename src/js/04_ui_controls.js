@@ -102,23 +102,44 @@ window.syncMarqueePlayback = function() {
 };
 
 let _marqueeLockPausedAt = 0;
+let _marqueePauseTimer = null;
+const MARQUEE_PAUSE_DELAY_MS = 260;
 
-function syncMarqueePauseForLock(paused) {
-    if (paused) {
-        if (!document.body.classList.contains('has-scroll-lock')) {
-            _marqueeLockPausedAt = performance.now();
-        }
-        document.body.classList.add('has-scroll-lock');
-        window.syncMarqueePlayback();
-        return;
+function _clearMarqueePauseTimer() {
+    if (_marqueePauseTimer) {
+        clearTimeout(_marqueePauseTimer);
+        _marqueePauseTimer = null;
     }
+}
+
+function _applyMarqueeLockPauseNow() {
+    _marqueePauseTimer = null;
+    if (!hasActiveScrollLock()) return;
+    if (!_marqueeLockPausedAt) {
+        _marqueeLockPausedAt = performance.now();
+    }
+    document.body.classList.add('has-scroll-lock');
+    window.syncMarqueePlayback();
+}
+
+function resumeMarqueeFromLockPause() {
+    _clearMarqueePauseTimer();
     const elapsedMs = _marqueeLockPausedAt ? Math.max(0, performance.now() - _marqueeLockPausedAt) : 0;
     _marqueeLockPausedAt = 0;
     document.body.classList.remove('has-scroll-lock');
-    if (elapsedMs >= 150 && typeof window.advanceMarqueeByElapsed === 'function') {
+    if (elapsedMs > 0 && typeof window.advanceMarqueeByElapsed === 'function') {
         window.advanceMarqueeByElapsed(elapsedMs);
     }
     window.syncMarqueePlayback();
+}
+
+function syncMarqueePauseForLock(paused) {
+    if (paused) {
+        if (document.body.classList.contains('has-scroll-lock') || _marqueePauseTimer) return;
+        _marqueePauseTimer = setTimeout(_applyMarqueeLockPauseNow, MARQUEE_PAUSE_DELAY_MS);
+        return;
+    }
+    resumeMarqueeFromLockPause();
 }
 
 document.addEventListener('visibilitychange', () => {
@@ -135,10 +156,15 @@ window.lockScroll = function() {
 };
 
 // 浮動層的視覺狀態與互動狀態同步：inert 同時阻止鍵盤焦點及滑鼠事件。
+// 關閉遮罩啟動退場時即補償座標並恢復跑馬燈播放，避免背景靜止或解鎖瞬間跳位。
 function setInteractiveLayer(element, active, stateClass = 'active') {
     if (!element) return;
+    const wasActive = element.classList.contains(stateClass);
     element.toggleAttribute('inert', !active);
     element.classList.toggle(stateClass, active);
+    if (!active && wasActive && !hasActiveScrollLock()) {
+        resumeMarqueeFromLockPause();
+    }
 }
 
 function syncLightboxToolboxInteraction() {
@@ -156,7 +182,7 @@ for (const [id, stateClass] of [['md-modal', 'active'], ['fullscreen-menu', 'act
 // 延遲動畫可能交錯；以仍在畫面上的捲動鎖定層為準。
 function hasActiveScrollLock() {
     return !!document.querySelector(
-        '#fullscreen-menu.active, #pdf-action-modal, #md-modal.active, .modal-overlay.active, ' +
+        '#fullscreen-menu.active, #pdf-action-modal:not([data-closing]), #md-modal.active, .modal-overlay.active, ' +
         '#lightbox-modal.is-active, #sensitive-modal-overlay, video.is-web-fullscreen, #sys-reboot-screen'
     );
 }
@@ -1059,7 +1085,7 @@ window.toggleLoading = function(show, text = 'FETCHING_DATA...', options = {}) {
         loader.innerHTML = `
             ${GLOBAL_SVGS.spinner}
             <span id="sys-loader-text"></span>
-            <button type="button" id="sys-loader-cancel" class="sys-loader-cancel is-hidden" aria-label="取消載入" title="取消載入">${GLOBAL_SVGS.closeX}</button>
+            <button type="button" id="sys-loader-cancel" class="sys-loader-cancel is-hidden" aria-label="取消載入" data-tooltip="取消載入" data-tooltip-pos="bottom">${GLOBAL_SVGS.closeX}</button>
         `;
         document.body.appendChild(loader);
     }
@@ -1217,8 +1243,8 @@ function openActionSheet(markup) {
         if (closing || !overlay.isConnected) return;
         closing = true;
         clearTimeout(enterTimer);
-        setInteractiveLayer(overlay, false, 'is-active');
         overlay.dataset.closing = 'true';
+        setInteractiveLayer(overlay, false, 'is-active');
         sheet.querySelectorAll('button').forEach(button => { button.disabled = true; });
         overlay.style.opacity = '0';
         sheet.style.transform = 'translateY(100%)';

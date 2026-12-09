@@ -1438,7 +1438,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                         const statsSpan = document.createElement('span');
                         statsSpan.className = 'article-reading-stats';
                         statsSpan.dataset.level = String(readingInfo.strokes);
-                        statsSpan.title = readingInfo.label;
+                        statsSpan.setAttribute('data-tooltip', readingInfo.label);
                         statsSpan.setAttribute('aria-label', readingInfo.label);
                         statsSpan.innerHTML = readingSvg;
                         const meterSvg = statsSpan.querySelector('svg');

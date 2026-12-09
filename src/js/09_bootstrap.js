@@ -344,7 +344,6 @@ function initThemeAndMenu() {
         root.style.backgroundColor = bgHex;
         root.style.colorScheme = scheme;
         if (themeToggle) {
-            themeToggle.title = `切換主題（目前：${activeTheme}）`;
             const customIcon = meta && meta.icon ? String(meta.icon).trim() : '';
             const sunImg = themeToggle.querySelector('#icon-sun');
             const moonImg = themeToggle.querySelector('#icon-moon');

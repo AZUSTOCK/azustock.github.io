@@ -1552,6 +1552,7 @@ body.is-page-hidden :is(.status-badge, .tag.status-tag) { animation-play-state: 
 }
 
 .sys-loader-cancel {
+    position: relative;
     pointer-events: auto !important;
     box-sizing: border-box;
     appearance: none;
@@ -1725,12 +1726,35 @@ body:not(.is-touch-device) [data-tooltip]:not([data-tooltip=""]):hover {
     display: none !important;
 }
 
-/* ⬇️ 將特定按鈕加入往下彈出的清單中，避免被容器頂部切掉 */
+/* ⬇️ 將特定按鈕加入往下彈出的清單中，避免被容器頂部切掉；亦支援通用修飾 data-tooltip-pos="bottom" */
+[data-tooltip-pos="bottom"]::after,
 .capsule-btn::after, .zoom-btn.floating::after, .toolbar-btn::after, .lightbox-capsule-btn::after, .mermaid-btn::after, .share-link-btn::after, .modal-tool-btn::after, .modal-close-btn::after, .toc-toggle-btn::after { 
     top: 100%; margin-top: 10px; bottom: auto; transform: translateX(-50%) translateY(-8px); 
 }
+[data-tooltip-pos="bottom"]::before,
 .capsule-btn::before, .zoom-btn.floating::before, .toolbar-btn::before, .lightbox-capsule-btn::before, .mermaid-btn::before, .share-link-btn::before, .modal-tool-btn::before, .modal-close-btn::before, .toc-toggle-btn::before { 
     top: 100%; margin-top: 0px; border-color: transparent transparent var(--text) transparent; transform: translateX(-50%) translateY(-8px); 
+}
+
+/* ✨ 通用 Tooltip 對齊與寬度修飾（align="left|right"、data-tooltip-wide） */
+[data-tooltip-align="left"]::after {
+    left: 0; right: auto; transform: translateY(8px);
+}
+[data-tooltip-align="right"]::after {
+    left: auto; right: 0; transform: translateY(8px);
+}
+[data-tooltip-pos="bottom"][data-tooltip-align="left"]::after,
+[data-tooltip-pos="bottom"][data-tooltip-align="right"]::after {
+    transform: translateY(-8px);
+}
+[data-tooltip-align="left"]:hover::after,
+[data-tooltip-align="right"]:hover::after,
+[data-tooltip-pos="bottom"][data-tooltip-align="left"]:hover::after,
+[data-tooltip-pos="bottom"][data-tooltip-align="right"]:hover::after {
+    transform: translateY(0);
+}
+[data-tooltip-wide]::after {
+    max-width: min(320px, 78vw);
 }
 
 /* ========================================================================== */
@@ -2195,6 +2219,9 @@ body:not(.system-override-active) .article-li.is-key-locked-item.simulate-hover 
 .card-text h3.is-meta-wrapped .card-meta-text::before { content: none; }
 /* 只擴展標籤列的可用寬度，保留卡片其他內容原有的內距。 */
 .card > .tags-container { margin-inline-end: -0.75rem; }
+.card-link-overlay { position: absolute; inset: 0; z-index: 1; border-radius: inherit; text-decoration: none; }
+.card-link-overlay:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.card .tag { z-index: 2; }
 .card-desc-text { color: var(--text); font-size: 0.95rem; line-height: 1.6; margin-top: 0.5rem; margin-bottom: 1rem; }
 .card-thumb-img { width: 56px; height: 56px; border-radius: 12px; object-fit: cover; border: 1px solid var(--card-border); flex-shrink: 0; background: var(--bg); }
 .card-date-badge { position: absolute; top: 0.2rem; left: 1.6rem; font-family: monospace; font-size: 0.72rem; font-weight: 600; color: var(--accent); opacity: 0.6; letter-spacing: 0.05em; }
@@ -3570,6 +3597,7 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
 }
 
 .article-reading-stats {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;

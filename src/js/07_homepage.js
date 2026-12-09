@@ -108,6 +108,8 @@ window.syncProjectCardUI = function(card, proj) {
 
     window.syncProjectCardTags(card, proj);
 
+    const prevOverlay = card.querySelector('.card-link-overlay');
+    if (prevOverlay) prevOverlay.remove();
     const actionBtn = card.querySelector('.card-action-btn');
     if (isLocked) {
         card.onclick = (e) => {
@@ -134,12 +136,25 @@ window.syncProjectCardUI = function(card, proj) {
             }
         } else if (proj.link) {
             card.style.cursor = 'pointer';
-            card.onclick = () => {
-                if (window.currentActiveTag) window.clearFilter();
-                const a = document.createElement('a'); a.href = proj.link; a.target = '_blank'; a.rel = 'noopener noreferrer';
-                document.body.appendChild(a); a.click(); document.body.removeChild(a);
-                window.grantDetailKeys(proj.key);
-            };
+            if (typeof window.isSafeHref !== 'function' || window.isSafeHref(proj.link)) {
+                card.onclick = null;
+                const overlay = document.createElement('a');
+                overlay.className = 'card-link-overlay';
+                overlay.href = proj.link;
+                overlay.target = '_blank';
+                overlay.rel = 'noopener noreferrer';
+                const plainTitle = typeof window.stripHtml === 'function'
+                    ? window.stripHtml(window.parseDynamicText(proj.title || pid, 'TOOLTIP')).trim()
+                    : String(proj.title || pid);
+                overlay.setAttribute('aria-label', plainTitle);
+                overlay.onclick = () => {
+                    if (window.currentActiveTag) window.clearFilter();
+                    window.grantDetailKeys(proj.key);
+                };
+                card.appendChild(overlay);
+            } else {
+                card.onclick = () => { if (window.currentActiveTag) window.clearFilter(); };
+            }
             if (actionBtn) {
                 actionBtn.style.color = '';
                 actionBtn.innerHTML = `前往外部專案 <span class="action-arrow card-action-arrow" data-dir="up-right">${GLOBAL_SVGS.arrowUpRight}</span>`;
