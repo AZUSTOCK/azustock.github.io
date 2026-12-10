@@ -2,15 +2,17 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from contextlib import contextmanager, redirect_stderr, redirect_stdout
+import io
 import os
 os.environ.setdefault("AZU_ICON_MODE", "text")
+from pathlib import Path
 import re
 import sys
 import time
 import unicodedata
 import unittest
-from contextlib import contextmanager
-from pathlib import Path
 
 TESTS_DIR = Path(__file__).resolve().parent
 ROOT = TESTS_DIR.parents[1]
@@ -274,6 +276,129 @@ class CoutTestResult(unittest.TestResult):
         print(f"  {styled('ERR ', 'red', 'bold')} {test.id()} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
 
 
+class _WorkerResult(unittest.TestResult):
+    """Lightweight serializable collector used inside parallel worker processes."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.events: list[tuple[str, str, float, str]] = []
+        self.fail_items: list[tuple[str, str]] = []
+        self.err_items: list[tuple[str, str]] = []
+        self._t0: float = 0.0
+
+    def startTest(self, test: unittest.TestCase) -> None:
+        super().startTest(test)
+        self._t0 = time.perf_counter()
+
+    def addSuccess(self, test: unittest.TestCase) -> None:
+        super().addSuccess(test)
+        self.events.append(("ok", test.id(), time.perf_counter() - self._t0, ""))
+
+    def addSkip(self, test: unittest.TestCase, reason: str) -> None:
+        super().addSkip(test, reason)
+        self.events.append(("skip", test.id(), time.perf_counter() - self._t0, str(reason)))
+
+    def addFailure(self, test: unittest.TestCase, err) -> None:
+        super().addFailure(test, err)
+        tb = self._exc_info_to_string(err, test)
+        self.events.append(("fail", test.id(), time.perf_counter() - self._t0, ""))
+        self.fail_items.append((test.id(), tb))
+
+    def addError(self, test: unittest.TestCase, err) -> None:
+        super().addError(test, err)
+        tb = self._exc_info_to_string(err, test)
+        self.events.append(("err", test.id(), time.perf_counter() - self._t0, ""))
+        self.err_items.append((test.id(), tb))
+
+
+def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str) -> dict:
+    """Execute a single test module in an isolated worker process and return structured stats."""
+    if root_dir not in sys.path:
+        sys.path.insert(0, root_dir)
+    loader = unittest.TestLoader()
+    suite = loader.discover(start_dir=tests_dir, pattern=f"{mod_name}.py")
+    res = _WorkerResult()
+    buf = io.StringIO()
+    t0 = time.perf_counter()
+    with redirect_stdout(buf), redirect_stderr(buf):
+        suite.run(res)
+    wall = time.perf_counter() - t0
+    ok_n = sum(1 for st, *_ in res.events if st == "ok")
+    skip_n = sum(1 for st, *_ in res.events if st == "skip")
+    fail_n = sum(1 for st, *_ in res.events if st == "fail")
+    err_n = sum(1 for st, *_ in res.events if st == "err")
+    return {
+        "module": mod_name,
+        "category": _module_category(mod_name),
+        "ok": ok_n,
+        "skip": skip_n,
+        "fail": fail_n,
+        "err": err_n,
+        "time": sum(dt for _, _, dt, _ in res.events) or wall,
+        "tests_run": res.testsRun,
+        "events": res.events,
+        "failures": res.fail_items,
+        "errors": res.err_items,
+        "captured": buf.getvalue(),
+    }
+
+
+def _resolve_jobs(requested: int, module_count: int) -> int:
+    if module_count <= 1:
+        return 1
+    if requested > 0:
+        return min(requested, module_count)
+    env_raw = (os.environ.get("AZU_TEST_JOBS") or "").strip()
+    if env_raw.isdigit() and int(env_raw) > 0:
+        return min(int(env_raw), module_count)
+    cpu = os.cpu_count() or 1
+    return min(module_count, max(1, cpu), 6)
+
+
+def _run_parallel_modules(
+    mod_counts: dict[str, int],
+    tests_dir: str,
+    root_dir: str,
+    jobs: int,
+    quiet: bool,
+) -> tuple[dict[str, dict], int, int, list[tuple[str, str]]]:
+    ordered_mods = sorted(mod_counts.keys(), key=lambda m: (-mod_counts[m], m))
+    module_stats: dict[str, dict] = {}
+    failures_and_errors: list[tuple[str, str]] = []
+    tests_run = 0
+    skipped = 0
+    with ProcessPoolExecutor(max_workers=jobs) as pool:
+        futs = {pool.submit(_run_module_worker, m, tests_dir, root_dir): m for m in ordered_mods}
+        for fut in as_completed(futs):
+            rec = fut.result()
+            mod = rec["module"]
+            module_stats[mod] = {
+                "category": rec["category"],
+                "ok": rec["ok"],
+                "skip": rec["skip"],
+                "fail": rec["fail"],
+                "err": rec["err"],
+                "time": rec["time"],
+            }
+            tests_run += rec["tests_run"]
+            skipped += rec["skip"]
+            failures_and_errors.extend(rec["failures"])
+            failures_and_errors.extend(rec["errors"])
+            if not quiet:
+                cat_name = rec["category"]
+                print(f"\n{styled(f'-- [{cat_name}] {mod} --', 'cyan', 'bold')}", flush=True)
+            for st, tid, dt, extra in rec["events"]:
+                if st == "ok" and not quiet:
+                    print(f"  {styled('OK  ', 'green', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+                elif st == "skip":
+                    print(f"  {styled('SKIP', 'yellow', 'bold')} {tid} ({extra})", flush=True)
+                elif st == "fail":
+                    print(f"  {styled('FAIL', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+                elif st == "err":
+                    print(f"  {styled('ERR ', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+    return module_stats, tests_run, skipped, failures_and_errors
+
+
 def _build_summary_rows(module_stats: dict[str, dict]) -> list[list[object]]:
     ordered = sorted(module_stats.items(), key=lambda kv: (_category_rank(kv[1]["category"]), kv[0]))
     rows: list[list[object]] = []
@@ -306,7 +431,6 @@ def _build_summary_rows(module_stats: dict[str, dict]) -> list[list[object]]:
     return rows
 
 
-
 def _ensure_frontend_bundle() -> bool:
     """Ensure gitignored main.js is freshly bundled from src/js/*.js before tests run."""
     from tools.build.bundle_frontend import bundle_js, has_js_modules
@@ -327,6 +451,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-q", "--quiet", action="store_true", help="Hide per-test OK lines and show summary table only")
     ap.add_argument("-c", "--category", default="", help="Filter tests by subcategory or module substring")
     ap.add_argument("-p", "--pattern", default="test_*.py", help="Test file glob pattern (default: test_*.py)")
+    ap.add_argument("-j", "--jobs", type=int, default=0, help="Parallel worker processes (0=auto, 1=sequential)")
     ap.add_argument("--no-bundle", action="store_true", help="Skip auto-bundling src/js/*.js into main.js before running tests")
     ap.add_argument(
         "--output",
@@ -352,37 +477,59 @@ def main(argv: list[str] | None = None) -> int:
     cout, styled, BACKEND_TAG = _init_cout(mode, icon_mode)
     cout.stage("AZUSTOCK SITE UNIT TESTS", f"Engine: {BACKEND_TAG}", icon_key="stage")
 
+    mod_counts: dict[str, int] = {}
+    for tc in _iter_test_cases(suite):
+        m = tc.__class__.__module__.split(".")[-1]
+        mod_counts[m] = mod_counts.get(m, 0) + 1
+    jobs = _resolve_jobs(args.jobs, len(mod_counts))
     total_tests = suite.countTestCases()
     cat_note = f" | Filter: {args.category}" if args.category else ""
-    cout.info(f"Tests dir: {TESTS_DIR} | Discovered {total_tests} test(s){cat_note}")
+    par_note = f" | Parallel: {jobs} workers" if jobs > 1 else ""
+    cout.info(f"Tests dir: {TESTS_DIR} | Discovered {total_tests} test(s){cat_note}{par_note}")
     if bundled_main_js:
         cout.info("Auto-bundled main.js from src/js/*.js")
 
-    result = CoutTestResult(quiet=args.quiet)
+    module_stats: dict[str, dict] = {}
+    tests_run = 0
+    skipped = 0
+    fail_err_list: list[tuple[str, str]] = []
+    used_parallel = False
+
     with cout.timer("Total Duration", icon_key="timer"):
-        suite.run(result)
+        if jobs > 1:
+            try:
+                module_stats, tests_run, skipped, fail_err_list = _run_parallel_modules(
+                    mod_counts, str(TESTS_DIR), str(ROOT), jobs, args.quiet
+                )
+                used_parallel = True
+            except (OSError, PermissionError):
+                used_parallel = False
+        if not used_parallel:
+            result = CoutTestResult(quiet=args.quiet)
+            suite.run(result)
+            module_stats = result.module_stats
+            tests_run = result.testsRun
+            skipped = len(result.skipped)
+            fail_err_list = [(t.id(), tb) for t, tb in result.failures + result.errors]
 
     cout.table(
         headers=["Category", "Module", "Passed", "Skipped", "Failed", "Errors", "Duration"],
-        rows=_build_summary_rows(result.module_stats),
+        rows=_build_summary_rows(module_stats),
         title="Category & Module Summary",
         aligns=["left", "left", "right", "right", "right", "right", "right"],
     )
 
-    if result.failures or result.errors:
+    if fail_err_list:
+        fail_n = sum(st["fail"] for st in module_stats.values())
+        err_n = sum(st["err"] for st in module_stats.values())
         cout.stage("FAILURES & ERRORS", icon_key="error")
-        for test, tb in result.failures + result.errors:
-            cout.error(test.id())
+        for tid, tb in fail_err_list:
+            cout.error(tid)
             print(tb, flush=True)
-        cout.error(
-            f"Ran {result.testsRun} test(s): {len(result.failures)} failed, {len(result.errors)} errors, {len(result.skipped)} skipped"
-        )
+        cout.error(f"Ran {tests_run} test(s): {fail_n} failed, {err_n} errors, {skipped} skipped")
         return 1
 
-    cout.success(
-        f"All {result.testsRun} test(s) passed ({len(result.skipped)} skipped)",
-        icon_key="success",
-    )
+    cout.success(f"All {tests_run} test(s) passed ({skipped} skipped)", icon_key="success")
     return 0
 
 

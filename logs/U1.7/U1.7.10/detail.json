@@ -1,0 +1,7 @@
+{
+  "version": "U1.7.9.1",
+  "status": "PATCH",
+  "date": "2026-12-10",
+  "description": "工具列霧面玻璃 Tooltip 與單元測試平行加速",
+  "discord_description": "Frosted Keycap Tooltips, Parallel Test Speedup & Tracker/Studio Fixes"
+}

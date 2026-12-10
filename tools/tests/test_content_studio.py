@@ -124,8 +124,8 @@ class ContentStudioTests(unittest.TestCase):
 
         srv = ThreadingHTTPServer(('127.0.0.1', 0), MiniHandler)
         port = srv.server_port
-        attach_auto_close(srv, startup_grace=10.0, bye_grace=0.6, idle_timeout=600.0)
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        attach_auto_close(srv, startup_grace=10.0, bye_grace=0.12, idle_timeout=600.0, poll_interval=0.04)
+        t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         t.start()
         try:
             urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=3).read()
@@ -151,8 +151,8 @@ class ContentStudioTests(unittest.TestCase):
         mgr = LauncherManager(root=LAUNCHER_HERE.parent)
         srv = ThreadingHTTPServer(('127.0.0.1', 0), create_handler(mgr, LAUNCHER_HERE / 'launcher.html'))
         port = srv.server_address[1]
-        attach_auto_close(srv, startup_grace=10.0, bye_grace=0.5, idle_timeout=600.0)
-        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        attach_auto_close(srv, startup_grace=10.0, bye_grace=0.12, idle_timeout=600.0, poll_interval=0.04)
+        th = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         th.start()
         try:
             html = urllib.request.urlopen(f'http://127.0.0.1:{port}/', timeout=3).read().decode('utf-8')
@@ -177,7 +177,7 @@ class ContentStudioTests(unittest.TestCase):
 
         srv = ThreadingHTTPServer(('127.0.0.1', 0), cs.create_handler())
         port = srv.server_address[1]
-        th = threading.Thread(target=srv.serve_forever, daemon=True)
+        th = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         th.start()
         try:
             for ep in ('/', '/preview-frame', '/assets/studio.css', '/assets/app.js', '/assets/parser.js', '/assets/blocks.js', '/assets/media_crop.js'):

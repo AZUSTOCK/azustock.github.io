@@ -104,6 +104,21 @@ class KeyDependencyGraphTests(unittest.TestCase):
         self.assertEqual(track_media.format_bytes(512), "512 B")
         self.assertEqual(track_media.format_bytes(2048), "2.0 KB")
 
+    def test_build_key_graph_preserves_module_globals(self):
+        sentinel_results = {"KEEP": {"getters": [], "locks": []}}
+        sentinel_info = {"files": 99}
+        prev_r, prev_i, prev_s = track_keys.results, track_keys.scan_info, track_keys.scanned
+        try:
+            track_keys.results, track_keys.scan_info, track_keys.scanned = sentinel_results, sentinel_info, True
+            _write_json(self.projects / "01_cat/01_x/detail.json", {"id": "x", "key": "TEMP"})
+            g = track_keys.build_key_graph(self.projects)
+            self.assertEqual(g["summary"]["total_keys"], 1)
+            self.assertIs(track_keys.results, sentinel_results)
+            self.assertIs(track_keys.scan_info, sentinel_info)
+            self.assertTrue(track_keys.scanned)
+        finally:
+            track_keys.results, track_keys.scan_info, track_keys.scanned = prev_r, prev_i, prev_s
+
 
 class OrphanMediaCleanerTests(unittest.TestCase):
     def setUp(self):
@@ -225,7 +240,7 @@ class TrackerWebPhase3ApiTests(unittest.TestCase):
 
         self.server = tracker_web.TrackerServer(self.root, port=0)
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         self.thread.start()
         self.addCleanup(self._stop_server)
 

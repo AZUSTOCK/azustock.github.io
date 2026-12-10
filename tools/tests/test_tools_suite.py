@@ -70,7 +70,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
 
             srv = ThreadingHTTPServer(('127.0.0.1', 0), DummyHandler)
             port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
             t.start()
             try:
                 with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
@@ -226,7 +226,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         srv._azu_tool_id = tool_id
         srv._azu_root_dir = REPO_ROOT
         port = srv.server_address[1]
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         t.start()
         try:
             with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
@@ -257,7 +257,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         srv._azu_tool_id = 'hub'
         srv._azu_root_dir = REPO_ROOT
         port = srv.server_address[1]
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         t.start()
         try:
             with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
@@ -312,7 +312,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         srv._azu_tool_id = 'ui_studio'
         srv._azu_root_dir = REPO_ROOT
         port = srv.server_address[1]
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         t.start()
         try:
             with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:

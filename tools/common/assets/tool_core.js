@@ -544,6 +544,161 @@
     return { apply };
   }
 
+  /* ── Global Frosted Glass + Keycap Tooltip Controller ── */
+  const _AZU_KBD_RE = /\(((?:Ctrl|Cmd|Alt|Shift|Meta|Esc|Enter|Tab|Space|Backspace|Delete|F\d{1,2})(?:\s*\+\s*[A-Za-z0-9+\-/]+)?)\)/gi;
+
+  function _azuFormatTooltipHtml(text) {
+    const safe = azuEscapeHtml(text);
+    return safe.replace(_AZU_KBD_RE, function (_m, key) {
+      return '<kbd class="azu-tip-kbd">' + key + '</kbd>';
+    });
+  }
+
+  function _ensureTooltipStyles() {
+    if (typeof document === 'undefined' || document.getElementById('azu-tooltip-style')) return;
+    const style = document.createElement('style');
+    style.id = 'azu-tooltip-style';
+    style.textContent = [
+      '.azu-tip-pop{position:fixed;z-index:99999;pointer-events:none;max-width:300px;padding:6px 10px;border-radius:8px;font:500 12px/1.4 system-ui,-apple-system,"Segoe UI","Noto Sans TC",sans-serif;letter-spacing:.01em;white-space:pre-wrap;overflow-wrap:anywhere;background:rgba(15,23,42,.88);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#f1f5f9;border:1px solid rgba(255,255,255,.14);box-shadow:0 10px 26px rgba(2,6,23,.55),inset 0 1px 0 rgba(255,255,255,.08);opacity:0;transform:translateY(3px) scale(.98);transition:opacity .12s ease,transform .12s ease;}',
+      '.azu-tip-pop.show{opacity:1;transform:translateY(0) scale(1);}',
+      '.azu-tip-arrow{position:absolute;width:8px;height:8px;transform:rotate(45deg);bottom:-5px;left:50%;margin-left:-4px;background:rgba(15,23,42,.94);border-right:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);}',
+      '.azu-tip-pop.is-below .azu-tip-arrow{bottom:auto;top:-5px;border-right:0;border-bottom:0;border-left:1px solid rgba(255,255,255,.14);border-top:1px solid rgba(255,255,255,.14);}',
+      '.azu-tip-kbd{display:inline-block;padding:1px 5px;margin:0 1px 0 4px;border-radius:4px;font:700 10.5px/1.3 ui-monospace,Consolas,monospace;background:rgba(148,163,184,.18);border:1px solid rgba(148,163,184,.36);color:#7dd3fc;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35);vertical-align:baseline;}',
+      'html[data-theme="light"] .azu-tip-pop{background:rgba(255,255,255,.92);color:#0f172a;border-color:rgba(15,23,42,.14);box-shadow:0 10px 24px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.92);}',
+      'html[data-theme="light"] .azu-tip-arrow{background:rgba(255,255,255,.96);border-right-color:rgba(15,23,42,.14);border-bottom-color:rgba(15,23,42,.14);}',
+      'html[data-theme="light"] .azu-tip-pop.is-below .azu-tip-arrow{border-left-color:rgba(15,23,42,.14);border-top-color:rgba(15,23,42,.14);}',
+      'html[data-theme="light"] .azu-tip-kbd{background:#f1f5f9;border-color:rgba(15,23,42,.2);color:#0369a1;box-shadow:inset 0 -1px 0 rgba(15,23,42,.12);}',
+    ].join('');
+    document.head.appendChild(style);
+  }
+
+  function _resolveTooltipText(el) {
+    if (!el || el.nodeType !== 1) return '';
+    const uiKey = el.getAttribute('data-azu-ui-title');
+    if (uiKey) {
+      const fb = el.getAttribute('data-azu-ui-title-fb') || uiKey;
+      return typeof global.azuUiString === 'function' ? global.azuUiString(uiKey, fb) : fb;
+    }
+    const raw = el.getAttribute('data-azu-tip') || el.getAttribute('title') || '';
+    if (!raw) return '';
+    if (typeof global.azuTranslateText === 'function' && !el.closest('script,style,code,[translate="no"]')) {
+      return global.azuTranslateText(raw);
+    }
+    return raw;
+  }
+
+  function _initGlobalTooltips() {
+    if (typeof document === 'undefined' || !document.body || document._azuTipBound) return;
+    document._azuTipBound = true;
+    _ensureTooltipStyles();
+
+    const tip = document.createElement('div');
+    tip.className = 'azu-tip-pop';
+    tip.setAttribute('role', 'tooltip');
+    tip.innerHTML = '<span class="azu-tip-body"></span><span class="azu-tip-arrow"></span>';
+    document.body.appendChild(tip);
+    const bodyEl = tip.querySelector('.azu-tip-body');
+    const arrowEl = tip.querySelector('.azu-tip-arrow');
+
+    let activeEl = null;
+    let showTimer = null;
+
+    const findTipTarget = function (node) {
+      if (!node || !node.closest) return null;
+      const el = node.closest('[title], [data-azu-tip], [data-azu-ui-title]');
+      if (!el || el.classList.contains('azu-ta-toggle-btn') || el.classList.contains('azu-ta-inline-btn')) return null;
+      return el;
+    };
+
+    const promoteTitle = function (el) {
+      if (!el) return;
+      const t = el.getAttribute('title');
+      if (t !== null && t !== '') {
+        el.setAttribute('data-azu-tip', t);
+        el.removeAttribute('title');
+      }
+    };
+
+    const positionTip = function (el) {
+      if (!el || !el.isConnected) { hideTip(); return; }
+      const txt = _resolveTooltipText(el);
+      if (!txt) { hideTip(); return; }
+      bodyEl.innerHTML = _azuFormatTooltipHtml(txt);
+      tip.classList.add('show');
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 && r.height === 0) { hideTip(); return; }
+      const tw = tip.offsetWidth;
+      const th = tip.offsetHeight;
+      const vw = global.innerWidth || document.documentElement.clientWidth || 1024;
+      const btnCenterX = r.left + r.width / 2;
+      let left = btnCenterX - tw / 2;
+      left = Math.max(8, Math.min(vw - tw - 8, left));
+      let top = r.top - th - 9;
+      let below = false;
+      if (top < 8) {
+        top = r.bottom + 9;
+        below = true;
+      }
+      tip.classList.toggle('is-below', below);
+      tip.style.left = Math.round(left) + 'px';
+      tip.style.top = Math.round(top) + 'px';
+      const arrowX = Math.max(12, Math.min(tw - 12, btnCenterX - left));
+      arrowEl.style.left = Math.round(arrowX) + 'px';
+    };
+
+    const hideTip = function () {
+      if (showTimer) { clearTimeout(showTimer); showTimer = null; }
+      activeEl = null;
+      tip.classList.remove('show');
+    };
+
+    const scheduleShow = function (el, delayMs) {
+      if (!el) return;
+      promoteTitle(el);
+      if (!_resolveTooltipText(el)) { hideTip(); return; }
+      if (activeEl === el && tip.classList.contains('show')) {
+        positionTip(el);
+        return;
+      }
+      if (showTimer) clearTimeout(showTimer);
+      activeEl = el;
+      showTimer = setTimeout(function () {
+        showTimer = null;
+        if (activeEl === el) positionTip(el);
+      }, delayMs);
+    };
+
+    document.addEventListener('pointerover', function (e) {
+      const el = findTipTarget(e.target);
+      if (el) scheduleShow(el, 160);
+      else if (activeEl) hideTip();
+    });
+    document.addEventListener('pointerout', function (e) {
+      if (!activeEl) return;
+      const rel = e.relatedTarget;
+      if (!rel || !activeEl.contains(rel)) hideTip();
+    });
+    document.addEventListener('focusin', function (e) {
+      const el = findTipTarget(e.target);
+      if (el) scheduleShow(el, 80);
+    });
+    document.addEventListener('focusout', hideTip);
+    document.addEventListener('pointerdown', hideTip, { capture: true });
+    document.addEventListener('scroll', hideTip, { capture: true, passive: true });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') hideTip();
+    });
+    global.addEventListener('azu:langchange', function () {
+      if (activeEl && tip.classList.contains('show')) positionTip(activeEl);
+    });
+  }
+
+  global.azuFormatTooltipHtml = _azuFormatTooltipHtml;
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', _initGlobalTooltips);
+    else setTimeout(_initGlobalTooltips, 0);
+  }
+
   global.azuBindSplitResizer = azuBindSplitResizer;
   global.azuBindDragReorder = azuBindDragReorder;
   global.azuBindArrowNav = azuBindArrowNav;

@@ -513,16 +513,18 @@ def _classify_item_dir(file_abs, projects_root):
 
 def build_key_graph(projects_dir=None, *, key_results=None):
     """重用 collect_keys() 建構金鑰相依圖並診斷死鎖、無來源、孤兒與不可達授予點。"""
-    global PROJECTS_DIR
+    global PROJECTS_DIR, results, scan_info, scanned
     root_path = Path(os.path.abspath(projects_dir if projects_dir is not None else PROJECTS_DIR))
     if key_results is None:
         prev_dir = PROJECTS_DIR
+        prev_results, prev_scan_info, prev_scanned = results, scan_info, scanned
         try:
             PROJECTS_DIR = str(root_path)
             data_results = collect_keys()
             errors = list(scan_info.get('errors', []))
         finally:
             PROJECTS_DIR = prev_dir
+            results, scan_info, scanned = prev_results, prev_scan_info, prev_scanned
     else:
         data_results = key_results
         errors = list(scan_info.get('errors', []))

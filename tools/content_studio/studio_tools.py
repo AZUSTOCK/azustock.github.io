@@ -124,14 +124,16 @@ def restore_batch_backup(batch_name: str, *, force: bool = False) -> dict[str, A
         target = (root_resolved / rel_path).resolve()
         if not target.is_relative_to(proj_resolved) or target.is_symlink():
             raise ValueError(f"備份路徑超出 projects 範圍：{rel_path}")
+        before_text = str(item.get("before_text") or "")
+        restored_bytes = _normalize_lf(before_text).encode("utf-8")
+        restored_sha = _sha256_bytes(restored_bytes)
         if not force and target.is_file():
             cur_sha = _sha256_bytes(target.read_bytes())
             after_sha = str(item.get("after_sha256") or "")
             before_sha = str(item.get("before_sha256") or "")
-            if cur_sha != after_sha and cur_sha != before_sha:
+            if cur_sha not in (after_sha, before_sha, restored_sha):
                 raise ValueError(f"檔案在批次修改後已有其他變動，已停止還原：{rel_path}")
-        before_text = str(item.get("before_text") or "")
-        plan.append((target, rel_path, _normalize_lf(before_text).encode("utf-8")))
+        plan.append((target, rel_path, restored_bytes))
 
     restored: list[str] = []
     for target, rel_path, data in plan:
@@ -157,6 +159,37 @@ def _snapshot_folder_once(folder: Path, snapped: set[Path]) -> None:
         ops._snapshot_current_item(resolved, rel_norm)
     except Exception:
         pass
+
+
+def _validate_detail_json_text(rel_path: str, text: str) -> None:
+    try:
+        parsed = json.loads(text)
+        if not isinstance(parsed, dict):
+            raise ValueError("頂層必須為 JSON 物件")
+    except ValueError as exc:
+        raise ValueError(f"取代後 {rel_path} 不是合法 JSON，已取消整批寫入：{exc}") from exc
+
+
+def _commit_batch_writes(
+    label: str,
+    staged: list[tuple[Path, str, bytes, str, bytes]],
+) -> tuple[list[str], str]:
+    """Atomically snapshot and write all pre-validated batch edits, returning (files, batch_backup)."""
+    snapped_folders: set[Path] = set()
+    batch_snaps: list[dict[str, str]] = []
+    updated: list[str] = []
+    for fpath, rel_path, before_raw, before_text_lf, after_bytes in staged:
+        _snapshot_folder_once(fpath.parent, snapped_folders)
+        atomic_write_bytes(fpath, after_bytes)
+        batch_snaps.append({
+            "rel_path": rel_path,
+            "before_text": before_text_lf,
+            "before_sha256": _sha256_bytes(before_raw),
+            "after_sha256": _sha256_bytes(after_bytes),
+        })
+        updated.append(rel_path)
+    batch_name = _write_batch_backup(label, batch_snaps) if batch_snaps else ""
+    return updated, batch_name
 
 
 # ==========================================================
@@ -283,37 +316,26 @@ def apply_tag_rename(
     plans = _collect_tag_rename_plans(old_tag, new_tag, file_filter=file_filter, kind=kind)
     selected_set = {str(p).replace("\\", "/").strip().strip("/") for p in selected_paths} if selected_paths is not None else None
 
-    snapped_folders: set[Path] = set()
-    batch_snaps: list[dict[str, str]] = []
-    updated: list[str] = []
-
+    staged: list[tuple[Path, str, bytes, str, bytes]] = []
     for pl in plans:
         path = Path(pl["path"])
         rel_path = ops._norm_rel(path)
         if selected_set is not None and rel_path not in selected_set:
             continue
         before_raw = path.read_bytes()
-        before_text = before_raw.decode("utf-8-sig")
+        before_text = _normalize_lf(before_raw.decode("utf-8-sig"))
         after_text = _normalize_lf(pl["after"].decode("utf-8-sig"))
         after_bytes = after_text.encode("utf-8")
         if before_raw == after_bytes:
             continue
-        _snapshot_folder_once(path.parent, snapped_folders)
-        atomic_write_bytes(path, after_bytes)
-        batch_snaps.append({
-            "rel_path": rel_path,
-            "before_text": _normalize_lf(before_text),
-            "before_sha256": _sha256_bytes(before_raw),
-            "after_sha256": _sha256_bytes(after_bytes),
-        })
-        updated.append(rel_path)
+        if path.name == "detail.json":
+            _validate_detail_json_text(rel_path, after_text)
+        staged.append((path, rel_path, before_raw, before_text, after_bytes))
 
-    batch_name = ""
-    if batch_snaps:
-        batch_name = _write_batch_backup(
-            f"標籤改名：{str(old_tag).strip()} → {str(new_tag).strip()}",
-            batch_snaps,
-        )
+    updated, batch_name = _commit_batch_writes(
+        f"標籤改名：{str(old_tag).strip()} → {str(new_tag).strip()}",
+        staged,
+    )
 
     return {
         "ok": True,
@@ -530,7 +552,8 @@ def apply_search_replace(
     selected_set = {str(p).replace("\\", "/").strip().strip("/") for p in selected_paths} if selected_paths is not None else None
     files = _iter_searchable_files(scope=scope, project_filter=project_filter)
 
-    staged: list[tuple[Path, str, bytes, str, bytes, int]] = []
+    staged: list[tuple[Path, str, bytes, str, bytes]] = []
+    total_replacements = 0
     for fpath in files:
         rel_path = ops._norm_rel(fpath)
         if selected_set is not None and rel_path not in selected_set:
@@ -546,34 +569,12 @@ def apply_search_replace(
         if after == text or after_bytes == before_raw:
             continue
         if fpath.name == "detail.json":
-            try:
-                parsed = json.loads(after)
-                if not isinstance(parsed, dict):
-                    raise ValueError("頂層必須為 JSON 物件")
-            except ValueError as exc:
-                raise ValueError(f"取代後 {rel_path} 不是合法 JSON，已取消整批寫入：{exc}") from exc
-        staged.append((fpath, rel_path, before_raw, text, after_bytes, len(matches)))
+            _validate_detail_json_text(rel_path, after)
+        staged.append((fpath, rel_path, before_raw, text, after_bytes))
+        total_replacements += len(matches)
 
-    snapped_folders: set[Path] = set()
-    batch_snaps: list[dict[str, str]] = []
-    updated: list[str] = []
-    total_replacements = 0
-    for fpath, rel_path, before_raw, text, after_bytes, match_count in staged:
-        _snapshot_folder_once(fpath.parent, snapped_folders)
-        atomic_write_bytes(fpath, after_bytes)
-        batch_snaps.append({
-            "rel_path": rel_path,
-            "before_text": text,
-            "before_sha256": _sha256_bytes(before_raw),
-            "after_sha256": _sha256_bytes(after_bytes),
-        })
-        updated.append(rel_path)
-        total_replacements += match_count
-
-    batch_name = ""
-    if batch_snaps:
-        short_q = query if len(query) <= 24 else query[:23] + "…"
-        batch_name = _write_batch_backup(f"搜尋取代：{short_q} ({total_replacements} 處)", batch_snaps)
+    short_q = query if len(query) <= 24 else query[:23] + "…"
+    updated, batch_name = _commit_batch_writes(f"搜尋取代：{short_q} ({total_replacements} 處)", staged)
 
     return {
         "ok": True,
