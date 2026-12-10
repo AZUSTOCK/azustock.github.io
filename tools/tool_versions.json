@@ -13,7 +13,7 @@
     "site_config": "U1.7.9",
     "build": "U1.7.8",
     "test": "U1.7.9",
-    "prepare": "U1.7.7",
+    "prepare": "U1.7.9",
     "guide:README.md": "U1.7.7",
     "guide:bat_launchers_guide.md": "U1.7.7",
     "guide:build_verification_checklist.md": "U1.7.7",
