@@ -54,6 +54,15 @@
       ]
     },
     {
+      "id": "site_preview",
+      "name": "Site Live Preview",
+      "category": "tool",
+      "paths": [
+        "tools/site_preview.py",
+        "tools/site_preview_shell.html"
+      ]
+    },
+    {
       "id": "media",
       "name": "Media & WebP Tools",
       "category": "tool",
