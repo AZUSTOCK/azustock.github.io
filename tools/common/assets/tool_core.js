@@ -272,55 +272,281 @@
 
   global.azuRequestCloseTool = azuRequestCloseTool;
 
+  function _ensurePointerDragStyles() {
+    if (document.getElementById('azu-ptr-drag-style')) return;
+    const st = document.createElement('style');
+    st.id = 'azu-ptr-drag-style';
+    st.textContent = [
+      'body.azu-dragging-sort, body.azu-dragging-sort * { cursor: grabbing !important; user-select: none !important; -webkit-user-select: none !important; }',
+      '.azu-drag-ghost { position: fixed; z-index: 99999; pointer-events: none; max-width: 280px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--accent, #38bdf8); background: rgba(15, 23, 42, 0.92); color: #f8fafc; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 10px 26px rgba(0,0,0,0.42); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); transform: translate3d(0, 0, 0); }',
+      ':root[data-theme="light"] .azu-drag-ghost { background: rgba(255, 255, 255, 0.94); color: #0f172a; box-shadow: 0 10px 26px rgba(15,23,42,0.18); }'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  function _findScrollableContainer(x, y, fallbackRoot, customResolver) {
+    if (typeof customResolver === 'function') {
+      const custom = customResolver(x, y);
+      if (custom) return custom;
+    } else if (customResolver && customResolver.nodeType === 1) {
+      return customResolver;
+    }
+    const start = (typeof document.elementFromPoint === 'function' ? document.elementFromPoint(x, y) : null) || fallbackRoot;
+    let cur = start;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      try {
+        const cs = global.getComputedStyle ? global.getComputedStyle(cur) : null;
+        const ov = cs ? (cs.overflowY || '') : '';
+        if ((ov === 'auto' || ov === 'scroll' || ov === 'overlay') && cur.scrollHeight > cur.clientHeight + 2) {
+          return cur;
+        }
+      } catch (_) {}
+      cur = cur.parentElement;
+    }
+    return document.scrollingElement || document.documentElement || document.body;
+  }
+
+  function azuBindPointerDrag(rootEl, handlers) {
+    if (!rootEl || !handlers || typeof handlers.onStart !== 'function') return function () {};
+    const cfg = handlers;
+    const ignoreSel = cfg.ignoreSelector || 'input, textarea, select, option, button, a, label';
+    const threshold = Number.isFinite(cfg.threshold) ? cfg.threshold : 5;
+    const edgeSize = Number.isFinite(cfg.edgeSize) ? cfg.edgeSize : 56;
+    let pending = null;
+
+    function cleanup() {
+      if (!pending) return;
+      const st = pending;
+      pending = null;
+      global.removeEventListener('pointermove', onDocMove, true);
+      global.removeEventListener('pointerup', onDocUp, true);
+      global.removeEventListener('pointercancel', onDocCancel, true);
+      global.removeEventListener('wheel', onDocWheel, true);
+      global.removeEventListener('keydown', onDocKey, true);
+      if (st.rafId) global.cancelAnimationFrame(st.rafId);
+      if (st.ghost && st.ghost.parentNode) st.ghost.parentNode.removeChild(st.ghost);
+      document.body.classList.remove('azu-dragging-sort');
+    }
+
+    function suppressNextClick() {
+      const blocker = function (ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      };
+      global.addEventListener('click', blocker, { capture: true, once: true });
+      setTimeout(function () { global.removeEventListener('click', blocker, true); }, 60);
+    }
+
+    function refreshTarget(st) {
+      if (!st || !st.active || typeof cfg.onMove !== 'function') return;
+      const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(st.lastX, st.lastY) : null;
+      cfg.onMove(st.lastX, st.lastY, hit, st.session);
+    }
+
+    function stepEdgeScroll() {
+      if (!pending || !pending.active) return;
+      const st = pending;
+      const sc = _findScrollableContainer(st.lastX, st.lastY, rootEl, cfg.scrollTarget);
+      if (sc) {
+        const isRoot = (sc === document.scrollingElement || sc === document.documentElement || sc === document.body);
+        const top = isRoot ? 0 : sc.getBoundingClientRect().top;
+        const bottom = isRoot ? global.innerHeight : sc.getBoundingClientRect().bottom;
+        let dy = 0;
+        if (st.lastY < top + edgeSize) {
+          const ratio = Math.min(1, Math.max(0, (top + edgeSize - st.lastY) / edgeSize));
+          dy = -Math.ceil(3 + ratio * 15);
+        } else if (st.lastY > bottom - edgeSize) {
+          const ratio = Math.min(1, Math.max(0, (st.lastY - (bottom - edgeSize)) / edgeSize));
+          dy = Math.ceil(3 + ratio * 15);
+        }
+        if (dy !== 0) {
+          const prev = sc.scrollTop;
+          sc.scrollTop += dy;
+          if (sc.scrollTop !== prev) refreshTarget(st);
+        }
+      }
+      if (pending && pending.active) {
+        pending.rafId = global.requestAnimationFrame(stepEdgeScroll);
+      }
+    }
+
+    function activateDrag(st, ev) {
+      const session = cfg.onStart(st.downEvent, st.startX, st.startY);
+      if (!session) { cleanup(); return false; }
+      _ensurePointerDragStyles();
+      st.active = true;
+      st.session = session;
+      try { if (global.getSelection) global.getSelection().removeAllRanges(); } catch (_) {}
+      document.body.classList.add('azu-dragging-sort');
+      if (session.label) {
+        const g = document.createElement('div');
+        g.className = 'azu-drag-ghost';
+        g.textContent = String(session.label);
+        g.style.left = Math.min(global.innerWidth - 40, Math.max(8, ev.clientX + 14)) + 'px';
+        g.style.top = Math.min(global.innerHeight - 32, Math.max(8, ev.clientY + 14)) + 'px';
+        document.body.appendChild(g);
+        st.ghost = g;
+      }
+      global.addEventListener('wheel', onDocWheel, { capture: true, passive: false });
+      global.addEventListener('keydown', onDocKey, true);
+      st.rafId = global.requestAnimationFrame(stepEdgeScroll);
+      refreshTarget(st);
+      return true;
+    }
+
+    function onDocMove(ev) {
+      if (!pending) return;
+      const st = pending;
+      st.lastX = ev.clientX;
+      st.lastY = ev.clientY;
+      if (!st.active) {
+        if (Math.hypot(ev.clientX - st.startX, ev.clientY - st.startY) < threshold) return;
+        if (!activateDrag(st, ev)) return;
+      }
+      ev.preventDefault();
+      if (st.ghost) {
+        st.ghost.style.left = Math.min(global.innerWidth - 40, Math.max(8, ev.clientX + 14)) + 'px';
+        st.ghost.style.top = Math.min(global.innerHeight - 32, Math.max(8, ev.clientY + 14)) + 'px';
+      }
+      refreshTarget(st);
+    }
+
+    function onDocWheel(ev) {
+      if (!pending || !pending.active) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const st = pending;
+      const sc = _findScrollableContainer(st.lastX, st.lastY, rootEl, cfg.scrollTarget);
+      if (sc) {
+        const dy = ev.deltaMode === 1 ? ev.deltaY * 32 : (ev.deltaMode === 2 ? ev.deltaY * (sc.clientHeight || global.innerHeight) : ev.deltaY);
+        const dx = ev.deltaMode === 1 ? ev.deltaX * 32 : (ev.deltaMode === 2 ? ev.deltaX * (sc.clientWidth || global.innerWidth) : ev.deltaX);
+        if (dy) sc.scrollTop += dy;
+        if (dx) sc.scrollLeft += dx;
+      }
+      refreshTarget(st);
+    }
+
+    function onDocKey(ev) {
+      if (ev.key === 'Escape' && pending && pending.active) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        onDocCancel();
+      }
+    }
+
+    function onDocUp(ev) {
+      if (!pending) return;
+      const st = pending;
+      const wasActive = st.active;
+      const session = st.session;
+      const lx = ev.clientX;
+      const ly = ev.clientY;
+      cleanup();
+      if (!wasActive) return;
+      suppressNextClick();
+      const hit = typeof document.elementFromPoint === 'function' ? document.elementFromPoint(lx, ly) : null;
+      if (typeof cfg.onDrop === 'function') cfg.onDrop(lx, ly, hit, session);
+    }
+
+    function onDocCancel() {
+      if (!pending) return;
+      const st = pending;
+      const wasActive = st.active;
+      const session = st.session;
+      cleanup();
+      if (wasActive && typeof cfg.onCancel === 'function') cfg.onCancel(session);
+    }
+
+    function onPointerDown(ev) {
+      if (!ev || ev.button !== 0 || ev.isPrimary === false) return;
+      if (ignoreSel && ev.target && ev.target.closest && ev.target.closest(ignoreSel)) return;
+      if (typeof cfg.canStart === 'function' && !cfg.canStart(ev)) return;
+      cleanup();
+      pending = {
+        downEvent: ev,
+        startX: ev.clientX,
+        startY: ev.clientY,
+        lastX: ev.clientX,
+        lastY: ev.clientY,
+        active: false,
+        session: null,
+        ghost: null,
+        rafId: 0,
+      };
+      global.addEventListener('pointermove', onDocMove, true);
+      global.addEventListener('pointerup', onDocUp, true);
+      global.addEventListener('pointercancel', onDocCancel, true);
+    }
+
+    rootEl.addEventListener('pointerdown', onPointerDown);
+    return function () {
+      cleanup();
+      rootEl.removeEventListener('pointerdown', onPointerDown);
+    };
+  }
+
   function azuBindDragReorder(container, itemSelector, onMove, opts) {
-    if (!container || typeof onMove !== 'function') return;
+    if (!container || typeof onMove !== 'function') return function () {};
     const cfg = opts || {};
-    const ignoreSel = cfg.ignoreSelector || 'input, select, textarea, button';
-    const items = Array.prototype.slice.call(container.querySelectorAll(itemSelector));
-    let fromIdx = -1;
+    if (typeof container._azuUnbindReorder === 'function') container._azuUnbindReorder();
+    Array.prototype.slice.call(container.querySelectorAll(itemSelector)).forEach(function (el) {
+      el.draggable = false;
+      el.removeAttribute('draggable');
+    });
     const clearHints = function () {
-      items.forEach(function (el) {
+      container.querySelectorAll(itemSelector).forEach(function (el) {
         el.classList.remove('is-dragging', 'drag-over-top', 'drag-over-bottom');
         if (cfg.inlineHint) { el.style.opacity = ''; el.style.boxShadow = ''; }
       });
     };
-    items.forEach(function (el, idx) {
-      el.draggable = true;
-      el.addEventListener('dragstart', function (e) {
-        if (e.target && e.target.closest(ignoreSel)) { e.preventDefault(); return; }
-        fromIdx = idx;
-        el.classList.add('is-dragging');
-        if (cfg.inlineHint) el.style.opacity = '0.42';
-        if (e.dataTransfer) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); }
-      });
-      el.addEventListener('dragover', function (e) {
-        if (fromIdx < 0) return;
-        e.preventDefault();
-        const rect = el.getBoundingClientRect();
-        const isTop = (e.clientY - rect.top) < rect.height / 2;
+    const unbind = azuBindPointerDrag(container, {
+      ignoreSelector: cfg.ignoreSelector || 'input, select, textarea, button',
+      scrollTarget: cfg.scrollTarget,
+      onStart: function (downEv) {
+        const items = Array.prototype.slice.call(container.querySelectorAll(itemSelector));
+        const srcEl = downEv.target && downEv.target.closest ? downEv.target.closest(itemSelector) : null;
+        if (!srcEl || !container.contains(srcEl)) return false;
+        const fromIdx = items.indexOf(srcEl);
+        if (fromIdx < 0) return false;
+        srcEl.classList.add('is-dragging');
+        if (cfg.inlineHint) srcEl.style.opacity = '0.42';
+        let label = '';
+        if (typeof cfg.getLabel === 'function') label = cfg.getLabel(srcEl, fromIdx);
+        return { fromIdx: fromIdx, srcEl: srcEl, label: label };
+      },
+      onMove: function (x, y, hitEl, session) {
+        const items = Array.prototype.slice.call(container.querySelectorAll(itemSelector));
         items.forEach(function (r) {
           r.classList.remove('drag-over-top', 'drag-over-bottom');
           if (cfg.inlineHint) r.style.boxShadow = '';
         });
-        el.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
+        const target = hitEl && hitEl.closest ? hitEl.closest(itemSelector) : null;
+        if (!target || !container.contains(target)) { session.destIdx = -1; return; }
+        const idx = items.indexOf(target);
+        if (idx < 0) { session.destIdx = -1; return; }
+        const rect = target.getBoundingClientRect();
+        const isTop = (y - rect.top) < rect.height / 2;
+        target.classList.add(isTop ? 'drag-over-top' : 'drag-over-bottom');
         if (cfg.inlineHint) {
-          el.style.boxShadow = isTop ? 'inset 0 2px 0 0 var(--accent, #38bdf8)' : 'inset 0 -2px 0 0 var(--accent, #38bdf8)';
+          target.style.boxShadow = isTop ? 'inset 0 2px 0 0 var(--accent, #38bdf8)' : 'inset 0 -2px 0 0 var(--accent, #38bdf8)';
         }
-      });
-      el.addEventListener('drop', function (e) {
-        e.preventDefault();
-        const src = fromIdx;
-        fromIdx = -1;
+        let dest = isTop ? idx : idx + 1;
+        if (session.fromIdx < dest) dest -= 1;
+        session.destIdx = dest;
+      },
+      onDrop: function (x, y, hitEl, session) {
+        const src = session.fromIdx;
+        const dest = Number.isInteger(session.destIdx) ? session.destIdx : -1;
         clearHints();
-        if (src < 0) return;
-        const rect = el.getBoundingClientRect();
-        let dest = ((e.clientY - rect.top) >= rect.height / 2) ? idx + 1 : idx;
-        if (src < dest) dest -= 1;
-        if (dest !== src && dest >= 0 && dest < items.length) onMove(src, dest);
-      });
-      el.addEventListener('dragend', function () { fromIdx = -1; clearHints(); });
+        if (src >= 0 && dest >= 0 && dest !== src) onMove(src, dest);
+      },
+      onCancel: function () { clearHints(); }
     });
+    container._azuUnbindReorder = unbind;
+    return unbind;
   }
+
+  global.azuBindPointerDrag = azuBindPointerDrag;
 
 
   function azuGetTaToggleSvg(expanded) {

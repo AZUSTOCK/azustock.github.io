@@ -133,6 +133,17 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
             self.assertEqual(vb['version'], 'U1.0.0+dev')
 
 
+    def test_tool_core_pointer_drag_and_content_studio_hooks(self):
+        core = (REPO_ROOT / 'tools' / 'common' / 'assets' / 'tool_core.js').read_text(encoding='utf-8')
+        blocks = (REPO_ROOT / 'tools' / 'content_studio' / 'assets' / 'blocks.js').read_text(encoding='utf-8')
+        app = (REPO_ROOT / 'tools' / 'content_studio' / 'assets' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn('function azuBindPointerDrag(', core)
+        self.assertIn('function onDocWheel(', core)
+        self.assertIn('function stepEdgeScroll(', core)
+        self.assertIn('window.azuBindPointerDrag(vbMount', blocks)
+        self.assertIn('window.azuBindPointerDrag(pgMount', blocks)
+        self.assertIn('window.azuBindPointerDrag(tc', app)
+
     def test_cout_azucout_bridge_and_runner_module(self):
         from tools.common import cout as cout_mod
         from tools.tests import run_tests as runner_mod
