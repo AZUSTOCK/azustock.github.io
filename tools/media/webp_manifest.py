@@ -5,7 +5,7 @@
 """
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from tools.common.build_cache import atomic_write, file_hash, file_lock
-from tools.common.paths import WEBP_MANIFEST_REL, is_ori_stem
+from tools.common.paths import SKIP_SCAN_DIRS, WEBP_MANIFEST_REL, is_ori_stem
 import json
 import os
 from pathlib import Path
@@ -68,14 +68,9 @@ def _convert_staged(source, target, source_hash, quality, max_size, ratio):
         os.replace(staged_webp, target)
 
 
-def _convert_local_webp_unlocked(directory='projects', quality=90, max_size=MAX_SIZE, ratio=RATIO,
+def _convert_local_webp_unlocked(root, path, quality=90, max_size=MAX_SIZE, ratio=RATIO,
                        logic_version='1', force_overwrite=False, target_folders=None,
-                       manifest_path=None, max_workers=None):
-    root = Path(directory).resolve()
-    if not root.is_dir():
-        raise FileNotFoundError('找不到專案目錄：' + str(root))
-    path = (Path(manifest_path).resolve() if manifest_path is not None
-            else root.parent / WEBP_MANIFEST_REL)
+                       max_workers=None):
     # 主程式只在本地呼叫本函式；本模組不以環境變數自行猜測執行模式。
     manifest = read_manifest(path)
     settings = dict(quality=quality, max_size=list(max_size), ratio=ratio, logic_version=str(logic_version))
@@ -95,13 +90,13 @@ def _convert_local_webp_unlocked(directory='projects', quality=90, max_size=MAX_
     sources = []
     destinations = {}
     for directory_path, dirs, names in os.walk(root, onerror=on_scan_error):
-        # 不進入轉檔暫存目錄，亦不跟隨目錄符號連結。
-        dirs[:] = sorted(d for d in dirs if not d.startswith('.webp-build-'))
+        # 不進入轉檔暫存與備份／內部掃描排除目錄，亦不跟隨目錄符號連結。
+        dirs[:] = sorted(d for d in dirs if not d.startswith('.webp-build-') and d not in SKIP_SCAN_DIRS)
         for name in sorted(names):
             source = Path(directory_path) / name
             if source.suffix.lower() not in ('.png', '.jpg', '.jpeg'):
                 continue
-            if is_ori_stem(source.stem):
+            if any(is_ori_stem(part) for part in source.relative_to(root).with_suffix('').parts):
                 report['ignored'] += 1
                 continue
             if source.is_symlink():
@@ -193,5 +188,5 @@ def convert_local_webp(directory='projects', quality=90, max_size=MAX_SIZE, rati
     path = (Path(manifest_path).resolve() if manifest_path is not None
             else root.parent / WEBP_MANIFEST_REL)
     with _manifest_lock(path):
-        return _convert_local_webp_unlocked(directory, quality, max_size, ratio, logic_version,
-                                           force_overwrite, target_folders, path, max_workers)
+        return _convert_local_webp_unlocked(root, path, quality, max_size, ratio, logic_version,
+                                           force_overwrite, target_folders, max_workers)

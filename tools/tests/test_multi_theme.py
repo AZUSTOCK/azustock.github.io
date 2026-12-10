@@ -393,6 +393,50 @@ if (!spaLink.includes("this.getAttribute('href')") || !spaLink.includes('&quot;'
                 with self.assertRaises(RuntimeError):
                     mp.convert_project_images(True)
 
+            # Bridge error without counts must surface errors=1 instead of silent 0
+            fake_wf = mock.MagicMock()
+            fake_wf.convert_directory.return_value = {'ok': False, 'error': 'missing folder'}
+            with mock.patch.object(cw, '_wf_webp', return_value=fake_wf):
+                err_rep = cw.convert_to_webp_with_protection(directory=str(empty_dir), auto_mode=False)
+                self.assertEqual(err_rep['errors'], 1)
+
+            # Offline fallback must apply EXIF orientation transpose just like azu-workflows
+            if cw.HAS_PIL and cw.Image is not None:
+                rot_jpg = empty_dir / 'rot.jpg'
+                im = cw.Image.new('RGB', (40, 20), (10, 20, 30))
+                ex = im.getexif()
+                ex[274] = 6
+                im.save(rot_jpg, 'JPEG', exif=ex.tobytes())
+                with mock.patch.object(cw, '_wf_webp', return_value=None):
+                    st, _, wp, err = cw._convert_single_worker(str(rot_jpg), True, 85, (1920, 1920), 1.0)
+                    self.assertEqual(st, 'CONVERTED', err)
+                    with cw.Image.open(wp) as out_im:
+                        self.assertEqual(out_im.size, (20, 40))
+                    th = empty_dir / 'rot_thumb.webp'
+                    self.assertTrue(cw.generate_cover_thumbnail(str(rot_jpg), str(th), max_width=20))
+                    with cw.Image.open(th) as th_im:
+                        self.assertEqual(th_im.size, (20, 40))
+
+                # Offline fallback & webp_manifest must both protect sub_ori/ dirs and skip .azu-backups/
+                from tools.media import webp_manifest as wm
+                sub_ori = empty_dir / 'sub_ori'
+                sub_ori.mkdir()
+                (empty_dir / '.azu-backups').mkdir()
+                cw.Image.new('RGB', (16, 16), (1, 2, 3)).save(sub_ori / 'protected.png', 'PNG')
+                cw.Image.new('RGB', (16, 16), (4, 5, 6)).save(empty_dir / '.azu-backups' / 'bk.png', 'PNG')
+                with mock.patch.object(cw, '_wf_webp', return_value=None):
+                    fb_rep = cw.convert_to_webp_with_protection(directory=str(empty_dir), auto_mode=False)
+                    self.assertGreaterEqual(fb_rep['ignored'], 1)
+                    self.assertFalse((sub_ori / 'protected.webp').exists())
+                    self.assertFalse((empty_dir / '.azu-backups' / 'bk.webp').exists())
+                wm_rep = wm.convert_local_webp(
+                    directory=str(empty_dir),
+                    manifest_path=str(empty_dir / 'manifest.json'),
+                )
+                self.assertEqual(wm_rep['ignored'], 1)
+                self.assertFalse((sub_ori / 'protected.webp').exists())
+                self.assertFalse((empty_dir / '.azu-backups' / 'bk.webp').exists())
+
         force_all, merged = gp.resolve_build_mode_flags('force', {'skip_github': True, 'skip_minify': False})
         self.assertTrue(force_all)
         self.assertTrue(merged['skip_github'])
