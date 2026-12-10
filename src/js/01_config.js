@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.8.2",
+    VERSION: "U1.7.9",
     DEFAULT_THEME: "dark",
     THEMES: [
         "dark",
@@ -211,7 +211,8 @@ const GLOBAL_SVGS = {
     "tabPickerCaret": "<svg class=\"tab-picker-caret\" width=\"10\" height=\"10\" viewBox=\"0 0 12 12\" fill=\"none\" aria-hidden=\"true\"><path d=\"M3 4.5L6 7.5L9 4.5\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></svg>",
     "readingMeter": "<svg class=\"reading-meter-svg\" width=\"18\" height=\"18\" viewBox=\"-12 -12 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line class=\"rs-seg rs-seg-1\" x1=\"2.67\" y1=\"8.635\" x2=\"-6.81\" y2=\"-7.925\"/><line class=\"rs-seg rs-seg-2\" x1=\"-6.81\" y1=\"-7.925\" x2=\"5.95\" y2=\"-8.365\"/><line class=\"rs-seg rs-seg-3\" x1=\"5.95\" y1=\"-8.365\" x2=\"-1.73\" y2=\"0.275\"/><path class=\"rs-seg rs-seg-4\" d=\"M -6.69 0.715 C -7.29 2.755 -6.876 4.582 -6.01 5.875\"/><path class=\"rs-seg rs-seg-5\" d=\"M -6.01 5.875 C -5.144 7.169 -3.17 8.595 -1.49 8.475\"/><circle class=\"rs-seg rs-seg-6\" cx=\"5.23\" cy=\"0.795\" r=\"0.84\"/></svg>",
     "textareaExpand": "<svg viewBox=\"-12 -12 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line x1=\"7.64\" y1=\"-9.28\" x2=\"-7.56\" y2=\"-9.28\"/><line x1=\"7.64\" y1=\"9.28\" x2=\"-7.56\" y2=\"9.28\"/><line x1=\"0\" y1=\"-2\" x2=\"0\" y2=\"-6\"/><line x1=\"0\" y1=\"-7.315\" x2=\"-3.45\" y2=\"-5.155\"/><line x1=\"0\" y1=\"-7.315\" x2=\"3.45\" y2=\"-5.155\"/><line x1=\"0\" y1=\"2\" x2=\"0\" y2=\"6\"/><line x1=\"0\" y1=\"7.315\" x2=\"-3.45\" y2=\"5.155\"/><line x1=\"0\" y1=\"7.315\" x2=\"3.45\" y2=\"5.155\"/></svg>",
-    "textareaCollapse": "<svg viewBox=\"-12 -12 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line x1=\"7.6\" y1=\"0\" x2=\"-7.6\" y2=\"0\"/><line x1=\"-0.05\" y1=\"-2.685\" x2=\"-0.05\" y2=\"-9.965\"/><line x1=\"-0.09\" y1=\"-2.685\" x2=\"-3.45\" y2=\"-4.845\"/><line x1=\"0.09\" y1=\"-2.685\" x2=\"3.45\" y2=\"-4.845\"/><line x1=\"-0.05\" y1=\"2.685\" x2=\"-0.05\" y2=\"9.965\"/><line x1=\"-0.09\" y1=\"2.685\" x2=\"-3.45\" y2=\"4.845\"/><line x1=\"0.09\" y1=\"2.685\" x2=\"3.45\" y2=\"4.845\"/></svg>"
+    "textareaCollapse": "<svg viewBox=\"-12 -12 24 24\" width=\"15\" height=\"15\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><line x1=\"7.6\" y1=\"0\" x2=\"-7.6\" y2=\"0\"/><line x1=\"-0.05\" y1=\"-2.685\" x2=\"-0.05\" y2=\"-9.965\"/><line x1=\"-0.09\" y1=\"-2.685\" x2=\"-3.45\" y2=\"-4.845\"/><line x1=\"0.09\" y1=\"-2.685\" x2=\"3.45\" y2=\"-4.845\"/><line x1=\"-0.05\" y1=\"2.685\" x2=\"-0.05\" y2=\"9.965\"/><line x1=\"-0.09\" y1=\"2.685\" x2=\"-3.45\" y2=\"4.845\"/><line x1=\"0.09\" y1=\"2.685\" x2=\"3.45\" y2=\"4.845\"/></svg>",
+    "wrench": "<svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z\"></path></svg>"
 };
 // END GENERATED GLOBAL SVGS
 

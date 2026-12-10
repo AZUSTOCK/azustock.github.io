@@ -302,20 +302,410 @@ function renderPalette() {
   }).join("");
 }
 
-function insertPaletteTypeAt(type, insertIdx = -1) {
+const WRAPPER_PALETTE_TYPES = new Set(["highlight_pair", "lang", "vertical", "details", "secret", "stealth"]);
+const NON_SPLITTABLE_BLOCK_TYPES = new Set([
+  "text", "highlight_start", "highlight_end", "lang_start", "lang_end",
+  "stealth_start", "stealth_mid", "stealth_end", "vertical_start", "vertical_end",
+  "custom_start", "custom_end",
+]);
+
+function getPaletteDropMode(type) {
+  if (!type || type === "text" || String(type).startsWith("proj_group:")) return "none";
+  if (WRAPPER_PALETTE_TYPES.has(type) || String(type).startsWith("custom:")) return "wrap";
+  return "split";
+}
+
+function isStandaloneSplittableBlock(blk) {
+  return Boolean(blk && blk.type && !NON_SPLITTABLE_BLOCK_TYPES.has(blk.type));
+}
+
+function _splitTextAtRange(raw, start, end = start) {
+  const s = Math.max(0, Math.min(Number(start ?? raw.length), raw.length));
+  const en = Math.max(s, Math.min(Number(end ?? s), raw.length));
+  return {
+    before: raw.slice(0, s).replace(/[ \t]*\n+$/, "").trimEnd(),
+    after: raw.slice(en).replace(/^\n+[ \t]*/, "").trimStart(),
+  };
+}
+
+function _shiftFoldedIndices(spliceIdx, deleteCount, insertCount) {
+  const delta = insertCount - deleteCount;
+  const endDel = spliceIdx + deleteCount;
+  const next = new Set();
+  foldedBlockIndices.forEach((fi) => {
+    if (fi < spliceIdx) next.add(fi);
+    else if (fi >= endDel) next.add(fi + delta);
+  });
+  foldedBlockIndices.clear();
+  next.forEach((fi) => foldedBlockIndices.add(fi));
+}
+
+function createWrappedBlocksAroundBlocks(type, innerBlocks) {
+  if (!Array.isArray(innerBlocks) || !innerBlocks.length) return createDefaultBlocksForType(type);
+  if (type === "highlight_pair") {
+    return [
+      { type: "highlight_start", badge: "UPDATED:" + new Date().toISOString().slice(0, 10) },
+      ...innerBlocks,
+      { type: "highlight_end" },
+    ];
+  }
+  if (type === "lang") return [{ type: "lang_start", spec: "ja" }, ...innerBlocks, { type: "lang_end" }];
+  if (type === "vertical") return [{ type: "vertical_start", indent: true }, ...innerBlocks, { type: "vertical_end" }];
+  if (type === "stealth") {
+    return [
+      { type: "stealth_start", key: "KEY_01" },
+      { type: "text", text: "表面偽裝文字" },
+      { type: "stealth_mid" },
+      ...innerBlocks,
+      { type: "stealth_end" },
+    ];
+  }
+  if (String(type).startsWith("custom:")) {
+    const def = customBlockDefs.get(String(type).slice(7));
+    if (def && def.mode === "wrapper_pair") {
+      return [
+        { type: "custom_start", tag: def.tag, param: def.default_param },
+        ...innerBlocks,
+        { type: "custom_end", tag: def.tag },
+      ];
+    }
+  }
+  const mergedMd = serializeBlocksToMd(innerBlocks, false).trim();
+  return createWrappedBlocksForType(type, mergedMd);
+}
+
+function createWrappedBlocksForType(type, innerText) {
+  const body = String(innerText || "").trim();
+  if (!body) return createDefaultBlocksForType(type);
+  if (type === "details") return [{ type: "details", title: "點擊展開詳細說明", body }];
+  if (type === "secret") return [{ type: "secret", key: "KEY_01", cover: "ENCRYPTED DATA", body, indent: "" }];
+  if (String(type).startsWith("custom:")) {
+    const def = customBlockDefs.get(String(type).slice(7));
+    if (def && def.mode !== "wrapper_pair") {
+      return [{ type: "custom_container", tag: def.tag, param: def.default_param, body }];
+    }
+  }
+  return createWrappedBlocksAroundBlocks(type, [{ type: "text", text: body }]);
+}
+
+function compareWrapAnchors(a, b) {
+  const aBlock = a.kind === "text" ? a.blockIdx : a.insertIdx;
+  const bBlock = b.kind === "text" ? b.blockIdx : b.insertIdx;
+  if (aBlock !== bBlock) return aBlock - bBlock;
+  const aOff = a.kind === "text" ? a.offset : -1;
+  const bOff = b.kind === "text" ? b.offset : -1;
+  return aOff - bOff;
+}
+
+function applyTwoStepWrap(type, rawA, rawB, fallbackPara = null) {
+  if (!currentItem || currentItem.md_text === null) return -1;
+  let a = rawA, b = rawB;
+  const cmp = compareWrapAnchors(a, b);
+  if (cmp > 0) { const tmp = a; a = b; b = tmp; }
+
+  // 若起終點完全相同：文字內自動退回包覆該段落，積木間隙則直接插入預設積木
+  if (cmp === 0) {
+    if (a.kind === "text" && parsedBlocks[a.blockIdx]?.type === "text") {
+      const raw = String(parsedBlocks[a.blockIdx].text || "");
+      const pStart = fallbackPara ? fallbackPara.start : 0;
+      const pEnd = fallbackPara ? fallbackPara.end : raw.length;
+      if (raw.slice(pStart, pEnd).trim()) {
+        const wrapped = createWrappedBlocksForType(type, raw.slice(pStart, pEnd));
+        const pos = insertBlocksSplittingText(a.blockIdx, wrapped, pStart, pEnd, "已包覆段落");
+        if (pos >= 0) toast(`已包覆段落並插入至 #${pos + 1}`);
+        return pos;
+      }
+    }
+    const insIdx = a.kind === "gap" ? a.insertIdx : a.blockIdx;
+    insertPaletteTypeAt(type, insIdx, null);
+    return insIdx;
+  }
+
+  // 同一個文字區塊內：精準切出 [a.offset, b.offset] 並包覆
+  if (a.kind === "text" && b.kind === "text" && a.blockIdx === b.blockIdx && parsedBlocks[a.blockIdx]?.type === "text") {
+    const raw = String(parsedBlocks[a.blockIdx].text || "");
+    const inner = raw.slice(a.offset, b.offset).trim();
+    if (!inner) {
+      toast("選取的範圍內沒有可包覆的文字", true);
+      return -1;
+    }
+    const wrapped = createWrappedBlocksForType(type, inner);
+    const pos = insertBlocksSplittingText(a.blockIdx, wrapped, a.offset, b.offset, "已包覆選定區間");
+    if (pos >= 0) toast(`已包覆選定區間並插入至 #${pos + 1}`);
+    return pos;
+  }
+
+  // 跨多個積木（或從文字中途跨到其他積木／另一文字區塊）
+  const prefixHead = parsedBlocks.slice(0, a.kind === "text" ? a.blockIdx : a.insertIdx);
+  let prefixTail = [], midHead = [], startIdx = a.insertIdx;
+  if (a.kind === "text" && parsedBlocks[a.blockIdx]?.type === "text") {
+    const { before: beforeA, after: afterA } = _splitTextAtRange(String(parsedBlocks[a.blockIdx].text || ""), a.offset);
+    if (beforeA) prefixTail = [{ type: "text", text: beforeA }];
+    if (afterA) midHead = [{ type: "text", text: afterA }];
+    startIdx = a.blockIdx + 1;
+  }
+
+  let midTail = [], suffixHead = [], endIdx = b.insertIdx;
+  if (b.kind === "text" && parsedBlocks[b.blockIdx]?.type === "text") {
+    const { before: beforeB, after: afterB } = _splitTextAtRange(String(parsedBlocks[b.blockIdx].text || ""), b.offset);
+    if (beforeB) midTail = [{ type: "text", text: beforeB }];
+    if (afterB) suffixHead = [{ type: "text", text: afterB }];
+    endIdx = b.blockIdx;
+  }
+
+  const suffixTail = parsedBlocks.slice(b.kind === "text" ? b.blockIdx + 1 : b.insertIdx);
+  const middle = [...midHead, ...parsedBlocks.slice(startIdx, Math.max(startIdx, endIdx)), ...midTail];
+  const wrapped = createWrappedBlocksAroundBlocks(type, middle);
+  const nextBlocks = [...prefixHead, ...prefixTail, ...wrapped, ...suffixHead, ...suffixTail];
+  const insertedIdx = prefixHead.length + prefixTail.length;
+
+  foldedBlockIndices.clear();
+  textBlockUiState.clear();
+  if (typeof commitHistory === "function") commitHistory();
+  parsedBlocks = nextBlocks;
+  selectedBlockIdx = insertedIdx;
+  const lbl = BLOCK_META[wrapped[0]?.type]?.[0] || "包覆積木";
+  syncFromVisualBlocks(insertedIdx, `已跨區包覆：${lbl} #${insertedIdx + 1}`, true);
+  if (typeof commitHistory === "function") commitHistory();
+  window._lastTextCaret = null;
+  const addedCard = vbMount.querySelector(`[data-block-card="${insertedIdx}"]`);
+  if (addedCard) scrollCardIntoViewSmart(addedCard);
+  toast(`已完成區間包覆（#${insertedIdx + 1}）`);
+  return insertedIdx;
+}
+
+/* ---- Pure-Frontend Visual Text Block Split / Merge + localStorage Persistence ---- */
+function _getVisualSplitsKey() {
+  if (typeof currentItem === "undefined" || !currentItem || !currentItem.rel_path) return "";
+  return "cs_text_splits:" + currentItem.rel_path;
+}
+
+function saveVisualTextSplits(blocks = parsedBlocks) {
+  const key = _getVisualSplitsKey();
+  if (!key || !Array.isArray(blocks)) return;
+  const splits = [];
+  for (let i = 0; i < blocks.length - 1; i++) {
+    if (blocks[i]?.type === "text" && blocks[i + 1]?.type === "text") {
+      const left = String(blocks[i].text || "").trimEnd();
+      const right = String(blocks[i + 1].text || "").trimStart();
+      if (left && right) {
+        splits.push({
+          beforeTail: left.slice(-28),
+          afterHead: right.slice(0, 28),
+        });
+      }
+    }
+  }
+  try {
+    if (splits.length) localStorage.setItem(key, JSON.stringify(splits));
+    else localStorage.removeItem(key);
+  } catch {}
+}
+
+function applySavedVisualTextSplits(blocks) {
+  const key = _getVisualSplitsKey();
+  if (!key || !Array.isArray(blocks) || !blocks.length) return blocks;
+  let saved = null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw) saved = JSON.parse(raw);
+  } catch {}
+  if (!Array.isArray(saved) || !saved.length) return blocks;
+
+  const out = [...blocks];
+  for (const sp of saved) {
+    const tail = String(sp?.beforeTail || "");
+    const head = String(sp?.afterHead || "");
+    if (!tail || !head) continue;
+    for (let i = 0; i < out.length; i++) {
+      if (out[i]?.type !== "text") continue;
+      const txt = String(out[i].text || "");
+      let searchFrom = 0;
+      let splitAt = -1, afterAt = -1;
+      while (searchFrom < txt.length) {
+        const ti = txt.indexOf(tail, searchFrom);
+        if (ti < 0) break;
+        const afterTail = ti + tail.length;
+        const rest = txt.slice(afterTail);
+        const m = rest.match(/^[ \t]*\n+[ \t]*/);
+        if (m && rest.slice(m[0].length).startsWith(head)) {
+          splitAt = afterTail;
+          afterAt = afterTail + m[0].length;
+          break;
+        }
+        searchFrom = ti + 1;
+      }
+      if (splitAt > 0 && afterAt > splitAt) {
+        const left = txt.slice(0, splitAt).trimEnd();
+        const right = txt.slice(afterAt).trimStart();
+        if (left && right) {
+          out.splice(i, 1, { type: "text", text: left }, { type: "text", text: right });
+          break;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+function splitTextBlockVisually(blockIdx, caretStart, caretEnd) {
+  const blk = parsedBlocks[blockIdx];
+  if (!blk || blk.type !== "text") return -1;
+  const { before, after } = _splitTextAtRange(String(blk.text || ""), caretStart, caretEnd);
+  if (!before || !after) {
+    toast("請先將游標移至文字段落中間再進行切割", true);
+    return -1;
+  }
+  const prevMd = draftMd;
+  _shiftFoldedIndices(blockIdx, 1, 2);
+  textBlockUiState.clear();
+
+  parsedBlocks.splice(blockIdx, 1, { type: "text", text: before }, { type: "text", text: after });
+  saveVisualTextSplits(parsedBlocks);
+  selectedBlockIdx = blockIdx + 1;
+
+  const nextMd = serializeBlocksToMd(parsedBlocks, false);
+  if (nextMd !== prevMd) {
+    // 若游標落在同行或單換行處，切割會新增段落空行，屬實質 Markdown 變動
+    if (typeof commitHistory === "function") commitHistory();
+    draftMd = nextMd;
+    $("f_md").value = draftMd; if ($("f_md")._csMdHl) $("f_md")._csMdHl.sync();
+    renderVisualBlocks();
+    renderPreviewKeyCheckboxes();
+    markChanged(blockIdx + 1, `已切割並分段：文字區塊 #${blockIdx + 1} / #${blockIdx + 2}`);
+    if (typeof commitHistory === "function") commitHistory();
+    toast(`已於游標處切割並分段（#${blockIdx + 1} / #${blockIdx + 2}）`);
+  } else {
+    // 原本就是段落空行：純視覺分塊，不改動 draftMd、不觸發未儲存狀態！
+    renderVisualBlocks();
+    if (typeof pushPreview === "function") pushPreview(blockIdx + 1, `已視覺切割：文字區塊 #${blockIdx + 1} / #${blockIdx + 2}`);
+    toast("已視覺切割為兩張文字卡片（不影響原始 Markdown 與 Diff）");
+  }
+  window._lastTextCaret = null;
+  const secondCard = vbMount.querySelector(`[data-block-card="${blockIdx + 1}"]`);
+  if (secondCard) scrollCardIntoViewSmart(secondCard);
+  return blockIdx + 1;
+}
+
+function mergeTextBlockWithPrev(blockIdx) {
+  if (blockIdx <= 0 || parsedBlocks[blockIdx]?.type !== "text" || parsedBlocks[blockIdx - 1]?.type !== "text") return -1;
+  const merged = String(parsedBlocks[blockIdx - 1].text || "").trimEnd() + "\n\n" + String(parsedBlocks[blockIdx].text || "").trimStart();
+  _shiftFoldedIndices(blockIdx - 1, 2, 1);
+  textBlockUiState.clear();
+
+  parsedBlocks.splice(blockIdx - 1, 2, { type: "text", text: merged });
+  saveVisualTextSplits(parsedBlocks);
+  selectedBlockIdx = blockIdx - 1;
+  const nextMd = serializeBlocksToMd(parsedBlocks, false);
+  if (nextMd !== draftMd) {
+    syncFromVisualBlocks(blockIdx - 1, `已合併文字區塊 #${blockIdx}`, false);
+  }
+  renderVisualBlocks();
+  if (typeof pushPreview === "function") pushPreview(blockIdx - 1, `已合併文字區塊 #${blockIdx}`);
+  toast(`已與上方文字區塊合併（#${blockIdx}）`);
+  return blockIdx - 1;
+}
+
+function insertBlocksSplittingText(blockIdx, newBlocks, caretStart, caretEnd, actionPrefix = "已分割並插入") {
+  const blk = parsedBlocks[blockIdx];
+  if (!blk || blk.type !== "text" || !Array.isArray(newBlocks) || !newBlocks.length) return -1;
+  const { before, after } = _splitTextAtRange(String(blk.text || ""), caretStart, caretEnd);
+  const repl = [];
+  if (before) repl.push({ type: "text", text: before });
+  const insertedIdx = blockIdx + repl.length;
+  repl.push(...newBlocks);
+  if (after) repl.push({ type: "text", text: after });
+
+  _shiftFoldedIndices(blockIdx, 1, repl.length);
+  textBlockUiState.clear();
+
+  if (typeof commitHistory === "function") commitHistory();
+  parsedBlocks.splice(blockIdx, 1, ...repl);
+  selectedBlockIdx = insertedIdx;
+  const lbl = BLOCK_META[newBlocks[0].type]?.[0] || "積木";
+  syncFromVisualBlocks(insertedIdx, `${actionPrefix}：${lbl} #${insertedIdx + 1}`, true);
+  if (typeof commitHistory === "function") commitHistory();
+  window._lastTextCaret = null;
+  const addedCard = vbMount.querySelector(`[data-block-card="${insertedIdx}"]`);
+  if (addedCard) scrollCardIntoViewSmart(addedCard);
+  return insertedIdx;
+}
+
+function moveBlockSplittingText(fromIdx, targetTextIdx, splitOffset) {
+  if (fromIdx === targetTextIdx) return -1;
+  const moving = parsedBlocks[fromIdx];
+  const target = parsedBlocks[targetTextIdx];
+  if (!isStandaloneSplittableBlock(moving) || !target || target.type !== "text") return -1;
+  if (typeof commitHistory === "function") commitHistory();
+  const [moved] = parsedBlocks.splice(fromIdx, 1);
+  const adjustedIdx = fromIdx < targetTextIdx ? targetTextIdx - 1 : targetTextIdx;
+  _shiftFoldedIndices(fromIdx, 1, 0);
+  const pos = insertBlocksSplittingText(adjustedIdx, [moved], splitOffset, splitOffset, "已拖曳分割並移入");
+  if (pos >= 0) toast(`已將積木分割移入至 #${pos + 1}`);
+  return pos;
+}
+
+function insertPaletteTypeAt(type, insertIdx = -1, splitTarget = null) {
   if (!currentItem || currentItem.md_text === null) {
     toast("請先選擇含有 Markdown 內文的文章", true);
     return;
   }
+  const dropMode = getPaletteDropMode(type);
   const newBlocks = createDefaultBlocksForType(type);
   if (mdEditorMode !== "blocks") setMdMode("blocks");
+
+  // 偵測：拖曳進文字區塊（分割／包覆），或點擊積木時游標／選取停留在文字區塊內部
+  if (type !== "text") {
+    let splitIdx = -1, cStart = null, cEnd = null, doWrap = false;
+    if (splitTarget && Number.isInteger(splitTarget.blockIdx) && parsedBlocks[splitTarget.blockIdx]?.type === "text") {
+      splitIdx = splitTarget.blockIdx;
+      cStart = splitTarget.start;
+      cEnd = splitTarget.end;
+      doWrap = Boolean(splitTarget.wrap);
+    } else if (
+      insertIdx < 0 &&
+      selectedBlockIdx >= 0 &&
+      parsedBlocks[selectedBlockIdx]?.type === "text" &&
+      window._lastTextCaret &&
+      window._lastTextCaret.blockIdx === selectedBlockIdx
+    ) {
+      const raw = String(parsedBlocks[selectedBlockIdx].text || "");
+      const s = window._lastTextCaret.start;
+      const en = window._lastTextCaret.end;
+      if (dropMode === "wrap" && en > s && raw.slice(s, en).trim()) {
+        splitIdx = selectedBlockIdx;
+        cStart = s;
+        cEnd = en;
+        doWrap = true;
+      } else if (s > 0 && en < raw.length && raw.slice(0, s).trim() && raw.slice(en).trim()) {
+        splitIdx = selectedBlockIdx;
+        cStart = s;
+        cEnd = en;
+      }
+    }
+    if (splitIdx >= 0) {
+      const raw = String(parsedBlocks[splitIdx].text || "");
+      const blocksToInsert = (doWrap && dropMode === "wrap")
+        ? createWrappedBlocksForType(type, raw.slice(cStart, cEnd))
+        : newBlocks;
+      const prefix = (doWrap && dropMode === "wrap") ? "已包覆段落" : "已分割並插入";
+      const pos = insertBlocksSplittingText(splitIdx, blocksToInsert, cStart, cEnd, prefix);
+      if (pos >= 0) {
+        toast((doWrap && dropMode === "wrap") ? `已包覆指定段落並插入至 #${pos + 1}` : `已於指定位置分割文字並插入至 #${pos + 1}`);
+        return;
+      }
+    }
+  }
+
   let pos = insertIdx;
   if (pos < 0 || pos > parsedBlocks.length) {
     pos = (selectedBlockIdx >= 0 && selectedBlockIdx < parsedBlocks.length) ? selectedBlockIdx + 1 : parsedBlocks.length;
   }
+  if (typeof commitHistory === "function") commitHistory();
   parsedBlocks.splice(pos, 0, ...newBlocks);
   selectedBlockIdx = pos;
   syncFromVisualBlocks(pos, `已新增：${BLOCK_META[newBlocks[0].type]?.[0] || "積木"} #${pos + 1}`, true);
+  if (typeof commitHistory === "function") commitHistory();
   const addedCard = vbMount.querySelector(`[data-block-card="${pos}"]`);
   if (addedCard) scrollCardIntoViewSmart(addedCard);
   toast(`已插入至 #${pos + 1}`);
@@ -324,8 +714,15 @@ function insertPaletteTypeAt(type, insertIdx = -1) {
 $("paletteList").addEventListener("dragstart", (e) => {
   const item = e.target.closest("[data-palette-type]");
   if (!item) return;
-  e.dataTransfer.setData("text/azu-block-type", item.dataset.paletteType);
+  const pType = item.dataset.paletteType;
+  if (typeof dragState !== "undefined") dragState = { kind: "palette", type: pType };
+  e.dataTransfer.setData("text/azu-block-type", pType);
   e.dataTransfer.effectAllowed = "copy";
+});
+$("paletteList").addEventListener("dragend", () => {
+  if (typeof dragState !== "undefined") dragState = null;
+  if (typeof resetTextHoverExpand === "function") resetTextHoverExpand(true);
+  if (typeof clearDropIndicators === "function") clearDropIndicators();
 });
 $("paletteList").addEventListener("click", (e) => {
   const catBtn = e.target.closest("[data-pal-cat]");
@@ -501,9 +898,9 @@ function parseMdToBlocks(mdText, _isNested = false) {
         blocks.push({ type: "stealth", key: best.m[2].trim(), cover: coverPart, body: realPart });
       } else {
         blocks.push({ type: "stealth_start", key: best.m[2].trim() });
-        blocks.push(...parseMdToBlocks(coverPart));
+        blocks.push(...parseMdToBlocks(coverPart, true));
         blocks.push({ type: "stealth_mid" });
-        blocks.push(...parseMdToBlocks(realPart));
+        blocks.push(...parseMdToBlocks(realPart, true));
         blocks.push({ type: "stealth_end" });
       }
     } else if (t === "details") {
@@ -518,7 +915,7 @@ function parseMdToBlocks(mdText, _isNested = false) {
         blocks.push({ type: "lang", spec: best.m[2].trim(), body: bodyStr });
       } else {
         blocks.push({ type: "lang_start", spec: best.m[2].trim() });
-        blocks.push(...parseMdToBlocks(bodyStr));
+        blocks.push(...parseMdToBlocks(bodyStr, true));
         blocks.push({ type: "lang_end" });
       }
     } else if (t === "custom_any") {
@@ -530,7 +927,7 @@ function parseMdToBlocks(mdText, _isNested = false) {
       const def = customBlockDefs.get(tag.toLowerCase());
       if (def && def.mode === "wrapper_pair") {
         blocks.push({ type: "custom_start", tag, param });
-        blocks.push(...parseMdToBlocks(bodyStr));
+        blocks.push(...parseMdToBlocks(bodyStr, true));
         blocks.push({ type: "custom_end", tag });
       } else {
         blocks.push({ type: "custom_container", tag, param, body: bodyStr });
@@ -563,7 +960,7 @@ function parseMdToBlocks(mdText, _isNested = false) {
     }
     pos = best.m.index + raw.length;
   }
-  return blocks;
+  return _isNested ? blocks : applySavedVisualTextSplits(blocks);
 }
 
 function serializeBlock(b) {
@@ -637,6 +1034,7 @@ function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
 }
 
 function syncFromVisualBlocks(activeIdx = -1, actionLabel = "", reparseUi = false) {
+  if (reparseUi && typeof commitHistory === "function") commitHistory();
   draftMd = serializeBlocksToMd(parsedBlocks, false);
   $("f_md").value = draftMd; if ($("f_md")._csMdHl) $("f_md")._csMdHl.sync();
   if (reparseUi && mdEditorMode === "blocks") {
@@ -645,6 +1043,7 @@ function syncFromVisualBlocks(activeIdx = -1, actionLabel = "", reparseUi = fals
   }
   renderPreviewKeyCheckboxes();
   markChanged(activeIdx, actionLabel);
+  if (reparseUi && typeof commitHistory === "function") commitHistory();
 }
 
 const BLOCK_META = {
@@ -687,6 +1086,9 @@ const INLINE_TOOLS = [
   { cat: "排版結構", label: "分割線", pre: "\n\n---\n\n", suf: "", ph: "", insertOnly: true },
   { cat: "排版結構", label: "引言", pre: "> ", suf: "", ph: "引言內容" },
   { cat: "排版結構", label: "{#錨點}", pre: " {#", suf: "}", ph: "custom-anchor" },
+  { cat: "排版結構", label: "游標處切割", action: "split_text" },
+  { cat: "排版結構", label: "游標處插圖", action: "split_figure" },
+  { cat: "排版結構", label: "插 MD 圖", action: "insert_md_img" },
   { cat: "主站互動", label: "||防雷||", pre: "||", suf: "||", ph: "防雷文字" },
   { cat: "主站互動", label: "^^注音^^", pre: "^^", suf: "(かんじ)^^", ph: "漢字" },
   { cat: "主站互動", label: "++高光++", pre: "++[NEW]", suf: "++", ph: "高光文字" },
@@ -700,7 +1102,7 @@ function renderInlineToolbarHtml(blockIdx) {
   return `<div class="inline-bar-grouped">${INLINE_CAT_ORDER.map((cat) => {
     const clsMap = {
       "粗體": "syn-style", "斜體": "syn-style", "刪除線": "syn-style", "行內碼": "syn-code", "連結": "syn-link",
-      "<br />": "syn-layout", "分割線": "syn-layout", "引言": "syn-layout", "{#錨點}": "syn-anchor",
+      "<br />": "syn-layout", "分割線": "syn-layout", "引言": "syn-layout", "{#錨點}": "syn-anchor", "游標處切割": "syn-layout", "游標處插圖": "syn-link", "插 MD 圖": "syn-link",
       "||防雷||": "syn-spoiler", "^^注音^^": "syn-ruby", "++高光++": "syn-hl",
       "++KEY++": "syn-key", "!!機密!!": "syn-secret", "??偽裝??": "syn-stealth",
     };

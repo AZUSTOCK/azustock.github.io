@@ -13,6 +13,9 @@ on:
         description: '略過 GitHub API 同步（僅限手動除錯用）'
         type: boolean
         default: false
+  repository_dispatch:
+    types:
+      - sync-github-metadata
 
 permissions:
   contents: read
@@ -97,7 +100,12 @@ jobs:
         env:
           GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
           AZU_WORKFLOWS_DIR: ${{ github.workspace }}/.azu-shared-workflows
+          DISPATCH_SOURCE_REPO: ${{ github.event.client_payload.source_repo }}
+          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
         run: |
+          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+            echo "Triggered by repository_dispatch from ${DISPATCH_SOURCE_REPO:-unknown} (${DISPATCH_TAG:-no-tag})"
+          fi
           if [ "${{ inputs.skip_github }}" = "true" ]; then
             python -u generate_projects.py --skip-github
           else
