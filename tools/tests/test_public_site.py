@@ -565,5 +565,14 @@ class PublicSiteTests(unittest.TestCase):
             site.verify_public_site(stage, self.root)
 
 
+    def test_prepare_public_site_mirrors_root_favicon_and_apple_touch_icon(self):
+        self.put("assets/favicon.ico", "ICO-BYTES")
+        self.put("assets/apple-touch-icon.png", "PNG-BYTES")
+        stage = site.prepare_public_site(self.root)
+        self.assertTrue((stage / "favicon.ico").is_file())
+        self.assertEqual((stage / "favicon.ico").read_text(encoding="utf-8"), "ICO-BYTES")
+        self.assertTrue((stage / "apple-touch-icon.png").is_file())
+        self.assertEqual((stage / "apple-touch-icon.png").read_text(encoding="utf-8"), "PNG-BYTES")
+
 if __name__ == "__main__":
     unittest.main()

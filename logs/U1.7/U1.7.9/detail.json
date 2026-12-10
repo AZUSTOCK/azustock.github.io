@@ -1,7 +1,7 @@
 {
   "version": "U1.7.9",
-  "status": "FEATURE",
+  "status": "UPDATED",
   "date": "2026-12-10",
-  "description": "Content Studio 媒體操作表、進階裁剪與吸頂編輯體驗升級",
-  "discord_description": "Content Studio Media Action Sheet, Precision Cropper & Sticky Editor UX"
+  "description": "Content Studio 以及 Favicon 修正",
+  "discord_description": "Content Studio Upgrades & Favicon Fixes"
 }
