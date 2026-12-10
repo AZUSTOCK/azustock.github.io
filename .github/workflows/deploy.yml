@@ -1,158 +1,64 @@
-name: Deploy to GitHub Pages
+name: Build and deploy Pages
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
     inputs:
+      deploy:
+        description: "Deploy the site from the deployment branch"
+        type: boolean
+        default: false
       skip_github:
-        description: '略過 GitHub API 同步（僅限手動除錯用）'
+        description: "Skip GitHub API sync (manual debug only)"
         type: boolean
         default: false
   repository_dispatch:
-    types:
-      - sync-github-metadata
+    types: [sync-github-metadata]
 
 permissions:
   contents: read
+  actions: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      pages: read
-      actions: read
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Cache Minified Frontend Assets
-        uses: actions/cache@v4
-        with:
-          path: |
-            main.min.js
-            style.min.css
-            tools/.cache/minify_cache.json
-          key: minify-cache-${{ hashFiles('src/js/**', 'style.css', 'tools/config/site_config.json', 'tools/config/svgs.json', 'logs/**') }}
-          restore-keys: |
-            minify-cache-
-
-      - name: Cache API & Build Data
-        uses: actions/cache@v4
-        with:
-          path: |
-            api/
-            data_version.json
-          key: build-cache-${{ hashFiles('projects/**', 'logs/**', 'assets/og_base.png', 'assets/og.png', 'src/js/**', 'tools/config/site_config.json', 'tools/config/svgs.json', 'generate_projects.py', 'tools/build/**') }}
-          restore-keys: |
-            build-cache-
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-          cache: 'pip'
-          cache-dependency-path: tools/requirements.txt
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-
-      - name: Install Dependencies
-        run: pip install -r tools/requirements.txt
-
-      - name: Checkout shared tools (azu-workflows)
-        uses: actions/checkout@v4
-        with:
-          repository: AZUSTOCK/azu-workflows
-          ref: main
-          path: .azu-shared-workflows
-          sparse-checkout: tools
-          persist-credentials: false
-
-      - name: Run repository guard (backups / secrets / _ori)
-        run: python .azu-shared-workflows/tools/repo_guard.py . --forbid-ori
-
-      - name: Bundle frontend JS (src/js -> main.js)
-        env:
-          AZU_WORKFLOWS_DIR: ${{ github.workspace }}/.azu-shared-workflows
-        run: python -m tools.build.bundle_frontend
-
-      - name: Test deployment and shared configuration
-        env:
-          AZU_WORKFLOWS_DIR: ${{ github.workspace }}/.azu-shared-workflows
-        run: python -m tools.tests.run_tests --output table -q
-
-      - name: Generate API and Data
-        env:
-          GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
-          AZU_WORKFLOWS_DIR: ${{ github.workspace }}/.azu-shared-workflows
-          DISPATCH_SOURCE_REPO: ${{ github.event.client_payload.source_repo }}
-          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
-        run: |
-          if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
-            echo "Triggered by repository_dispatch from ${DISPATCH_SOURCE_REPO:-unknown} (${DISPATCH_TAG:-no-tag})"
-          fi
-          if [ "${{ inputs.skip_github }}" = "true" ]; then
-            python -u generate_projects.py --skip-github
-          else
-            python -u generate_projects.py
-          fi
-
-      - name: Prepare public site and inventory
-        env:
-          GH_TOKEN: ${{ github.token }}
-          AZU_WORKFLOWS_DIR: ${{ github.workspace }}/.azu-shared-workflows
-        run: python -u -m tools.deployment.prepare_public_site --compare-previous
-
-      - name: Clean up shared tools checkout
-        if: always()
-        run: rm -rf .azu-shared-workflows
-
-      - name: Upload public site inventory
-        uses: actions/upload-artifact@v4
-        with:
-          name: public-site-inventory
-          path: tools/public-site-inventory/
-          retention-days: 30
-          if-no-files-found: error
-          overwrite: true
-
-      - name: Configure Pages
-        if: github.ref == 'refs/heads/main' && inputs.skip_github != true
-        uses: actions/configure-pages@v5
-
-      - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/main' && inputs.skip_github != true
-        uses: actions/upload-pages-artifact@v4
-        with:
-          path: .gh-pages-temp
-
-  deploy:
-    if: github.ref == 'refs/heads/main' && inputs.skip_github != true
-    needs: build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+  pages:
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-pages-deploy.yml@main
+    with:
+      deploy_branch: "main"
+      python_version: "3.12"
+      node_version: "22"
+      requirements_file: "tools/requirements.txt"
+      cache_paths: |
+        main.min.js
+        style.min.css
+        tools/.cache/minify_cache.json
+        api/
+        data_version.json
+      cache_key_prefix: "main-page-build"
+      test_command: |
+        python -m tools.build.bundle_frontend
+        python -m tools.tests.run_tests --output table -q
+      build_command: |
+        if [ "${{ github.event_name }}" = "repository_dispatch" ]; then
+          echo "Triggered by repository_dispatch from ${DISPATCH_SOURCE_REPO:-unknown} (${DISPATCH_TAG:-no-tag})"
+        fi
+        if [ "${{ inputs.skip_github }}" = "true" ]; then
+          python -u generate_projects.py --skip-github
+        else
+          python -u generate_projects.py
+        fi
+        python -u -m tools.deployment.prepare_public_site --compare-previous
+      publish_dir: ".gh-pages-temp"
+      inventory_dir: "tools/public-site-inventory/"
+      forbid_ori: true
+      force_deploy: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.skip_github != true }}
+    secrets:
+      GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
