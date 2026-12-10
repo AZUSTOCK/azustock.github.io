@@ -1,7 +1,7 @@
 {
-  "version": "U1.7.8.2",
-  "status": "FIX",
-  "date": "2026-12-09",
-  "description": "Tooltip 互動與觸控體驗微調、全站 SPA 原生連結支援與跑馬燈轉場同步",
-  "discord_description": "Tooltip & Touch Polish, Native SPA Links & Marquee Transition Sync"
+  "version": "U1.7.9",
+  "status": "UPDATED",
+  "date": "2026-12-10",
+  "description": "Content Studio 以及 Favicon 修正",
+  "discord_description": "Content Studio Upgrades & Favicon Fixes"
 }

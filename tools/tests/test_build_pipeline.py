@@ -179,9 +179,14 @@ class BuildAndMediaPipelineTests(unittest.TestCase):
             old_cwd = Path.cwd()
             try:
                 import os as _os
+                from unittest.mock import patch as _patch
                 _os.chdir(troot)
                 gp.set_skip_github_sync(True)
-                gp.generate_projects_json()
+                with _patch.object(gp.cout, 'warn') as mock_warn:
+                    gp.generate_projects_json()
+                warn_msgs = [str(call.args[0]) for call in mock_warn.call_args_list if call.args]
+                self.assertTrue(any('missing_proj.webp' in m for m in warn_msgs))
+                self.assertTrue(any('missing_art.webp' in m for m in warn_msgs))
                 db = _json.loads((troot / 'all_projects.json').read_text(encoding='utf-8'))
                 proj = db['projects'][0]
                 self.assertNotIn('cover_image', proj)

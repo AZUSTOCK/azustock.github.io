@@ -96,18 +96,30 @@ const DETAIL_KEY_ORDER = [
   "tags", "pinned", "hidden", "new", "updated", "wip", "archived",
   "skip_expiration_reminders", "required_key", "lock_mode", "key", "sensitive",
 ];
+function _canonicalizeNested(val) {
+  if (Array.isArray(val)) return val.map(_canonicalizeNested);
+  if (val && typeof val === "object") {
+    const o = {};
+    Object.keys(val).sort().forEach((k) => {
+      if (val[k] !== undefined) o[k] = _canonicalizeNested(val[k]);
+    });
+    return o;
+  }
+  return val;
+}
 function canonicalizeDetail(obj) {
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) return {};
   const out = {};
   DETAIL_KEY_ORDER.forEach((k) => {
-    if (Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== undefined) out[k] = obj[k];
+    if (Object.prototype.hasOwnProperty.call(obj, k) && obj[k] !== undefined) out[k] = _canonicalizeNested(obj[k]);
   });
   Object.keys(obj).sort().forEach((k) => {
-    if (!Object.prototype.hasOwnProperty.call(out, k) && obj[k] !== undefined) out[k] = obj[k];
+    if (!Object.prototype.hasOwnProperty.call(out, k) && obj[k] !== undefined) out[k] = _canonicalizeNested(obj[k]);
   });
   return out;
 }
-function snapshotStr() { return JSON.stringify({ detail: canonicalizeDetail(draftDetail), md: draftMd }); }
+function _normMdForSnapshot(md) { return typeof md === "string" ? md.replace(/\r\n/g, "\n") : md; }
+function snapshotStr() { return JSON.stringify({ detail: canonicalizeDetail(draftDetail), md: _normMdForSnapshot(draftMd) }); }
 function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
 function resetHistory(clearBatch = false) {
   if (clearBatch) {
@@ -1177,7 +1189,7 @@ function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   selectedBlockIdx = -1;
   // Establish disk baseline first, then restore any staged edits for this item!
   draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
-  draftMd = item.md_text;
+  draftMd = _normMdForSnapshot(item.md_text);
   resetHistory();
   const staged = stagedDrafts.get(item.rel_path);
   if (staged) {
@@ -2887,6 +2899,93 @@ async function openStagedOp(opId, jumpToPalette = false) {
   }, null, jumpToPalette);
 }
 
+/* ---- Shared Markdown + Azustock Inline Syntax Highlighter & Token Parser ---- */
+window.azuHighlightMdText = function azuHighlightMdText(text) {
+  const escH = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const hlInline = (line) => {
+    let h = escH(line);
+    const slots = [];
+    const stash = (html) => {
+      const id = slots.push(html) - 1;
+      return `\u0000S${id}\u0000`;
+    };
+    // 1. 行內程式碼優先保護，避免內部符號被誤判
+    h = h.replace(/`([^`\n]+)`/g, (m) => stash(`<span class="cs-syn-code">${m}</span>`));
+    // 2. 主站行內互動語法：金鑰高光、一般高光、機密、無痕偽裝、防雷、注音、標題錨點
+    h = h.replace(/(\+\+\[KEY:[^\]\n]+\][^\n]*?\+\+)/gi, (m) => stash(`<span class="cs-syn-key">${m}</span>`));
+    h = h.replace(/(\+\+(?:\[[^\]\n]*\])?[^\n]+?\+\+)/g, (m) => stash(`<span class="cs-syn-hl">${m}</span>`));
+    h = h.replace(/(!!\[[^\]\n]+\][^\n]*?!!|!![^!\n]+!!)/g, (m) => stash(`<span class="cs-syn-secret">${m}</span>`));
+    h = h.replace(/(\?\?\[[^\]\n]+\][^\n]*?\?\?|\?\?[^?\n]+\?\?)/g, (m) => stash(`<span class="cs-syn-stealth">${m}</span>`));
+    h = h.replace(/(\|\|[^|\n]+\|\|)/g, (m) => stash(`<span class="cs-syn-spoiler">${m}</span>`));
+    h = h.replace(/(\^\^[^^\n]+\^\^)/g, (m) => stash(`<span class="cs-syn-ruby">${m}</span>`));
+    h = h.replace(/(\{#[^}\s]+\})/g, (m) => stash(`<span class="cs-syn-anchor">${m}</span>`));
+    // 3. 常見 Markdown 行內語法與 HTML 標籤
+    h = h.replace(/(!?\[[^\]]*\]\([^)]+\))/g, (m) => stash(`<span class="cs-syn-link">${m}</span>`));
+    h = h.replace(/(\*\*[^*\n]+\*\*)/g, '<span class="cs-syn-bold">$1</span>');
+    h = h.replace(/(~~[^~\n]+~~)/g, '<span class="cs-syn-del">$1</span>');
+    h = h.replace(/(&lt;\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^&]*?)?\/?&gt;)/g, '<span class="cs-syn-html">$1</span>');
+    return h.replace(/\u0000S(\d+)\u0000/g, (_, idx) => slots[Number(idx)] || "");
+  };
+  const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
+  let inFence = false;
+  return lines.map((line) => {
+    if (/^\s*```/.test(line)) { inFence = !inFence; return `<span class="cs-syn-code">${escH(line)}</span>`; }
+    if (inFence) return `<span class="cs-syn-code">${escH(line)}</span>`;
+    if (/^\s*:::/.test(line)) return `<span class="cs-syn-key">${escH(line)}</span>`;
+    if (/^#\s+/.test(line)) return `<span class="cs-syn-h1">${hlInline(line)}</span>`;
+    if (/^#{2,6}\s+/.test(line)) return `<span class="cs-syn-h2">${hlInline(line)}</span>`;
+    if (/^\s*&gt;\s*/.test(escH(line))) return `<span class="cs-syn-list">${hlInline(line)}</span>`;
+    const lm = line.match(/^(\s*(?:\d+\.|[-*+])\s+)(.*)$/);
+    if (lm) return `<span class="cs-syn-list">${escH(lm[1])}</span>${hlInline(lm[2])}`;
+    return hlInline(line);
+  }).join("\n") + "\n";
+};
+
+window.azuExtractInlineTokens = function azuExtractInlineTokens(text) {
+  const raw = String(text || "").replace(/\r\n/g, "\n");
+  const tokens = [];
+  const lines = raw.split("\n");
+  let inFence = false;
+  let lineOffset = 0;
+  const re = /`[^`\n]+`|\+\+(?:\[([^\]\n]*)\])?([^\n]+?)\+\+|!!(?:\[([^\]\n]+)\])?([^\n]*?)!!|\?\?(?:\[([^\]\n]+)\])?([^\n]*?)\?\?|\|\|([^|\n]+)\|\||\^\^([^^\n]+)\^\^|\{#([^}\s]+)\}/g;
+  for (const line of lines) {
+    if (/^\s*```/.test(line)) { inFence = !inFence; lineOffset += line.length + 1; continue; }
+    if (!inFence) {
+      re.lastIndex = 0;
+      let m;
+      while ((m = re.exec(line))) {
+        const full = m[0];
+        if (full.startsWith("`")) continue;
+        const start = lineOffset + m.index;
+        const end = start + full.length;
+        if (full.startsWith("++")) {
+          const tag = (m[1] || "").trim();
+          const body = (m[2] || "").trim().slice(0, 14);
+          if (/^KEY:/i.test(tag)) {
+            tokens.push({ kind: "key", badge: tag, preview: body, start, end });
+          } else {
+            tokens.push({ kind: "hl", badge: tag ? `高光 ${tag}` : "高光", preview: body, start, end });
+          }
+        } else if (full.startsWith("!!")) {
+          const k = (m[3] || "SECRET").trim();
+          tokens.push({ kind: "secret", badge: `機密 ${k}`, preview: (m[4] || "").trim().slice(0, 14), start, end });
+        } else if (full.startsWith("??")) {
+          const k = (m[5] || "STEALTH").trim();
+          tokens.push({ kind: "stealth", badge: `偽裝 ${k}`, preview: (m[6] || "").trim().slice(0, 14), start, end });
+        } else if (full.startsWith("||")) {
+          tokens.push({ kind: "spoiler", badge: "防雷", preview: (m[7] || "").trim().slice(0, 12), start, end });
+        } else if (full.startsWith("^^")) {
+          tokens.push({ kind: "ruby", badge: "注音", preview: (m[8] || "").trim().slice(0, 12), start, end });
+        } else if (full.startsWith("{#")) {
+          tokens.push({ kind: "anchor", badge: `#${m[9]}`, preview: "", start, end });
+        }
+      }
+    }
+    lineOffset += line.length + 1;
+  }
+  return tokens;
+};
+
 /* ---- Content Studio Raw Markdown Syntax Highlighter + IDE Shortcuts ---- */
 function attachContentStudioMdHighlighter() {
   const ta = $("f_md");
@@ -2901,30 +3000,7 @@ function attachContentStudioMdHighlighter() {
   wrap.appendChild(ta);
   ta.classList.add("cs-md-hl-ta");
 
-  const escH = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const hlInline = (line) => {
-    let h = escH(line);
-    h = h.replace(/`([^`\n]+)`/g, '<span class="cs-syn-code">`$1`</span>');
-    h = h.replace(/(!?\[[^\]]*\]\([^)]+\))/g, '<span class="cs-syn-link">$1</span>');
-    h = h.replace(/(\*\*[^*\n]+\*\*)/g, '<span class="cs-syn-bold">$1</span>');
-    h = h.replace(/(\?\?[^?\n]+\?\?|!![^!\n]+!!)/g, '<span class="cs-syn-secret">$1</span>');
-    h = h.replace(/(\|\|[^|\n]+\|\||\^\^[^\^\n]+\^\^)/g, '<span class="cs-syn-spoiler">$1</span>');
-    h = h.replace(/(&lt;\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^&]*?)?\/?&gt;)/g, '<span class="cs-syn-html">$1</span>');
-    return h;
-  };
-  const hlMd = (text) => {
-    const lines = String(text || "").replace(/\r\n/g, "\n").split("\n");
-    let inFence = false;
-    return lines.map((line) => {
-      if (/^\s*```/.test(line)) { inFence = !inFence; return `<span class="cs-syn-code">${escH(line)}</span>`; }
-      if (inFence) return `<span class="cs-syn-code">${escH(line)}</span>`;
-      if (/^#\s+/.test(line)) return `<span class="cs-syn-h1">${hlInline(line)}</span>`;
-      if (/^#{2,6}\s+/.test(line)) return `<span class="cs-syn-h2">${hlInline(line)}</span>`;
-      const lm = line.match(/^(\s*(?:\d+\.|[-*+])\s+)(.*)$/);
-      if (lm) return `<span class="cs-syn-list">${escH(lm[1])}</span>${hlInline(lm[2])}`;
-      return hlInline(line);
-    }).join("\n") + "\n";
-  };
+  const hlMd = window.azuHighlightMdText;
   const syncStyle = () => {
     const cs = getComputedStyle(ta);
     backdrop.style.padding = cs.padding;
@@ -3053,13 +3129,22 @@ if ($("delBackupBtn")) {
   const btn = document.getElementById('csBatchMenuBtn');
   const dd = document.getElementById('csBatchDropdown');
   if (!wrap || !btn || !dd) return;
+  const place = () => {
+    const r = btn.getBoundingClientRect();
+    dd.style.top = `${Math.round(r.bottom + 6)}px`;
+    dd.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
+  };
   const close = () => { wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
     const next = !wrap.classList.contains('open');
+    if (next) place();
     wrap.classList.toggle('open', next);
     btn.setAttribute('aria-expanded', String(next));
   });
+  const topbar = wrap.closest('.topbar');
+  if (topbar) topbar.addEventListener('scroll', () => { if (wrap.classList.contains('open')) place(); }, { passive: true });
+  window.addEventListener('resize', () => { if (wrap.classList.contains('open')) place(); });
   dd.addEventListener('click', (e) => { if (e.target.closest('.cs-batch-item')) close(); });
   document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && wrap.classList.contains('open')) close(); });

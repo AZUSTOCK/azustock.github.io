@@ -1040,14 +1040,44 @@ def process_media_file(
     )
 
 
-def delete_media_file(rel_path: str, filename: str) -> dict:
+def _resolve_existing_media_path(rel_path: str, filename: str) -> tuple[Path, Path, str]:
+    """解析並驗證資料夾內既有媒體檔案路徑，防止路徑遍歷並確認檔案存在。"""
     folder = _safe_rel_path(rel_path)
     clean_name = str(filename or '').replace('\\', '/').strip().strip('/')
     if not clean_name or '..' in Path(clean_name).parts:
         raise ValueError('無效的圖片路徑。')
     target = (folder / clean_name).resolve()
-    if not target.is_relative_to(folder.resolve()) or not target.is_file():
-        raise FileNotFoundError(f'找不到圖片：{clean_name}')
+    if not target.is_relative_to(folder.resolve()):
+        raise ValueError('不允許存取資料夾外部檔案。')
+    if not target.is_file():
+        raise FileNotFoundError(f'找不到圖片檔案：{clean_name}')
+    return folder, target, clean_name
+
+
+def convert_media_to_webp(rel_path: str, filename: str) -> dict:
+    """直接將資料夾內現有圖片透過 convert_webp 單檔轉為 .webp（_ori 原圖受保護不轉檔）。"""
+    folder, target, clean_name = _resolve_existing_media_path(rel_path, filename)
+    if is_ori_stem(target.stem):
+        raise ValueError('含 _ori 的原圖受保護，不可轉檔。')
+    ext = target.suffix.lower()
+    if ext == '.webp':
+        return _item_state_response(_norm_rel(folder), source_rel=clean_name, webp_rel=clean_name, converted=False)
+    if ext == '.svg' or ext not in IMAGE_EXTS:
+        raise ValueError(f'此格式（{ext or "未知"}）不支援轉為 WebP。')
+    from tools.media import convert_webp as cw
+    cw._convert_single_worker(str(target), True, 90, cw.MAX_SIZE, cw.RATIO)
+    webp_path = target.with_suffix('.webp')
+    webp_rel = str(Path(clean_name).with_suffix('.webp')).replace('\\', '/')
+    return _item_state_response(
+        _norm_rel(folder),
+        source_rel=clean_name,
+        webp_rel=webp_rel,
+        converted=webp_path.is_file(),
+    )
+
+
+def delete_media_file(rel_path: str, filename: str) -> dict:
+    folder, target, clean_name = _resolve_existing_media_path(rel_path, filename)
     if target.suffix.lower() not in IMAGE_EXTS:
         raise ValueError('只能刪除圖片檔案。')
     target.unlink()

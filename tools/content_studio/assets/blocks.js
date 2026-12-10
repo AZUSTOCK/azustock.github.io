@@ -10,8 +10,39 @@ function applyVerticalDropIndicator(card, clientY) {
 function clearDropIndicators(root = vbMount) {
   if (!root) return;
   root.classList.remove("drag-over-empty");
-  root.querySelectorAll(".drop-before, .drop-after, .gal-drop-before, .gal-drop-after, .dragging-card")
-    .forEach((el) => el.classList.remove("drop-before", "drop-after", "gal-drop-before", "gal-drop-after", "dragging-card"));
+  root.querySelectorAll(".drop-before, .drop-after, .drop-split, .drop-wrap, .gal-drop-before, .gal-drop-after, .dragging-card")
+    .forEach((el) => {
+      el.classList.remove("drop-before", "drop-after", "drop-split", "drop-wrap", "gal-drop-before", "gal-drop-after", "dragging-card");
+      el.removeAttribute("data-drop-hint");
+    });
+  root.querySelectorAll(".ta-drop-overlay").forEach((ov) => { if (ov.childElementCount) ov.innerHTML = ""; });
+}
+
+function renderInlineSyntaxChipsHtml(blockIdx, text) {
+  if (typeof window.azuExtractInlineTokens !== "function") return "";
+  const toks = window.azuExtractInlineTokens(text);
+  if (!toks.length) return "";
+  const shown = toks.slice(0, 12);
+  const more = toks.length > 12 ? `<span class="ta-syn-more">+${toks.length - 12}</span>` : "";
+  return shown.map((t) => {
+    const tip = t.preview ? `${t.badge}：${t.preview}` : t.badge;
+    return `<button type="button" class="ta-syn-chip kind-${esc(t.kind)}" data-syn-jump="${blockIdx}:${t.start}:${t.end}" title="點擊定位「${esc(tip)}」">${esc(t.badge)}</button>`;
+  }).join("") + more;
+}
+
+function syncVisualTextSyntax(ta) {
+  if (!ta || ta.tagName !== "TEXTAREA" || ta.dataset.vbK !== "text") return;
+  const host = ta.closest(".ta-drop-host");
+  const bd = host ? host.querySelector(".cs-vb-hl-backdrop") : null;
+  if (bd && typeof window.azuHighlightMdText === "function") {
+    bd.innerHTML = window.azuHighlightMdText(ta.value);
+    bd.scrollTop = ta.scrollTop;
+    bd.scrollLeft = ta.scrollLeft;
+  }
+  const bi = Number(ta.dataset.vbI);
+  const card = ta.closest("[data-block-card]");
+  const chipsEl = card ? card.querySelector(`[data-syn-chips="${bi}"]`) : null;
+  if (chipsEl) chipsEl.innerHTML = renderInlineSyntaxChipsHtml(bi, ta.value);
 }
 
 function renderVisualBlocks() {
@@ -62,7 +93,12 @@ function renderVisualBlocks() {
       const isExp = uiSt ? Boolean(uiSt.expanded) : Boolean(b._taExpanded);
       const savedH = uiSt && uiSt.height ? uiSt.height : b._taHeight;
       const hStyle = isExp ? `height:${savedH || 360}px;min-height:260px;` : (savedH ? `height:${savedH}px;` : "");
-      bodyHtml = `${renderInlineToolbarHtml(i)}<textarea class="ta compact" data-vb-i="${i}" data-vb-k="text" style="${hStyle}">${esc(b.text)}</textarea>`;
+      const _hlHtml = typeof window.azuHighlightMdText === "function" ? window.azuHighlightMdText(b.text) : esc(b.text);
+      const _chipsHtml = typeof renderInlineSyntaxChipsHtml === "function" ? renderInlineSyntaxChipsHtml(i, b.text) : "";
+      const _taTip = isExp ? "收合文字區塊" : "展開文字區塊";
+      const _taIco = typeof window.azuGetTaToggleSvg === "function" ? window.azuGetTaToggleSvg(isExp) : (isExp ? "收合" : "展開");
+      const _cornerBtn = `<div class="ta-corner-sticky"><button type="button" class="btn small azu-ta-inline-btn ta-corner-toggle" data-vb-ta-toggle="${i}" data-tooltip="${_taTip}" aria-label="${_taTip}" aria-expanded="${isExp}">${_taIco}</button></div>`;
+      bodyHtml = `${renderInlineToolbarHtml(i)}<div class="ta-drop-host">${_cornerBtn}<pre class="cs-md-hl-backdrop cs-vb-hl-backdrop" aria-hidden="true">${_hlHtml}</pre><textarea class="ta compact cs-vb-hl-ta" data-vb-i="${i}" data-vb-k="text" style="${hStyle}">${esc(b.text)}</textarea><div class="ta-drop-overlay" aria-hidden="true"></div></div><div class="ta-syn-chips" data-syn-chips="${i}">${_chipsHtml}</div>`;
     } else if (b.type === "figure") {
       bodyHtml = `
         <div class="gal-row" style="grid-template-columns:44px 1fr;">
@@ -200,11 +236,12 @@ function renderVisualBlocks() {
     const sumHtml = (foldedBlockIndices.has(i) && rawSum) ? `<span class="vblock-summary">${esc(rawSum.slice(0, 42))}</span>` : "";
     const canFold = Boolean(bodyHtml);
     const _uiSt = textBlockUiState.get(i); const _isTaExp = _uiSt ? Boolean(_uiSt.expanded) : Boolean(b._taExpanded);
-    const _hasTa = bodyHtml.includes("<textarea");
+    const _hasTa = b.type !== "text" && bodyHtml.includes("<textarea");
     const _taTip = _isTaExp ? "收合文字區塊" : "展開文字區塊";
     const _taIco = typeof window.azuGetTaToggleSvg === "function" ? window.azuGetTaToggleSvg(_isTaExp) : (_isTaExp ? "收合" : "展開");
     const taToggleBtn = _hasTa ? `<button type="button" class="btn small azu-ta-inline-btn" data-vb-ta-toggle="${i}" data-tooltip="${_taTip}" aria-label="${_taTip}" aria-expanded="${_isTaExp}">${_taIco}</button>` : "";
-    const foldBtn = taToggleBtn + (canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "");
+    const mergePrevBtn = (b.type === "text" && i > 0 && parsedBlocks[i - 1]?.type === "text") ? `<button type="button" class="btn small" data-vb-merge-prev="${i}" title="與上方文字區塊合併為同一張卡片">合併上塊</button>` : "";
+    const foldBtn = mergePrevBtn + taToggleBtn + (canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "");
     return `
       <div class="vblock${wrapCls}${selCls}${foldCls}" data-block-card="${i}">
         <div class="vblock-head" draggable="true" data-block-head="${i}">
@@ -224,13 +261,559 @@ function renderVisualBlocks() {
         ${bodyHtml}
       </div>`;
   }).join("");
+  if (typeof _syncStickyBarOffsets === "function") _syncStickyBarOffsets();
 }
 
-/* ---- Drag-and-Drop: Palette Insert + Block Card Reorder + Gallery Row Reorder ---- */
+/* ---- Drag-and-Drop: Mirror-Div Line/Paragraph Hit-Test + 300ms Hover Auto-Expand ---- */
 const vbMount = $("visualBlocksMount");
-let dragState = null; // { kind: 'block', from } | { kind: 'gal', blockIdx, from }
+let dragState = null; // { kind: 'palette', type } | { kind: 'block', from } | { kind: 'gal', blockIdx, from }
+let _taMirrorEl = null;
+let _taMetricsCache = null;
+let _hoverExpandTimer = null;
+let _hoverPendingIdx = -1;
+let _hoverExpanded = null;
+let _lastDragPointerY = 0;
+let _lastTextDropHit = null;
+let _pendingWrapPick = null; // { type, label, startAnchor, fallbackPara }
+let _wrapPickHudEl = null;
 
+function _getTextareaSelectionRange(ta, blockIdx) {
+  if (!ta) return null;
+  const val = String(ta.value || "");
+  if (typeof ta.selectionStart === "number" && ta.selectionEnd > ta.selectionStart && val.slice(ta.selectionStart, ta.selectionEnd).trim()) {
+    return { start: ta.selectionStart, end: ta.selectionEnd };
+  }
+  if (
+    window._lastTextCaret &&
+    window._lastTextCaret.blockIdx === blockIdx &&
+    window._lastTextCaret.end > window._lastTextCaret.start &&
+    val.slice(window._lastTextCaret.start, window._lastTextCaret.end).trim()
+  ) {
+    return { start: window._lastTextCaret.start, end: window._lastTextCaret.end };
+  }
+  return null;
+}
 
+function _getYForTextOffset(ta, offset) {
+  const m = measureTextareaMetrics(ta);
+  if (!m || !m.lines.length) return 4;
+  for (const ln of m.lines) {
+    if (offset <= ln.start) return ln.top - ta.scrollTop + m.borderTop;
+    if (offset <= ln.end) return ln.bottom - ta.scrollTop + m.borderTop;
+  }
+  const last = m.lines[m.lines.length - 1];
+  return last.bottom - ta.scrollTop + m.borderTop;
+}
+
+function _clearWrapPickVisuals() {
+  if (!vbMount) return;
+  vbMount.querySelectorAll(".wrap-pick-in-range, .wrap-pick-start-before, .wrap-pick-start-after, .wrap-pick-end-before, .wrap-pick-end-after")
+    .forEach((el) => el.classList.remove("wrap-pick-in-range", "wrap-pick-start-before", "wrap-pick-start-after", "wrap-pick-end-before", "wrap-pick-end-after"));
+  vbMount.querySelectorAll(".ta-drop-overlay").forEach((ov) => { if (ov.childElementCount) ov.innerHTML = ""; });
+}
+
+const _wrapPickExpandedCards = new Map(); // blockIdx -> { card, ta, wasFolded, origHeight, origMinHeight }
+let _wrapHoverTimer = null;
+let _wrapHoverPendingIdx = -1;
+let _lastWrapPointer = { target: null, y: 0 };
+
+function _expandTextareaDom(card, ta, blockIdx = -1) {
+  const wasFolded = card.classList.contains("vblock-folded");
+  const snap = {
+    blockIdx,
+    card,
+    ta,
+    wasFolded,
+    origHeight: ta.style.height || "",
+    origMinHeight: ta.style.minHeight || "",
+  };
+  if (wasFolded) card.classList.remove("vblock-folded");
+  ta.style.height = Math.min(420, Math.max(220, ta.scrollHeight + 18)) + "px";
+  ta.style.minHeight = "200px";
+  ta.classList.add("ta-hover-expanded");
+  _taMetricsCache = null;
+  return snap;
+}
+
+function _restoreTextareaDom(snap) {
+  if (!snap) return;
+  const { card, ta, wasFolded, origHeight, origMinHeight } = snap;
+  if (card && card.isConnected && wasFolded) card.classList.add("vblock-folded");
+  if (ta && ta.isConnected) {
+    ta.style.height = origHeight;
+    ta.style.minHeight = origMinHeight;
+    ta.classList.remove("ta-hover-expanded");
+  }
+  _taMetricsCache = null;
+}
+
+function _getPaletteShortLabel(type, fallback = "積木") {
+  const palItem = PALETTE_GROUPS.flatMap((g) => g.items).find((x) => x.type === type);
+  const customDef = String(type).startsWith("custom:") ? customBlockDefs.get(String(type).slice(7)) : null;
+  const rawTitle = palItem ? palItem.title : (customDef ? customDef.label : fallback);
+  return rawTitle.split("（")[0].split(" ")[0];
+}
+
+function _findMidParagraphSplit(raw) {
+  const mid = Math.floor(raw.length / 2);
+  const prevP = raw.lastIndexOf("\n\n", mid);
+  const nextP = raw.indexOf("\n\n", mid);
+  return prevP > 0 ? prevP : (nextP > 0 ? nextP : raw.length);
+}
+
+function _expandTextCardTemporarily(card, ci) {
+  if (!card || !card.isConnected || parsedBlocks[ci]?.type !== "text") return;
+  if (_wrapPickExpandedCards.has(ci)) return;
+  if (_hoverExpanded && _hoverExpanded.blockIdx === ci) {
+    _wrapPickExpandedCards.set(ci, _hoverExpanded);
+    _hoverExpanded = null;
+    return;
+  }
+  const ta = card.querySelector('textarea[data-vb-k="text"]');
+  if (!ta) return;
+  const needsGrow = card.classList.contains("vblock-folded") || (ta.scrollHeight > ta.clientHeight + 4 && ta.clientHeight < 400);
+  if (!needsGrow) return;
+  _wrapPickExpandedCards.set(ci, _expandTextareaDom(card, ta, ci));
+}
+
+function _restoreWrapPickExpandedCards() {
+  if (_wrapHoverTimer) { clearTimeout(_wrapHoverTimer); _wrapHoverTimer = null; }
+  _wrapHoverPendingIdx = -1;
+  _wrapPickExpandedCards.forEach(_restoreTextareaDom);
+  _wrapPickExpandedCards.clear();
+}
+
+function cancelTwoStepWrapPick(silent = false, keepExpand = false) {
+  const had = Boolean(_pendingWrapPick);
+  _pendingWrapPick = null;
+  if (_wrapPickHudEl && _wrapPickHudEl.parentNode) _wrapPickHudEl.parentNode.removeChild(_wrapPickHudEl);
+  _wrapPickHudEl = null;
+  if (vbMount) vbMount.classList.remove("is-wrap-picking");
+  _clearWrapPickVisuals();
+  if (!keepExpand) {
+    _restoreWrapPickExpandedCards();
+    resetTextHoverExpand(true);
+  }
+  if (had && !silent) toast("已取消包覆區間選取");
+}
+
+function _computeWrapAnchorFromPoint(targetEl, clientY) {
+  const card = targetEl && targetEl.closest ? targetEl.closest("[data-block-card]") : null;
+  if (!card) {
+    if (!parsedBlocks.length) return null;
+    const firstCard = vbMount.querySelector('[data-block-card="0"]');
+    if (firstCard && clientY < firstCard.getBoundingClientRect().top) {
+      return { kind: "gap", insertIdx: 0 };
+    }
+    return { kind: "gap", insertIdx: parsedBlocks.length };
+  }
+  const ci = Number(card.dataset.blockCard);
+  const rect = card.getBoundingClientRect();
+  const ratio = rect.height > 0 ? (clientY - rect.top) / rect.height : 0.5;
+  if (parsedBlocks[ci]?.type === "text" && !card.classList.contains("vblock-folded")) {
+    const ta = card.querySelector('textarea[data-vb-k="text"]');
+    if (ta) {
+      const taRect = ta.getBoundingClientRect();
+      if (clientY >= taRect.top - 4 && clientY <= taRect.bottom + 4) {
+        const hit = hitTestTextSplit(ta, clientY);
+        if (hit) return { kind: "text", blockIdx: ci, offset: hit.offset };
+      }
+      return { kind: "gap", insertIdx: clientY < taRect.top ? ci : ci + 1 };
+    }
+  }
+  return { kind: "gap", insertIdx: ratio < 0.5 ? ci : ci + 1 };
+}
+
+function _renderWrapPickPreview(hoverAnchor = null) {
+  if (!_pendingWrapPick) return;
+  _clearWrapPickVisuals();
+  const sA = _pendingWrapPick.startAnchor;
+  const eA = hoverAnchor || sA;
+  let lo = sA, hi = eA;
+  if (typeof compareWrapAnchors === "function" && compareWrapAnchors(lo, hi) > 0) { lo = eA; hi = sA; }
+
+  // 1. 標記固定起點線
+  if (sA.kind === "text") {
+    const sc = vbMount.querySelector(`[data-block-card="${sA.blockIdx}"]`);
+    const ta = sc && sc.querySelector('textarea[data-vb-k="text"]');
+    const ov = sc && sc.querySelector(".ta-drop-overlay");
+    if (ta && ov) {
+      const yStart = Math.max(3, Math.min(ta.clientHeight - 3, _getYForTextOffset(ta, sA.offset)));
+      ov.innerHTML += `<div class="ta-drop-cut-line is-wrap-start" style="top:${yStart}px;"><span class="ta-drop-cut-pill is-wrap-pill">起點</span></div>`;
+    }
+  } else {
+    const targetCard = vbMount.querySelector(`[data-block-card="${sA.insertIdx}"]`) || vbMount.querySelector(`[data-block-card="${sA.insertIdx - 1}"]`);
+    if (targetCard) {
+      const isBefore = Number(targetCard.dataset.blockCard) === sA.insertIdx;
+      targetCard.classList.add(isBefore ? "wrap-pick-start-before" : "wrap-pick-start-after");
+    }
+  }
+
+  // 2. 繪製起點到目前指標之間的即時包覆範圍預覽
+  if (lo.kind === "text" && hi.kind === "text" && lo.blockIdx === hi.blockIdx) {
+    const card = vbMount.querySelector(`[data-block-card="${lo.blockIdx}"]`);
+    const ta = card && card.querySelector('textarea[data-vb-k="text"]');
+    const ov = card && card.querySelector(".ta-drop-overlay");
+    if (ta && ov && hi.offset > lo.offset) {
+      const y1 = Math.max(2, Math.min(ta.clientHeight - 2, _getYForTextOffset(ta, lo.offset)));
+      const y2 = Math.max(y1 + 14, Math.min(ta.clientHeight - 2, _getYForTextOffset(ta, hi.offset)));
+      ov.innerHTML += `<div class="ta-drop-wrap-box" style="top:${y1}px;height:${y2 - y1}px;"><span class="ta-drop-wrap-pill">${esc(_pendingWrapPick.label)}・點擊鎖定終點</span></div>`;
+    }
+    return;
+  }
+
+  const startBlk = lo.kind === "text" ? lo.blockIdx : lo.insertIdx;
+  const endBlkExcl = hi.kind === "text" ? hi.blockIdx : hi.insertIdx;
+  if (lo.kind === "text") {
+    const cLo = vbMount.querySelector(`[data-block-card="${lo.blockIdx}"]`);
+    const taLo = cLo && cLo.querySelector('textarea[data-vb-k="text"]');
+    const ovLo = cLo && cLo.querySelector(".ta-drop-overlay");
+    if (taLo && ovLo) {
+      const y1 = Math.max(2, Math.min(taLo.clientHeight - 6, _getYForTextOffset(taLo, lo.offset)));
+      const endPill = (hi.kind === "gap" && hi.insertIdx === parsedBlocks.length)
+        ? `<span class="ta-drop-wrap-pill">${esc(_pendingWrapPick.label)}・點擊包至結尾</span>`
+        : "";
+      ovLo.innerHTML += `<div class="ta-drop-wrap-box" style="top:${y1}px;height:${Math.max(12, taLo.clientHeight - y1 - 2)}px;">${endPill}</div>`;
+    }
+  }
+  const midStart = lo.kind === "text" ? lo.blockIdx + 1 : startBlk;
+  for (let i = midStart; i < endBlkExcl; i++) {
+    const midCard = vbMount.querySelector(`[data-block-card="${i}"]`);
+    if (midCard) midCard.classList.add("wrap-pick-in-range");
+  }
+  if (hi.kind === "text") {
+    const cHi = vbMount.querySelector(`[data-block-card="${hi.blockIdx}"]`);
+    const taHi = cHi && cHi.querySelector('textarea[data-vb-k="text"]');
+    const ovHi = cHi && cHi.querySelector(".ta-drop-overlay");
+    if (taHi && ovHi) {
+      const y2 = Math.max(16, Math.min(taHi.clientHeight - 2, _getYForTextOffset(taHi, hi.offset)));
+      ovHi.innerHTML += `<div class="ta-drop-wrap-box" style="top:2px;height:${Math.max(12, y2 - 2)}px;"><span class="ta-drop-wrap-pill">${esc(_pendingWrapPick.label)}・點擊鎖定終點</span></div>`;
+    }
+  } else if (hoverAnchor) {
+    const eCard = vbMount.querySelector(`[data-block-card="${hoverAnchor.insertIdx}"]`) || vbMount.querySelector(`[data-block-card="${hoverAnchor.insertIdx - 1}"]`);
+    if (eCard) {
+      const isBefore = Number(eCard.dataset.blockCard) === hoverAnchor.insertIdx;
+      eCard.classList.add(isBefore ? "wrap-pick-end-before" : "wrap-pick-end-after");
+    }
+  }
+}
+
+function startTwoStepWrapPick(type, label, startAnchor, fallbackPara = null) {
+  cancelTwoStepWrapPick(true, true);
+  _pendingWrapPick = { type, label, startAnchor, fallbackPara };
+  vbMount.classList.add("is-wrap-picking");
+
+  const hud = document.createElement("div");
+  hud.className = "wrap-pick-hud";
+  if (startAnchor.kind === "text") {
+    const startCard = vbMount.querySelector(`[data-block-card="${startAnchor.blockIdx}"]`);
+    if (startCard) _expandTextCardTemporarily(startCard, startAnchor.blockIdx);
+  }
+  const quickBtn = startAnchor.kind === "text"
+    ? '<button type="button" class="btn small" data-wrap-quick="para">僅包此段落</button>'
+    : '<button type="button" class="btn small" data-wrap-quick="default">直接插入預設積木</button>';
+  hud.innerHTML = `
+    <span class="wrap-pick-hud-msg">已鎖定「<strong>${esc(label)}</strong>」起點 — 請點擊欲包覆的結束位置</span>
+    <div class="wrap-pick-hud-actions">
+      ${quickBtn}
+      <button type="button" class="btn small" data-wrap-quick="to_end">包至結尾</button>
+      <button type="button" class="btn small danger" data-wrap-quick="cancel">取消 (Esc)</button>
+    </div>`;
+  vbMount.parentNode.insertBefore(hud, vbMount);
+  _wrapPickHudEl = hud;
+
+  hud.addEventListener("click", (ev) => {
+    const btn = ev.target.closest("[data-wrap-quick]");
+    if (!btn || !_pendingWrapPick) return;
+    const act = btn.dataset.wrapQuick;
+    const cur = _pendingWrapPick;
+    cancelTwoStepWrapPick(true);
+    if (act === "para" && cur.startAnchor.kind === "text") {
+      applyTwoStepWrap(cur.type, cur.startAnchor, cur.startAnchor, cur.fallbackPara);
+    } else if (act === "to_end") {
+      applyTwoStepWrap(cur.type, cur.startAnchor, { kind: "gap", insertIdx: parsedBlocks.length }, cur.fallbackPara);
+    } else if (act === "default") {
+      const idx = cur.startAnchor.kind === "gap" ? cur.startAnchor.insertIdx : cur.startAnchor.blockIdx;
+      insertPaletteTypeAt(cur.type, idx, null);
+    }
+  });
+
+  _renderWrapPickPreview(startAnchor);
+}
+
+function _ensureTaMirror() {
+  if (_taMirrorEl && _taMirrorEl.isConnected) return _taMirrorEl;
+  _taMirrorEl = document.createElement("div");
+  _taMirrorEl.className = "cs-ta-mirror";
+  _taMirrorEl.setAttribute("aria-hidden", "true");
+  document.body.appendChild(_taMirrorEl);
+  return _taMirrorEl;
+}
+
+function measureTextareaMetrics(ta) {
+  if (!ta) return null;
+  const val = String(ta.value || "");
+  const w = ta.clientWidth;
+  if (_taMetricsCache && _taMetricsCache.ta === ta && _taMetricsCache.width === w && _taMetricsCache.value === val) {
+    return _taMetricsCache;
+  }
+  const mirror = _ensureTaMirror();
+  const cs = window.getComputedStyle(ta);
+  mirror.style.width = w + "px";
+  mirror.style.fontFamily = cs.fontFamily;
+  mirror.style.fontSize = cs.fontSize;
+  mirror.style.fontWeight = cs.fontWeight;
+  mirror.style.fontStyle = cs.fontStyle;
+  mirror.style.lineHeight = cs.lineHeight;
+  mirror.style.letterSpacing = cs.letterSpacing;
+  mirror.style.wordSpacing = cs.wordSpacing;
+  mirror.style.tabSize = cs.tabSize || "2";
+  mirror.style.paddingTop = cs.paddingTop;
+  mirror.style.paddingRight = cs.paddingRight;
+  mirror.style.paddingBottom = cs.paddingBottom;
+  mirror.style.paddingLeft = cs.paddingLeft;
+  mirror.style.textIndent = cs.textIndent;
+
+  const rawLines = val.split("\n");
+  const frag = document.createDocumentFragment();
+  const meta = [];
+  let offset = 0;
+  for (let i = 0; i < rawLines.length; i++) {
+    const lineStr = rawLines[i];
+    const start = offset;
+    const end = offset + lineStr.length;
+    const div = document.createElement("div");
+    div.className = "cs-mirror-line";
+    div.textContent = lineStr || "\u200b";
+    frag.appendChild(div);
+    meta.push({ start, end, isEmpty: !lineStr.trim() });
+    offset = end + 1;
+  }
+  mirror.innerHTML = "";
+  mirror.appendChild(frag);
+
+  const kids = mirror.children;
+  const lines = [];
+  for (let i = 0; i < kids.length; i++) {
+    const top = kids[i].offsetTop;
+    const h = kids[i].offsetHeight;
+    lines.push({ ...meta[i], top, bottom: top + h });
+  }
+
+  const paragraphs = [];
+  let curPara = null;
+  for (const ln of lines) {
+    if (!ln.isEmpty) {
+      if (!curPara) curPara = { start: ln.start, end: ln.end, top: ln.top, bottom: ln.bottom };
+      else { curPara.end = ln.end; curPara.bottom = ln.bottom; }
+    } else if (curPara) {
+      paragraphs.push(curPara);
+      curPara = null;
+    }
+  }
+  if (curPara) paragraphs.push(curPara);
+
+  const borderTop = parseFloat(cs.borderTopWidth) || 0;
+  _taMetricsCache = { ta, width: w, value: val, lines, paragraphs, borderTop };
+  return _taMetricsCache;
+}
+
+function hitTestTextSplit(ta, clientY) {
+  const m = measureTextareaMetrics(ta);
+  if (!m || !m.lines.length) return null;
+  const rect = ta.getBoundingClientRect();
+  const relY = clientY - rect.top - m.borderTop + ta.scrollTop;
+  const cands = [{ y: m.lines[0].top, offset: 0, edge: "top" }];
+  for (let k = 0; k < m.lines.length - 1; k++) {
+    const ln = m.lines[k];
+    if (ln.isEmpty && k > 0 && !m.lines[k - 1].isEmpty) {
+      cands.push({ y: (ln.top + ln.bottom) / 2, offset: ln.start, edge: "mid" });
+    } else {
+      cands.push({ y: ln.bottom, offset: ln.end, edge: "mid" });
+    }
+  }
+  const last = m.lines[m.lines.length - 1];
+  cands.push({ y: last.bottom, offset: m.value.length, edge: "bottom" });
+
+  let best = cands[0], bestDist = Math.abs(cands[0].y - relY);
+  for (let i = 1; i < cands.length; i++) {
+    const d = Math.abs(cands[i].y - relY);
+    if (d < bestDist) { best = cands[i]; bestDist = d; }
+  }
+  return {
+    mode: "split",
+    offset: best.offset,
+    yInTa: best.y - ta.scrollTop + m.borderTop,
+    edge: best.edge,
+  };
+}
+
+function hitTestTextWrap(ta, blockIdx, clientY) {
+  const m = measureTextareaMetrics(ta);
+  if (!m || !m.lines.length) return null;
+  const sel = _getTextareaSelectionRange(ta, blockIdx);
+  if (sel) {
+    const selS = sel.start, selE = sel.end;
+    let top = Infinity, bottom = -Infinity;
+    for (const ln of m.lines) {
+      if (ln.end >= selS && ln.start <= selE) {
+        if (ln.top < top) top = ln.top;
+        if (ln.bottom > bottom) bottom = ln.bottom;
+      }
+    }
+    if (top < bottom) {
+      return {
+        mode: "wrap",
+        start: selS,
+        end: selE,
+        top: top - ta.scrollTop + m.borderTop,
+        bottom: bottom - ta.scrollTop + m.borderTop,
+        isSelection: true,
+      };
+    }
+  }
+  if (!m.paragraphs.length) return null;
+  const rect = ta.getBoundingClientRect();
+  const relY = clientY - rect.top - m.borderTop + ta.scrollTop;
+  let best = m.paragraphs[0], bestDist = Infinity;
+  for (const p of m.paragraphs) {
+    const d = relY < p.top ? (p.top - relY) : (relY > p.bottom ? (relY - p.bottom) : 0);
+    if (d < bestDist) { best = p; bestDist = d; if (d === 0) break; }
+  }
+  return {
+    mode: "wrap",
+    start: best.start,
+    end: best.end,
+    top: best.top - ta.scrollTop + m.borderTop,
+    bottom: best.bottom - ta.scrollTop + m.borderTop,
+    isSelection: false,
+  };
+}
+
+function resetTextHoverExpand(restoreDom = true) {
+  if (_hoverExpandTimer) { clearTimeout(_hoverExpandTimer); _hoverExpandTimer = null; }
+  _hoverPendingIdx = -1;
+  _lastTextDropHit = null;
+  if (restoreDom && _hoverExpanded) _restoreTextareaDom(_hoverExpanded);
+  _hoverExpanded = null;
+}
+
+function _getActiveTextDropContext(isPalette, isBlockMove, targetCi) {
+  if (parsedBlocks[targetCi]?.type !== "text") return null;
+  if (isPalette && dragState && dragState.kind === "palette") {
+    const mode = typeof getPaletteDropMode === "function" ? getPaletteDropMode(dragState.type) : "split";
+    if (mode === "none") return null;
+    return { mode, label: _getPaletteShortLabel(dragState.type, "積木") };
+  }
+  if (isBlockMove && dragState.from !== targetCi && typeof isStandaloneSplittableBlock === "function" && isStandaloneSplittableBlock(parsedBlocks[dragState.from])) {
+    const lbl = BLOCK_META[parsedBlocks[dragState.from]?.type]?.[0]?.split(" ")[0] || "積木";
+    return { mode: "split", label: lbl };
+  }
+  return null;
+}
+
+function _renderTextDropVisual(card, ci, clientY, ctx) {
+  clearDropIndicators();
+  const rect = card.getBoundingClientRect();
+  const ratio = rect.height > 0 ? (clientY - rect.top) / rect.height : 0.5;
+  const isFolded = card.classList.contains("vblock-folded");
+  const ta = card.querySelector('textarea[data-vb-k="text"]');
+  const ov = card.querySelector(".ta-drop-overlay");
+
+  if (isFolded || !ta) {
+    if (ratio < 0.2) { card.classList.add("drop-before"); _lastTextDropHit = null; return false; }
+    if (ratio > 0.8) { card.classList.add("drop-after"); _lastTextDropHit = null; return false; }
+    card.classList.add(ctx.mode === "wrap" ? "drop-wrap" : "drop-split");
+    card.setAttribute("data-drop-hint", ctx.mode === "wrap" ? `懸停展開並以「${ctx.label}」包覆段落` : "懸停展開並精準定位插入處");
+    _lastTextDropHit = { blockIdx: ci, mode: ctx.mode, foldedFallback: true };
+    return true;
+  }
+
+  const taRect = ta.getBoundingClientRect();
+  if (clientY < taRect.top - 4) {
+    card.classList.add("drop-before");
+    _lastTextDropHit = null;
+    return false;
+  }
+  if (clientY > taRect.bottom + 4) {
+    card.classList.add("drop-after");
+    _lastTextDropHit = null;
+    return false;
+  }
+
+  if (ctx.mode === "wrap") {
+    const sel = _getTextareaSelectionRange(ta, ci);
+    if (sel) {
+      const hit = hitTestTextWrap(ta, ci, clientY);
+      if (hit && hit.isSelection) {
+        _lastTextDropHit = { blockIdx: ci, ...hit };
+        if (ov) {
+          const topPx = Math.max(2, Math.min(ta.clientHeight - 20, hit.top));
+          const botPx = Math.max(topPx + 18, Math.min(ta.clientHeight - 2, hit.bottom));
+          ov.innerHTML = `<div class="ta-drop-wrap-box" style="top:${topPx}px;height:${botPx - topPx}px;"><span class="ta-drop-wrap-pill">${esc(ctx.label)}・直接包覆已選取文字</span></div>`;
+        }
+        return true;
+      }
+    }
+    const splitHit = hitTestTextSplit(ta, clientY);
+    const paraHit = hitTestTextWrap(ta, ci, clientY);
+    if (!splitHit) {
+      card.classList.add(ratio < 0.5 ? "drop-before" : "drop-after");
+      _lastTextDropHit = null;
+      return false;
+    }
+    _lastTextDropHit = {
+      blockIdx: ci,
+      mode: "wrap_start",
+      offset: splitHit.offset,
+      yInTa: splitHit.yInTa,
+      label: ctx.label,
+      fallbackPara: paraHit ? { start: paraHit.start, end: paraHit.end } : null,
+    };
+    if (ov) {
+      const yPx = Math.max(3, Math.min(ta.clientHeight - 3, splitHit.yInTa));
+      ov.innerHTML = `<div class="ta-drop-cut-line is-wrap-start" style="top:${yPx}px;"><span class="ta-drop-cut-pill is-wrap-pill">${esc(ctx.label)}・放開鎖定起點</span></div>`;
+    }
+    return true;
+  }
+
+  const hit = hitTestTextSplit(ta, clientY);
+  if (!hit) {
+    card.classList.add(ratio < 0.5 ? "drop-before" : "drop-after");
+    _lastTextDropHit = null;
+    return false;
+  }
+  _lastTextDropHit = { blockIdx: ci, ...hit };
+  if (ov) {
+    const yPx = Math.max(3, Math.min(ta.clientHeight - 3, hit.yInTa));
+    const pillTxt = hit.edge === "top" ? "插入於此處（區塊最前）" : (hit.edge === "bottom" ? "插入於此處（區塊最後）" : "於此行分割並插入");
+    ov.innerHTML = `<div class="ta-drop-cut-line" style="top:${yPx}px;"><span class="ta-drop-cut-pill">${esc(pillTxt)}</span></div>`;
+  }
+  return true;
+}
+
+function scheduleTextHoverExpand(card, ci, ctx) {
+  if (_hoverExpanded && _hoverExpanded.blockIdx !== ci) {
+    resetTextHoverExpand(true);
+  }
+  if (_hoverExpanded && _hoverExpanded.blockIdx === ci) return;
+  const isFolded = card.classList.contains("vblock-folded");
+  const ta = card.querySelector('textarea[data-vb-k="text"]');
+  const needsGrow = isFolded || (ta && ta.scrollHeight > ta.clientHeight + 4 && ta.clientHeight < 400);
+  if (!needsGrow) return;
+  if (_hoverPendingIdx === ci && _hoverExpandTimer) return;
+  if (_hoverExpandTimer) { clearTimeout(_hoverExpandTimer); _hoverExpandTimer = null; }
+  _hoverPendingIdx = ci;
+  _hoverExpandTimer = setTimeout(() => {
+    _hoverExpandTimer = null;
+    _hoverPendingIdx = -1;
+    if (!dragState || !card.isConnected) return;
+    const curTa = card.querySelector('textarea[data-vb-k="text"]');
+    if (!curTa) return;
+    _hoverExpanded = _expandTextareaDom(card, curTa, ci);
+    _renderTextDropVisual(card, ci, _lastDragPointerY, ctx);
+  }, 300);
+}
 
 vbMount.addEventListener("dragstart", (e) => {
   const galRow = e.target.closest("[data-gal-drag]");
@@ -255,7 +838,18 @@ vbMount.addEventListener("dragstart", (e) => {
   }
 });
 
-vbMount.addEventListener("dragend", () => { dragState = null; clearDropIndicators(); });
+vbMount.addEventListener("dragend", () => {
+  dragState = null;
+  resetTextHoverExpand(true);
+  clearDropIndicators();
+});
+
+vbMount.addEventListener("dragleave", (e) => {
+  if (!e.relatedTarget || !vbMount.contains(e.relatedTarget)) {
+    resetTextHoverExpand(true);
+    clearDropIndicators();
+  }
+});
 
 vbMount.addEventListener("dragover", (e) => {
   const types = Array.from(e.dataTransfer.types || []);
@@ -264,9 +858,10 @@ vbMount.addEventListener("dragover", (e) => {
   const isGalMove = dragState && dragState.kind === "gal";
   if (!isPalette && !isBlockMove && !isGalMove) return;
   e.preventDefault();
-  clearDropIndicators();
+  _lastDragPointerY = e.clientY;
 
   if (isGalMove) {
+    clearDropIndicators();
     const row = e.target.closest("[data-gal-drag]");
     if (row) {
       const [bi] = row.dataset.galDrag.split(":").map(Number);
@@ -277,22 +872,41 @@ vbMount.addEventListener("dragover", (e) => {
     }
     return;
   }
+
   const card = e.target.closest("[data-block-card]");
   if (card) {
-    const rect = card.getBoundingClientRect();
-    card.classList.add((e.clientY - rect.top) < rect.height / 2 ? "drop-before" : "drop-after");
-  } else if (isPalette) {
-    vbMount.classList.add("drag-over-empty");
+    const ci = Number(card.dataset.blockCard);
+    const textCtx = _getActiveTextDropContext(isPalette, isBlockMove, ci);
+    if (textCtx) {
+      const insideTarget = _renderTextDropVisual(card, ci, e.clientY, textCtx);
+      if (insideTarget) {
+        scheduleTextHoverExpand(card, ci, textCtx);
+      } else {
+        if (_hoverPendingIdx === ci && _hoverExpandTimer) { clearTimeout(_hoverExpandTimer); _hoverExpandTimer = null; _hoverPendingIdx = -1; }
+      }
+      return;
+    }
+    if (_hoverExpanded && _hoverExpanded.blockIdx !== ci) resetTextHoverExpand(true);
+    if (_hoverExpandTimer) { clearTimeout(_hoverExpandTimer); _hoverExpandTimer = null; _hoverPendingIdx = -1; }
+    clearDropIndicators();
+    _lastTextDropHit = null;
+    applyVerticalDropIndicator(card, e.clientY);
+  } else {
+    resetTextHoverExpand(true);
+    clearDropIndicators();
+    if (isPalette) vbMount.classList.add("drag-over-empty");
   }
 });
 
 vbMount.addEventListener("drop", (e) => {
   const paletteType = e.dataTransfer.getData("text/azu-block-type");
   const st = dragState;
+  const hitSnap = _lastTextDropHit ? { ..._lastTextDropHit } : null;
   dragState = null;
   clearDropIndicators();
 
   if (st && st.kind === "gal") {
+    resetTextHoverExpand(true);
     const row = e.target.closest("[data-gal-drag]");
     if (!row) return;
     e.preventDefault();
@@ -311,10 +925,22 @@ vbMount.addEventListener("drop", (e) => {
 
   if (st && st.kind === "block") {
     const card = e.target.closest("[data-block-card]");
-    if (!card) return;
+    if (!card) { resetTextHoverExpand(true); return; }
     e.preventDefault();
     const toIdx = Number(card.dataset.blockCard);
-    if (toIdx === st.from) return;
+    if (toIdx === st.from) { resetTextHoverExpand(true); return; }
+
+    if (hitSnap && hitSnap.blockIdx === toIdx && hitSnap.mode === "split" && parsedBlocks[toIdx]?.type === "text") {
+      let splitOffset = hitSnap.offset;
+      if (hitSnap.foldedFallback) {
+        splitOffset = _findMidParagraphSplit(String(parsedBlocks[toIdx].text || ""));
+      }
+      resetTextHoverExpand(false);
+      moveBlockSplittingText(st.from, toIdx, splitOffset);
+      return;
+    }
+
+    resetTextHoverExpand(true);
     const rect = card.getBoundingClientRect();
     const after = (e.clientY - rect.top) >= rect.height / 2;
     const [moved] = parsedBlocks.splice(st.from, 1);
@@ -328,14 +954,152 @@ vbMount.addEventListener("drop", (e) => {
   if (paletteType) {
     e.preventDefault();
     const card = e.target.closest("[data-block-card]");
+    const dropMode = typeof getPaletteDropMode === "function" ? getPaletteDropMode(paletteType) : "split";
+    const shortLbl = _getPaletteShortLabel(paletteType, "包覆積木");
     let idx = parsedBlocks.length;
+    let splitTarget = null;
     if (card) {
       const ci = Number(card.dataset.blockCard);
-      const rect = card.getBoundingClientRect();
-      idx = (e.clientY - rect.top) < rect.height / 2 ? ci : ci + 1;
+      if (dropMode !== "none" && parsedBlocks[ci]?.type === "text" && hitSnap && hitSnap.blockIdx === ci) {
+        const raw = String(parsedBlocks[ci].text || "");
+        if (hitSnap.mode === "wrap_start") {
+          // 兩段式包覆：保持展開狀態並鎖定起點，等待下一次點擊決定終點
+          startTwoStepWrapPick(
+            paletteType,
+            hitSnap.label || shortLbl,
+            { kind: "text", blockIdx: ci, offset: hitSnap.offset },
+            hitSnap.fallbackPara,
+          );
+          return;
+        }
+        if (hitSnap.foldedFallback) {
+          if (dropMode === "wrap" && raw.trim()) {
+            const firstBreak = raw.indexOf("\n\n");
+            splitTarget = { blockIdx: ci, start: 0, end: firstBreak > 0 ? firstBreak : raw.length, wrap: true };
+          } else {
+            const pos = _findMidParagraphSplit(raw);
+            splitTarget = { blockIdx: ci, start: pos, end: pos, wrap: false };
+          }
+        } else if (hitSnap.mode === "wrap") {
+          splitTarget = { blockIdx: ci, start: hitSnap.start, end: hitSnap.end, wrap: true };
+        } else if (hitSnap.mode === "split") {
+          splitTarget = { blockIdx: ci, start: hitSnap.offset, end: hitSnap.offset, wrap: false };
+        }
+      } else {
+        const rect = card.getBoundingClientRect();
+        const ratio = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
+        idx = ratio < 0.5 ? ci : ci + 1;
+        if (dropMode === "wrap" && parsedBlocks.length > 0) {
+          resetTextHoverExpand(true);
+          startTwoStepWrapPick(paletteType, shortLbl, { kind: "gap", insertIdx: idx }, null);
+          return;
+        }
+      }
     }
-    insertPaletteTypeAt(paletteType, idx);
+    resetTextHoverExpand(!splitTarget);
+    insertPaletteTypeAt(paletteType, idx, splitTarget);
+    return;
   }
+
+  resetTextHoverExpand(true);
+});
+
+
+vbMount.addEventListener("mousemove", (e) => {
+  if (!_pendingWrapPick) return;
+  _lastWrapPointer = { target: e.target, y: e.clientY };
+  const hoverCard = e.target.closest ? e.target.closest("[data-block-card]") : null;
+  if (hoverCard) {
+    const ci = Number(hoverCard.dataset.blockCard);
+    if (parsedBlocks[ci]?.type === "text" && !_wrapPickExpandedCards.has(ci)) {
+      if (_wrapHoverPendingIdx !== ci) {
+        if (_wrapHoverTimer) clearTimeout(_wrapHoverTimer);
+        _wrapHoverPendingIdx = ci;
+        _wrapHoverTimer = setTimeout(() => {
+          _wrapHoverTimer = null;
+          _wrapHoverPendingIdx = -1;
+          if (!_pendingWrapPick || !hoverCard.isConnected) return;
+          _expandTextCardTemporarily(hoverCard, ci);
+          const refreshed = _computeWrapAnchorFromPoint(_lastWrapPointer.target, _lastWrapPointer.y);
+          if (refreshed) _renderWrapPickPreview(refreshed);
+        }, 280);
+      }
+    } else if (_wrapHoverPendingIdx !== -1 && _wrapHoverPendingIdx !== ci) {
+      if (_wrapHoverTimer) { clearTimeout(_wrapHoverTimer); _wrapHoverTimer = null; }
+      _wrapHoverPendingIdx = -1;
+    }
+  }
+  const anchor = _computeWrapAnchorFromPoint(e.target, e.clientY);
+  if (anchor) _renderWrapPickPreview(anchor);
+});
+
+/* Sync sticky --zone-head-h & --inline-bar-h offsets dynamically */
+let _stickyInlineBarObs = null;
+let _stickyObservedBar = null;
+function _syncStickyBarOffsets() {
+  const sec = document.getElementById("mdSection");
+  if (!sec) return;
+  const head = sec.querySelector(":scope > .zone-head");
+  if (head) {
+    const hh = Math.floor(head.getBoundingClientRect().height);
+    if (hh > 0) sec.style.setProperty("--zone-head-h", `${hh}px`);
+  }
+  const bar = vbMount ? vbMount.querySelector(".inline-bar-grouped") : null;
+  if (bar) {
+    const bh = Math.ceil(bar.getBoundingClientRect().height);
+    if (bh > 0) sec.style.setProperty("--inline-bar-h", `${bh}px`);
+    if (typeof ResizeObserver === "function" && bar !== _stickyObservedBar) {
+      if (_stickyInlineBarObs) _stickyInlineBarObs.disconnect();
+      _stickyInlineBarObs = new ResizeObserver(() => {
+        const curH = Math.ceil(bar.getBoundingClientRect().height);
+        if (curH > 0) sec.style.setProperty("--inline-bar-h", `${curH}px`);
+      });
+      _stickyInlineBarObs.observe(bar);
+      _stickyObservedBar = bar;
+    }
+  }
+}
+(function initStickyZoneHeadOffset() {
+  const sec = document.getElementById("mdSection");
+  const head = sec ? sec.querySelector(":scope > .zone-head") : null;
+  if (!sec || !head) return;
+  _syncStickyBarOffsets();
+  if (typeof ResizeObserver === "function") new ResizeObserver(_syncStickyBarOffsets).observe(head);
+  window.addEventListener("resize", _syncStickyBarOffsets);
+})();
+
+vbMount.addEventListener("mousedown", (e) => {
+  if (!_pendingWrapPick) return;
+  if (e.button !== 0) return;
+  const anchor = _computeWrapAnchorFromPoint(e.target, e.clientY);
+  if (!anchor) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const cur = _pendingWrapPick;
+  cancelTwoStepWrapPick(true);
+  applyTwoStepWrap(cur.type, cur.startAnchor, anchor, cur.fallbackPara);
+}, true);
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && _pendingWrapPick) {
+    e.preventDefault();
+    cancelTwoStepWrapPick(false);
+  }
+});
+
+function _recordTextCaret(ev) {
+  const ta = ev.target;
+  if (!ta || ta.tagName !== "TEXTAREA" || ta.dataset.vbK !== "text") return;
+  const bi = Number(ta.dataset.vbI);
+  if (!Number.isInteger(bi)) return;
+  window._lastTextCaret = {
+    blockIdx: bi,
+    start: ta.selectionStart ?? ta.value.length,
+    end: ta.selectionEnd ?? ta.value.length,
+  };
+}
+["keyup", "mouseup", "select", "input", "focusin"].forEach((evName) => {
+  vbMount.addEventListener(evName, _recordTextCaret);
 });
 
 /* ---- Visual Block Editing + Automatic Re-Parse ---- */
@@ -409,7 +1173,19 @@ function handleVisualBlockEdit(el, reparseUi = false) {
     syncFromVisualBlocks(idx, `已更新：${label} #${idx + 1}`, reparseUi);
   }
 }
-vbMount.addEventListener("input", (e) => { if (e.target.tagName !== "SELECT") handleVisualBlockEdit(e.target, false); });
+vbMount.addEventListener("input", (e) => {
+  if (e.target.tagName !== "SELECT") {
+    handleVisualBlockEdit(e.target, false);
+    if (e.target.tagName === "TEXTAREA" && e.target.dataset.vbK === "text") syncVisualTextSyntax(e.target);
+  }
+});
+vbMount.addEventListener("scroll", (e) => {
+  const ta = e.target;
+  if (ta && ta.tagName === "TEXTAREA" && ta.dataset.vbK === "text") {
+    const bd = ta.closest(".ta-drop-host")?.querySelector(".cs-vb-hl-backdrop");
+    if (bd) { bd.scrollTop = ta.scrollTop; bd.scrollLeft = ta.scrollLeft; }
+  }
+}, true);
 vbMount.addEventListener("change", (e) => {
   // 僅針對 SELECT / checkbox 重新同步，避免文字區塊 blur 時重建 DOM 導致輸入框縮回或跳走！
   if (e.target.tagName === "SELECT" || e.target.type === "checkbox") {
@@ -438,6 +1214,25 @@ vbMount.addEventListener("click", (e) => {
     if (card && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
       selectVisualBlock(Number(card.dataset.blockCard), true, true, true);
     }
+    return;
+  }
+  if (btn.dataset.synJump) {
+    const [bi, st, en] = btn.dataset.synJump.split(":").map(Number);
+    const card = vbMount.querySelector(`[data-block-card="${bi}"]`);
+    const ta = card ? card.querySelector('textarea[data-vb-k="text"]') : null;
+    if (ta && !Number.isNaN(st) && !Number.isNaN(en)) {
+      try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }
+      ta.setSelectionRange(st, en);
+      const beforeLines = ta.value.slice(0, st).split("\n").length - 1;
+      const lh = parseFloat(getComputedStyle(ta).lineHeight) || 19;
+      ta.scrollTop = Math.max(0, beforeLines * lh - ta.clientHeight / 3);
+      const bd = ta.closest(".ta-drop-host")?.querySelector(".cs-vb-hl-backdrop");
+      if (bd) { bd.scrollTop = ta.scrollTop; bd.scrollLeft = ta.scrollLeft; }
+    }
+    return;
+  }
+  if (btn.dataset.vbMergePrev !== undefined) {
+    mergeTextBlockWithPrev(Number(btn.dataset.vbMergePrev));
     return;
   }
   if (btn.dataset.vbFold !== undefined) {
@@ -478,11 +1273,25 @@ vbMount.addEventListener("click", (e) => {
     const card = vbMount.querySelector(`[data-block-card="${i}"]`);
     const ta = card && card.querySelector("textarea");
     if (ta && tool) {
+      const s = ta.selectionStart ?? ta.value.length;
+      const en = ta.selectionEnd ?? ta.value.length;
+      if (tool.action === "split_text") {
+        splitTextBlockVisually(i, s, en);
+        return;
+      }
+      if (tool.action === "split_figure") {
+        const focusIdx = insertBlocksSplittingText(i, [{ type: "figure", src: "./", cls: "", caption: "" }], s, en, "已在游標處插入");
+        if (focusIdx >= 0) openMediaPicker("block:" + focusIdx);
+        return;
+      }
+      if (tool.action === "insert_md_img") {
+        window._pendingMdImgInsert = { blockIdx: i, start: s, end: en, selected: ta.value.slice(s, en).trim() };
+        openMediaPicker("mdimg:" + i);
+        return;
+      }
       const mainCol = document.querySelector(".col-main");
       const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
       const prevTaScroll = ta.scrollTop;
-      const s = ta.selectionStart ?? ta.value.length;
-      const en = ta.selectionEnd ?? ta.value.length;
       const selected = ta.value.slice(s, en);
       const wrapped = tool.insertOnly
         ? tool.pre
@@ -490,6 +1299,7 @@ vbMount.addEventListener("click", (e) => {
       commitHistory();
       ta.value = ta.value.slice(0, s) + wrapped + ta.value.slice(en);
       parsedBlocks[i].text = ta.value;
+      syncVisualTextSyntax(ta);
       syncFromVisualBlocks(-1, `已套用：${tool.label} #${i + 1}`, false);
       commitHistory();
       try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }

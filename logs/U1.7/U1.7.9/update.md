@@ -1,11 +1,12 @@
 ## add
-1. Added reusable CSS tooltip modifiers (`data-tooltip-pos="bottom"`, `data-tooltip-align="left|right"`, `data-tooltip-wide`) for flexible placement and width without per-selector overrides.
-2. Added a `[data-tooltip]` to the homepage share button (`.header-social-link.icon-only-copy`, showing `分享本站` / `已複製！` on desktop while staying suppressed on touch devices) and tap-to-toggle tooltip support for `.article-reading-stats` on touch devices.
+1. Added a media action sheet in Content Studio (set cover, crop/resize, one-click WebP conversion, copy path, delete) and upgraded the cropper with existing-image editing, center-anchored coordinates (`W / H / ΔX / ΔY`), 9-grid alignment, arrow-key nudging, and locked-ratio output resizing.
+2. Added visual text splitting/merging (with local split-point memory), cursor-based image insertion, two-step block wrapping, smart drag-and-drop insertion, and live preview scroll-sync with inline syntax highlighting in Content Studio.
+3. Added the `wrench` SVG icon, `site_preview` version tracking, `repository_dispatch` trigger support in `deploy.yml`, and automatic root `/favicon.ico` and `/apple-touch-icon.png` mirroring during public staging.
 
 ## change / update
-1. Switched `#sys-loader-cancel` and `.article-reading-stats` (`LV1`–`LV5`, centered above the icon) from native `title` to custom `[data-tooltip]`, updated `#modal-text-scale-btn` to dynamically show the active scale (`字體 100%` / `110%` / `125%`) via shared `TEXT_SCALE_SIZES`, removed tooltips from `#theme-toggle`, and kept native `title` on Markdown links.
-2. Upgraded unlocked project cards (external and series), directory articles, prev/next nav cards, changelog entries, and top navigation capsule controls (prev/next, back to directory/list, and history back) to native `<a href>` links with plain-left-click SPA interception (`isPlainLeftClick()`), enabling bottom-left URL preview, middle/Ctrl-click new-tab opening, and accurate iOS long-press previews.
+1. Upgraded Content Studio's section header and inline toolbar to dynamic sticky docking, moved text-block expand/collapse toggles into a flush top-right sticky corner slot, and standardized tool/block icons (`wrench` / `puzzle`) across Content Studio and Launcher.
 
 ## fix
-1. Delayed marquee pause until overlay entrance completes (`260ms`) and immediately resumed with elapsed-time compensation when the last overlay starts closing, eliminating visible freeze/jump glitches during modal transitions.
-2. Tightened `.article-reading-stats` upward tooltip positioning (`bottom: calc(100% + 6px)`) so it is no longer clipped by `.modal-top-bar`, added `isPlainLeftClick()` guarding to `handleSpaLink()` for internal Markdown SPA links, aligned `escapeHtml` attribute escaping in changelog links, and clamped stored text-scale indices.
+1. Switched Content Studio's batch tools dropdown to dynamic `position: fixed` placement so it is no longer clipped by `.topbar`.
+2. Fixed favicon and PWA icon links in `index_local.html` (synced to `index.html` and `404.html`) to root-relative `/assets/...` paths with PNG/ICO prioritized ahead of SVG and an unsized `apple-touch-icon` fallback.
+3. Fixed cropper output aspect-ratio desync, stale pointer tracking during wrap-pick hover-expand, and silenced expected missing-cover warnings in `test_build_pipeline.py`.

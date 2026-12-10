@@ -28,7 +28,7 @@
     </span>
     <span class="ctrl-divider" aria-hidden="true"></span>
     <button class="btn icon-btn" id="refreshBtn" title="重新整理目錄"><span class="ico-svg" data-svg="refreshLg"></span></button>
-    <button class="btn icon-btn" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="sysControl"></span></button>
+    <button class="btn icon-btn" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="wrench"></span></button>
     <div class="cs-batch-menu-wrap" id="csBatchMenuWrap">
       <button type="button" class="btn small" id="csBatchMenuBtn" aria-expanded="false" aria-haspopup="menu" title="批次整理與檢查工具">批次工具 ▾</button>
       <div class="cs-batch-dropdown" id="csBatchDropdown" role="menu">
@@ -57,7 +57,7 @@
         <span class="ico-svg" data-svg="folderOpen"></span>文章目錄
       </button>
       <button type="button" class="btn small" id="tabPaletteBtn" style="flex:1;justify-content:center;">
-        <span class="ico-svg" data-svg="sysControl"></span>積木面板
+        <span class="ico-svg" data-svg="puzzle"></span>積木面板
       </button>
     </div>
 
@@ -309,7 +309,7 @@
             <button type="button" class="btn small" id="insertAnchorLinkBtn" title="選擇站內文章與標題錨點並插入連結">站內連結</button>
             <span class="ctrl-divider"></span>
             <div class="seg-switch" role="tablist" aria-label="編輯模式切換">
-              <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="sysControl"></span>視覺積木</button>
+              <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="puzzle"></span>視覺積木</button>
               <button type="button" class="seg-btn" id="modeRawBtn" role="tab"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
             </div>
           </div>
@@ -484,6 +484,28 @@
         <canvas id="cropCanvas"></canvas>
         <div id="cropEmptyHint" style="color:var(--muted);font-size:12px;">尚未載入圖片；載入後可在畫布上拖曳框選裁切範圍</div>
       </div>
+      <div class="crop-precision-row">
+        <div class="crop-num-grid">
+          <div class="field"><label>裁切寬 W (px)</label><input class="inp" id="cropW" type="number" min="8" step="1" placeholder="寬" /></div>
+          <div class="field"><label>裁切高 H (px)</label><input class="inp" id="cropH" type="number" min="8" step="1" placeholder="高" /></div>
+          <div class="field"><label>中心偏移 ΔX (px)</label><input class="inp" id="cropCx" type="number" step="1" placeholder="0" /></div>
+          <div class="field"><label>中心偏移 ΔY (px)</label><input class="inp" id="cropCy" type="number" step="1" placeholder="0" /></div>
+        </div>
+        <div class="crop-align-box">
+          <span class="crop-align-lbl">九宮格對齊</span>
+          <div class="crop-align-grid" id="cropAlignGrid" role="group" aria-label="九宮格快速對齊">
+            <button type="button" class="btn small" data-crop-align="-1,-1" title="靠左上">↖</button>
+            <button type="button" class="btn small" data-crop-align="0,-1" title="靠上置中">↑</button>
+            <button type="button" class="btn small" data-crop-align="1,-1" title="靠右上">↗</button>
+            <button type="button" class="btn small" data-crop-align="-1,0" title="靠左置中">←</button>
+            <button type="button" class="btn small is-center" data-crop-align="0,0" title="正中央">中</button>
+            <button type="button" class="btn small" data-crop-align="1,0" title="靠右置中">→</button>
+            <button type="button" class="btn small" data-crop-align="-1,1" title="靠左下">↙</button>
+            <button type="button" class="btn small" data-crop-align="0,1" title="靠下置中">↓</button>
+            <button type="button" class="btn small" data-crop-align="1,1" title="靠右下">↘</button>
+          </div>
+        </div>
+      </div>
       <div class="grid-3">
         <div class="field"><label>目標子資料夾（留空=文章根目錄）</label><input class="inp" id="cropSubfolder" placeholder="如 clothing" /></div>
         <div class="field"><label>自訂檔名（不含副檔名）</label><input class="inp" id="cropStem" placeholder="如 normal" /></div>
@@ -499,17 +521,47 @@
         </div>
       </div>
       <div class="grid-3">
-        <div class="field"><label>輸出最大寬度 px（留空=原尺寸）</label><input class="inp" id="cropMaxW" type="number" placeholder="如 1200" /></div>
-        <label class="toggle" style="align-self:end;"><input type="checkbox" id="cropConvertWebp" checked /> 存 PNG 並轉為 .webp</label>
-        <label class="toggle" style="align-self:end;"><input type="checkbox" id="cropAsOri" /> 存為 _ori_ 原圖（不轉檔）</label>
+        <div class="field"><label>輸出縮放寬 px（留空=原裁切寬）</label><input class="inp" id="cropOutW" type="number" min="1" placeholder="原寬" /></div>
+        <div class="field"><label>輸出縮放高 px（留空=原裁切高）</label><input class="inp" id="cropOutH" type="number" min="1" placeholder="原高" /></div>
+        <label class="toggle" style="align-self:end;"><input type="checkbox" id="cropLockOutRatio" checked /> 鎖定縮放長寬比</label>
+      </div>
+      <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+        <label class="toggle"><input type="checkbox" id="cropConvertWebp" checked /> 存 PNG 並轉為 .webp</label>
+        <label class="toggle"><input type="checkbox" id="cropAsOri" /> 存為 _ori_ 原圖（不轉檔）</label>
+        <label class="toggle" id="cropSetCoverWrap" style="display:none;"><input type="checkbox" id="cropSetCover" /> 儲存後設為封面</label>
       </div>
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-        <span id="cropInfoText" style="font-size:11.5px;color:var(--muted);"></span>
+        <span id="cropInfoText" style="font-size:11.5px;color:var(--muted);">方向鍵 1px · Shift+方向鍵 10px 微調 · 框內拖曳平移</span>
         <div style="display:flex;gap:6px;">
           <button type="button" class="btn small" id="cropResetBtn">重設裁切框</button>
           <button type="button" class="btn primary" id="cropApplyBtn" disabled>儲存 PNG 並套用</button>
         </div>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- Folder Media Action Sheet Modal -->
+<div class="modal-bg" id="mediaActionModal">
+  <div class="modal-box" style="max-width:440px;">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
+      <h3 style="margin:0;font-size:15px;color:var(--accent);">圖片操作表</h3>
+      <button type="button" class="btn small" id="closeMediaActionBtn"><span class="ico-svg" data-svg="closeX"></span>關閉</button>
+    </div>
+    <div class="ma-preview-row">
+      <img id="maThumb" class="ma-thumb" src="" alt="" />
+      <div class="ma-meta">
+        <div id="maName" class="ma-name"></div>
+        <div id="maDim" class="ma-dim">讀取尺寸中...</div>
+        <div id="maBadges" class="ma-badges"></div>
+      </div>
+    </div>
+    <div class="ma-actions">
+      <button type="button" class="btn primary" id="maSetCoverBtn">設為封面圖片 (cover)</button>
+      <button type="button" class="btn" id="maEditCropBtn">裁切／縮放／另存編輯</button>
+      <button type="button" class="btn" id="maConvertWebpBtn">立即轉成 WebP（站點工作流）</button>
+      <button type="button" class="btn" id="maCopyPathBtn">複製引用路徑</button>
+      <button type="button" class="btn danger" id="maDeleteBtn">刪除圖片</button>
     </div>
   </div>
 </div>
