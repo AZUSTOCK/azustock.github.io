@@ -667,6 +667,34 @@ window.getReadingMeterInfo = function(article) {
     return { strokes: 0, label: 'LV1' };
 };
 
+window.buildReadingMeterElement = function(item) {
+    const readingInfo = window.getReadingMeterInfo?.(item) || null;
+    const readingSvg = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.readingMeter) || '';
+    if (!readingInfo || !readingSvg) return null;
+
+    const statsSpan = document.createElement('span');
+    statsSpan.className = 'article-reading-stats';
+    statsSpan.dataset.level = String(readingInfo.strokes);
+    statsSpan.setAttribute('data-tooltip', readingInfo.label);
+    statsSpan.setAttribute('aria-label', readingInfo.label);
+    statsSpan.innerHTML = readingSvg;
+
+    const meterSvg = statsSpan.querySelector('svg');
+    if (meterSvg && readingInfo.strokes > 0) {
+        const tiers = [0, 1, 3, 5, 6];
+        const prevStrokes = tiers[Math.max(0, tiers.indexOf(readingInfo.strokes) - 1)] || 0;
+        const segs = Array.from(meterSvg.querySelectorAll('.rs-seg'));
+        segs.map((el, i) => ({
+            el,
+            i,
+            r: (i + 1) > readingInfo.strokes ? 0 : ((i + 1) > prevStrokes ? 2 : 1),
+        }))
+            .sort((a, b) => (a.r - b.r) || (a.i - b.i))
+            .forEach(({ el }) => meterSvg.appendChild(el));
+    }
+    return statsSpan;
+};
+
 window.ReadingProgress = (function() {
     const STORAGE_KEY = 'azu_reading_progress_v1';
     const MAX_ITEMS = 10;

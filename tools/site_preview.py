@@ -1,28 +1,44 @@
-"""Lightweight local static site preview server for AZUSTOCK SITE HUB."""
+"""Lightweight local static site preview server for AzuWorkflows Project Hub."""
 from __future__ import annotations
 
 import argparse
+import atexit
 import os
 import sys
+import threading
 import urllib.parse
 import webbrowser
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-ROOT_DIR = Path(__file__).resolve().parents[1]
-SHELL_HTML_PATH = Path(__file__).resolve().with_name("site_preview_shell.html")
-if str(ROOT_DIR) not in sys.path:
-    sys.path.insert(0, str(ROOT_DIR))
+TOOLS_DIR = Path(__file__).resolve().parent
+SHELL_HTML_PATH = TOOLS_DIR / "site_preview_shell.html"
+
+_BG_LOCK = threading.Lock()
+_BG_PREVIEW: dict[str, object] = {"server": None, "thread": None, "root": "", "url": ""}
 
 
 def _ensure_fresh_main_js(serve_dir: Path) -> None:
     try:
+        if not (serve_dir / "src" / "js" / "01_config.js").is_file():
+            return
+        if str(TOOLS_DIR) not in sys.path:
+            sys.path.insert(0, str(TOOLS_DIR))
+        try:
+            import bundle_frontend
+            bundle_frontend.bundle_frontend(serve_dir, add_headers=False)
+            return
+        except ImportError:
+            pass
+        if str(serve_dir) not in sys.path:
+            sys.path.insert(0, str(serve_dir))
         from tools.build.bundle_frontend import bundle_js, has_js_modules
         if has_js_modules(serve_dir):
             bundle_js(serve_dir)
-    except Exception:
-        pass
+    except (ImportError, OSError, ValueError) as exc:
+        if os.environ.get("AZU_PREVIEW_VERBOSE"):
+            print(f"[WARN] site_preview: {exc}", file=sys.stderr, flush=True)
 
 
 class SitePreviewHandler(SimpleHTTPRequestHandler):
@@ -90,14 +106,63 @@ def create_preview_server(serve_dir: Path, port: int = 8786) -> ThreadingHTTPSer
         return ThreadingHTTPServer(("127.0.0.1", 0), handler_cls)
 
 
+def stop_background_preview() -> dict:
+    with _BG_LOCK:
+        srv = _BG_PREVIEW.get("server")
+        _BG_PREVIEW["server"] = None
+        _BG_PREVIEW["thread"] = None
+        _BG_PREVIEW["root"] = ""
+        _BG_PREVIEW["url"] = ""
+    if srv is not None:
+        try:
+            srv.shutdown()
+            srv.server_close()
+        except (OSError, RuntimeError, webbrowser.Error):
+            pass
+    return {"ok": True}
+
+
+atexit.register(stop_background_preview)
+
+
+def start_background_preview(serve_dir: Path, port: int = 8786) -> dict:
+    resolved = Path(serve_dir).resolve()
+    if not resolved.is_dir():
+        raise FileNotFoundError(f"Preview directory does not exist: {resolved}")
+    with _BG_LOCK:
+        cur_srv = _BG_PREVIEW.get("server")
+        cur_thread = _BG_PREVIEW.get("thread")
+        if (
+            cur_srv is not None
+            and cur_thread is not None
+            and getattr(cur_thread, "is_alive", lambda: False)()
+            and _BG_PREVIEW.get("root") == str(resolved)
+        ):
+            return {"ok": True, "url": str(_BG_PREVIEW.get("url") or "")}
+    stop_background_preview()
+    srv = create_preview_server(resolved, port=port)
+    actual_port = srv.server_address[1]
+    url = f"http://127.0.0.1:{actual_port}/"
+    th = threading.Thread(target=srv.serve_forever, daemon=True, name="AzuSitePreview")
+    th.start()
+    with _BG_LOCK:
+        _BG_PREVIEW["server"] = srv
+        _BG_PREVIEW["thread"] = th
+        _BG_PREVIEW["root"] = str(resolved)
+        _BG_PREVIEW["url"] = url
+    return {"ok": True, "url": url}
+
+
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description="Serve the built Azustock static site locally for live preview.")
+    ap = argparse.ArgumentParser(description="Serve a static website locally for live preview.")
+    ap.add_argument("--root", default=".", help="Website root directory (default: current directory)")
     ap.add_argument("--port", type=int, default=8786, help="Port to listen on (default: 8786, 0 for random)")
     ap.add_argument("--no-open", "--no-browser", dest="no_open", action="store_true", help="Do not auto-open browser")
-    ap.add_argument("--staged", action="store_true", help="Serve .gh-pages-temp instead of repo root")
+    ap.add_argument("--staged", action="store_true", help="Serve .gh-pages-temp instead of root directory")
     args = ap.parse_args(argv)
 
-    serve_dir = (ROOT_DIR / ".gh-pages-temp") if args.staged else ROOT_DIR
+    base_dir = Path(args.root).resolve()
+    serve_dir = (base_dir / ".gh-pages-temp") if args.staged else base_dir
     if not serve_dir.is_dir():
         print(f"[ERR] Preview directory does not exist: {serve_dir}", file=sys.stderr, flush=True)
         return 1
@@ -109,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.no_open:
         try:
             webbrowser.open(url)
-        except Exception:
+        except (OSError, RuntimeError, webbrowser.Error):
             pass
     try:
         server.serve_forever()

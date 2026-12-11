@@ -1109,3 +1109,41 @@
   padding: 28px 18px; text-align: center; color: var(--muted); font-size: 13px;
   border: 1px dashed var(--border); border-radius: 10px; background: var(--panel);
 }
+
+/* Folder Media Action Sheet & Center-Anchored Crop Precision Controls */
+.ma-preview-row {
+  display: flex; align-items: center; gap: 12px; padding: 10px;
+  border-radius: 10px; border: 1px solid var(--border); background: var(--field);
+  margin-bottom: 12px;
+}
+.ma-thumb {
+  width: 72px; height: 72px; object-fit: cover; border-radius: 8px;
+  border: 1px solid var(--border); flex-shrink: 0; background: #0f141e;
+}
+.ma-meta { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.ma-name { font-size: 13px; font-weight: 700; color: var(--text); word-break: break-all; }
+.ma-dim { font-size: 11.5px; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+.ma-badges { display: flex; flex-wrap: wrap; gap: 5px; }
+.ma-pill {
+  font-size: 10.5px; font-weight: 700; padding: 2px 7px; border-radius: 999px;
+  border: 1px solid var(--border); background: rgba(148, 163, 184, 0.12); color: var(--muted);
+}
+.ma-pill.is-cover { color: #38bdf8; border-color: rgba(56, 189, 248, 0.45); background: rgba(56, 189, 248, 0.14); }
+.ma-pill.is-warn { color: #fbbf24; border-color: rgba(251, 191, 36, 0.45); background: rgba(251, 191, 36, 0.14); }
+.ma-pill.is-ori { color: #f472b6; border-color: rgba(244, 114, 182, 0.45); background: rgba(244, 114, 182, 0.14); }
+.ma-actions { display: flex; flex-direction: column; gap: 7px; }
+.ma-actions .btn { width: 100%; justify-content: center; }
+
+.crop-precision-row {
+  display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: end;
+}
+.crop-num-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; }
+.crop-align-box { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.crop-align-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
+.crop-align-grid { display: grid; grid-template-columns: repeat(3, 28px); gap: 3px; }
+.crop-align-grid .btn.small { padding: 0; width: 28px; height: 24px; justify-content: center; font-size: 11px; }
+.crop-align-grid .btn.small.is-center { border-color: rgba(56, 189, 248, 0.55); color: var(--accent); font-weight: 800; }
+@media (max-width: 680px) {
+  .crop-precision-row { grid-template-columns: 1fr; }
+  .crop-num-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

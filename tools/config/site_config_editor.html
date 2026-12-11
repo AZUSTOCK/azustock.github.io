@@ -94,7 +94,7 @@ h2,h3,p{margin:0}
 .nav-btn.active:hover:enabled{background:var(--accent-hover);color:var(--accent-ink)}
 .nav-btn.active small{color:inherit;opacity:.8}
 .side-meta{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:11px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
-.main{overflow:auto;padding:24px 28px 40px;min-height:0}
+.main{overflow:auto;padding:0 28px 40px;min-height:0}.main::before{content:"";display:block;height:24px}
 .sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:18px;flex-wrap:wrap}
 .sec-head h2{font-size:18px}
 .hint{font-size:12px;color:var(--muted);line-height:1.6}
@@ -161,7 +161,7 @@ h2,h3,p{margin:0}
 .dialog-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
 .backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:var(--surface-alt)}
 [hidden]{display:none!important}
-@media(max-width:860px){.shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:1fr}.main{padding:16px}}
+@media(max-width:860px){.shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:1fr}.main{padding:0 16px 16px}.main::before{height:16px}}
 
     .row-card .row-head { cursor: grab; }
     .row-card .row-head:active { cursor: grabbing; }
@@ -182,6 +182,7 @@ h2,h3,p{margin:0}
   </div>
   <div class="actions">
     <span id="dirty-status" class="status">連線中…</span>
+    <button id="btn-guide" type="button">使用說明</button>
     <button id="theme-toggle" type="button">☾ 深色</button>
     <button id="btn-reload" type="button">↻ 重新讀取</button>
     <button id="btn-backups" type="button">備份還原</button>
@@ -1521,6 +1522,49 @@ if (window.azuBindSaveGuard) {
 }
 
 loadConfig();
+</script>
+
+<div id="guide-modal" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.62);align-items:center;justify-content:center;padding:20px;" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+  <div style="background:var(--panel,var(--surface,#161b22));color:var(--text,#e6edf3);border:1px solid var(--border,#30363d);border-radius:12px;max-width:760px;width:100%;max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.45);">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border,#30363d);">
+      <strong id="guide-modal-title">使用說明</strong>
+      <button type="button" id="btn-close-guide" style="cursor:pointer;">關閉</button>
+    </div>
+    <div id="guide-modal-body" style="padding:16px 20px;overflow:auto;line-height:1.65;font-size:14px;">載入中…</div>
+  </div>
+</div>
+<script>
+(function(){
+  const btn = document.getElementById('btn-guide');
+  const modal = document.getElementById('guide-modal');
+  const closeBtn = document.getElementById('btn-close-guide');
+  const bodyEl = document.getElementById('guide-modal-body');
+  if (!btn || !modal || !bodyEl) return;
+  let loaded = false;
+  async function openGuide(){
+    modal.style.display = 'flex';
+    if (loaded) return;
+    bodyEl.textContent = '載入中…';
+    try {
+      const res = await fetch('/api/guide');
+      const data = await res.json();
+      const md = data.content || data.markdown || '# 尚無說明內容';
+      if (typeof window.azuRenderMarkdown === 'function') {
+        const rendered = window.azuRenderMarkdown(md);
+        bodyEl.innerHTML = typeof rendered === 'string' ? rendered : (rendered.html || '');
+      } else {
+        bodyEl.textContent = md;
+      }
+      loaded = true;
+    } catch (err) {
+      bodyEl.textContent = '載入說明失敗：' + (err && err.message ? err.message : err);
+    }
+  }
+  btn.addEventListener('click', openGuide);
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.style.display === 'flex') modal.style.display = 'none'; });
+})();
 </script>
 </body>
 </html>

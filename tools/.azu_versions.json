@@ -184,6 +184,22 @@
       "paths": [
         "guide/ui_studio_guide.md"
       ]
+    },
+    {
+      "id": "guide:site_config_editor_guide.md",
+      "name": "Guide: site_config_editor_guide",
+      "category": "guide",
+      "paths": [
+        "guide/site_config_editor_guide.md"
+      ]
+    },
+    {
+      "id": "guide:tracker_guide.md",
+      "name": "Guide: tracker_guide",
+      "category": "guide",
+      "paths": [
+        "guide/tracker_guide.md"
+      ]
     }
   ],
   "modules": []

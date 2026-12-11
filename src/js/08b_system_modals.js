@@ -442,6 +442,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                 }
             }
 
+            const statsSpan = window.buildReadingMeterElement?.(logData) || null;
             modalTopLeft.innerHTML = `
                 <div class="changelog-header-row">
                     <div class="top-nav-stack">
@@ -457,6 +458,9 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
                     </div>
                 </div>
             `;
+            if (statsSpan) {
+                modalTopLeft.querySelector('.changelog-meta')?.appendChild(statsSpan);
+            }
         }
     }
 

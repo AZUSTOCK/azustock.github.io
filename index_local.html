@@ -358,7 +358,7 @@
    <div class="copyright-box">
       <p>
         <!-- 著作權文字 & 互動 -->
-        <a href="#" class="copyright-link" onclick="window.showLicenseModal(); return false;">© 2026 風川梓 (Azustock). All rights reserved.</a>
+        <a href="?sys=license" class="copyright-link" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.showLicenseModal(); }">© 2026 風川梓 (Azustock). All rights reserved.</a>
       </p>
       
       <!-- 左右留白的 Footer Flex 容器 -->
@@ -366,21 +366,21 @@
         <span style="color: var(--muted);">Hosted on GitHub Pages.</span>
         
         <!-- 致謝按鈕 -->
-        <button id="credits-btn" class="footer-btn" onclick="window.showCreditsModal()">
+        <a id="credits-btn" href="?sys=credits" class="footer-btn" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.showCreditsModal(); }">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
             </svg>
             致謝
-        </button>
+        </a>
       </p>
       <!-- BEGIN UI STUDIO SLOT: footer-extra -->
       <!-- END UI STUDIO SLOT: footer-extra -->
       
       <p style="text-align: right; margin-top: 0.5rem; margin-bottom: 0;">
         <!-- 版本號按鈕 -->
-        <button id="sys-version-btn" class="footer-btn version-btn" onclick="window.showChangelogModal()">
+        <a id="sys-version-btn" href="?sys=changelog" class="footer-btn version-btn" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.showChangelogModal(); }">
             <span id="sys-version" class="sys-version">U1.6.0</span>
-        </button>
+        </a>
       </p>
     </div>
   </footer>

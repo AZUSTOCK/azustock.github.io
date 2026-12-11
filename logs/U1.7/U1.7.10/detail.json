@@ -1,7 +1,8 @@
 {
   "version": "U1.7.9.1",
-  "status": "PATCH",
-  "date": "2026-12-10",
-  "description": "工具拖曳滾輪捲動升級與測試平行加速",
-  "discord_description": "Pointer Drag-and-Drop with Wheel Scrolling & Parallel Test Speedup"
+  "status": "DEV",
+  "date": "2026-12-11",
+  "description": "工具內建指南補齊、雙語化，Site Preview 共用納管",
+  "discord_description": "In-Tool Guides, Bilingual Guide Index, Site Preview Shared Tracking",
+  "hidden": true
 }

@@ -2,7 +2,7 @@
   "schema_version": 1,
   "brand": "AZUSTOCK SITE HUB",
   "title": "Azustock 主站工具中心",
-  "subtitle": "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。",
+  "subtitle": "由 AzuWorkflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。",
   "tools": [
     {
       "id": "content_studio",
@@ -235,48 +235,58 @@
   "guides": [
     {
       "file": "guide/README.md",
-      "title": "Readme",
-      "summary": "guide/README.md"
+      "title": "開發與維護指南索引",
+      "summary": "彙整主站各類開發、建置、工具與維護文件導覽。"
     },
     {
       "file": "guide/bat_launchers_guide.md",
-      "title": "Bat Launchers Guide",
-      "summary": "guide/bat_launchers_guide.md"
+      "title": "Windows .bat 本機啟動腳本指南",
+      "summary": "說明各支本機 .bat 啟動器用途與瀏覽器自動關閉機制。"
     },
     {
       "file": "guide/build_verification_checklist.md",
-      "title": "Build Verification Checklist",
-      "summary": "guide/build_verification_checklist.md"
+      "title": "建置與發布前檢查流程",
+      "summary": "靜態網站建置、資源檢查與上線前必做驗證清單。"
     },
     {
       "file": "guide/content_studio_guide.md",
-      "title": "Content Studio Guide",
-      "summary": "guide/content_studio_guide.md"
+      "title": "Content Studio 使用說明",
+      "summary": "作品集文章、Markdown 區塊與圖片裁切編輯操作指南。"
     },
     {
       "file": "guide/debug_testing_guide.md",
-      "title": "Debug Testing Guide",
-      "summary": "guide/debug_testing_guide.md"
+      "title": "本地測試參數與網頁控制台指南",
+      "summary": "本機除錯 URL 參數、測試模式與控制台指令說明。"
     },
     {
       "file": "guide/github_sync_token_guide.md",
-      "title": "Github Sync Token Guide",
-      "summary": "guide/github_sync_token_guide.md"
+      "title": "GitHub 遠端同步與 GH_SYNC_TOKEN 指南",
+      "summary": "設定 GitHub 同步權杖與多庫自動化同步工作流程。"
     },
     {
       "file": "guide/js_architecture_guide.md",
-      "title": "Js Architecture Guide",
-      "summary": "guide/js_architecture_guide.md"
+      "title": "前端 JS 模組化與維護指南",
+      "summary": "說明 src/js/ 模組分層、打包管線與前端維護規範。"
     },
     {
       "file": "guide/theme_and_color_guide.md",
-      "title": "Theme And Color Guide",
-      "summary": "guide/theme_and_color_guide.md"
+      "title": "主題配色修改與新主題擴充指南",
+      "summary": "調整 CSS 色彩變數、新增主題與維護深淺色對比規範。"
     },
     {
       "file": "guide/ui_studio_guide.md",
-      "title": "Ui Studio Guide",
-      "summary": "guide/ui_studio_guide.md"
+      "title": "UI Live Studio 使用說明書",
+      "summary": "即時調整全站配色、SVG 圖示與元件外觀的操作指南。"
+    },
+    {
+      "file": "guide/site_config_editor_guide.md",
+      "title": "Site Config Editor 使用說明",
+      "summary": "視覺化編輯 site_config.json、本機除錯覆寫與備份還原操作指南。"
+    },
+    {
+      "file": "guide/tracker_guide.md",
+      "title": "Tracker Manager 使用說明",
+      "summary": "作品標籤、解鎖鍵值依賴圖、隱藏／置頂與孤兒媒體清理指南。"
     }
   ],
   "i18n": {
@@ -314,11 +324,33 @@
       "實際連線檢查": "Live HTTP Check",
       "站點健康與體積檢查 (site_health_check)": "Site Health & Size Check (site_health_check)",
       "檢查 .gh-pages-temp 核心站點檔案、體積與 WebP 大小門檻。": "Verify .gh-pages-temp core site files, bundle sizes, and WebP size thresholds.",
-      "由 azu-workflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。": "Powered by azu-workflows Project Hub — manages 5 site-local tools (with shared tools), build/test commands, and technical guides.",
+      "由 AzuWorkflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。": "Powered by AzuWorkflows Project Hub — manages 5 site-local tools (with shared tools), build/test commands, and technical guides.",
       "整站本機預覽 (Site Preview)": "Site Live Preview",
       "啟動本機靜態伺服器即時預覽完整主站（無快取、支援 404.html 頁面測試）。": "Run a local no-cache static server to preview the full built site (including 404.html).",
       "發版前一站式總檢 (Pre-Release Check)": "One-Click Pre-Release Check",
-      "依序執行設定同步、靜態建置、單元測試、公開打包驗證與站點健康檢查。": "Run site_config, static build, unit tests, prepare_public_site, and site_health_check in one pass."
+      "依序執行設定同步、靜態建置、單元測試、公開打包驗證與站點健康檢查。": "Run site_config, static build, unit tests, prepare_public_site, and site_health_check in one pass.",
+      "開發與維護指南索引": "Development & Maintenance Guide Index",
+      "彙整主站各類開發、建置、工具與維護文件導覽。": "Index of all site development, build, tooling, and maintenance guides.",
+      "Windows .bat 本機啟動腳本指南": "Windows .bat Launchers & Auto-Close Guide",
+      "說明各支本機 .bat 啟動器用途與瀏覽器自動關閉機制。": "Explains local .bat launchers and the automatic browser-close lifecycle.",
+      "建置與發布前檢查流程": "Build & Release Verification Checklist",
+      "靜態網站建置、資源檢查與上線前必做驗證清單。": "Pre-release checklist for static site builds, asset checks, and verification.",
+      "Content Studio 使用說明": "Content Studio Guide",
+      "作品集文章、Markdown 區塊與圖片裁切編輯操作指南。": "How to author portfolio articles, Markdown blocks, and image crops.",
+      "本地測試參數與網頁控制台指南": "Local Debug & Web Console Guide",
+      "本機除錯 URL 參數、測試模式與控制台指令說明。": "Local debugging URL parameters, test modes, and browser console helpers.",
+      "GitHub 遠端同步與 GH_SYNC_TOKEN 指南": "GitHub Sync & GH_SYNC_TOKEN Guide",
+      "設定 GitHub 同步權杖與多庫自動化同步工作流程。": "Configuring GH_SYNC_TOKEN and automated multi-repo GitHub sync workflows.",
+      "前端 JS 模組化與維護指南": "Frontend JS Architecture & Maintenance Guide",
+      "說明 src/js/ 模組分層、打包管線與前端維護規範。": "Architecture of src/js/ modules, bundling pipeline, and frontend conventions.",
+      "主題配色修改與新主題擴充指南": "Theme & Color Palette Guide",
+      "調整 CSS 色彩變數、新增主題與維護深淺色對比規範。": "Customizing CSS color tokens, adding themes, and maintaining contrast.",
+      "UI Live Studio 使用說明書": "UI Live Studio Guide",
+      "即時調整全站配色、SVG 圖示與元件外觀的操作指南。": "Guide to live-editing site color tokens, SVG icons, and UI components.",
+      "Site Config Editor 使用說明": "Site Config Editor Guide",
+      "視覺化編輯 site_config.json、本機除錯覆寫與備份還原操作指南。": "How to visually edit site_config.json, debug overrides, and restore backups.",
+      "Tracker Manager 使用說明": "Tracker Manager Guide",
+      "作品標籤、解鎖鍵值依賴圖、隱藏／置頂與孤兒媒體清理指南。": "How to audit tags, key dependency graphs, hidden/pinned items, and orphan media."
     }
   },
   "category_order": [

@@ -33,6 +33,7 @@ from tools.content_studio.studio_ops import (
     delete_media_file,
     load_blocks_schema,
     load_item,
+    convert_media_to_webp,
     process_media_file,
     apply_normalize_all_details,
     delete_item_backup,
@@ -313,6 +314,8 @@ def create_handler():
                         as_ori=bool(body.get('as_ori', False)),
                         convert_webp=bool(body.get('convert_webp', True)),
                     ))
+                elif parsed.path == '/api/media/convert_webp':
+                    self._send_json(200, convert_media_to_webp(body.get('rel_path', ''), body.get('filename', '')))
                 elif parsed.path == '/api/media/delete':
                     self._send_json(200, delete_media_file(body.get('rel_path', ''), body.get('filename', '')))
                 elif parsed.path == '/api/rebuild':

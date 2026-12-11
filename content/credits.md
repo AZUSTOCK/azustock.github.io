@@ -1,7 +1,7 @@
 ### Core Infrastructure
 * **GitHub Pages** - Hosting & System Deployment
 * **GitHub Actions** - CI/CD Automation Pipeline
-* **azu-workflows** - Reusable Workflows & Local Tools Hub
+* **AzuWorkflows** - Reusable Workflows & Local Tools Hub
 * **Marked.js** - Markdown Rendering Engine
 * **Mermaid.js** - Diagram & Visualization Engine
 * **rjsmin & rcssmin** - Asset Minification & Code Compression

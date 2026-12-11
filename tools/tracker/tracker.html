@@ -853,7 +853,7 @@ h2, h3, p {
         <h1>追蹤與專案管理
         </h1>
       </div>
-      <div class="actions"><span id="scan-time" class="status">連線中…</span><button id="toggle-sidebar" class="mobile-only" type="button" aria-expanded="false">篩選</button><button id="theme-toggle" type="button" aria-label="切換深淺主題">☾ 深色</button><button id="history-button" type="button">操作紀錄</button><button id="scan-button" type="button">↻ 重新掃描</button><button id="new-file" class="primary" type="button">＋ 新增檔案</button>
+      <div class="actions"><span id="scan-time" class="status">連線中…</span><button id="toggle-sidebar" class="mobile-only" type="button" aria-expanded="false">篩選</button><button id="btn-guide" type="button">使用說明</button><button id="theme-toggle" type="button" aria-label="切換深淺主題">☾ 深色</button><button id="history-button" type="button">操作紀錄</button><button id="scan-button" type="button">↻ 重新掃描</button><button id="new-file" class="primary" type="button">＋ 新增檔案</button>
       </div>
     </header>
     <div id="alert" class="alert" role="alert" hidden>
@@ -1949,5 +1949,48 @@ if (window.azuBindSaveGuard) {
 if (location.protocol === 'file:') error('alert', '請使用 python tools/tracker/tracker.py --web 啟動介面。');
 else status().then(() => load()).catch (e => error('alert', e.message));
 </script>
-  </body>
+  
+<div id="guide-modal" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.62);align-items:center;justify-content:center;padding:20px;" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+  <div style="background:var(--panel,var(--surface,#161b22));color:var(--text,#e6edf3);border:1px solid var(--border,#30363d);border-radius:12px;max-width:760px;width:100%;max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.45);">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border,#30363d);">
+      <strong id="guide-modal-title">使用說明</strong>
+      <button type="button" id="btn-close-guide" style="cursor:pointer;">關閉</button>
+    </div>
+    <div id="guide-modal-body" style="padding:16px 20px;overflow:auto;line-height:1.65;font-size:14px;">載入中…</div>
+  </div>
+</div>
+<script>
+(function(){
+  const btn = document.getElementById('btn-guide');
+  const modal = document.getElementById('guide-modal');
+  const closeBtn = document.getElementById('btn-close-guide');
+  const bodyEl = document.getElementById('guide-modal-body');
+  if (!btn || !modal || !bodyEl) return;
+  let loaded = false;
+  async function openGuide(){
+    modal.style.display = 'flex';
+    if (loaded) return;
+    bodyEl.textContent = '載入中…';
+    try {
+      const res = await fetch('/api/guide');
+      const data = await res.json();
+      const md = data.content || data.markdown || '# 尚無說明內容';
+      if (typeof window.azuRenderMarkdown === 'function') {
+        const rendered = window.azuRenderMarkdown(md);
+        bodyEl.innerHTML = typeof rendered === 'string' ? rendered : (rendered.html || '');
+      } else {
+        bodyEl.textContent = md;
+      }
+      loaded = true;
+    } catch (err) {
+      bodyEl.textContent = '載入說明失敗：' + (err && err.message ? err.message : err);
+    }
+  }
+  btn.addEventListener('click', openGuide);
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.style.display === 'flex') modal.style.display = 'none'; });
+})();
+</script>
+</body>
 </html>
