@@ -1568,7 +1568,7 @@ $('btn-inject').addEventListener('click', async () => {
 if (window.azuBindSaveGuard) {
   window.azuBindSaveGuard({
     isDirty: isConfigDirty,
-    isBlocked: () => Boolean($('preview-dialog')?.open || $('backups-dialog')?.open || document.querySelector('.azu-diff-backdrop, .azu-dlg-backdrop')),
+    isBlocked: () => Boolean($('preview-dialog')?.open || $('backups-dialog')?.open || document.querySelector('.azu-diff-backdrop, dialog.azu-dlg-modal[open]')),
     onSave: openPreview,
   });
 }
