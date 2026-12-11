@@ -766,7 +766,7 @@ footer { position: relative; padding: 2rem 1.5rem 4rem; display: flex; justify-c
 }
 
 /* 3-2. Footer 底部按鈕 */
-.footer-btn { background: var(--tag-bg); color: var(--text); border: 1px solid var(--card-border); border-radius: 6px; padding: 0.2rem 0.6rem; font-family: inherit; font-size: 0.75rem; font-weight: 600; line-height: 1.2; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease; outline: none; box-shadow: none; appearance: none; -webkit-appearance: none; transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+.footer-btn { background: var(--tag-bg); color: var(--text); text-decoration: none; border: 1px solid var(--card-border); border-radius: 6px; padding: 0.2rem 0.6rem; font-family: inherit; font-size: 0.75rem; font-weight: 600; line-height: 1.2; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease; outline: none; box-shadow: none; appearance: none; -webkit-appearance: none; transform: translateZ(0); -webkit-backface-visibility: hidden; backface-visibility: hidden; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
 .footer-btn svg { 
     display: block;
     transition: fill 0.3s ease;
@@ -2833,7 +2833,8 @@ span.article-item-date {
 }
 body:not(.is-touch-device) .modal-top-bar:has(.changelog-header-row, .index-header-container) :is(.top-nav-stack, .changelog-meta, .index-header-title, .index-header-actions):has([data-tooltip]:not([data-tooltip=""]):hover),
 body:not(.is-touch-device) .modal-top-bar #modal-top-left:has([data-tooltip]:not([data-tooltip=""]):hover),
-body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:not([data-tooltip=""]):hover) {
+body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:not([data-tooltip=""]):hover),
+body.is-touch-device .modal-top-bar:has(.changelog-header-row) .changelog-meta:has(.is-tooltip-open) {
     z-index: 25;
 }
 .modal-top-bar #modal-top-right:has(.toc-dropdown.active) {
@@ -3619,6 +3620,18 @@ body:not(.is-touch-device) .modal-top-bar #modal-top-right:has([data-tooltip]:no
 .article-reading-stats[data-tooltip]::before {
     top: auto;
     bottom: calc(100% - 4px);
+}
+/* 位於 .modal-top-bar 內的日誌閱讀量圖示改為向下彈出，避免氣泡超出視窗頂端 */
+.modal-top-bar .article-reading-stats[data-tooltip]::after {
+    top: 100%;
+    margin-top: 6px;
+    bottom: auto;
+}
+.modal-top-bar .article-reading-stats[data-tooltip]::before {
+    top: 100%;
+    margin-top: -4px;
+    bottom: auto;
+    border-color: transparent transparent var(--text) transparent;
 }
 
 .article-reading-stats .reading-meter-svg {

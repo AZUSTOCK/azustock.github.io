@@ -39,7 +39,7 @@
 - **不希望自動開啟瀏覽器（例如測試或自動化腳本）**：加上 `--no-open` 參數，或設定環境變數 `AZUSTOCK_NO_BROWSER=1`。
 - **修改前端程式碼後畫面仍是舊版**：於工具網頁按 `Ctrl+F5` 強制清除快取重新載入。
 
-## 5. 各工具獨立動態版本系統（方案 B × `azu-workflows`）
+## 5. 各工具獨立動態版本系統（方案 B × AzuWorkflows）
 
 所有 6 支 `.bat` 工具皆不硬寫版本號，也不依賴 `generate_projects.py` 快取，而是啟動時由 `tools/common/web_server.py` 的 `resolve_tool_version()` 透過 Git Tag 與本地 `logs/` 即時推導：
 

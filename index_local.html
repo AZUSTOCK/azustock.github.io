@@ -25,7 +25,24 @@
       var THEME_MAP = {"dark": {"bg": "#020617", "scheme": "dark"}, "light": {"bg": "#F1F5F9", "scheme": "light"}};
 // END GENERATED THEME PREPAINT
       var savedTheme = null;
-      try { savedTheme = localStorage.getItem('theme'); } catch (error) { /* 使用系統偏好 */ }
+      try {
+        var uP = new URLSearchParams(location.search).get('theme');
+        if (uP && THEME_MAP[uP]) { savedTheme = uP; localStorage.setItem('theme', uP); }
+      } catch (e) {}
+      if (!savedTheme) {
+        try {
+          var ck = (document.cookie || '').split(';');
+          for (var i = 0; i < ck.length; i++) {
+            var s = ck[i].trim();
+            if (s.indexOf('sys_theme=') === 0) {
+              var cv = decodeURIComponent(s.slice(10));
+              if (THEME_MAP[cv]) { savedTheme = cv; localStorage.setItem('theme', cv); }
+              break;
+            }
+          }
+        } catch (e) {}
+      }
+      if (!savedTheme) { try { savedTheme = localStorage.getItem('theme'); } catch (error) { /* 使用系統偏好 */ } }
       var prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
       var theme = (savedTheme && THEME_MAP[savedTheme]) ? savedTheme : (prefersLight ? 'light' : 'dark');
       var meta = THEME_MAP[theme] || THEME_MAP.dark || { bg: '#020617', scheme: 'dark' };
@@ -358,7 +375,7 @@
    <div class="copyright-box">
       <p>
         <!-- 著作權文字 & 互動 -->
-        <a href="#" class="copyright-link" onclick="window.showLicenseModal(); return false;">© 2026 風川梓 (Azustock). All rights reserved.</a>
+        <a href="?sys=license" class="copyright-link" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.showLicenseModal(); }">© 2026 風川梓 (Azustock). All rights reserved.</a>
       </p>
       
       <!-- 左右留白的 Footer Flex 容器 -->
@@ -366,21 +383,21 @@
         <span style="color: var(--muted);">Hosted on GitHub Pages.</span>
         
         <!-- 致謝按鈕 -->
-        <button id="credits-btn" class="footer-btn" onclick="window.showCreditsModal()">
+        <a id="credits-btn" href="?sys=credits" class="footer-btn" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.showCreditsModal(); }">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
             </svg>
             致謝
-        </button>
+        </a>
       </p>
       <!-- BEGIN UI STUDIO SLOT: footer-extra -->
       <!-- END UI STUDIO SLOT: footer-extra -->
       
       <p style="text-align: right; margin-top: 0.5rem; margin-bottom: 0;">
         <!-- 版本號按鈕 -->
-        <button id="sys-version-btn" class="footer-btn version-btn" onclick="window.showChangelogModal()">
+        <a id="sys-version-btn" href="?sys=changelog" class="footer-btn version-btn" onclick="if (window.isPlainLeftClick(event)) { event.preventDefault(); window.showChangelogModal(); }">
             <span id="sys-version" class="sys-version">U1.6.0</span>
-        </button>
+        </a>
       </p>
     </div>
   </footer>

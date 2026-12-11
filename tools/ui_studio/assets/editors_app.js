@@ -13,14 +13,14 @@ document.querySelectorAll('#viewport-seg button').forEach(b => {
     previewWrap.style.width = b.dataset.w;
   };
 });
-document.getElementById('add-theme-btn').onclick = () => {
-  const raw = prompt('輸入新主題 ID（小寫英文、數字、- 或 _，例如 sepia、forest）：');
+document.getElementById('add-theme-btn').onclick = async () => {
+  const raw = await window.azuPrompt('輸入新主題 ID（小寫英文、數字、- 或 _，例如 sepia、forest）：', '', { title: '新增自訂主題', placeholder: '例如 sepia、forest' });
   if (!raw) return;
   const id = raw.trim().toLowerCase();
   if (!/^[a-z0-9][a-z0-9_-]*$/.test(id)) return showToast('主題 ID 僅限小寫英文、數字、- 或 _，且須以英數開頭', true);
   if (state.themes[id]) return showToast(`主題「${id}」已存在`, true);
   const base = JSON.parse(JSON.stringify(state.themes[state.activeTheme] || state.themes.dark || {}));
-  const schemeRaw = prompt('此主題的系統亮暗基底（輸入 dark 或 light）：', base['color-scheme'] || 'dark');
+  const schemeRaw = await window.azuPrompt('此主題的系統亮暗基底（輸入 dark 或 light）：', base['color-scheme'] || 'dark', { title: '設定主題亮暗基底' });
   if (!schemeRaw) return;
   const scheme = schemeRaw.trim().toLowerCase();
   if (scheme !== 'dark' && scheme !== 'light') return showToast('color-scheme 僅能為 dark 或 light', true);
@@ -34,10 +34,10 @@ document.getElementById('add-theme-btn').onclick = () => {
   showToast(`已新增主題「${id}」（基底：${scheme}），記得按「採用並寫入」保存`);
 };
 
-document.getElementById('del-theme-btn').onclick = () => {
+document.getElementById('del-theme-btn').onclick = async () => {
   const id = state.activeTheme;
   if (CORE_THEMES.has(id)) return showToast('系統核心主題 dark / light 不可刪除', true);
-  if (!confirm(`確定刪除自訂主題「${id}」？`)) return;
+  if (!(await window.azuConfirm(`確定刪除自訂主題「${id}」？`, { title: '刪除自訂主題', danger: true }))) return;
   delete state.themes[id];
   state.activeTheme = 'dark';
   renderThemeSeg();
@@ -504,9 +504,9 @@ document.getElementById('add-slot-block-btn').onclick = () => {
   syncIframePreview();
   showToast(`已插入積木至 ${state.activeSlot}（記得按「採用並寫入」保存）`);
 };
-document.getElementById('clear-slot-btn').onclick = () => {
+document.getElementById('clear-slot-btn').onclick = async () => {
   if (!state.activeSlot || !(state.activeSlot in state.htmlSlots)) return;
-  if (!confirm(`確定清空插槽「${state.activeSlot}」內的所有積木？`)) return;
+  if (!(await window.azuConfirm(`確定清空插槽「${state.activeSlot}」內的所有積木？`, { danger: true }))) return;
   state.htmlSlots[state.activeSlot] = '';
   renderSlotPanel();
   renderSvgLibrary();
@@ -773,8 +773,8 @@ function selectSvgLibKey(key) {
 }
 
 document.getElementById('svg-lib-search').addEventListener('input', renderSvgLibrary);
-document.getElementById('svg-lib-add-btn').onclick = () => {
-  const raw = prompt('輸入新圖示鍵名（英數或底線，例如 socialBluesky）：');
+document.getElementById('svg-lib-add-btn').onclick = async () => {
+  const raw = await window.azuPrompt('輸入新圖示鍵名（英數或底線，例如 socialBluesky）：', '', { title: '新增圖示', placeholder: '例如 socialBluesky' });
   if (!raw) return;
   const key = raw.trim();
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(key)) return showToast('圖示鍵名僅限英數與底線，且不可數字開頭', true);
@@ -804,10 +804,10 @@ document.getElementById('svg-lib-apply-btn').onclick = () => {
   updateDirtyBadge();
   showToast(`已更新圖示「${key}」`);
 };
-document.getElementById('svg-lib-del-btn').onclick = () => {
+document.getElementById('svg-lib-del-btn').onclick = async () => {
   const key = state.activeSvgKey;
   if (!key) return;
-  if (!confirm(`確定刪除圖示「${key}」？（若 social_links 仍引用此鍵名，存檔驗證將會攔截）`)) return;
+  if (!(await window.azuConfirm(`確定刪除圖示「${key}」？（若 social_links 仍引用此鍵名，存檔驗證將會攔截）`, { danger: true }))) return;
   delete state.svgs[key];
   state.activeSvgKey = '';
   document.getElementById('svg-lib-editor').style.display = 'none';

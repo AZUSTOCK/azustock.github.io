@@ -94,7 +94,7 @@ h2,h3,p{margin:0}
 .nav-btn.active:hover:enabled{background:var(--accent-hover);color:var(--accent-ink)}
 .nav-btn.active small{color:inherit;opacity:.8}
 .side-meta{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:11px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
-.main{overflow:auto;padding:24px 28px 40px;min-height:0}
+.main{overflow:auto;padding:0 28px 40px;min-height:0}.main::before{content:"";display:block;height:24px}
 .sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:18px;flex-wrap:wrap}
 .sec-head h2{font-size:18px}
 .hint{font-size:12px;color:var(--muted);line-height:1.6}
@@ -161,10 +161,10 @@ h2,h3,p{margin:0}
 .dialog-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
 .backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:var(--surface-alt)}
 [hidden]{display:none!important}
-@media(max-width:860px){.shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:1fr}.main{padding:16px}}
+@media(max-width:860px){.shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:1fr}.main{padding:0 16px 16px}.main::before{height:16px}}
 
-    .row-card[draggable="true"] .row-head { cursor: grab; }
-    .row-card[draggable="true"] .row-head:active { cursor: grabbing; }
+    .row-card .row-head { cursor: grab; }
+    .row-card .row-head:active { cursor: grabbing; }
     .row-card.is-dragging { opacity: 0.42; border-style: dashed; }
     .row-card.drag-over-top { box-shadow: inset 0 2px 0 0 var(--accent); border-top-color: var(--accent); }
     .row-card.drag-over-bottom { box-shadow: inset 0 -2px 0 0 var(--accent); border-bottom-color: var(--accent); }
@@ -182,6 +182,7 @@ h2,h3,p{margin:0}
   </div>
   <div class="actions">
     <span id="dirty-status" class="status">連線中…</span>
+    <button id="btn-guide" type="button">使用說明</button>
     <button id="theme-toggle" type="button">☾ 深色</button>
     <button id="btn-reload" type="button">↻ 重新讀取</button>
     <button id="btn-backups" type="button">備份還原</button>
@@ -238,6 +239,7 @@ h2,h3,p{margin:0}
   </div>
 </dialog>
 
+
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -271,6 +273,7 @@ function showBanner(msg, type = 'ok', action = null) {
   }
   b.hidden = false;
 }
+
 
 function isConfigDirty() {
   if (!state.config) return false;
@@ -536,30 +539,46 @@ function renderThemes(root) {
   const keys = Array.from(keySet);
 
   const addThemeBtn = h('button', { type: 'button', style: 'padding:5px 10px;font-size:12px;' }, '+ 新增主題');
-  addThemeBtn.addEventListener('click', () => {
-    const raw = prompt('輸入新主題 ID（限小寫英數與連字號，例如 sepia、midnight）：');
+  addThemeBtn.addEventListener('click', async () => {
+    const raw = await window.azuPrompt(`輸入新主題 ID（限小寫英數與連字號／底線）\n將以目前主編主題「${state.primaryTheme}」的色票為範本複製建立。`, '', {
+      title: '新增自訂主題',
+      placeholder: '例如 sepia、midnight',
+      confirmText: '建立主題',
+      validate: (val) => {
+        const id = String(val || '').trim().toLowerCase();
+        if (!id) return '請輸入主題 ID。';
+        if (!/^[a-z][a-z0-9_-]{0,31}$/.test(id)) return '主題 ID 格式無效，請使用小寫英文字母開頭（限小寫英數、_、-，最多 32 字）。';
+        if (themesObj[id]) return `主題「${id}」已存在，請改用其他 ID。`;
+        return '';
+      },
+    });
     if (!raw) return;
     const id = raw.trim().toLowerCase();
-    if (!/^[a-z][a-z0-9_-]{0,31}$/.test(id)) return alert('主題 ID 格式無效，請使用小寫英文字母開頭。');
-    if (themesObj[id]) return alert(`主題「${id}」已存在`);
     const srcTheme = themesObj[state.primaryTheme] || themesObj.dark || {};
     themesObj[id] = JSON.parse(JSON.stringify(srcTheme));
     state.primaryTheme = id;
     updateDirty();
-    render();
+    renderTab();
+    showBanner(`已新增自訂主題「${id}」（尚未儲存，完成調整後請點右上角「驗證並預覽變更」）。`, 'ok');
   });
   const delThemeBtn = h('button', { type: 'button', style: 'padding:5px 10px;font-size:12px;', disabled: state.primaryTheme === 'dark' || state.primaryTheme === 'light' }, '刪除主題');
-  delThemeBtn.addEventListener('click', () => {
+  delThemeBtn.addEventListener('click', async () => {
     const id = state.primaryTheme;
     if (id === 'dark' || id === 'light') return;
-    if (!confirm(`確定要刪除自訂主題「${id}」嗎？`)) return;
+    const ok = await window.azuConfirm(`確定要刪除自訂主題「${id}」嗎？在儲存之前，仍可點選「重新讀取」復原。`, {
+      title: '刪除自訂主題',
+      confirmText: '確認刪除',
+      danger: true,
+    });
+    if (!ok) return;
     delete themesObj[id];
     if (state.config.theme_icons) delete state.config.theme_icons[id];
     if (state.config.site && state.config.site.default_theme === id) state.config.site.default_theme = 'dark';
     state.primaryTheme = 'dark';
     if (state.compareTheme === id) state.compareTheme = 'light';
     updateDirty();
-    render();
+    renderTab();
+    showBanner(`已移除自訂主題「${id}」（尚未儲存）。`, 'ok');
   });
 
   const primarySel = h('select', { style: 'min-width:130px' },
@@ -736,11 +755,21 @@ function renderStatus(root) {
       )
     );
   });
-  tagsCard.append(h('button', { class: 'mini-btn', type: 'button', onClick: () => {
-    const name = prompt('請輸入新標籤大寫名稱（例如 BETA）：');
+  tagsCard.append(h('button', { class: 'mini-btn', type: 'button', onClick: async () => {
+    const name = await window.azuPrompt('請輸入新標籤大寫名稱（例如 BETA）：', '', {
+      title: '新增狀態標籤色票',
+      placeholder: '例如 BETA',
+      confirmText: '新增標籤',
+      validate: (val) => {
+        const key = String(val || '').trim().toUpperCase();
+        if (!key) return '請輸入標籤名稱。';
+        if (!/^[A-Z][A-Z0-9_-]*$/.test(key)) return '標籤名稱只允許大寫英文字母開頭，以及英數、_、-。';
+        if (st.tags[key]) return `標籤「${key}」已存在。`;
+        return '';
+      },
+    });
     if (!name) return;
     const key = name.trim().toUpperCase();
-    if (!/^[A-Z][A-Z0-9_-]*$/.test(key)) { alert('標籤名稱只允許大寫英數與 _ -'); return; }
     st.tags[key] = { color: '#38bdf8', shadow: 'rgba(56, 189, 248, 0.4)' };
     if (!st.groups.flat().includes(key)) st.groups.push([key]);
     updateDirty();
@@ -766,11 +795,21 @@ function renderStatus(root) {
 function renderSensitive(root) {
   const templates = state.config.sensitive_templates;
   const dark = state.config.themes.dark;
-  const addBtn = h('button', { class: 'primary mini-btn', type: 'button', onClick: () => {
-    const name = prompt('請輸入新模板大寫代號（例如 SPOILER）：');
+  const addBtn = h('button', { class: 'primary mini-btn', type: 'button', onClick: async () => {
+    const name = await window.azuPrompt('請輸入新模板大寫代號（例如 SPOILER）：', '', {
+      title: '新增敏感內容警告模板',
+      placeholder: '例如 SPOILER',
+      confirmText: '新增模板',
+      validate: (val) => {
+        const key = String(val || '').trim().toUpperCase();
+        if (!key) return '請輸入模板代號。';
+        if (!/^[A-Z][A-Z0-9_-]*$/.test(key)) return '代號只允許大寫英文字母開頭，以及英數、_、-。';
+        if (templates[key]) return `模板「${key}」已存在。`;
+        return '';
+      },
+    });
     if (!name) return;
     const key = name.trim().toUpperCase();
-    if (!/^[A-Z][A-Z0-9_-]*$/.test(key)) { alert('代號只允許大寫英數與 _ -'); return; }
     templates[key] = { title: '內容提示', desc: '請確認後再繼續閱讀。', btn_text: '我已了解並前往', color: 'var(--accent)' };
     updateDirty();
     renderTab();
@@ -1345,49 +1384,62 @@ function renderDiff(container, diffText) {
 }
 
 async function openPreview() {
+  if (!state.config) {
+    showBanner('設定檔尚未載入完成，請稍候或點選「重新讀取」。', 'warn');
+    return;
+  }
   state.pendingRestore = null;
   try {
     const res = await post('/api/validate', { config: state.config });
     if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
       const origObj = JSON.parse(state.originalJson || '{}');
       const nextObj = state.config || {};
-      const keys = Array.from(new Set([...Object.keys(origObj), ...Object.keys(nextObj)]));
-      const items = [];
-      for (const k of keys) {
-        const bStr = JSON.stringify(origObj[k], null, 2) || '';
-        const aStr = JSON.stringify(nextObj[k], null, 2) || '';
-        if (bStr !== aStr) {
-          const diff = window.AzuDiffUI.buildLocalDiff(bStr, aStr, `site_config.json :: ${k}`);
+      let review = undefined;
+      try {
+        const keys = Array.from(new Set([...Object.keys(origObj), ...Object.keys(nextObj)]));
+        const items = [];
+        for (const k of keys) {
+          const bStr = k in origObj ? JSON.stringify(origObj[k], null, 2) : '';
+          const aStr = k in nextObj ? JSON.stringify(nextObj[k], null, 2) : '';
+          if (bStr !== aStr) {
+            const diff = window.AzuDiffUI.buildLocalDiff(bStr, aStr, `site_config.json :: ${k}`);
+            items.push({
+              id: k,
+              op: !(k in origObj) ? 'create' : (!(k in nextObj) ? 'delete' : 'edit'),
+              title: `設定區塊：${k}`,
+              relPath: `tools/config/site_config.json (${k})`,
+              previewType: 'json',
+              beforeText: bStr,
+              afterText: aStr,
+              fileDiffs: [diff],
+            });
+          }
+        }
+        if (!items.length) {
           items.push({
-            id: k,
-            op: !(k in origObj) ? 'create' : (!(k in nextObj) ? 'delete' : 'edit'),
-            title: `設定區塊：${k}`,
-            relPath: `tools/config/site_config.json (${k})`,
+            id: '__inject_only__',
+            op: 'edit',
+            title: 'site_config.json（無變動，可同步注入）',
+            relPath: 'tools/config/site_config.json',
             previewType: 'json',
-            beforeText: bStr,
-            afterText: aStr,
-            fileDiffs: [{ path: `site_config.json :: ${k}`, status: 'updated', diff: diff.diff }],
+            beforeText: state.originalJson || '{}',
+            afterText: JSON.stringify(nextObj, null, 2),
+            fileDiffs: [],
           });
         }
-      }
-      if (!items.length) {
-        items.push({
-          id: '__inject_only__',
-          op: 'edit',
-          title: 'site_config.json（無變動，可同步注入）',
-          relPath: 'tools/config/site_config.json',
-          previewType: 'json',
-          beforeText: state.originalJson || '{}',
-          afterText: JSON.stringify(nextObj, null, 2),
-          fileDiffs: [],
+        review = await window.AzuDiffUI.openReviewModal({
+          title: 'Site Config — 驗證與變更審查（逐區塊採用／保留原版）',
+          items,
+          confirmText: '確認儲存並同步注入',
+          cancelText: '取消',
         });
+      } catch (modalErr) {
+        console.warn('[site_config_editor] AzuDiffUI.openReviewModal fallback:', modalErr);
+        review = undefined;
       }
-      const review = await window.AzuDiffUI.openReviewModal({
-        title: 'Site Config — 驗證與變更審查（逐區塊採用／保留原版）',
-        items,
-        confirmText: '確認儲存並同步注入',
-        cancelText: '取消',
-      });
+      if (review === undefined) {
+        // Fallback to native preview dialog below
+      } else {
       if (!review) return;
       if (review.accepted.length === 0 && review.kept.length > 0) {
         state.config = JSON.parse(state.originalJson || '{}');
@@ -1417,6 +1469,7 @@ async function openPreview() {
       if (runInject) parts.push(saveRes.injected?.length ? `已注入 ${saveRes.injected.join(', ')}` : 'main.js / style.css 已是最新');
       showBanner(parts.join('；') || '操作完成。', 'ok');
       return;
+      }
     }
     $('preview-error').hidden = true;
     $('preview-title').textContent = '驗證與變更預覽';
@@ -1515,12 +1568,55 @@ $('btn-inject').addEventListener('click', async () => {
 if (window.azuBindSaveGuard) {
   window.azuBindSaveGuard({
     isDirty: isConfigDirty,
-    isBlocked: () => Boolean($('preview-dialog')?.open || $('backups-dialog')?.open || document.querySelector('.azu-diff-backdrop')),
+    isBlocked: () => Boolean($('preview-dialog')?.open || $('backups-dialog')?.open || document.querySelector('.azu-diff-backdrop, dialog.azu-dlg-modal[open]')),
     onSave: openPreview,
   });
 }
 
 loadConfig();
+</script>
+
+<div id="guide-modal" style="display:none;position:fixed;inset:0;z-index:999;background:rgba(0,0,0,.62);align-items:center;justify-content:center;padding:20px;" role="dialog" aria-modal="true" aria-labelledby="guide-modal-title">
+  <div style="background:var(--panel,var(--surface,#161b22));color:var(--text,#e6edf3);border:1px solid var(--border,#30363d);border-radius:12px;max-width:760px;width:100%;max-height:82vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.45);">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--border,#30363d);">
+      <strong id="guide-modal-title">使用說明</strong>
+      <button type="button" id="btn-close-guide" style="cursor:pointer;">關閉</button>
+    </div>
+    <div id="guide-modal-body" style="padding:16px 20px;overflow:auto;line-height:1.65;font-size:14px;">載入中…</div>
+  </div>
+</div>
+<script>
+(function(){
+  const btn = document.getElementById('btn-guide');
+  const modal = document.getElementById('guide-modal');
+  const closeBtn = document.getElementById('btn-close-guide');
+  const bodyEl = document.getElementById('guide-modal-body');
+  if (!btn || !modal || !bodyEl) return;
+  let loaded = false;
+  async function openGuide(){
+    modal.style.display = 'flex';
+    if (loaded) return;
+    bodyEl.textContent = '載入中…';
+    try {
+      const res = await fetch('/api/guide');
+      const data = await res.json();
+      const md = data.content || data.markdown || '# 尚無說明內容';
+      if (typeof window.azuRenderMarkdown === 'function') {
+        const rendered = window.azuRenderMarkdown(md);
+        bodyEl.innerHTML = typeof rendered === 'string' ? rendered : (rendered.html || '');
+      } else {
+        bodyEl.textContent = md;
+      }
+      loaded = true;
+    } catch (err) {
+      bodyEl.textContent = '載入說明失敗：' + (err && err.message ? err.message : err);
+    }
+  }
+  btn.addEventListener('click', openGuide);
+  if (closeBtn) closeBtn.addEventListener('click', () => { modal.style.display = 'none'; });
+  modal.addEventListener('click', (e) => { if (e.target === modal) modal.style.display = 'none'; });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && modal.style.display === 'flex') modal.style.display = 'none'; });
+})();
 </script>
 </body>
 </html>

@@ -128,6 +128,14 @@ class ContentStudioPhase4Tests(unittest.TestCase):
         self.assertIn("OldTag", (self.projects / "01_code/01_alpha/detail.json").read_text(encoding="utf-8"))
         self.assertIn("OldTag", (self.projects / "01_code/01_alpha/articles/01_intro/index.md").read_text(encoding="utf-8"))
 
+        # CRLF/BOM file can be batch-restored twice without false conflict error
+        crlf_md = self.projects / "01_code/01_alpha/articles/01_intro/index.md"
+        crlf_md.write_bytes(b"\xef\xbb\xbfHello CRLF foo\r\n")
+        rep_done = studio_tools.apply_search_replace("foo", "bar", scope="md")
+        studio_tools.restore_batch_backup(rep_done["batch_backup"])
+        second = studio_tools.restore_batch_backup(rep_done["batch_backup"])
+        self.assertEqual(second["restored_count"], 1)
+
     def test_search_replace_excludes_code_blocks_and_guards_regex(self):
         with self.assertRaisesRegex(ValueError, "正規表達式"):
             studio_tools.search_content("[unclosed", use_regex=True)
@@ -193,7 +201,7 @@ class ContentStudioPhase4Tests(unittest.TestCase):
     def test_http_endpoints_and_csrf(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), content_studio.create_handler())
         port = server.server_address[1]
-        t = threading.Thread(target=server.serve_forever, daemon=True)
+        t = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02}, daemon=True)
         t.start()
         self.addCleanup(lambda: (server.shutdown(), server.server_close()))
 
@@ -208,6 +216,10 @@ class ContentStudioPhase4Tests(unittest.TestCase):
             req = Request(f"http://127.0.0.1:{port}{url}", data=json.dumps(payload).encode("utf-8"), headers=headers, method="POST")
             with urlopen(req, timeout=10) as r:
                 return r.status, json.loads(r.read().decode("utf-8"))
+
+        code_g, guide = get_json("/api/guide")
+        self.assertEqual(code_g, 200)
+        self.assertTrue(guide["ok"])
 
         _, sess = get_json("/api/session")
         token = sess["csrf_token"]

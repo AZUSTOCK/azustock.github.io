@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="azu-base-ui" content="standalone-preview" />
   <title>Site Live Preview</title>
   <style>
     :root {
@@ -258,7 +259,7 @@
 </head>
 <body>
   <div class="shell">
-    <header class="toolbar" role="toolbar" aria-label="預覽視窗控制列">
+    <header class="toolbar" role="toolbar" aria-label="預覽工具列">
       <div class="tb-group">
         <div class="seg" id="device-seg" role="group" aria-label="裝置尺寸">
           <button type="button" data-device="pc" class="active">
@@ -275,15 +276,15 @@
           </button>
         </div>
 
-        <button type="button" id="rotate-btn" class="btn icon-only" disabled aria-label="目前：直向（點擊切換橫向）">
+        <button type="button" id="rotate-btn" class="btn icon-only" disabled aria-label="直向（點擊切換橫向）">
           <svg id="rotate-ico-portrait" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.2"/><line x1="10" y1="18.5" x2="14" y2="18.5"/></svg>
           <svg id="rotate-ico-landscape" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2.2"/><line x1="18.5" y1="10" x2="18.5" y2="14"/></svg>
         </button>
 
         <div class="dim-box" id="dim-box">
-          <input id="dim-w" type="number" min="280" max="2560" step="1" aria-label="Width" disabled />
+          <input id="dim-w" type="number" min="280" max="2560" step="1" aria-label="寬度" disabled />
           <span>×</span>
-          <input id="dim-h" type="number" min="320" max="2560" step="1" aria-label="Height" disabled />
+          <input id="dim-h" type="number" min="320" max="2560" step="1" aria-label="高度" disabled />
           <span id="scale-pill" class="scale-pill" hidden>100%</span>
         </div>
 
@@ -296,7 +297,7 @@
       <div class="tb-group">
         <label class="select-wrap" for="pwa-mode-select">
           <span data-i18n="pwaLabel">PWA</span>
-          <select id="pwa-mode-select" aria-label="PWA 預覽狀態">
+          <select id="pwa-mode-select" aria-label="PWA 預覽模式">
             <option value="normal" data-i18n="pwaNormal">一般</option>
             <option value="native" data-i18n="pwaNative">原生安裝橫幅</option>
             <option value="ios" data-i18n="pwaIos">iOS 教學橫幅</option>
@@ -324,7 +325,7 @@
 
     <main id="stage" class="stage is-full">
       <div id="frame-holder" class="frame-holder">
-        <iframe id="preview-frame" class="preview-frame" src="__SITE_ENTRY__" title="Azustock Site Preview"></iframe>
+        <iframe id="preview-frame" class="preview-frame" src="__SITE_ENTRY__" title="Site Live Preview"></iframe>
       </div>
     </main>
   </div>

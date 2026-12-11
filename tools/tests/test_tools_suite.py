@@ -70,7 +70,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
 
             srv = ThreadingHTTPServer(('127.0.0.1', 0), DummyHandler)
             port = srv.server_address[1]
-            t = threading.Thread(target=srv.serve_forever, daemon=True)
+            t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
             t.start()
             try:
                 with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
@@ -132,6 +132,17 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
             self.assertEqual(vb['status'], 'dev')
             self.assertEqual(vb['version'], 'U1.0.0+dev')
 
+
+    def test_tool_core_pointer_drag_and_content_studio_hooks(self):
+        core = (REPO_ROOT / 'tools' / 'common' / 'assets' / 'tool_core.js').read_text(encoding='utf-8')
+        blocks = (REPO_ROOT / 'tools' / 'content_studio' / 'assets' / 'blocks.js').read_text(encoding='utf-8')
+        app = (REPO_ROOT / 'tools' / 'content_studio' / 'assets' / 'app.js').read_text(encoding='utf-8')
+        self.assertIn('function azuBindPointerDrag(', core)
+        self.assertIn('function onDocWheel(', core)
+        self.assertIn('function stepEdgeScroll(', core)
+        self.assertIn('window.azuBindPointerDrag(vbMount', blocks)
+        self.assertIn('window.azuBindPointerDrag(pgMount', blocks)
+        self.assertIn('window.azuBindPointerDrag(tc', app)
 
     def test_cout_azucout_bridge_and_runner_module(self):
         from tools.common import cout as cout_mod
@@ -226,7 +237,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         srv._azu_tool_id = tool_id
         srv._azu_root_dir = REPO_ROOT
         port = srv.server_address[1]
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         t.start()
         try:
             with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
@@ -257,7 +268,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         srv._azu_tool_id = 'hub'
         srv._azu_root_dir = REPO_ROOT
         port = srv.server_address[1]
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         t.start()
         try:
             with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
@@ -312,7 +323,7 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
         srv._azu_tool_id = 'ui_studio'
         srv._azu_root_dir = REPO_ROOT
         port = srv.server_address[1]
-        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
         t.start()
         try:
             with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:

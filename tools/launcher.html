@@ -465,7 +465,7 @@ async function stopToolById(toolId) {
     if (hub.activeToolId === toolId) showHome();
     await refreshStatus();
   } catch (err) {
-    alert('停止工具失敗：' + err.message);
+    window.azuToast('停止工具失敗：' + err.message, true);
   }
 }
 
@@ -547,7 +547,7 @@ function renderHomeGrids() {
     card.className = 'card' + (t.available ? '' : ' disabled') + (hub.selectedToolId === t.id ? ' selected' : '');
     card.dataset.toolCard = t.id;
     const wfMissing = Boolean(t.workflows_missing ?? (t.requires_workflows && !hub.azu_workflows_available));
-    const statusText = t.running ? '執行中' : (!t.available ? '未安裝' : (wfMissing ? '缺少 azu-workflows' : '未啟動'));
+    const statusText = t.running ? '執行中' : (!t.available ? '未安裝' : (wfMissing ? '缺少 AzuWorkflows' : '未啟動'));
     const ctaText = t.running ? '前往 →' : (!t.available ? '無法啟動' : (wfMissing ? '嘗試啟動 →' : '啟動 →'));
     card.innerHTML = `
       <div>
@@ -555,7 +555,7 @@ function renderHomeGrids() {
           <span class="num-pill">${escapeHtml(t.num)}</span>
           <span style="display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
             <span data-ver-slot="tool:${escapeHtml(t.id)}">${renderVerPillHtml(t.version_info)}</span>
-            ${wfMissing ? '<span class="tag warn-tag" title="此工具橋接外部 azu-workflows 儲存庫，目前未偵測到相鄰目錄或 AZU_WORKFLOWS_DIR 環境變數">需 azu-workflows</span>' : ''}
+            ${wfMissing ? '<span class="tag warn-tag" title="此工具橋接外部 AzuWorkflows 儲存庫，目前未偵測到相鄰目錄或 AZU_WORKFLOWS_DIR 環境變數">需 AzuWorkflows</span>' : ''}
             <span class="tag">${escapeHtml(t.tag)}</span>
           </span>
         </div>
@@ -752,7 +752,7 @@ async function stopTask(taskId) {
     renderConsole();
     ensurePolling();
   } catch (err) {
-    alert(`停止失敗：${err.message}`);
+    window.azuToast(`停止失敗：${err.message}`, true);
   }
 }
 
@@ -800,7 +800,7 @@ async function openTool(toolId) {
     await refreshStatus();
   } catch (err) {
     mask.classList.remove('show');
-    alert(`啟動 ${tool.name} 失敗：\n${err.message}`);
+    window.azuToast(`啟動 ${tool.name} 失敗：${err.message}`, true);
     showHome();
   }
 }
@@ -846,7 +846,7 @@ document.getElementById('console-clear-btn').onclick = async () => {
     renderHomeGrids();
     renderConsole();
   } catch (err) {
-    alert(`清除失敗：${err.message}`);
+    window.azuToast(`清除失敗：${err.message}`, true);
   }
 };
 document.getElementById('console-close-btn').onclick = () => {

@@ -1,12 +1,12 @@
-# 主站工具建置與 `azu-workflows` 版本嫁接指南
+# 主站工具建置與 AzuWorkflows 版本嫁接指南
 
-本文件說明主站（`azustock.github.io`）如何透過 `tools/common/version_bridge.py` 嫁接 `azu-workflows` 的通用版本控制、發版日誌與快照引擎，以及日後新增本機工具與撰寫發版日誌的標準步驟。
+本文件說明主站（`azustock.github.io`）如何透過 `tools/common/version_bridge.py` 嫁接 AzuWorkflows 的通用版本控制、發版日誌與快照引擎，以及日後新增本機工具與撰寫發版日誌的標準步驟。
 
 ## 1. 版本控制嫁接架構（三段自動降級）
 
 主站 `tools/common/web_server.py` 已接線至 `tools/common/version_bridge.py`：
-1. **本機或 CI 有 `azu-workflows`（依序偵測 `AZU_WORKFLOWS_DIR`、`~/.azu_workflows_path`、同層 `../azu-workflows`／`../azu-workflow`，並支援僅 `sparse-checkout: tools`）**：直接呼叫 `version_engine.resolve_project_versions(ROOT, use_cache=True)` 與 `sync_version_snapshot_for_build(ROOT)`，依據主站 `tools/.azu_versions.json` 統一管理版本規則、中文路徑、`exclude_paths` 與封存目錄。
-2. **無 `azu-workflows` 但有 `.git`**：自動降級回主站內建 Git 版本計算（已支援 `-c core.quotepath=false` 與 UTF-8）。
+1. **本機或 CI 有 AzuWorkflows（依序偵測 `AZU_WORKFLOWS_DIR`、`~/.azu_workflows_path`、同層 `../azu-workflows`／`../azu-workflow`，並支援僅 `sparse-checkout: tools`）**：直接呼叫 `version_engine.resolve_project_versions(ROOT, use_cache=True)` 與 `sync_version_snapshot_for_build(ROOT)`，依據主站 `tools/.azu_versions.json` 統一管理版本規則、中文路徑、`exclude_paths` 與封存目錄。
+2. **無 AzuWorkflows 但有 `.git`**：自動降級回主站內建 Git 版本計算（已支援 `-c core.quotepath=false` 與 UTF-8）。
 3. **無 `.git`（外部使用者 Download ZIP）**：自動讀取 `tools/tool_versions.json` 靜態快照還原各工具與指南獨立版號。
 
 > **為何主站保留 `tools/common/` 而非替換成 `tools/_azu_base/`**：主站 6 支本機工具與 `tools/tests/` 已深度整合 `tools/common/web_server.py` 與 `backup_store.py`，透過 `version_bridge.py` 嫁接即可共享 `azu-workflows` 的版本與日誌核心，避免兩套重疊處理器。
@@ -14,7 +14,7 @@
 ## 2. 本機日誌工作台與 `.bat` 入口
 
 * **主站工具啟動檔**：各工具子資料夾既有 `start_*.bat` 與根目錄 `azu_project_hub.bat` 維持不動（已符合 `chcp 65001`、`PYTHONUTF8=1`、`py -3` 降級 `python` 規範）。
-* **跨專案版本與日誌管理**：於 `azu-workflows` 開啟 **Log Studio** 並選擇主站，點一次 **Install .bat（導入 `.bat`）**，即會在主站根目錄產生 `azu_log_manager.bat` 與 `logs/_template/`（兩者皆會自動寫入 `.gitignore`，不推上 Git）。
+* **跨專案版本與日誌管理**：於 AzuWorkflows 開啟 **Log Studio** 並選擇主站，點一次 **Install .bat（導入 `.bat`）**，即會在主站根目錄產生 `azu_log_manager.bat` 與 `logs/_template/`（兩者皆會自動寫入 `.gitignore`，不推上 Git）。
 * **工作台單庫鎖定與一鍵建置**：從主站 `azu_project_hub.bat` 開啟 **Version & Release Log** 時會自動鎖定主站（不顯示其他儲存庫切換選單），並自動銜接 `tools/hub_config.json` 的 `build` 任務（`generate_projects.py` 與 `AZU_BUILD_MODE` 四種模式），可在右上角直接點 **「執行建置 ▾」** 跑建置與同步快照。
 
 ## 3. 發版日誌與雙語 Discord 推播規範
@@ -47,6 +47,6 @@
 
 ## 5. 共用函式庫同步（`Shared Library` / `tools/.azu_lib_manifest.json`）
 
-* 主站採 **`hybrid`（混合模式）**：以 `tools/.azu_lib_manifest.json`（schema v2 + `path_map`）追蹤與 `azu-workflows` byte-identical 的共用檔案（`version_bridge.py`、`atomic_io.py`、`json_utils.py`、`diff_ui.js`、`assets/markdown.js`），不需把既有 `tools/common/` 改名為 `tools/_azu_base/`。
-* `markdown_code.py`、`paths.py` 純函式與 `studio_ops.py` 資源回收筒刪除皆優先透過 `version_bridge.py`（具路徑快取）委派 `azu-workflows`，離線時自動降級。
+* 主站採 **`hybrid`（混合模式）**：以 `tools/.azu_lib_manifest.json`（schema v2 + `path_map`）追蹤與 AzuWorkflows byte-identical 的共用檔案（`version_bridge.py`、`atomic_io.py`、`json_utils.py`、`diff_ui.js`、`assets/markdown.js`），不需把既有 `tools/common/` 改名為 `tools/_azu_base/`。
+* `markdown_code.py`、`paths.py` 純函式與 `studio_ops.py` 資源回收筒刪除皆優先透過 `version_bridge.py`（具路徑快取）委派 AzuWorkflows，離線時自動降級。
 * 更新共用檔時，於 `azu-workflows` Hub 開啟 **Shared Library**（或在主站 `azu_project_hub.bat` 開啟 `/shared-library`）預覽差異並套用；取消勾選舊模組時可勾選「移除取消勾選的舊追蹤檔（先自動備份）」。

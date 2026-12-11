@@ -75,6 +75,11 @@ class ReadingStatsTests(unittest.TestCase):
         self.assertEqual(estimate_reading_stats("A &amp; B &nbsp; C"), (3, 1))
         # Unbracketed image URL with spaces and balanced parens
         self.assertEqual(estimate_reading_stats("![alt](./img (1).webp?h=300)"), (0, 0))
+        # Inline secret/stealth drop key names while preserving prompt & body
+        self.assertEqual(estimate_reading_stats('!![KEY_A] "提示" 隱藏內容!!'), (6, 1))
+        self.assertEqual(estimate_reading_stats("??[KEY_B] 偽裝內容??"), (4, 1))
+        # Reference-style Markdown link keeps label and drops [ref-id]
+        self.assertEqual(estimate_reading_stats("參考 [說明文件][doc-1]\n\n[doc-1]: https://example.com"), (6, 1))
 
     def test_generate_projects_writes_reading_stats_and_omits_pure_image(self):
         import generate_projects
@@ -114,6 +119,43 @@ class ReadingStatsTests(unittest.TestCase):
             self.assertEqual(arts["essay"]["read_minutes"], 2)
             self.assertNotIn("word_count", arts["gallery"])
             self.assertNotIn("read_minutes", arts["gallery"])
+
+    def test_generate_changelogs_writes_reading_stats_and_omits_empty(self):
+        import generate_projects
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            log_text_dir = root / "logs" / "U1.0.1"
+            log_img_dir = root / "logs" / "U1.0.0"
+            log_text_dir.mkdir(parents=True)
+            log_img_dir.mkdir(parents=True)
+
+            (log_text_dir / "detail.json").write_bytes(json.dumps({
+                "version": "U1.0.1", "date": "2026-12-10", "status": "已發布",
+                "description": "文字日誌", "group": "dev", "public": True,
+            }).encode("utf-8"))
+            (log_text_dir / "update.md").write_bytes(("# 更新說明\n\n" + "誌" * 420 + "\n").encode("utf-8"))
+
+            (log_img_dir / "detail.json").write_bytes(json.dumps({
+                "version": "U1.0.0", "date": "2026-12-09", "status": "已發布",
+                "description": "純圖日誌", "group": "dev", "public": True,
+            }).encode("utf-8"))
+            (log_img_dir / "update.md").write_bytes("![預覽](./preview.webp)\n".encode("utf-8"))
+
+            prev_cwd = os.getcwd()
+            try:
+                os.chdir(root)
+                with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    generate_projects.generate_changelogs_json(overwrite_json=True)
+            finally:
+                os.chdir(prev_cwd)
+
+            catalog = json.loads((root / "changelogs.json").read_text(encoding="utf-8"))
+            logs = {l["id"]: l for l in catalog["logs"]}
+            self.assertEqual(logs["U1.0.1"]["word_count"], 424)
+            self.assertEqual(logs["U1.0.1"]["read_minutes"], 1)
+            self.assertNotIn("word_count", logs["U1.0.0"])
+            self.assertNotIn("read_minutes", logs["U1.0.0"])
 
     def test_frontend_reading_progress_node(self):
         node = shutil.which("node")

@@ -345,7 +345,7 @@ function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
   if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
   const delCls = isStagedDel ? " staged-delete" : "";
   const rowHtml = `
-    <div class="tree-row ${indentCls}${active}${selTree}${delCls}" data-open-path="${esc(node.rel_path)}" data-sort-bucket="${esc(sortBucket)}" draggable="true" role="button" tabindex="0" title="拖曳或按 ↑↓ 調整同層排序（僅修改 detail.json order）；雙擊開啟積木面板">
+    <div class="tree-row ${indentCls}${active}${selTree}${delCls}" data-open-path="${esc(node.rel_path)}" data-sort-bucket="${esc(sortBucket)}" role="button" tabindex="0" title="拖曳或按 ↑↓ 調整同層排序（僅修改 detail.json order）；雙擊開啟積木面板">
       ${chev}${thumb}
       <div class="tree-meta">
         <div class="tree-title">${esc(node.title)}</div>
@@ -501,55 +501,38 @@ $("treeContainer").addEventListener("click", (e) => {
   }
 });
 
-let _dragTreePath = "";
-let _dragTreeBucket = "";
-$("treeContainer").addEventListener("dragstart", (e) => {
-  const row = e.target.closest(".tree-row[data-open-path]");
-  if (!row || !row.dataset.sortBucket) return;
-  _dragTreePath = row.dataset.openPath;
-  _dragTreeBucket = row.dataset.sortBucket;
-  row.classList.add("dragging");
-  e.dataTransfer.effectAllowed = "move";
-  try { e.dataTransfer.setData("text/plain", _dragTreePath); } catch {}
-});
-$("treeContainer").addEventListener("dragover", (e) => {
-  if (!_dragTreePath) return;
-  const row = e.target.closest(".tree-row[data-open-path]");
-  if (!row || row.dataset.sortBucket !== _dragTreeBucket || row.dataset.openPath === _dragTreePath) {
-    if (row && row.dataset.sortBucket !== _dragTreeBucket) e.dataTransfer.dropEffect = "none";
-    return;
-  }
-  e.preventDefault();
-  e.dataTransfer.dropEffect = "move";
-  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
-  const rect = row.getBoundingClientRect();
-  const isAfter = (e.clientY - rect.top) > rect.height / 2;
-  row.classList.add(isAfter ? "drag-over-bottom" : "drag-over-top");
-});
-$("treeContainer").addEventListener("dragleave", (e) => {
-  const row = e.target.closest(".tree-row[data-open-path]");
-  if (row) row.classList.remove("drag-over-top", "drag-over-bottom");
-});
-$("treeContainer").addEventListener("drop", (e) => {
-  if (!_dragTreePath) return;
-  const row = e.target.closest(".tree-row[data-open-path]");
-  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "dragging"));
-  if (!row || row.dataset.sortBucket !== _dragTreeBucket || row.dataset.openPath === _dragTreePath) {
-    _dragTreePath = ""; _dragTreeBucket = "";
-    return;
-  }
-  e.preventDefault();
-  const rect = row.getBoundingClientRect();
-  const insertAfter = (e.clientY - rect.top) > rect.height / 2;
-  const srcPath = _dragTreePath;
-  const dstPath = row.dataset.openPath;
-  _dragTreePath = ""; _dragTreeBucket = "";
-  reorderSiblingNode(srcPath, { targetPath: dstPath, insertAfter }, true);
-});
-$("treeContainer").addEventListener("dragend", () => {
-  _dragTreePath = ""; _dragTreeBucket = "";
-  $("treeContainer").querySelectorAll(".drag-over-top,.drag-over-bottom,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "dragging"));
-});
+if (typeof window.azuBindPointerDrag === "function") {
+  const tc = $("treeContainer");
+  const clearTreeHints = () => tc.querySelectorAll(".drag-over-top,.drag-over-bottom,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "dragging"));
+  window.azuBindPointerDrag(tc, {
+    ignoreSelector: "button, input, select, textarea, a",
+    scrollTarget: tc,
+    onStart: (downEv) => {
+      const row = downEv.target.closest(".tree-row[data-open-path]");
+      if (!row || !row.dataset.sortBucket) return false;
+      row.classList.add("dragging");
+      const title = (row.querySelector(".tree-title")?.textContent || row.dataset.openPath).trim();
+      return { srcPath: row.dataset.openPath, bucket: row.dataset.sortBucket, label: title };
+    },
+    onMove: (x, y, hitEl, session) => {
+      tc.querySelectorAll(".drag-over-top,.drag-over-bottom").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
+      const row = hitEl && hitEl.closest ? hitEl.closest(".tree-row[data-open-path]") : null;
+      if (!row || row.dataset.sortBucket !== session.bucket || row.dataset.openPath === session.srcPath) return;
+      const rect = row.getBoundingClientRect();
+      const isAfter = (y - rect.top) > rect.height / 2;
+      row.classList.add(isAfter ? "drag-over-bottom" : "drag-over-top");
+    },
+    onDrop: (x, y, hitEl, session) => {
+      const row = hitEl && hitEl.closest ? hitEl.closest(".tree-row[data-open-path]") : null;
+      clearTreeHints();
+      if (!row || row.dataset.sortBucket !== session.bucket || row.dataset.openPath === session.srcPath) return;
+      const rect = row.getBoundingClientRect();
+      const insertAfter = (y - rect.top) > rect.height / 2;
+      reorderSiblingNode(session.srcPath, { targetPath: row.dataset.openPath, insertAfter }, true);
+    },
+    onCancel: clearTreeHints,
+  });
+}
 
 function _isDraftSameAsDisk(st) {
   if (!st) return true;
@@ -1135,29 +1118,138 @@ function renderMediaGrid() {
       </div>`;
   }).join("") || '<div style="font-size:12px;color:var(--muted);">此資料夾內目前沒有圖片。</div>';
 
-  $("mediaGrid").querySelectorAll(".media-card").forEach((card) => {
+  $("mediaGrid").querySelectorAll(".media-card").forEach((card, idx) => {
     card.addEventListener("click", () => {
-      if (card.dataset.mediaOri === "1") { toast("含 _ori 的原圖受保護，不可設為公開封面", true); return; }
-      draftDetail.cover = card.dataset.mediaWebp;
-      $("f_cover").value = card.dataset.mediaWebp;
-      renderMediaGrid(); markChanged(-1, "已更換封面圖片");
+      const m = media[idx];
+      if (m) openMediaActionSheet(m);
     });
   });
   $("mediaGrid").querySelectorAll("[data-del-media]").forEach((btn) => {
-    btn.addEventListener("click", async (e) => {
+    btn.addEventListener("click", (e) => {
       e.stopPropagation();
-      const fname = btn.dataset.delMedia;
-      const warn = btn.dataset.delOri === "1" ? "警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
-      if (!confirm(warn + fname + " 嗎？")) return;
-      try {
-        const data = await apiPost("/api/media/delete", { rel_path: currentItem.rel_path, filename: fname });
-        currentItem.media = data.item.media; treeData = data.tree;
-        renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已刪除圖片");
-        toast("已刪除 " + fname);
-      } catch (err) { toast(err.message, true); }
+      deleteMediaItem(btn.dataset.delMedia, btn.dataset.delOri === "1");
     });
   });
 }
+
+let _activeMediaActionItem = null;
+
+async function deleteMediaItem(fname, isOri) {
+  if (!currentItem || !fname) return false;
+  const warn = isOri ? "警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
+  if (!(await window.azuConfirm(warn + fname + " 嗎？", { danger: true }))) return false;
+  try {
+    const data = await apiPost("/api/media/delete", { rel_path: currentItem.rel_path, filename: fname });
+    currentItem.media = data.item.media; treeData = data.tree;
+    renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已刪除圖片");
+    toast("已刪除 " + fname);
+    return true;
+  } catch (err) {
+    toast(err.message, true);
+    return false;
+  }
+}
+
+function openMediaActionSheet(m) {
+  if (!currentItem || !m) return;
+  _activeMediaActionItem = m;
+  const modal = $("mediaActionModal");
+  if (!modal) return;
+  const isCover = (draftDetail.cover || "") === m.webp_name || (draftDetail.cover || "") === m.name;
+  const ext = (m.name.split(".").pop() || "").toLowerCase();
+  const canConvertWebp = !m.is_ori && ext !== "webp" && ext !== "svg";
+
+  $("maName").textContent = m.name;
+  $("maDim").textContent = "讀取尺寸中...";
+  const thumb = $("maThumb");
+  thumb.onload = () => {
+    $("maDim").textContent = `${thumb.naturalWidth} × ${thumb.naturalHeight} px（.${ext || "?"}）`;
+  };
+  thumb.onerror = () => { $("maDim").textContent = `格式：.${ext || "?"}`; };
+  thumb.src = m.url;
+
+  const badges = [];
+  if (isCover) badges.push('<span class="ma-pill is-cover">目前封面</span>');
+  if (m.is_ori) badges.push('<span class="ma-pill is-ori">ORI 受保護原圖</span>');
+  if (m.pending_webp) badges.push('<span class="ma-pill is-warn">待轉 WebP</span>');
+  $("maBadges").innerHTML = badges.join("");
+
+  const setCoverBtn = $("maSetCoverBtn");
+  setCoverBtn.disabled = Boolean(m.is_ori || isCover);
+  setCoverBtn.textContent = m.is_ori ? "ORI 原圖不可設為封面" : (isCover ? "目前已是封面圖片" : "設為封面圖片 (cover)");
+
+  const convBtn = $("maConvertWebpBtn");
+  convBtn.style.display = canConvertWebp ? "" : "none";
+  convBtn.disabled = false;
+
+  const editBtn = $("maEditCropBtn");
+  editBtn.disabled = ext === "svg";
+  editBtn.textContent = ext === "svg" ? "SVG 向量圖不適用像素裁切" : "裁切／縮放／另存編輯";
+
+  modal.classList.add("open");
+}
+
+(function initMediaActionModal() {
+  const modal = $("mediaActionModal");
+  if (!modal) return;
+  const close = () => { modal.classList.remove("open"); _activeMediaActionItem = null; };
+  $("closeMediaActionBtn")?.addEventListener("click", close);
+  modal.addEventListener("click", (e) => { if (e.target === modal) close(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && modal.classList.contains("open")) close(); });
+
+  $("maSetCoverBtn")?.addEventListener("click", () => {
+    const m = _activeMediaActionItem;
+    if (!m || m.is_ori) return;
+    draftDetail.cover = m.webp_name;
+    $("f_cover").value = m.webp_name;
+    renderMediaGrid();
+    markChanged(-1, "已更換封面圖片");
+    toast(`已將 ${m.webp_name} 設為封面`);
+    close();
+  });
+
+  $("maEditCropBtn")?.addEventListener("click", () => {
+    const m = _activeMediaActionItem;
+    close();
+    if (m && typeof openCropForExistingMedia === "function") openCropForExistingMedia(m);
+  });
+
+  $("maConvertWebpBtn")?.addEventListener("click", async () => {
+    const m = _activeMediaActionItem;
+    if (!m || !currentItem) return;
+    const btn = $("maConvertWebpBtn");
+    btn.disabled = true;
+    try {
+      const res = await apiPost("/api/media/convert_webp", { rel_path: currentItem.rel_path, filename: m.name });
+      currentItem.media = res.item.media; treeData = res.tree;
+      renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已轉為 WebP");
+      toast(res.converted ? `已轉檔為 ${res.webp_rel}` : `${m.name} 已是 WebP`);
+      close();
+    } catch (err) {
+      toast(err.message, true);
+      btn.disabled = false;
+    }
+  });
+
+  $("maCopyPathBtn")?.addEventListener("click", async () => {
+    const m = _activeMediaActionItem;
+    if (!m) return;
+    const refPath = "./" + (m.is_ori ? m.name : m.webp_name);
+    try {
+      await navigator.clipboard.writeText(refPath);
+      toast(`已複製 ${refPath}`);
+    } catch {
+      toast(`引用路徑：${refPath}`);
+    }
+  });
+
+  $("maDeleteBtn")?.addEventListener("click", async () => {
+    const m = _activeMediaActionItem;
+    if (!m) return;
+    const ok = await deleteMediaItem(m.name, Boolean(m.is_ori));
+    if (ok) close();
+  });
+})();
 
 async function handleUploadFiles(fileList) {
   if (!currentItem || !fileList || !fileList.length) return;
@@ -2427,10 +2519,10 @@ $("diffItemTabs").addEventListener("click", (e) => {
   }
 });
 
-$("discardStageBtn").addEventListener("click", () => {
+$("discardStageBtn").addEventListener("click", async () => {
   const hasCur = Boolean(currentItem && stagedDrafts.has(currentItem.rel_path));
   if (hasCur) {
-    if (!confirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？")) return;
+    if (!(await window.azuConfirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？", { danger: true }))) return;
     stagedDrafts.delete(currentItem.rel_path);
     clearLocalDraft(currentItem.rel_path);
     applyLoadedItem(currentItem, null, false);
@@ -2438,7 +2530,7 @@ $("discardStageBtn").addEventListener("click", () => {
     return;
   }
   if (stagedOps.size > 0) {
-    if (!confirm(`確定要清空所有暫存的新增／複製／刪除操作（共 ${stagedOps.size} 項）嗎？`)) return;
+    if (!(await window.azuConfirm(`確定要清空所有暫存的新增／複製／刪除操作（共 ${stagedOps.size} 項）嗎？`, { danger: true }))) return;
     stagedOps.clear();
     updateStageButtons();
     renderTree();
@@ -2732,7 +2824,7 @@ $("closeHelpBtn").addEventListener("click", () => $("helpModal").classList.remov
 
 $("restoreBtn").addEventListener("click", async () => {
   const bname = $("backupSelect").value;
-  if (!bname || !confirm(`確定要還原備份 ${bname} 嗎？`)) return;
+  if (!bname || !(await window.azuConfirm(`確定要還原備份 ${bname} 嗎？`))) return;
   try {
     const data = await apiPost("/api/restore", { rel_path: currentItem.rel_path, backup_name: bname });
     clearLocalDraft(data.item.rel_path);
@@ -2756,7 +2848,7 @@ $("rebuildBtn").addEventListener("click", async () => {
 $("normalizeAllBtn").addEventListener("click", async () => {
   const btn = $("normalizeAllBtn");
   if (isDirty) {
-    if (!confirm("目前有尚未儲存的暫存變更；批次整理只會處理硬碟上的 detail.json，且不會覆蓋你畫面中的未存稿。要繼續預覽嗎？")) return;
+    if (!(await window.azuConfirm("目前有尚未儲存的暫存變更；批次整理只會處理硬碟上的 detail.json，且不會覆蓋你畫面中的未存稿。要繼續預覽嗎？"))) return;
   }
   btn.disabled = true;
   toast("正在掃描所有 detail.json...");
@@ -2782,7 +2874,7 @@ $("normalizeAllBtn").addEventListener("click", async () => {
     if (items.length > 12) previewLines.push(`… 其餘 ${items.length - 12} 筆`);
     const errLine = errs.length ? `\n\n注意：有 ${errs.length} 筆無法解析的 detail.json 將略過。` : "";
     const msg = `共掃描 ${prev.scanned || 0} 筆，將整理 ${items.length} 筆 detail.json（寫入前皆會自動建立備份）：\n\n${previewLines.join("\n")}${errLine}\n\n確定套用嗎？`;
-    if (!confirm(msg)) return;
+    if (!(await window.azuConfirm(msg))) return;
     toast(`正在整理 ${items.length} 筆 detail.json...`);
     const res = await apiPost("/api/normalize-all/apply", {});
     if (res.tree) { treeData = res.tree; renderTree(); }
@@ -3113,7 +3205,7 @@ if ($("delBackupBtn")) {
     const cfm = isWin
       ? `警告：確定要移除備份「${name}」嗎？\n（將移至 Windows 資源回收筒，可從回收筒還原）`
       : `警告：即將永久刪除備份「${name}」（不會進入資源回收筒且無法復原）！\n確定要刪除嗎？`;
-    if (!window.confirm(cfm)) return;
+    if (!(await window.azuConfirm(cfm, { danger: true }))) return;
     try {
       const data = await apiPost("/api/delete-backup", { rel_path: currentItem.rel_path, backup_name: name, use_trash: isWin });
       currentItem.backups = data.item.backups || [];

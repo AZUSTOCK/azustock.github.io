@@ -13,3 +13,5 @@
 | [Windows `.bat` 啟動腳本與自動關閉指南](./bat_launchers_guide.md) | 全站 6 支 `.bat` 啟動檔職責、參數透傳、自動關閉機制與疑難排解 |
 
 > 以上所有文件皆可在 **Azustock Project Hub**（`azu_project_hub.bat`，或獨立執行 `python -m tools.launcher`）首頁的 **「開發與維護指南」** 區塊，或 **UI Live Studio** 頂部列 **「📖 說明書」** 直接以彈窗閱讀並支援目錄跳轉。
+- [Site Config Editor 使用說明](site_config_editor_guide.md)
+- [Tracker Manager 使用說明](tracker_guide.md)

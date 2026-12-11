@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import threading
 import time
 from urllib.parse import parse_qs, urlsplit
@@ -30,12 +31,13 @@ from tools.common.paths import (
     folder_lookup_terms as aliases,
     normalize_lookup_text as normalize,
 )
-from tools.common.web_server import LocalToolHandler, build_local_csp, serve_local_http
+from tools.common.web_server import read_guide_doc, LocalToolHandler, build_local_csp, serve_local_http
 
 ENGINE_LOCK = threading.RLock()
 EDITABLE = {'.json', '.md', '.markdown', '.txt'}
 MAX_FILE_SIZE = 2 * 1024 * 1024
 MAX_PREVIEW_AGE = 15 * 60
+MAX_HISTORY_BACKUPS = 5
 
 
 def now():
@@ -437,8 +439,43 @@ class TrackerEngine:
                 metadata.update(status='failed', error=str(exc), rollback_errors=rollback_errors)
                 self.atomic_write(meta_path, json.dumps(metadata, ensure_ascii=False, indent=2).encode('utf-8'))
                 raise ConflictError('套用失敗：' + str(exc) + ('；部分還原失敗，請查看操作紀錄。' if rollback_errors else '；已還原本次已寫入的檔案。')) from exc
+            self._prune_history()
             self.scan()
             return dict(id=operation_id, message='已套用修改並重新掃描。', files=metadata['files'])
+
+    def _prune_history(self, keep=MAX_HISTORY_BACKUPS):
+        self.safe_history()
+        if not self.history_dir.is_dir():
+            return 0
+        entries = []
+        for directory in self.history_dir.iterdir():
+            if not directory.is_dir() or directory.is_symlink():
+                continue
+            if not re.fullmatch(r'[0-9a-f]{32}', directory.name):
+                continue
+            sort_key = ''
+            try:
+                meta_path = directory / 'operation.json'
+                if meta_path.is_file() and not meta_path.is_symlink():
+                    data = strict_json(meta_path.read_text(encoding='utf-8'))
+                    sort_key = str(data.get('time') or '')
+            except (OSError, ValueError):
+                pass
+            if not sort_key:
+                try:
+                    sort_key = f'{directory.stat().st_mtime:020.6f}'
+                except OSError:
+                    sort_key = ''
+            entries.append((sort_key, directory))
+        entries.sort(key=lambda item: item[0], reverse=True)
+        removed = 0
+        for _, stale_dir in entries[max(1, int(keep)):]:
+            try:
+                shutil.rmtree(stale_dir)
+                removed += 1
+            except OSError:
+                continue
+        return removed
 
     def history(self):
         result = []
@@ -594,12 +631,15 @@ class TrackerServer(ThreadingHTTPServer):
 
 class TrackerHandler(LocalToolHandler):
     def reply(self, value, status=200, html=False):
-        body = value if html else json.dumps(value, ensure_ascii=False).encode('utf-8')
+        headers = {'Content-Security-Policy': build_local_csp(allow_local_frame=True)}
+        if html:
+            return self._send_html(value, code=status, extra_headers=headers)
+        body = json.dumps(value, ensure_ascii=False).encode('utf-8')
         self._send_bytes(
             status,
-            'text/html; charset=utf-8' if html else 'application/json; charset=utf-8',
+            'application/json; charset=utf-8',
             body,
-            extra_headers={'Content-Security-Policy': build_local_csp(allow_local_frame=True)},
+            extra_headers=headers,
         )
 
     def allowed(self, write=False):
@@ -622,6 +662,8 @@ class TrackerHandler(LocalToolHandler):
                 return self.reply(self.server.html, html=True)
             if route.path == '/api/status':
                 return self.reply({**engine.status(), 'token':self.server.csrf})
+            if route.path == '/api/guide':
+                return self.reply(read_guide_doc(engine.root, 'tracker_guide.md'))
             if route.path == '/api/report':
                 raw_qs = parse_qs(route.query)
                 keys = ('tool','query','folder','filter_key','filter_value','page')

@@ -307,10 +307,46 @@ if (window.visualViewport) {
 // ==========================================
 // ✨ 統一啟動入口 (Single DOMContentLoaded Bootstrap)
 // ==========================================
+function _azuBridgeCookieDomain() {
+    const host = (window.location && window.location.hostname || '').toLowerCase();
+    return (host === 'azustock.com' || host.endsWith('.azustock.com')) ? '; domain=.azustock.com' : '';
+}
+function _azuReadCookie(name) {
+    try {
+        const prefix = name + '=';
+        const parts = (document.cookie || '').split(';');
+        for (let i = 0; i < parts.length; i++) {
+            const item = parts[i].trim();
+            if (item.startsWith(prefix)) return decodeURIComponent(item.slice(prefix.length));
+        }
+    } catch (e) {}
+    return null;
+}
+function _azuWriteCookie(name, value) {
+    try {
+        const sec = window.location && window.location.protocol === 'https:' ? '; Secure' : '';
+        document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; SameSite=Lax${_azuBridgeCookieDomain()}${sec}`;
+    } catch (e) {}
+}
+
 function initThemeAndMenu() {
     
     const themeToggle = document.getElementById('theme-toggle');
-    const savedTheme = localStorage.getItem('theme');
+    try {
+        const url = new URL(window.location.href);
+        const urlTheme = url.searchParams.get('theme');
+        if (urlTheme) {
+            url.searchParams.delete('theme');
+            window.history?.replaceState?.(null, '', url.pathname + url.search + url.hash);
+            localStorage.setItem('theme', urlTheme);
+            _azuWriteCookie('sys_theme', urlTheme);
+        }
+    } catch (e) {}
+    const cookieTheme = _azuReadCookie('sys_theme');
+    const savedTheme = cookieTheme || localStorage.getItem('theme');
+    if (cookieTheme && cookieTheme !== localStorage.getItem('theme')) {
+        try { localStorage.setItem('theme', cookieTheme); } catch (e) {}
+    }
     const prefersLight = window.matchMedia('(prefers-color-scheme: light)').matches;
 
     const getAvailableThemes = () => (Array.isArray(CONFIG.THEMES) && CONFIG.THEMES.length ? CONFIG.THEMES : ['dark', 'light']);
@@ -423,12 +459,14 @@ function initThemeAndMenu() {
     }
 
     applyTheme(initialTheme);
+    _azuWriteCookie('sys_theme', initialTheme);
 
     themeToggle.addEventListener('click', () => {
         const currentAttr = document.documentElement.getAttribute('data-theme') || CONFIG.DEFAULT_THEME;
         const newTheme = getNextTheme(currentAttr);
         applyTheme(newTheme);
         localStorage.setItem('theme', newTheme);
+        _azuWriteCookie('sys_theme', newTheme);
     });
 
     window.matchMedia('(prefers-color-scheme: light)').addEventListener('change', (e) => {

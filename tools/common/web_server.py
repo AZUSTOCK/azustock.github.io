@@ -833,7 +833,7 @@ _HEARTBEAT_SNIPPET = (
     '})();</script>'
 ).encode('utf-8')
 
-def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float = 3.0, idle_timeout: float = 600.0) -> None:
+def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float = 3.0, idle_timeout: float = 600.0, poll_interval: float = 0.5) -> None:
     """附加瀏覽器心跳偵測：分頁切換時不誤關（長 idle_timeout），僅在實際關閉分頁（pagehide）後優雅結束 .bat。"""
     if os.environ.get('AZU_HUB_MANAGED') == '1':
         server._auto_close_enabled = False
@@ -896,8 +896,9 @@ def attach_auto_close(server, *, startup_grace: float = 45.0, bye_grace: float =
     server.RequestHandlerClass = _AutoCloseHandler
 
     def _watchdog():
+        sleep_sec = max(0.01, float(poll_interval))
         while True:
-            time.sleep(0.5)
+            time.sleep(sleep_sec)
             now = time.monotonic()
             if not state['connected']:
                 if now - state['started_at'] > startup_grace:

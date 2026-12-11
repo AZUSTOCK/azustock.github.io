@@ -136,7 +136,7 @@ function renderVisualBlocks() {
         </div>`;
     } else if (b.type === "gallery") {
       const rows = (b.items || []).map((it, gi) => `
-        <div class="gal-row" draggable="true" data-gal-drag="${i}:${gi}">
+        <div class="gal-row" data-gal-drag="${i}:${gi}">
           <span class="drag-grip" title="拖曳調整圖庫順序">⠿</span>
           <img class="gal-thumb" src="${esc(resolveMediaPreviewSrc(it.src))}" alt="" />
           <div class="gal-fields">
@@ -244,7 +244,7 @@ function renderVisualBlocks() {
     const foldBtn = mergePrevBtn + taToggleBtn + (canFold ? `<button type="button" class="btn small" data-vb-fold="${i}" title="${foldedBlockIndices.has(i) ? "展開積木" : "收合積木"}">${foldedBlockIndices.has(i) ? "▸" : "▾"}</button>` : "");
     return `
       <div class="vblock${wrapCls}${selCls}${foldCls}" data-block-card="${i}">
-        <div class="vblock-head" draggable="true" data-block-head="${i}">
+        <div class="vblock-head" data-block-head="${i}">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0;">
             <span class="drag-grip" title="拖曳標題列調整積木順序">⠿</span>
             <span class="vblock-badge ${bCls}">${svgIcon(icoKey)}<span>${esc(label)} #${i + 1}</span></span>
@@ -815,34 +815,114 @@ function scheduleTextHoverExpand(card, ci, ctx) {
   }, 300);
 }
 
-vbMount.addEventListener("dragstart", (e) => {
-  const galRow = e.target.closest("[data-gal-drag]");
-  if (galRow) {
-    if (["INPUT", "TEXTAREA", "SELECT", "BUTTON"].includes(e.target.tagName)) { e.preventDefault(); return; }
-    e.stopPropagation();
-    const [bi, gi] = galRow.dataset.galDrag.split(":").map(Number);
-    dragState = { kind: "gal", blockIdx: bi, from: gi };
-    e.dataTransfer.setData("text/azu-gal-reorder", galRow.dataset.galDrag);
-    e.dataTransfer.effectAllowed = "move";
-    return;
-  }
-  const head = e.target.closest("[data-block-head]");
-  if (head) {
-    if (e.target.closest("button")) { e.preventDefault(); return; }
-    const idx = Number(head.dataset.blockHead);
-    const card = head.closest("[data-block-card]");
-    dragState = { kind: "block", from: idx };
-    if (card) card.classList.add("dragging-card");
-    e.dataTransfer.setData("text/azu-block-reorder", String(idx));
-    e.dataTransfer.effectAllowed = "move";
-  }
-});
-
-vbMount.addEventListener("dragend", () => {
-  dragState = null;
-  resetTextHoverExpand(true);
-  clearDropIndicators();
-});
+if (typeof window.azuBindPointerDrag === "function") {
+  window.azuBindPointerDrag(vbMount, {
+    ignoreSelector: "input, textarea, select, option, button, a",
+    onStart: (downEv) => {
+      const galRow = downEv.target.closest("[data-gal-drag]");
+      if (galRow) {
+        const [bi, gi] = galRow.dataset.galDrag.split(":").map(Number);
+        dragState = { kind: "gal", blockIdx: bi, from: gi, label: `圖庫項目 #${gi + 1}` };
+        return dragState;
+      }
+      const head = downEv.target.closest("[data-block-head]");
+      if (head) {
+        const idx = Number(head.dataset.blockHead);
+        const card = head.closest("[data-block-card]");
+        if (card) card.classList.add("dragging-card");
+        const blk = parsedBlocks[idx];
+        const lbl = blk ? `${BLOCK_META[blk.type]?.[0] || blk.type} #${idx + 1}` : `積木 #${idx + 1}`;
+        dragState = { kind: "block", from: idx, label: lbl };
+        return dragState;
+      }
+      return false;
+    },
+    onMove: (x, y, hitEl, session) => {
+      _lastDragPointerY = y;
+      if (session.kind === "gal") {
+        clearDropIndicators();
+        const row = hitEl && hitEl.closest ? hitEl.closest("[data-gal-drag]") : null;
+        if (row) {
+          const [bi] = row.dataset.galDrag.split(":").map(Number);
+          if (bi === session.blockIdx) {
+            const rect = row.getBoundingClientRect();
+            row.classList.add((y - rect.top) < rect.height / 2 ? "gal-drop-before" : "gal-drop-after");
+          }
+        }
+        return;
+      }
+      const card = hitEl && hitEl.closest ? hitEl.closest("[data-block-card]") : null;
+      if (card) {
+        const ci = Number(card.dataset.blockCard);
+        const textCtx = _getActiveTextDropContext(false, true, ci);
+        if (textCtx) {
+          const insideTarget = _renderTextDropVisual(card, ci, y, textCtx);
+          if (insideTarget) {
+            scheduleTextHoverExpand(card, ci, textCtx);
+          } else if (_hoverPendingIdx === ci && _hoverExpandTimer) {
+            clearTimeout(_hoverExpandTimer);
+            _hoverExpandTimer = null;
+            _hoverPendingIdx = -1;
+          }
+          return;
+        }
+        if (_hoverExpanded && _hoverExpanded.blockIdx !== ci) resetTextHoverExpand(true);
+        if (_hoverExpandTimer) { clearTimeout(_hoverExpandTimer); _hoverExpandTimer = null; _hoverPendingIdx = -1; }
+        clearDropIndicators();
+        _lastTextDropHit = null;
+        applyVerticalDropIndicator(card, y);
+      } else {
+        resetTextHoverExpand(true);
+        clearDropIndicators();
+      }
+    },
+    onDrop: (x, y, hitEl, session) => {
+      const hitSnap = _lastTextDropHit ? { ..._lastTextDropHit } : null;
+      dragState = null;
+      clearDropIndicators();
+      if (session.kind === "gal") {
+        resetTextHoverExpand(true);
+        const row = hitEl && hitEl.closest ? hitEl.closest("[data-gal-drag]") : null;
+        if (!row) return;
+        const [bi, toGi] = row.dataset.galDrag.split(":").map(Number);
+        if (bi !== session.blockIdx || toGi === session.from) return;
+        const rect = row.getBoundingClientRect();
+        const after = (y - rect.top) >= rect.height / 2;
+        const items = parsedBlocks[bi].items;
+        const [moved] = items.splice(session.from, 1);
+        let target = toGi + (after ? 1 : 0);
+        if (session.from < target) target--;
+        items.splice(target, 0, moved);
+        syncFromVisualBlocks(bi, `已調整圖庫順序 #${bi + 1}`, true);
+        return;
+      }
+      const card = hitEl && hitEl.closest ? hitEl.closest("[data-block-card]") : null;
+      if (!card) { resetTextHoverExpand(true); return; }
+      const toIdx = Number(card.dataset.blockCard);
+      if (toIdx === session.from) { resetTextHoverExpand(true); return; }
+      if (hitSnap && hitSnap.blockIdx === toIdx && hitSnap.mode === "split" && parsedBlocks[toIdx]?.type === "text") {
+        let splitOffset = hitSnap.offset;
+        if (hitSnap.foldedFallback) splitOffset = _findMidParagraphSplit(String(parsedBlocks[toIdx].text || ""));
+        resetTextHoverExpand(false);
+        moveBlockSplittingText(session.from, toIdx, splitOffset);
+        return;
+      }
+      resetTextHoverExpand(true);
+      const rect = card.getBoundingClientRect();
+      const after = (y - rect.top) >= rect.height / 2;
+      const [moved] = parsedBlocks.splice(session.from, 1);
+      let target = toIdx + (after ? 1 : 0);
+      if (session.from < target) target--;
+      parsedBlocks.splice(target, 0, moved);
+      syncFromVisualBlocks(target, `已拖曳移動：${BLOCK_META[moved.type]?.[0] || "積木"} → #${target + 1}`, true);
+    },
+    onCancel: () => {
+      dragState = null;
+      resetTextHoverExpand(true);
+      clearDropIndicators();
+    },
+  });
+}
 
 vbMount.addEventListener("dragleave", (e) => {
   if (!e.relatedTarget || !vbMount.contains(e.relatedTarget)) {
@@ -854,29 +934,14 @@ vbMount.addEventListener("dragleave", (e) => {
 vbMount.addEventListener("dragover", (e) => {
   const types = Array.from(e.dataTransfer.types || []);
   const isPalette = types.includes("text/azu-block-type");
-  const isBlockMove = dragState && dragState.kind === "block";
-  const isGalMove = dragState && dragState.kind === "gal";
-  if (!isPalette && !isBlockMove && !isGalMove) return;
+  if (!isPalette) return;
   e.preventDefault();
   _lastDragPointerY = e.clientY;
-
-  if (isGalMove) {
-    clearDropIndicators();
-    const row = e.target.closest("[data-gal-drag]");
-    if (row) {
-      const [bi] = row.dataset.galDrag.split(":").map(Number);
-      if (bi === dragState.blockIdx) {
-        const rect = row.getBoundingClientRect();
-        row.classList.add((e.clientY - rect.top) < rect.height / 2 ? "gal-drop-before" : "gal-drop-after");
-      }
-    }
-    return;
-  }
 
   const card = e.target.closest("[data-block-card]");
   if (card) {
     const ci = Number(card.dataset.blockCard);
-    const textCtx = _getActiveTextDropContext(isPalette, isBlockMove, ci);
+    const textCtx = _getActiveTextDropContext(true, false, ci);
     if (textCtx) {
       const insideTarget = _renderTextDropVisual(card, ci, e.clientY, textCtx);
       if (insideTarget) {
@@ -900,56 +965,9 @@ vbMount.addEventListener("dragover", (e) => {
 
 vbMount.addEventListener("drop", (e) => {
   const paletteType = e.dataTransfer.getData("text/azu-block-type");
-  const st = dragState;
   const hitSnap = _lastTextDropHit ? { ..._lastTextDropHit } : null;
   dragState = null;
   clearDropIndicators();
-
-  if (st && st.kind === "gal") {
-    resetTextHoverExpand(true);
-    const row = e.target.closest("[data-gal-drag]");
-    if (!row) return;
-    e.preventDefault();
-    const [bi, toGi] = row.dataset.galDrag.split(":").map(Number);
-    if (bi !== st.blockIdx || toGi === st.from) return;
-    const rect = row.getBoundingClientRect();
-    const after = (e.clientY - rect.top) >= rect.height / 2;
-    const items = parsedBlocks[bi].items;
-    const [moved] = items.splice(st.from, 1);
-    let target = toGi + (after ? 1 : 0);
-    if (st.from < target) target--;
-    items.splice(target, 0, moved);
-    syncFromVisualBlocks(bi, `已調整圖庫順序 #${bi + 1}`, true);
-    return;
-  }
-
-  if (st && st.kind === "block") {
-    const card = e.target.closest("[data-block-card]");
-    if (!card) { resetTextHoverExpand(true); return; }
-    e.preventDefault();
-    const toIdx = Number(card.dataset.blockCard);
-    if (toIdx === st.from) { resetTextHoverExpand(true); return; }
-
-    if (hitSnap && hitSnap.blockIdx === toIdx && hitSnap.mode === "split" && parsedBlocks[toIdx]?.type === "text") {
-      let splitOffset = hitSnap.offset;
-      if (hitSnap.foldedFallback) {
-        splitOffset = _findMidParagraphSplit(String(parsedBlocks[toIdx].text || ""));
-      }
-      resetTextHoverExpand(false);
-      moveBlockSplittingText(st.from, toIdx, splitOffset);
-      return;
-    }
-
-    resetTextHoverExpand(true);
-    const rect = card.getBoundingClientRect();
-    const after = (e.clientY - rect.top) >= rect.height / 2;
-    const [moved] = parsedBlocks.splice(st.from, 1);
-    let target = toIdx + (after ? 1 : 0);
-    if (st.from < target) target--;
-    parsedBlocks.splice(target, 0, moved);
-    syncFromVisualBlocks(target, `已拖曳移動：${BLOCK_META[moved.type]?.[0] || "積木"} → #${target + 1}`, true);
-    return;
-  }
 
   if (paletteType) {
     e.preventDefault();
@@ -1371,7 +1389,6 @@ function setMdMode(mode) {
 
 /* ---- Project Groups Visual Block Editor (kind === 'project') ---- */
 let selectedProjGroupId = "";
-let pgDragIdx = -1;
 const collapsedProjGroups = new Set();
 
 function scrollPreviewToGroup(gid, label = "") {
@@ -1417,7 +1434,7 @@ function renderProjectGroupsEditor() {
     const isFocus = selectedProjGroupId === gid;
     return `
       <div class="vblock${isFocus ? " selected-block" : ""}${isFolded ? " vblock-folded" : ""}" data-pg-idx="${idx}" data-pg-key="${esc(gid)}" style="border-left:3px solid ${esc(resolvedHex)};">
-        <div class="vblock-head" draggable="true" data-pg-head="${idx}" style="user-select:none;" title="拖曳標題列可調整群組順序，點擊可跳轉至右側預覽">
+        <div class="vblock-head" data-pg-head="${idx}" style="user-select:none;" title="拖曳標題列可調整群組順序，點擊可跳轉至右側預覽">
           <div style="display:flex;align-items:center;gap:6px;min-width:0;">
             <span class="drag-grip" title="拖曳調整群組順序">⠿</span>
             <button type="button" class="btn small" data-pg-fold="${esc(gid)}" style="padding:1px 6px;" title="${isFolded ? "展開積木" : "收合積木"}">${isFolded ? "▸" : "▾"}</button>
@@ -1474,19 +1491,7 @@ function renderProjectGroupsEditor() {
         mount.querySelectorAll(".vblock").forEach((el) => el.classList.toggle("selected-block", el.dataset.pgKey === gid));
         scrollPreviewToGroup(gid, `群組：${gid}`);
       });
-      head.addEventListener("dragstart", (e) => {
-        if (e.target.closest("button, input, select, a")) { e.preventDefault(); return; }
-        pgDragIdx = idx;
-        card.classList.add("dragging-card");
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", String(idx));
-        try { e.dataTransfer.setDragImage(card, 24, 20); } catch {}
-      });
-      head.addEventListener("dragend", () => {
-        pgDragIdx = -1;
-        card.classList.remove("dragging-card");
-        clearDropIndicators(mount);
-      });
+
     }
     card.addEventListener("dragover", (e) => {
       e.preventDefault();
@@ -1501,20 +1506,7 @@ function renderProjectGroupsEditor() {
       const palType = e.dataTransfer.getData("application/x-azu-palette");
       if (palType && palType.startsWith("proj_group:")) {
         addProjectGroupFromPreset(palType.slice("proj_group:".length), insertAfter ? idx + 1 : idx);
-        return;
       }
-      if (pgDragIdx < 0 || pgDragIdx === idx || !draftDetail || !draftDetail.groups) return;
-      const list = Object.entries(draftDetail.groups);
-      const [moved] = list.splice(pgDragIdx, 1);
-      let dest = idx;
-      if (pgDragIdx < idx) dest--;
-      if (insertAfter) dest++;
-      list.splice(dest, 0, moved);
-      draftDetail.groups = Object.fromEntries(list);
-      selectedProjGroupId = moved[0];
-      renderProjectGroupsEditor();
-      markChanged(-1, "已拖曳調整專案群組順序");
-      scrollPreviewToGroup(moved[0], `已移動群組：${moved[0]}`);
     });
   });
 }
@@ -1528,6 +1520,52 @@ $("projectGroupsMount").addEventListener("dragover", (e) => {
 $("projectGroupsMount").addEventListener("dragleave", (e) => {
   if (e.target === $("projectGroupsMount")) $("projectGroupsMount").classList.remove("drag-over-empty");
 });
+if (typeof window.azuBindPointerDrag === "function") {
+  const pgMount = $("projectGroupsMount");
+  window.azuBindPointerDrag(pgMount, {
+    ignoreSelector: "button, input, select, textarea, a",
+    onStart: (downEv) => {
+      const head = downEv.target.closest("[data-pg-head]");
+      if (!head) return false;
+      const idx = Number(head.dataset.pgHead);
+      const card = head.closest(".vblock[data-pg-idx]");
+      if (card) card.classList.add("dragging-card");
+      const gid = card?.dataset.pgKey || `#${idx + 1}`;
+      return { kind: "pg", fromIdx: idx, label: gid };
+    },
+    onMove: (x, y, hitEl) => {
+      clearDropIndicators(pgMount);
+      const card = hitEl && hitEl.closest ? hitEl.closest(".vblock[data-pg-idx]") : null;
+      if (card) applyVerticalDropIndicator(card, y);
+    },
+    onDrop: (x, y, hitEl, session) => {
+      clearDropIndicators(pgMount);
+      pgMount.querySelectorAll(".dragging-card").forEach((el) => el.classList.remove("dragging-card"));
+      const card = hitEl && hitEl.closest ? hitEl.closest(".vblock[data-pg-idx]") : null;
+      if (!card || !draftDetail || !draftDetail.groups) return;
+      const idx = Number(card.dataset.pgIdx);
+      if (session.fromIdx < 0 || session.fromIdx === idx) return;
+      const rect = card.getBoundingClientRect();
+      const insertAfter = y >= rect.top + rect.height / 2;
+      const list = Object.entries(draftDetail.groups);
+      const [moved] = list.splice(session.fromIdx, 1);
+      let dest = idx;
+      if (session.fromIdx < idx) dest--;
+      if (insertAfter) dest++;
+      list.splice(dest, 0, moved);
+      draftDetail.groups = Object.fromEntries(list);
+      selectedProjGroupId = moved[0];
+      renderProjectGroupsEditor();
+      markChanged(-1, "已拖曳調整專案群組順序");
+      scrollPreviewToGroup(moved[0], `已移動群組：${moved[0]}`);
+    },
+    onCancel: () => {
+      clearDropIndicators(pgMount);
+      pgMount.querySelectorAll(".dragging-card").forEach((el) => el.classList.remove("dragging-card"));
+    },
+  });
+}
+
 $("projectGroupsMount").addEventListener("drop", (e) => {
   $("projectGroupsMount").classList.remove("drag-over-empty");
   const palType = e.dataTransfer.getData("application/x-azu-palette");

@@ -21,7 +21,7 @@ from tools.build.debug_overrides import (
 from tools.common.backup_store import BackupStore, MAX_BACKUPS, build_unified_diff
 from tools.common.build_cache import atomic_write, file_lock
 from tools.common.json_utils import format_json_pretty, strict_json
-from tools.common.web_server import LocalToolHandler, serve_local_http
+from tools.common.web_server import LocalToolHandler, read_guide_doc, serve_local_http
 from tools.common.cout import cout
 from tools.common.paths import BUILD_LOCK_REL, ROOT_DIR
 from tools.config import site_config as sc
@@ -217,6 +217,8 @@ def create_handler(engine: ConfigEditorEngine, html_path: Path):
                     self._send_json(200, engine.get_state())
                 elif path == '/api/debug':
                     self._send_json(200, engine.get_debug_state())
+                elif path == '/api/guide':
+                    self._send_json(200, read_guide_doc(engine.root, 'site_config_editor_guide.md'))
                 else:
                     self._send_json(404, {'error': 'Not Found'})
             except Exception as exc:

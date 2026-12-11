@@ -1426,10 +1426,8 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 const leftGroup = document.createElement('div');
                 leftGroup.className = 'header-left';
                 leftGroup.appendChild(firstH1);
-                const readingInfo = window.getReadingMeterInfo?.(article) || null;
-                const readingSvg = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS.readingMeter) || '';
-                const showReadingMeter = Boolean(readingInfo && readingSvg);
-                if (article.date || showReadingMeter) {
+                const statsSpan = window.buildReadingMeterElement?.(article) || null;
+                if (article.date || statsSpan) {
                     const metaRow = document.createElement('div');
                     metaRow.className = 'article-meta-row';
                     if (article.date) {
@@ -1438,26 +1436,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                         dateSpan.innerText = article.date;
                         metaRow.appendChild(dateSpan);
                     }
-                    if (showReadingMeter) {
-                        const statsSpan = document.createElement('span');
-                        statsSpan.className = 'article-reading-stats';
-                        statsSpan.dataset.level = String(readingInfo.strokes);
-                        statsSpan.setAttribute('data-tooltip', readingInfo.label);
-                        statsSpan.setAttribute('aria-label', readingInfo.label);
-                        statsSpan.innerHTML = readingSvg;
-                        const meterSvg = statsSpan.querySelector('svg');
-                        if (meterSvg && readingInfo.strokes > 0) {
-                            const tiers = [0, 1, 3, 5, 6];
-                            const prevStrokes = tiers[Math.max(0, tiers.indexOf(readingInfo.strokes) - 1)] || 0;
-                            const segs = Array.from(meterSvg.querySelectorAll('.rs-seg'));
-                            segs.map((el, i) => ({
-                                el,
-                                i,
-                                r: (i + 1) > readingInfo.strokes ? 0 : ((i + 1) > prevStrokes ? 2 : 1),
-                            }))
-                                .sort((a, b) => (a.r - b.r) || (a.i - b.i))
-                                .forEach(({ el }) => meterSvg.appendChild(el));
-                        }
+                    if (statsSpan) {
                         metaRow.appendChild(statsSpan);
                     }
                     leftGroup.appendChild(metaRow);

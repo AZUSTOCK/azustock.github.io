@@ -705,11 +705,16 @@ def generate_changelogs_json(overwrite_json=False, target_folders=None):
                 stats['log_skipped'] += 1
             valid_api_files.add(os.path.abspath(chunk_path))
             content_url = f"./api/_changelogs/{quote(chunk_filename, safe='')}"
-            output_logs.append({
+            log_entry = {
                 'id': record['id'], 'version': record['version'], 'date': record['date'],
                 'status': record['status'], 'description': record['description'], 'group': record['group'],
                 'content_path': get_hash_url(chunk_path, content_url),
-            })
+            }
+            word_count, read_minutes = estimate_reading_stats(record['content'])
+            if word_count > 0:
+                log_entry['word_count'] = word_count
+                log_entry['read_minutes'] = read_minutes
+            output_logs.append(log_entry)
 
     valid_api_files.add(os.path.abspath(changelog_meta_path))
     if current_log_hashes != log_cache or not os.path.isfile(changelog_meta_path):
