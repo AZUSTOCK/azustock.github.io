@@ -1,8 +1,7 @@
 {
-  "version": "U1.7.9.1",
+  "version": "U1.7.10",
   "status": "DEV",
   "date": "2026-12-11",
-  "description": "工具內建指南補齊、雙語化，Site Preview 共用納管",
-  "discord_description": "In-Tool Guides, Bilingual Guide Index, Site Preview Shared Tracking",
-  "hidden": true
+  "description": "工具指南補齊、跨站主題同步與頁內彈窗統一修補",
+  "discord_description": "In-Tool Guides, Shared Site Preview, Cross-Subdomain Theme Sync & Unified Dialogs"
 }

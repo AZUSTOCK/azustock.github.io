@@ -1,19 +1,13 @@
 name: Create Release from logs
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "logs/**"
   workflow_dispatch:
     inputs:
-      draft:
-        description: "Create as draft release (review before publishing)"
-        required: false
-        type: boolean
-        default: true
-      prerelease:
-        description: "Mark as pre-release"
-        required: false
-        type: boolean
-        default: false
-      tag_override:
+      tag:
         description: "Optional tag override (leave blank for latest log entry)"
         required: false
         type: string
@@ -28,6 +22,17 @@ jobs:
     with:
       logs_dir: "logs"
       tag_prefix: "U"
-      tag_override: ${{ inputs.tag_override || '' }}
-      draft: ${{ inputs.draft }}
-      prerelease: ${{ inputs.prerelease }}
+      tag_override: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
+
+  notify:
+    needs: log-release
+    if: needs.log-release.outputs.created == 'true'
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@main
+    with:
+      site_url: "https://azustock.com"
+      banner_url: "https://azustock.com/assets/og.png"
+      author_mode: "actor"
+      tag: ${{ needs.log-release.outputs.tag }}
+      send: true
+    secrets:
+      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}

@@ -217,7 +217,171 @@
   global.azuBindThemeBtn = azuBindThemeBtn;
   global.azuEscapeHtml = azuEscapeHtml;
   if (typeof global.azuEsc !== 'function') global.azuEsc = azuEscapeHtml;
+
+  /* ── In-Page Modal Dialogs (Cross-Origin Iframe Safe: replaces native confirm/prompt/alert) ── */
+  function _ensureAzuDialogStyles() {
+    if (document.getElementById('azu-modal-dialog-style')) return;
+    const style = document.createElement('style');
+    style.id = 'azu-modal-dialog-style';
+    style.textContent = [
+      '.azu-dlg-backdrop{position:fixed;inset:0;z-index:2147482000;background:rgba(2,6,23,.72);display:flex;align-items:center;justify-content:center;padding:18px;backdrop-filter:blur(2px);}',
+      '.azu-dlg-box{width:min(480px,94vw);max-height:86vh;display:flex;flex-direction:column;background:var(--panel,var(--paper,#0f172a));color:var(--text,var(--ink,#e2e8f0));border:1px solid var(--border,var(--line,rgba(148,163,184,.32)));border-radius:12px;box-shadow:0 22px 54px rgba(0,0,0,.52);overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}',
+      '.azu-dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border,var(--line,rgba(148,163,184,.24)));font-weight:700;font-size:14px;}',
+      '.azu-dlg-body{padding:15px 16px;overflow:auto;display:flex;flex-direction:column;gap:11px;}',
+      '.azu-dlg-msg{margin:0;font-size:13.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:var(--text,var(--ink,#e2e8f0));}',
+      '.azu-dlg-input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--border,var(--line,rgba(148,163,184,.35)));background:var(--surface,var(--surface-alt,#020617));color:var(--text,var(--ink,#f8fafc));font:13.5px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;outline:none;}',
+      '.azu-dlg-input:focus{border-color:var(--accent,#38bdf8);box-shadow:0 0 0 2px rgba(56,189,248,.22);}',
+      '.azu-dlg-err{margin:0;font-size:12.5px;color:#fca5a5;}',
+      '.azu-dlg-foot{display:flex;justify-content:flex-end;gap:8px;padding:11px 16px;border-top:1px solid var(--border,var(--line,rgba(148,163,184,.22)));}',
+      '.azu-dlg-btn{padding:6px 14px;border-radius:8px;border:1px solid var(--border,var(--line,rgba(148,163,184,.35)));background:var(--surface-alt,#1e293b);color:var(--text,var(--ink,#f1f5f9));font:600 13px/1.3 system-ui,sans-serif;cursor:pointer;}',
+      '.azu-dlg-btn:hover{border-color:var(--accent,#38bdf8);}',
+      '.azu-dlg-btn.primary{background:var(--accent,#38bdf8);color:#020617;border-color:var(--accent,#38bdf8);}',
+      '.azu-dlg-btn.primary:hover{filter:brightness(1.08);}',
+      '.azu-dlg-btn.danger{background:#ef4444;color:#ffffff;border-color:#ef4444;}',
+      '.azu-dlg-btn.danger:hover{filter:brightness(1.08);}',
+      ':root[data-theme="light"] .azu-dlg-backdrop{background:rgba(15,23,42,.42);}',
+      ':root[data-theme="light"] .azu-dlg-box{background:#ffffff;color:#0f172a;border-color:rgba(15,23,42,.16);}',
+      ':root[data-theme="light"] .azu-dlg-msg{color:#0f172a;}',
+      ':root[data-theme="light"] .azu-dlg-input{background:#f8fafc;color:#0f172a;border-color:rgba(15,23,42,.22);}',
+      ':root[data-theme="light"] .azu-dlg-err{color:#b91c1c;}',
+      ':root[data-theme="light"] .azu-dlg-btn{background:#f1f5f9;color:#0f172a;border-color:rgba(15,23,42,.2);}',
+      ':root[data-theme="light"] .azu-dlg-btn.primary{background:#0284c7;color:#ffffff;border-color:#0284c7;}',
+    ].join('\n');
+    document.head.appendChild(style);
+  }
+
+  function _openAzuDialog(mode, message, defaultValue, opts) {
+    _ensureAzuDialogStyles();
+    const cfg = (opts && typeof opts === 'object') ? opts : {};
+    const isPrompt = mode === 'prompt';
+    const isAlert = mode === 'alert';
+    const titleText = cfg.title || (isPrompt ? '輸入內容' : (isAlert ? '提示訊息' : '確認操作'));
+    const confirmLabel = cfg.confirmText || '確定';
+    const cancelLabel = cfg.cancelText || '取消';
+
+    return new Promise(function (resolve) {
+      const backdrop = document.createElement('div');
+      backdrop.className = 'azu-dlg-backdrop';
+      const box = document.createElement('div');
+      box.className = 'azu-dlg-box';
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+
+      const head = document.createElement('div');
+      head.className = 'azu-dlg-head';
+      const titleSpan = document.createElement('span');
+      titleSpan.textContent = titleText;
+      head.appendChild(titleSpan);
+
+      const body = document.createElement('div');
+      body.className = 'azu-dlg-body';
+      const msgEl = document.createElement('p');
+      msgEl.className = 'azu-dlg-msg';
+      msgEl.textContent = String(message == null ? '' : message);
+      body.appendChild(msgEl);
+
+      let inputEl = null;
+      let errEl = null;
+      if (isPrompt) {
+        inputEl = document.createElement('input');
+        inputEl.type = 'text';
+        inputEl.className = 'azu-dlg-input';
+        inputEl.value = defaultValue == null ? '' : String(defaultValue);
+        if (cfg.placeholder) inputEl.placeholder = String(cfg.placeholder);
+        body.appendChild(inputEl);
+        errEl = document.createElement('p');
+        errEl.className = 'azu-dlg-err';
+        errEl.style.display = 'none';
+        body.appendChild(errEl);
+      }
+
+      const foot = document.createElement('div');
+      foot.className = 'azu-dlg-foot';
+      if (!isAlert) {
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'azu-dlg-btn';
+        cancelBtn.textContent = cancelLabel;
+        cancelBtn.addEventListener('click', () => finish(isPrompt ? null : false));
+        foot.appendChild(cancelBtn);
+      }
+      const okBtn = document.createElement('button');
+      okBtn.type = 'button';
+      okBtn.className = 'azu-dlg-btn ' + (cfg.danger ? 'danger' : 'primary');
+      okBtn.textContent = confirmLabel;
+      foot.appendChild(okBtn);
+
+      box.appendChild(head);
+      box.appendChild(body);
+      box.appendChild(foot);
+      backdrop.appendChild(box);
+
+      let settled = false;
+      const finish = (val) => {
+        if (settled) return;
+        settled = true;
+        document.removeEventListener('keydown', onKey, true);
+        backdrop.remove();
+        resolve(val);
+      };
+      const submit = () => {
+        if (!isPrompt) { finish(true); return; }
+        const val = inputEl.value;
+        if (typeof cfg.validate === 'function') {
+          const msg = cfg.validate(val);
+          if (msg) {
+            errEl.textContent = String(msg);
+            errEl.style.display = 'block';
+            inputEl.focus();
+            return;
+          }
+        }
+        finish(val);
+      };
+      const onKey = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          finish(isAlert ? true : (isPrompt ? null : false));
+        } else if (e.key === 'Enter' && (!isPrompt || e.target === inputEl)) {
+          e.preventDefault();
+          e.stopPropagation();
+          submit();
+        }
+      };
+
+      okBtn.addEventListener('click', submit);
+      backdrop.addEventListener('click', (e) => {
+        if (e.target === backdrop) finish(isAlert ? true : (isPrompt ? null : false));
+      });
+      if (inputEl) {
+        inputEl.addEventListener('input', () => { errEl.style.display = 'none'; });
+      }
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(backdrop);
+      setTimeout(() => {
+        if (inputEl) { inputEl.focus(); inputEl.select(); }
+        else okBtn.focus();
+      }, 0);
+    });
+  }
+
+  function azuConfirm(message, opts) {
+    return _openAzuDialog('confirm', message, '', opts);
+  }
+
+  function azuPrompt(message, defaultValue, opts) {
+    return _openAzuDialog('prompt', message, defaultValue, opts);
+  }
+
+  function azuAlert(message, opts) {
+    return _openAzuDialog('alert', message, '', opts);
+  }
+
   global.azuToast = azuToast;
+  global.azuConfirm = azuConfirm;
+  global.azuPrompt = azuPrompt;
+  global.azuAlert = azuAlert;
   global.azuFetchJson = azuFetchJson;
   global.azuPostJson = azuPostJson;
   global.azuHydrateSvgs = azuHydrateSvgs;

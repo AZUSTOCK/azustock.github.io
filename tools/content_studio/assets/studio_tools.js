@@ -57,6 +57,38 @@
     return `<pre class="st-diff-fallback">${esc(diffText || '(無差異)')}</pre>`;
   }
 
+  function renderBatchDiffList(out, items, { summaryText, badgeFor, confirmText, onApply }) {
+    out.innerHTML = `
+      <div class="st-row st-meta">
+        <span>${esc(summaryText)}</span>
+        <span class="st-spacer"></span>
+        <button type="button" class="btn small primary st-apply-batch-btn">套用已勾選檔案</button>
+      </div>
+      ${items.map((it) => `
+        <details class="st-card" open>
+          <summary class="st-card-head">
+            <label class="st-check-lbl" onclick="event.stopPropagation()">
+              <input type="checkbox" class="st-batch-cb" value="${esc(it.rel_path)}" checked />
+              <span class="st-mono">${esc(it.rel_path)}</span>
+            </label>
+            <span class="pill">${esc(badgeFor(it))}</span>
+          </summary>
+          <div class="st-diff-box">${renderUnifiedDiff(it.diff)}</div>
+        </details>
+      `).join('')}
+    `;
+    out.querySelector('.st-apply-batch-btn').addEventListener('click', async () => {
+      const selected = Array.from(out.querySelectorAll('.st-batch-cb:checked')).map((c) => c.value);
+      if (!selected.length) { notify('請至少勾選一個檔案', true); return; }
+      if (!(await window.azuConfirm(confirmText(selected)))) return;
+      try {
+        const done = await onApply(selected);
+        await refreshStudioAfterBatch(done);
+        out.innerHTML = `<div class="st-empty">已更新 ${done.updated_count} 個檔案（整批備份：${esc(done.batch_backup)}）。</div>`;
+      } catch (e) { notify(e.message, true); }
+    });
+  }
+
   async function refreshStudioAfterBatch(res) {
     try {
       if (res && res.tree && typeof renderTree === 'function') {
@@ -232,35 +264,15 @@
           out.innerHTML = `<div class="st-empty">已掃描 ${prev.scanned_files} 檔，沒有需要取代的變更。</div>`;
           return;
         }
-        out.innerHTML = `
-          <div class="st-row st-meta">
-            <span>將修改 ${prev.matched_files} 檔（共 ${prev.total_matches} 處，寫入前自動建立單筆與整批備份）</span>
-            <span class="st-spacer"></span>
-            <button type="button" class="btn small primary" id="stSrApplyBtn">套用已勾選檔案</button>
-          </div>
-          ${prev.items.map((it) => `
-            <details class="st-card" open>
-              <summary class="st-card-head">
-                <label class="st-check-lbl" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="st-sr-cb" value="${esc(it.rel_path)}" checked />
-                  <span class="st-mono">${esc(it.rel_path)}</span>
-                </label>
-                <span class="pill">${it.match_count} 處</span>
-              </summary>
-              <div class="st-diff-box">${renderUnifiedDiff(it.diff)}</div>
-            </details>
-          `).join('')}
-        `;
-        out.querySelector('#stSrApplyBtn').addEventListener('click', async () => {
-          const selected = Array.from(out.querySelectorAll('.st-sr-cb:checked')).map((c) => c.value);
-          if (!selected.length) { notify('請至少勾選一個檔案', true); return; }
-          if (!confirm(`確定套用取代至 ${selected.length} 個檔案？`)) return;
-          try {
+        renderBatchDiffList(out, prev.items, {
+          summaryText: `將修改 ${prev.matched_files} 檔（共 ${prev.total_matches} 處，寫入前自動建立單筆與整批備份）`,
+          badgeFor: (it) => `${it.match_count} 處`,
+          confirmText: (sel) => `確定套用取代至 ${sel.length} 個檔案？`,
+          onApply: async (selected) => {
             const done = await reqPost('/api/search/replace-apply', { ...params, selected_paths: selected });
             notify(`已完成取代 ${done.updated_count} 檔（${done.total_replacements} 處），備份：${done.batch_backup}`);
-            await refreshStudioAfterBatch(done);
-            out.innerHTML = `<div class="st-empty">已更新 ${done.updated_count} 個檔案（整批備份：${esc(done.batch_backup)}）。</div>`;
-          } catch (e) { notify(e.message, true); }
+            return done;
+          },
         });
       } catch (e) {
         out.innerHTML = `<div class="st-err">${esc(e.message)}</div>`;
@@ -312,35 +324,15 @@
           out.innerHTML = '<div class="st-empty">找不到需要改名的標籤項目。</div>';
           return;
         }
-        out.innerHTML = `
-          <div class="st-row st-meta">
-            <span>共影響 ${prev.count} 個檔案（${esc(prev.old_tag)} → ${esc(prev.new_tag)}）</span>
-            <span class="st-spacer"></span>
-            <button type="button" class="btn small primary" id="stTagApplyBtn">套用已勾選檔案</button>
-          </div>
-          ${prev.items.map((it) => `
-            <details class="st-card" open>
-              <summary class="st-card-head">
-                <label class="st-check-lbl" onclick="event.stopPropagation()">
-                  <input type="checkbox" class="st-tg-cb" value="${esc(it.rel_path)}" checked />
-                  <span class="st-mono">${esc(it.rel_path)}</span>
-                </label>
-                <span class="pill">${esc(it.kind)}</span>
-              </summary>
-              <div class="st-diff-box">${renderUnifiedDiff(it.diff)}</div>
-            </details>
-          `).join('')}
-        `;
-        out.querySelector('#stTagApplyBtn').addEventListener('click', async () => {
-          const selected = Array.from(out.querySelectorAll('.st-tg-cb:checked')).map((c) => c.value);
-          if (!selected.length) { notify('請至少勾選一個檔案', true); return; }
-          if (!confirm(`確定將 ${selected.length} 個檔案中的「${params.old_tag}」改為「${params.new_tag}」？`)) return;
-          try {
+        renderBatchDiffList(out, prev.items, {
+          summaryText: `共影響 ${prev.count} 個檔案（${prev.old_tag} → ${prev.new_tag}）`,
+          badgeFor: (it) => it.kind,
+          confirmText: (sel) => `確定將 ${sel.length} 個檔案中的「${params.old_tag}」改為「${params.new_tag}」？`,
+          onApply: async (selected) => {
             const done = await reqPost('/api/tags/rename-apply', { ...params, selected_paths: selected });
             notify(`已完成標籤改名 ${done.updated_count} 檔，備份：${done.batch_backup}`);
-            await refreshStudioAfterBatch(done);
-            out.innerHTML = `<div class="st-empty">已更新 ${done.updated_count} 個檔案（整批備份：${esc(done.batch_backup)}）。</div>`;
-          } catch (e) { notify(e.message, true); }
+            return done;
+          },
         });
       } catch (e) {
         out.innerHTML = `<div class="st-err">${esc(e.message)}</div>`;
@@ -370,7 +362,7 @@
       `).join('')}</div>`;
       mount.querySelectorAll('.st-restore-btn').forEach((btn) => {
         btn.addEventListener('click', async () => {
-          if (!confirm(`確定整批還原備份 ${btn.dataset.name}？`)) return;
+          if (!(await window.azuConfirm(`確定整批還原備份 ${btn.dataset.name}？`))) return;
           try {
             const res = await reqPost('/api/batch-restore', { name: btn.dataset.name });
             notify(`已還原 ${res.restored_count} 個檔案`);
@@ -425,10 +417,10 @@
           notify('目前為視覺積木模式，已複製連結語法至剪貼簿');
           closeModal();
         }).catch(() => {
-          prompt('請複製以下站內連結語法：', mdSnippet);
+          window.azuPrompt('請複製以下站內連結語法：', mdSnippet, { title: '複製站內連結語法' });
         });
       } else {
-        prompt('請複製以下站內連結語法：', mdSnippet);
+        window.azuPrompt('請複製以下站內連結語法：', mdSnippet, { title: '複製站內連結語法' });
       }
     };
 

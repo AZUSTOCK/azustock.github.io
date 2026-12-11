@@ -255,15 +255,146 @@ const I18N_DICT = {
     }
 };
 
+// === AZU CROSS-SUBDOMAIN BRIDGE (lang & theme) ===
+(function () {
+    const SHARED_ROOT_DOMAIN = 'azustock.com';
+    const COOKIE_LANG = 'sys_lang';
+    const COOKIE_THEME = 'sys_theme';
+    const VALID_THEMES = new Set(['dark', 'light']);
+
+    function getCookieDomainAttr() {
+        const host = (window.location && window.location.hostname || '').toLowerCase();
+        if (host === SHARED_ROOT_DOMAIN || host.endsWith('.' + SHARED_ROOT_DOMAIN)) {
+            return '; domain=.' + SHARED_ROOT_DOMAIN;
+        }
+        return '';
+    }
+
+    function readCookie(name) {
+        try {
+            const prefix = name + '=';
+            const parts = (document.cookie || '').split(';');
+            for (let i = 0; i < parts.length; i++) {
+                const item = parts[i].trim();
+                if (item.startsWith(prefix)) {
+                    return decodeURIComponent(item.slice(prefix.length));
+                }
+            }
+        } catch (e) {}
+        return null;
+    }
+
+    function writeCookie(name, value) {
+        try {
+            const secure = window.location && window.location.protocol === 'https:' ? '; Secure' : '';
+            document.cookie = `${name}=${encodeURIComponent(value)}; path=/; max-age=31536000; SameSite=Lax${getCookieDomainAttr()}${secure}`;
+        } catch (e) {}
+    }
+
+    function consumeUrlParam(paramName) {
+        try {
+            const url = new URL(window.location.href);
+            const val = url.searchParams.get(paramName);
+            if (val === null) return null;
+            url.searchParams.delete(paramName);
+            if (window.history && typeof window.history.replaceState === 'function') {
+                window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+            }
+            return val;
+        } catch (e) {
+            return null;
+        }
+    }
+
+    // Wrap Storage.prototype.setItem once so theme / sys_lang changes automatically mirror to shared cookie
+    let syncingCookie = false;
+    if (typeof Storage !== 'undefined' && Storage.prototype && !Storage.prototype._azuBridgeWrapped) {
+        const origSetItem = Storage.prototype.setItem;
+        Storage.prototype._azuBridgeWrapped = true;
+        Storage.prototype.setItem = function (key, value) {
+            origSetItem.call(this, key, value);
+            if (syncingCookie) return;
+            try {
+                if (this === window.localStorage) {
+                    if (key === 'sys_lang' && I18N_DICT[value]) {
+                        writeCookie(COOKIE_LANG, value);
+                    } else if (key === 'theme' && VALID_THEMES.has(value)) {
+                        writeCookie(COOKIE_THEME, value);
+                    }
+                }
+            } catch (e) {}
+        };
+    }
+
+    function syncThemeEarly() {
+        const urlTheme = consumeUrlParam('theme');
+        const cookieTheme = readCookie(COOKIE_THEME);
+        let localTheme = null;
+        try { localTheme = localStorage.getItem('theme'); } catch (e) {}
+
+        let resolved = null;
+        if (urlTheme && VALID_THEMES.has(urlTheme)) {
+            resolved = urlTheme;
+        } else if (cookieTheme && VALID_THEMES.has(cookieTheme)) {
+            resolved = cookieTheme;
+        } else if (localTheme && VALID_THEMES.has(localTheme)) {
+            resolved = localTheme;
+        }
+
+        if (resolved) {
+            syncingCookie = true;
+            try { localStorage.setItem('theme', resolved); } catch (e) {}
+            syncingCookie = false;
+            writeCookie(COOKIE_THEME, resolved);
+            const root = document.documentElement;
+            if (root) {
+                root.setAttribute('data-theme', resolved);
+                root.setAttribute('data-theme-scheme', resolved === 'light' ? 'light' : 'dark');
+                root.style.colorScheme = resolved === 'light' ? 'light' : 'dark';
+                root.style.backgroundColor = resolved === 'light' ? '#F1F5F9' : '#020617';
+            }
+        }
+    }
+
+    window.AZU_BRIDGE = {
+        getLang: () => window.CURRENT_LANG,
+        setLang: (lang) => {
+            if (!I18N_DICT[lang]) return;
+            try { localStorage.setItem('sys_lang', lang); } catch (e) {}
+            writeCookie(COOKIE_LANG, lang);
+        },
+        getTheme: () => {
+            try { return localStorage.getItem('theme') || readCookie(COOKIE_THEME) || 'dark'; } catch (e) { return 'dark'; }
+        },
+        setTheme: (theme) => {
+            if (!VALID_THEMES.has(theme)) return;
+            try { localStorage.setItem('theme', theme); } catch (e) {}
+            writeCookie(COOKIE_THEME, theme);
+        },
+        readCookie,
+        writeCookie,
+        consumeUrlParam,
+    };
+
+    syncThemeEarly();
+})();
+
 window.CURRENT_LANG = 'zh';
 
 window.initI18n = function() {
-    const savedLang = localStorage.getItem('sys_lang');
-    if (savedLang && I18N_DICT[savedLang]) {
+    const urlLang = window.AZU_BRIDGE ? window.AZU_BRIDGE.consumeUrlParam('lang') : null;
+    const cookieLang = window.AZU_BRIDGE ? window.AZU_BRIDGE.readCookie('sys_lang') : null;
+    let savedLang = null;
+    try { savedLang = localStorage.getItem('sys_lang'); } catch (e) {}
+
+    if (urlLang && I18N_DICT[urlLang]) {
+        window.CURRENT_LANG = urlLang;
+    } else if (cookieLang && I18N_DICT[cookieLang]) {
+        window.CURRENT_LANG = cookieLang;
+    } else if (savedLang && I18N_DICT[savedLang]) {
         window.CURRENT_LANG = savedLang;
     } else {
-        const browserLang = (navigator.language || navigator.userLanguage).toLowerCase();
-        
+        const browserLang = (navigator.language || navigator.userLanguage || '').toLowerCase();
         // ✨ 語言偵測邏輯：包含 zh 就中文，包含 ja 就日文，其餘「全部」預設為英文！
         if (browserLang.includes('zh')) {
             window.CURRENT_LANG = 'zh';
@@ -274,10 +405,14 @@ window.initI18n = function() {
         }
     }
 
+    if (window.AZU_BRIDGE) {
+        window.AZU_BRIDGE.setLang(window.CURRENT_LANG);
+    }
+
     // ✨ 網頁載入時，自動為選單裡的語言按鈕加上高光狀態
     document.addEventListener('DOMContentLoaded', () => {
         document.querySelectorAll('.lang-switch-btn').forEach(btn => {
-            if(btn.getAttribute('data-lang') === window.CURRENT_LANG) {
+            if (btn.getAttribute('data-lang') === window.CURRENT_LANG) {
                 btn.classList.add('active');
             }
         });
@@ -295,8 +430,12 @@ window.t = function(key, args = []) {
 
 window.changeLanguage = function(lang) {
     if (I18N_DICT[lang] && lang !== window.CURRENT_LANG) {
-        localStorage.setItem('sys_lang', lang);
-        window.location.reload(); 
+        if (window.AZU_BRIDGE) {
+            window.AZU_BRIDGE.setLang(lang);
+        } else {
+            localStorage.setItem('sys_lang', lang);
+        }
+        window.location.reload();
     }
 };
 

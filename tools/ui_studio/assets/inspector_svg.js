@@ -336,7 +336,7 @@ function renderBackups() {
     div.className = 'rule-item';
     div.innerHTML = `<div class="rule-head"><span class="rule-sel">${b.name}</span><button class="btn small">還原</button></div><div class="hint" style="margin:0;">${new Date(b.modified_at).toLocaleString()}</div>`;
     div.querySelector('button').onclick = async () => {
-      if (!confirm(`確定還原快照 ${b.name}（將同步還原 site_config.json、style.css、index_local.html 與 main.js）？`)) return;
+      if (!(await window.azuConfirm(`確定還原快照 ${b.name}（將同步還原 site_config.json、style.css、index_local.html 與 main.js）？`))) return;
       try {
         const res = await api('/api/restore', 'POST', { name: b.name, minify: document.getElementById('minify-chk').checked });
         applyServerState(res.state);

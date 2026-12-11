@@ -1770,10 +1770,10 @@ function renderMediaCleaner() {
         const preview = await post('/api/media/preview', { paths: Array.from(p3State.mediaSelected) });
         const listText = preview.files.slice(0, 12).map(f => `- ${f.path} (${f.size_label})`).join('\n');
         const more = preview.count > 12 ? `\n…另 ${preview.count - 12} 個檔案` : '';
-        if (!window.confirm(`確定將 ${preview.count} 個檔案（共 ${preview.total_size_label}）打包為 .zip 移入 tools/tracker/backups/media/ 並移除原檔？\n\n${listText}${more}`)) return;
+        if (!(await window.azuConfirm(`確定將 ${preview.count} 個檔案（共 ${preview.total_size_label}）打包為 .zip 移入 tools/tracker/backups/media/ 並移除原檔？\n\n${listText}${more}`, { danger: true }))) return;
         const done = await post('/api/media/apply', { token: preview.token });
         p3State.mediaSelected.clear();
-        window.alert(`已安全隔離 ${done.count} 個檔案（${done.total_size_label}）至 ${done.archive}。`);
+        await window.azuAlert(`已安全隔離 ${done.count} 個檔案（${done.total_size_label}）至 ${done.archive}。`);
         await loadMediaCleaner();
       } catch (e) { error('alert', e.message); }
     };
@@ -1841,10 +1841,10 @@ function renderMediaCleaner() {
       const rBtn = element('button', '還原');
       rBtn.type = 'button';
       rBtn.onclick = async () => {
-        if (!window.confirm(`確定從 ${arc.archive} 還原 ${arc.count} 個檔案？`)) return;
+        if (!(await window.azuConfirm(`確定從 ${arc.archive} 還原 ${arc.count} 個檔案？`))) return;
         try {
           const res = await post('/api/media/restore', { archive: arc.archive, overwrite: false });
-          window.alert(`已還原 ${res.count} 個檔案（${res.total_size_label}）。`);
+          await window.azuAlert(`已還原 ${res.count} 個檔案（${res.total_size_label}）。`);
           await loadMediaCleaner();
         } catch (e) { error('alert', e.message); }
       };

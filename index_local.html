@@ -25,7 +25,24 @@
       var THEME_MAP = {"dark": {"bg": "#020617", "scheme": "dark"}, "light": {"bg": "#F1F5F9", "scheme": "light"}};
 // END GENERATED THEME PREPAINT
       var savedTheme = null;
-      try { savedTheme = localStorage.getItem('theme'); } catch (error) { /* 使用系統偏好 */ }
+      try {
+        var uP = new URLSearchParams(location.search).get('theme');
+        if (uP && THEME_MAP[uP]) { savedTheme = uP; localStorage.setItem('theme', uP); }
+      } catch (e) {}
+      if (!savedTheme) {
+        try {
+          var ck = (document.cookie || '').split(';');
+          for (var i = 0; i < ck.length; i++) {
+            var s = ck[i].trim();
+            if (s.indexOf('sys_theme=') === 0) {
+              var cv = decodeURIComponent(s.slice(10));
+              if (THEME_MAP[cv]) { savedTheme = cv; localStorage.setItem('theme', cv); }
+              break;
+            }
+          }
+        } catch (e) {}
+      }
+      if (!savedTheme) { try { savedTheme = localStorage.getItem('theme'); } catch (error) { /* 使用系統偏好 */ } }
       var prefersLight = window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches;
       var theme = (savedTheme && THEME_MAP[savedTheme]) ? savedTheme : (prefersLight ? 'light' : 'dark');
       var meta = THEME_MAP[theme] || THEME_MAP.dark || { bg: '#020617', scheme: 'dark' };

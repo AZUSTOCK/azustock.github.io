@@ -4,6 +4,8 @@
 3. Added a Pointer Events drag-and-drop engine (`azuBindPointerDrag` and upgraded `azuBindDragReorder`) in `tools/common/assets/tool_core.js` with live mouse-wheel scrolling during drag, smooth `requestAnimationFrame` edge auto-scroll, floating ghost pills, and `Escape` cancellation across Content Studio (blocks, gallery items, project groups, sidebar tree), Site Config Editor, and UI Live Studio.
 4. Added dedicated user guides (`guide/site_config_editor_guide.md` and `guide/tracker_guide.md`) and wired `/api/guide` plus in-tool Guide modals (`#btn-guide` / `#guide-modal`) into `Site Config Editor` and `Tracker Manager` so all 5 site-local tools provide built-in documentation.
 5. Added Traditional Chinese titles/summaries paired with `i18n.en` translations for all 11 guides in `tools/hub_config.json`, and registered the two new guides in `tools/.azu_versions.json` and `guide/README.md`.
+6. Added cross-subdomain `.azustock.com` `sys_theme` cookie and `?theme=` URL handoff synchronization in `index.html`, `index_local.html`, `src/js/09_bootstrap.js` (re-bundled into `main.js`), and `i18n.js` (`AZU_BRIDGE` for `sys_lang` / `sys_theme`) so theme preferences stay synced with sibling apps such as AzuSVG.
+7. Added unified cross-origin iframe-safe in-page modal dialogs (`window.azuConfirm()`, `window.azuPrompt()`, and `window.azuAlert()`) to `tools/common/assets/tool_core.js` with dark/light theme styling, multi-line message rendering, inline validation, danger styling, and `Enter`/`Escape` keyboard support.
 
 ## change / update
 1. Added an optional `poll_interval` parameter (default `0.5s`) to `attach_auto_close()` in `tools/common/web_server.py` and switched local HTTP test servers (`test_content_studio.py`, `test_content_studio_phase4.py`, `test_tools_suite.py`, `test_tracker_phase3.py`) to `poll_interval=0.02`, cutting full local unit-test runtime by ~75% without altering production behavior or assertions.
@@ -12,6 +14,7 @@
 4. Aligned `.github/workflows/release-from-logs.yml` with AzuWorkflows Setup Wizard's manual-dispatch mode so all 3 site workflows (`deploy.yml`, `discord-release.yml`, `release-from-logs.yml`) support 100% round-trip visual editing and drift detection.
 5. Standardized tool/platform brand display names to **AzuWorkflows** across `tools/hub_config.json`, `tools/launcher.html`, `tools/TOOL_SETUP_GUIDE.md`, `guide/bat_launchers_guide.md`, and `content/credits.md` while preserving Git repository slugs and filesystem paths.
 6. Added automatic history pruning (`MAX_HISTORY_BACKUPS = 5`, `_prune_history()`) in `tools/tracker/tracker_web.py` so `tools/tracker/backups/web/` keeps only the latest 5 operation snapshots.
+7. Replaced all 30 native `prompt()` / `confirm()` / `alert()` calls across all 5 site-local web tools (`tools/config/site_config_editor.html`, `tools/ui_studio/assets/editors_app.js`, `tools/ui_studio/assets/inspector_svg.js`, `tools/content_studio/assets/app.js`, `tools/content_studio/assets/studio_tools.js`, `tools/tracker/tracker.html`, and `tools/launcher.html` error toasts) with shared `window.azuPrompt()` / `window.azuConfirm()` / `window.azuAlert()` / `window.azuToast()` so every action works reliably inside cross-origin Hub iframes.
 
 ## fix
 1. Preserved `track_keys.py` module globals (`results`, `scan_info`, `scanned`) in a `finally` block inside `build_key_graph()`.
@@ -20,3 +23,6 @@
 4. Fixed module global restoration in `build_key_graph()` (`tools/tracker/track_keys.py`) and hash verification in `restore_batch_backup()` (`tools/content_studio/studio_tools.py`).
 5. Routed `TrackerHandler.reply(..., html=True)` through `self._send_html(...)` in `tools/tracker/tracker_web.py` so `Tracker Manager` receives shared `window.azuRenderMarkdown`, theme sync, version, and heartbeat scripts for formatted in-tool guide rendering.
 6. Updated `tools/site_preview.py` (and `tools/.azu_lib_manifest.json` hash) with the `tools.build.bundle_frontend` fallback so standalone local preview auto-bundles `main.js` cleanly.
+7. Fixed `+ add theme` and `del theme` in `tools/config/site_config_editor.html` calling undefined `render()` instead of `renderTab()`, and fixed `openPreview()` passing `diff.diff` (undefined) instead of the full `buildLocalDiff()` object with automatic `#preview-dialog` fallback.
+8. Normalized `renderFileDiffs()` and `buildFileReviewItems()` in `tools/common/diff_ui.js` to accept both `rel_path`/`path` and `diff_text`/`diff` fields consistently across diff review modals.
+9. Synced inline secret stripping (`_RE_INLINE_SECRET`) in `tools/build/reading_stats.py` so masked highlight tokens are excluded accurately during reading-time calculation and unit tests.

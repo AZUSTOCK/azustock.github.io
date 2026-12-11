@@ -465,7 +465,7 @@ async function stopToolById(toolId) {
     if (hub.activeToolId === toolId) showHome();
     await refreshStatus();
   } catch (err) {
-    alert('停止工具失敗：' + err.message);
+    window.azuToast('停止工具失敗：' + err.message, true);
   }
 }
 
@@ -752,7 +752,7 @@ async function stopTask(taskId) {
     renderConsole();
     ensurePolling();
   } catch (err) {
-    alert(`停止失敗：${err.message}`);
+    window.azuToast(`停止失敗：${err.message}`, true);
   }
 }
 
@@ -800,7 +800,7 @@ async function openTool(toolId) {
     await refreshStatus();
   } catch (err) {
     mask.classList.remove('show');
-    alert(`啟動 ${tool.name} 失敗：\n${err.message}`);
+    window.azuToast(`啟動 ${tool.name} 失敗：${err.message}`, true);
     showHome();
   }
 }
@@ -846,7 +846,7 @@ document.getElementById('console-clear-btn').onclick = async () => {
     renderHomeGrids();
     renderConsole();
   } catch (err) {
-    alert(`清除失敗：${err.message}`);
+    window.azuToast(`清除失敗：${err.message}`, true);
   }
 };
 document.getElementById('console-close-btn').onclick = () => {

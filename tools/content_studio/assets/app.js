@@ -1137,7 +1137,7 @@ let _activeMediaActionItem = null;
 async function deleteMediaItem(fname, isOri) {
   if (!currentItem || !fname) return false;
   const warn = isOri ? "警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
-  if (!confirm(warn + fname + " 嗎？")) return false;
+  if (!(await window.azuConfirm(warn + fname + " 嗎？", { danger: true }))) return false;
   try {
     const data = await apiPost("/api/media/delete", { rel_path: currentItem.rel_path, filename: fname });
     currentItem.media = data.item.media; treeData = data.tree;
@@ -2519,10 +2519,10 @@ $("diffItemTabs").addEventListener("click", (e) => {
   }
 });
 
-$("discardStageBtn").addEventListener("click", () => {
+$("discardStageBtn").addEventListener("click", async () => {
   const hasCur = Boolean(currentItem && stagedDrafts.has(currentItem.rel_path));
   if (hasCur) {
-    if (!confirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？")) return;
+    if (!(await window.azuConfirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？", { danger: true }))) return;
     stagedDrafts.delete(currentItem.rel_path);
     clearLocalDraft(currentItem.rel_path);
     applyLoadedItem(currentItem, null, false);
@@ -2530,7 +2530,7 @@ $("discardStageBtn").addEventListener("click", () => {
     return;
   }
   if (stagedOps.size > 0) {
-    if (!confirm(`確定要清空所有暫存的新增／複製／刪除操作（共 ${stagedOps.size} 項）嗎？`)) return;
+    if (!(await window.azuConfirm(`確定要清空所有暫存的新增／複製／刪除操作（共 ${stagedOps.size} 項）嗎？`, { danger: true }))) return;
     stagedOps.clear();
     updateStageButtons();
     renderTree();
@@ -2824,7 +2824,7 @@ $("closeHelpBtn").addEventListener("click", () => $("helpModal").classList.remov
 
 $("restoreBtn").addEventListener("click", async () => {
   const bname = $("backupSelect").value;
-  if (!bname || !confirm(`確定要還原備份 ${bname} 嗎？`)) return;
+  if (!bname || !(await window.azuConfirm(`確定要還原備份 ${bname} 嗎？`))) return;
   try {
     const data = await apiPost("/api/restore", { rel_path: currentItem.rel_path, backup_name: bname });
     clearLocalDraft(data.item.rel_path);
@@ -2848,7 +2848,7 @@ $("rebuildBtn").addEventListener("click", async () => {
 $("normalizeAllBtn").addEventListener("click", async () => {
   const btn = $("normalizeAllBtn");
   if (isDirty) {
-    if (!confirm("目前有尚未儲存的暫存變更；批次整理只會處理硬碟上的 detail.json，且不會覆蓋你畫面中的未存稿。要繼續預覽嗎？")) return;
+    if (!(await window.azuConfirm("目前有尚未儲存的暫存變更；批次整理只會處理硬碟上的 detail.json，且不會覆蓋你畫面中的未存稿。要繼續預覽嗎？"))) return;
   }
   btn.disabled = true;
   toast("正在掃描所有 detail.json...");
@@ -2874,7 +2874,7 @@ $("normalizeAllBtn").addEventListener("click", async () => {
     if (items.length > 12) previewLines.push(`… 其餘 ${items.length - 12} 筆`);
     const errLine = errs.length ? `\n\n注意：有 ${errs.length} 筆無法解析的 detail.json 將略過。` : "";
     const msg = `共掃描 ${prev.scanned || 0} 筆，將整理 ${items.length} 筆 detail.json（寫入前皆會自動建立備份）：\n\n${previewLines.join("\n")}${errLine}\n\n確定套用嗎？`;
-    if (!confirm(msg)) return;
+    if (!(await window.azuConfirm(msg))) return;
     toast(`正在整理 ${items.length} 筆 detail.json...`);
     const res = await apiPost("/api/normalize-all/apply", {});
     if (res.tree) { treeData = res.tree; renderTree(); }
@@ -3205,7 +3205,7 @@ if ($("delBackupBtn")) {
     const cfm = isWin
       ? `警告：確定要移除備份「${name}」嗎？\n（將移至 Windows 資源回收筒，可從回收筒還原）`
       : `警告：即將永久刪除備份「${name}」（不會進入資源回收筒且無法復原）！\n確定要刪除嗎？`;
-    if (!window.confirm(cfm)) return;
+    if (!(await window.azuConfirm(cfm, { danger: true }))) return;
     try {
       const data = await apiPost("/api/delete-backup", { rel_path: currentItem.rel_path, backup_name: name, use_trash: isWin });
       currentItem.backups = data.item.backups || [];
