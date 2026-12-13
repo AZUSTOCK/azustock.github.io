@@ -58,6 +58,7 @@ private/
 
 # AZUSTOCK local log template & interpreter pin
 logs/_template/
+/.azuworkflows/.azu_python
 /tools/.azu_python
 
 # === Local tool backups ===
@@ -65,3 +66,4 @@ logs/_template/
 **/.backups/
 **/backups/
 tools/content_studio/backups/
+/.azuworkflows/backups/
