@@ -26,7 +26,7 @@ from tools.common.web_server import CLI_TASK_WATCH_PATHS, LocalToolHandler, get_
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
 def _load_hub_definitions() -> tuple[list[dict], dict[str, dict]]:
-    """從 tools/hub_config.json 載入工具與指令清單（單一設定源，避免重複維護）。"""
+    """從 .azuworkflows/hub_config.json（降級回 tools/hub_config.json）載入工具與指令清單（單一設定源，避免重複維護）。"""
     cfg_path = ROOT_DIR / '.azuworkflows' / 'hub_config.json'
     if not cfg_path.is_file():
         cfg_path = HERE / 'hub_config.json'
