@@ -26,8 +26,10 @@ from tools.common.web_server import CLI_TASK_WATCH_PATHS, LocalToolHandler, get_
 URL_RE = re.compile(r'https?://(?:127\.0\.0\.1|localhost):\d+/?')
 
 def _load_hub_definitions() -> tuple[list[dict], dict[str, dict]]:
-    """從 tools/hub_config.json 載入工具與指令清單（單一設定源，避免重複維護）。"""
-    cfg_path = HERE / 'hub_config.json'
+    """從 .azuworkflows/hub_config.json（降級回 tools/hub_config.json）載入工具與指令清單（單一設定源，避免重複維護）。"""
+    cfg_path = ROOT_DIR / '.azuworkflows' / 'hub_config.json'
+    if not cfg_path.is_file():
+        cfg_path = HERE / 'hub_config.json'
     if not cfg_path.is_file():
         return [], {}
     try:
@@ -36,14 +38,15 @@ def _load_hub_definitions() -> tuple[list[dict], dict[str, dict]]:
         return [], {}
     tools: list[dict] = []
     for idx, t in enumerate(data.get('tools') or [], start=1):
-        if not isinstance(t, dict) or not t.get('id') or not t.get('module'):
+        if not isinstance(t, dict) or not t.get('id') or not (t.get('module') or t.get('script')):
             continue
         item = {
             'id': str(t['id']),
             'num': str(t.get('num') or idx),
             'name': str(t.get('name') or t['id']),
             'desc': str(t.get('desc') or ''),
-            'module': str(t['module']),
+            'module': str(t.get('module') or ''),
+            'script': str(t.get('script') or ''),
             'base_args': list(t.get('base_args') or []),
             'supports_port_and_no_open': True,
             'tag': str(t.get('tag') or ''),
@@ -208,7 +211,7 @@ class LauncherManager:
                     'name': t['name'],
                     'desc': t['desc'],
                     'tag': t['tag'],
-                    'available': self._module_exists(t['module']),
+                    'available': (self.root / t['script']).is_file() if t.get('script') else self._module_exists(t['module']),
                     'requires_workflows': False,
                     'workflows_missing': False,
                     'running': running,
@@ -271,7 +274,10 @@ class LauncherManager:
         if tool_id not in self._tool_map:
             raise ValueError(f'未知的工具：{tool_id}')
         tool = self._tool_map[tool_id]
-        if not self._module_exists(tool['module']):
+        if tool.get('script'):
+            if not (self.root / tool['script']).is_file():
+                raise FileNotFoundError(f"找不到工具腳本：{tool['script']}")
+        elif not self._module_exists(tool['module']):
             raise FileNotFoundError(f"找不到工具模組：{tool['module']}")
 
         with self.lock:
@@ -295,7 +301,10 @@ class LauncherManager:
                     mod_args.append('--no-open')
 
             # Child tools share tools.common.web_server (native --port/--no-open and localhost iframe CSP).
-            cmd = [sys.executable, '-u', '-m', tool['module'], *mod_args]
+            if tool.get('script'):
+                cmd = [sys.executable, '-u', str(self.root / tool['script']), *mod_args]
+            else:
+                cmd = [sys.executable, '-u', '-m', tool['module'], *mod_args]
 
             proc = subprocess.Popen(
                 cmd,

@@ -473,7 +473,7 @@ window.syncIndexHeaderLayout = function() {
     }
 };
 
-// ✨ 文章標題列分享按鈕動態自適應（單行優先：1.單行完整文字 → 2.單行純圖示 → 3.雙行完整文字 → 4.雙行純圖示）
+// ✨ 文章標題列分享按鈕動態自適應（1.單行完整文字 → 2.單行純圖示 → 3.雙行時旗幟與按鈕同行，必要時縮為純圖示）
 window.syncArticleHeaderLayout = function() {
     if (window._syncingArticleHeader) return;
     const viewArticle = document.getElementById('view-article');
@@ -485,27 +485,37 @@ window.syncArticleHeaderLayout = function() {
     try {
         wrappers.forEach(wrapper => {
             if (wrapper.clientWidth <= 0) return;
-            const leftGroup = wrapper.querySelector('.header-left');
-            const rightGroup = wrapper.querySelector('.header-right');
-            if (!leftGroup || !rightGroup) return;
+            const h1El = wrapper.querySelector(':scope > h1');
+            const metaRow = wrapper.querySelector(':scope > .article-meta-row');
+            const rightGroup = wrapper.querySelector(':scope > .header-right');
+            if (!h1El || !rightGroup) return;
+            if (rightGroup.querySelector('.share-link-btn.copied')) return;
 
             const wStyle = getComputedStyle(wrapper);
             const innerW = wrapper.clientWidth
                 - parseFloat(wStyle.paddingLeft || 0)
                 - parseFloat(wStyle.paddingRight || 0);
-            const rowGap = parseFloat(wStyle.columnGap || wStyle.gap || 0) || 8;
+            const colGap = parseFloat(wStyle.columnGap || wStyle.gap || 0) || 8;
 
             rightGroup.classList.remove('is-icon-only');
-            const leftNaturalW = _measureChildrenWidth(leftGroup);
+            const h1W = h1El.offsetWidth;
+            const metaW = metaRow ? _measureChildrenWidth(metaRow) : 0;
+            const leftNaturalW = metaRow ? (h1W + colGap + metaW) : h1W;
             const fullRightW = _measureChildrenWidth(rightGroup);
-            if (!_isOnLowerLine(rightGroup, leftGroup) && (leftNaturalW + rowGap + fullRightW <= innerW - 2)) return;
+            if (!_isOnLowerLine(rightGroup, h1El) && (leftNaturalW + colGap + fullRightW <= innerW - 2)) return;
 
             rightGroup.classList.add('is-icon-only');
             const iconRightW = _measureChildrenWidth(rightGroup);
-            if (!_isOnLowerLine(rightGroup, leftGroup) && (leftNaturalW + rowGap + iconRightW <= innerW - 2)) return;
+            if (!_isOnLowerLine(rightGroup, h1El) && (leftNaturalW + colGap + iconRightW <= innerW - 2)) return;
 
             rightGroup.classList.remove('is-icon-only');
-            if (_measureChildrenWidth(rightGroup) > innerW - 4) {
+            if (metaRow && _isOnLowerLine(metaRow, h1El)) {
+                if (metaW + colGap + fullRightW > innerW - 2) {
+                    rightGroup.classList.add('is-icon-only');
+                }
+                return;
+            }
+            if (fullRightW > innerW - 4) {
                 rightGroup.classList.add('is-icon-only');
             }
         });
@@ -526,14 +536,21 @@ if (!window.modalBodyObserver) {
     let lastTopBarWidth = -1;
     let lastTopBarHeight = -1;
     let lastTopRightWidth = -1;
+    let lastBodyWidth = -1;
     window.modalBodyObserver = new ResizeObserver((entries) => {
         let shouldSyncTopBar = false;
         let shouldUpdateTopBarHeight = false;
+        let bodyWidthChanged = false;
         let bodyResized = false;
 
         for (const entry of entries) {
             const target = entry.target;
             if (target === modalBody) {
+                const w = Math.round(target.clientWidth);
+                if (w !== lastBodyWidth) {
+                    lastBodyWidth = w;
+                    bodyWidthChanged = true;
+                }
                 bodyResized = true;
             } else if (target.classList?.contains('modal-top-bar')) {
                 const w = Math.round(target.clientWidth);
@@ -562,9 +579,11 @@ if (!window.modalBodyObserver) {
         if (shouldUpdateTopBarHeight) {
             window.updateTopBarHeight?.();
         }
-        if (bodyResized) {
+        if (bodyWidthChanged) {
             window.syncArticleHeaderLayout?.();
             window.syncIndexDescWrap?.();
+        }
+        if (bodyResized) {
             window.syncEndMarkers?.(document.getElementById('modal-body') || document);
         }
 
@@ -610,6 +629,8 @@ function switchModalContent(updateDOMCallback, afterUpdateCallback = null, anima
         if (!modalBody || !modalContainer) return;
         const originY = Math.max(0, Math.round(modalContainer.scrollTop + modalContainer.clientHeight * 0.35));
         modalBody.style.transformOrigin = `50% ${originY}px`;
+        const bodyStage = modalBody.querySelector('#view-article > .article-body-stage');
+        if (bodyStage) bodyStage.style.transformOrigin = `50% ${originY}px`;
     };
     const syncHeavyState = (hint = false) => {
         if (!modalBody) return false;
@@ -1423,9 +1444,7 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 firstH1.style.margin = '0';
                 firstH1.parentNode.insertBefore(wrapper, firstH1);
 
-                const leftGroup = document.createElement('div');
-                leftGroup.className = 'header-left';
-                leftGroup.appendChild(firstH1);
+                wrapper.appendChild(firstH1);
                 const statsSpan = window.buildReadingMeterElement?.(article) || null;
                 if (article.date || statsSpan) {
                     const metaRow = document.createElement('div');
@@ -1439,9 +1458,8 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                     if (statsSpan) {
                         metaRow.appendChild(statsSpan);
                     }
-                    leftGroup.appendChild(metaRow);
+                    wrapper.appendChild(metaRow);
                 }
-                wrapper.appendChild(leftGroup);
 
                 const rightGroup = document.createElement('div');
                 rightGroup.className = 'header-right';
@@ -1466,6 +1484,18 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
 
                 rightGroup.appendChild(shareBtn);
                 wrapper.appendChild(rightGroup);
+
+                if (wrapper.parentNode === activeView) {
+                    const bodyStage = document.createElement('div');
+                    bodyStage.className = 'article-body-stage';
+                    let sibling = wrapper.nextSibling;
+                    while (sibling) {
+                        const next = sibling.nextSibling;
+                        bodyStage.appendChild(sibling);
+                        sibling = next;
+                    }
+                    activeView.appendChild(bodyStage);
+                }
             }
 
             const topLeft = document.getElementById('modal-top-left');

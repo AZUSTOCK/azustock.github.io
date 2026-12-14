@@ -1,17 +1,18 @@
 {
   "schema_version": 1,
-  "site_version": "U1.7.10",
-  "release_tag": "U1.7.10",
+  "site_version": "U1.7.11",
+  "release_tag": "U1.7.11",
   "versions": {
-    "hub": "U1.7.10",
+    "hub": "U1.7.11",
     "content_studio": "U1.7.10",
     "ui_studio": "U1.7.10",
     "config_editor": "U1.7.10",
     "tracker": "U1.7.10",
-    "media": "U1.7.10",
-    "common": "U1.7.10",
+    "site_preview": "U1.7.11",
+    "media": "U1.7.11",
+    "common": "U1.7.11",
     "site_config": "U1.7.9",
-    "build": "U1.7.10",
+    "build": "U1.7.11",
     "test": "U1.7.10",
     "prepare": "U1.7.9",
     "guide:README.md": "U1.7.10",
@@ -23,8 +24,7 @@
     "guide:js_architecture_guide.md": "U1.7.7",
     "guide:theme_and_color_guide.md": "U1.7.5",
     "guide:ui_studio_guide.md": "U1.7.4",
-    "text_inspector": "U1.7.7",
-    "image_tool": "U1.7.7",
-    "webp_converter": "U1.7.10"
+    "guide:site_config_editor_guide.md": "U1.7.10",
+    "guide:tracker_guide.md": "U1.7.10"
   }
 }

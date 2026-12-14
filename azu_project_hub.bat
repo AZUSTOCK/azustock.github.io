@@ -30,7 +30,9 @@ if not exist "%AZU_WF_DIR%\tools\project_hub.py" (
 )
 
 set "AZU_PY="
-if exist "%PROJECT_ROOT%\tools\.azu_python" (
+if exist "%PROJECT_ROOT%\.azuworkflows\.azu_python" (
+    set /p AZU_PY=<"%PROJECT_ROOT%\.azuworkflows\.azu_python"
+) else if exist "%PROJECT_ROOT%\tools\.azu_python" (
     set /p AZU_PY=<"%PROJECT_ROOT%\tools\.azu_python"
 )
 if defined AZU_PY (

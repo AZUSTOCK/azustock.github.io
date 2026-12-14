@@ -5,7 +5,7 @@
 ## 1. 版本控制嫁接架構（三段自動降級）
 
 主站 `tools/common/web_server.py` 已接線至 `tools/common/version_bridge.py`：
-1. **本機或 CI 有 AzuWorkflows（依序偵測 `AZU_WORKFLOWS_DIR`、`~/.azu_workflows_path`、同層 `../azu-workflows`／`../azu-workflow`，並支援僅 `sparse-checkout: tools`）**：直接呼叫 `version_engine.resolve_project_versions(ROOT, use_cache=True)` 與 `sync_version_snapshot_for_build(ROOT)`，依據主站 `tools/.azu_versions.json` 統一管理版本規則、中文路徑、`exclude_paths` 與封存目錄。
+1. **本機或 CI 有 AzuWorkflows（依序偵測 `AZU_WORKFLOWS_DIR`、`~/.azu_workflows_path`、同層 `../azu-workflows`／`../azu-workflow`，並支援僅 `sparse-checkout: tools`）**：直接呼叫 `version_engine.resolve_project_versions(ROOT, use_cache=True)` 與 `sync_version_snapshot_for_build(ROOT)`，依據主站 `.azuworkflows/.azu_versions.json` 統一管理版本規則、中文路徑、`exclude_paths` 與封存目錄。
 2. **無 AzuWorkflows 但有 `.git`**：自動降級回主站內建 Git 版本計算（已支援 `-c core.quotepath=false` 與 UTF-8）。
 3. **無 `.git`（外部使用者 Download ZIP）**：自動讀取 `tools/tool_versions.json` 靜態快照還原各工具與指南獨立版號。
 
@@ -14,8 +14,8 @@
 ## 2. 本機日誌工作台與 `.bat` 入口
 
 * **主站工具啟動檔**：各工具子資料夾既有 `start_*.bat` 與根目錄 `azu_project_hub.bat` 維持不動（已符合 `chcp 65001`、`PYTHONUTF8=1`、`py -3` 降級 `python` 規範）。
-* **跨專案版本與日誌管理**：於 AzuWorkflows 開啟 **Log Studio** 並選擇主站，點一次 **Install .bat（導入 `.bat`）**，即會在主站根目錄產生 `azu_log_manager.bat` 與 `logs/_template/`（兩者皆會自動寫入 `.gitignore`，不推上 Git）。
-* **工作台單庫鎖定與一鍵建置**：從主站 `azu_project_hub.bat` 開啟 **Version & Release Log** 時會自動鎖定主站（不顯示其他儲存庫切換選單），並自動銜接 `tools/hub_config.json` 的 `build` 任務（`generate_projects.py` 與 `AZU_BUILD_MODE` 四種模式），可在右上角直接點 **「執行建置 ▾」** 跑建置與同步快照。
+* **跨專案版本與日誌管理**：透過主站根目錄 `azu_project_hub.bat`（或從 AzuWorkflows Hub）即可直接開啟 **Version & Release Log Studio**，不需額外在根目錄放置 `azu_log_manager.bat`（`.gitignore` 與 `.gitattributes` 亦已排除該檔與 `logs/_template/`）。
+* **工作台單庫鎖定與一鍵建置**：從主站 `azu_project_hub.bat` 開啟 **Version & Release Log** 時會自動鎖定主站（不顯示其他儲存庫切換選單），並自動銜接 `.azuworkflows/hub_config.json` 的 `build` 任務（`generate_projects.py` 與 `AZU_BUILD_MODE` 四種模式），可在右上角直接點 **「執行建置 ▾」** 跑建置與同步快照。
 
 ## 3. 發版日誌與雙語 Discord 推播規範
 
@@ -39,7 +39,7 @@
 2. **註冊至 `tools/launcher.py` 與 `tools/common/web_server.py`**：
    - 在 `WEB_TOOLS` 加入工具卡片定義（`id`、`num`、`name`、`desc`、`module`、`base_args`、`tag`）。
    - 在 `TOOL_VERSION_WATCH_PATHS` 登記備援監控路徑。
-3. **同步登記至 `tools/.azu_versions.json`**：
+3. **同步登記至 `.azuworkflows/.azu_versions.json`**：
    - 確保 `id` 與 `TOOL_VERSION_WATCH_PATHS` 一致（或於 Log Studio「版本追蹤」頁籤直接新增並按 `Ctrl+S` 存檔），讓 `version_bridge.py` 能直接命中。
 4. **產生 `.bat` 與建置快照**：
    - 子資料夾啟動檔採標準模板（`cd /d "%~dp0..\.."`、`PYTHONUTF8=1`、`py -3` 優先降級 `python`）。

@@ -16,7 +16,7 @@
         "tools/launcher.py",
         "tools/launcher.html",
         "azu_project_hub.bat",
-        "tools/hub_config.json"
+        ".azuworkflows/hub_config.json"
       ]
     },
     {
@@ -58,8 +58,8 @@
       "name": "Site Live Preview",
       "category": "tool",
       "paths": [
-        "tools/site_preview.py",
-        "tools/site_preview_shell.html"
+        ".azuworkflows/site_preview.py",
+        ".azuworkflows/site_preview_shell.html"
       ]
     },
     {
