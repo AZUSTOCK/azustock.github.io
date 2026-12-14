@@ -1,21 +1,21 @@
 {
   "schema_version": 1,
-  "site_version": "U1.7.10",
-  "release_tag": "U1.7.10",
+  "site_version": "U1.7.10.1",
+  "release_tag": "U1.7.10.1",
   "versions": {
-    "hub": "U1.7.10",
-    "content_studio": "U1.7.10",
-    "ui_studio": "U1.7.10",
-    "config_editor": "U1.7.10",
-    "tracker": "U1.7.10",
-    "media": "U1.7.10",
-    "common": "U1.7.10",
+    "hub": "U1.7.10.1",
+    "content_studio": "U1.7.10.1",
+    "ui_studio": "U1.7.10.1",
+    "config_editor": "U1.7.10.1",
+    "tracker": "U1.7.10.1",
+    "media": "U1.7.10.1",
+    "common": "U1.7.10.1",
     "site_config": "U1.7.9",
-    "build": "U1.7.10",
-    "test": "U1.7.10",
+    "build": "U1.7.10.1",
+    "test": "U1.7.10.1",
     "prepare": "U1.7.9",
-    "guide:README.md": "U1.7.10",
-    "guide:bat_launchers_guide.md": "U1.7.10",
+    "guide:README.md": "U1.7.10.1",
+    "guide:bat_launchers_guide.md": "U1.7.10.1",
     "guide:build_verification_checklist.md": "U1.7.7",
     "guide:content_studio_guide.md": "U1.7.7",
     "guide:debug_testing_guide.md": "U1.7.4",
@@ -25,6 +25,6 @@
     "guide:ui_studio_guide.md": "U1.7.4",
     "text_inspector": "U1.7.7",
     "image_tool": "U1.7.7",
-    "webp_converter": "U1.7.10"
+    "webp_converter": "U1.7.10.1"
   }
 }
