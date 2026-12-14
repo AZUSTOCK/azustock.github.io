@@ -5,4 +5,4 @@
 1. security
 
 ## notice
-因應資料庫重構，先前版本不可考。
+Due to the repository restructuring, previous versions can no longer be traced.

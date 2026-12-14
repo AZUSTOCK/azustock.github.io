@@ -29,6 +29,7 @@ private/ export-ignore
 
 # === External azu-workflows bridge files (cannot run standalone) ===
 /azu_project_hub.bat export-ignore
+/azu_log_manager.bat export-ignore
 /.azuworkflows/ export-ignore
 
 # === Local log templates (keep logs/_archive/ for full changelog history) ===

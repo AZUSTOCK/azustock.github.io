@@ -58,6 +58,7 @@ private/
 
 # AZUSTOCK local log template & interpreter pin
 logs/_template/
+azu_log_manager.bat
 /.azuworkflows/.azu_python
 /tools/.azu_python
 

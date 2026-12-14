@@ -1,7 +1,7 @@
 {
-  "version": "U1.7.10.1",
-  "status": "UPDATED",
-  "date": "2026-12-11",
-  "description": "工具內建指南補齊、指南雙語化、Site Preview 共用納管與品牌正名",
-  "discord_description": "In-Tool Guides, Bilingual Guide Index, Site Preview Shared Tracking & AzuWorkflows Branding"
+  "version": "U1.7.11",
+  "status": "PATCH",
+  "date": "2026-12-14",
+  "description": "託管整併、SEO 補齊、雙語指南與介面優化",
+  "discord_description": ".azuworkflows/ Consolidation, SEO Metadata, Bilingual Guides & UI Polish"
 }
