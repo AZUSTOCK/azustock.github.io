@@ -36,7 +36,7 @@
 1. **建立工具模組（`tools/<tool_id>/`）**：
    - Python 入口接受 `--port <int>` 與 `--no-open`（並尊重 `AZUSTOCK_NO_BROWSER=1`），使用 `tools.common.web_server.LocalToolHandler` 與 `serve_local_http`。
    - HTML 維持零 Emoji、零內嵌 `<svg>`，圖示從 `tools/config/svgs.json` 注入（`data-svg="..."`）。
-2. **註冊至 `tools/launcher.py` 與 `tools/common/web_server.py`**：
+2. **註冊至 `.azuworkflows/hub_config.json` 與 `tools/common/web_server.py`**：
    - 在 `WEB_TOOLS` 加入工具卡片定義（`id`、`num`、`name`、`desc`、`module`、`base_args`、`tag`）。
    - 在 `TOOL_VERSION_WATCH_PATHS` 登記備援監控路徑。
 3. **同步登記至 `.azuworkflows/.azu_versions.json`**：

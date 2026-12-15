@@ -1531,7 +1531,7 @@ if (typeof window.azuBindPointerDrag === "function") {
       const card = head.closest(".vblock[data-pg-idx]");
       if (card) card.classList.add("dragging-card");
       const gid = card?.dataset.pgKey || `#${idx + 1}`;
-      return { kind: "pg", fromIdx: idx, label: gid };
+      return { kind: "pg", fromIdx: idx, label: gid, collapseSelector: ".vblock[data-pg-idx] > .vblock-body" };
     },
     onMove: (x, y, hitEl) => {
       clearDropIndicators(pgMount);

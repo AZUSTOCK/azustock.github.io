@@ -13,8 +13,6 @@
       "name": "Azustock Tools Hub",
       "category": "tool",
       "paths": [
-        "tools/launcher.py",
-        "tools/launcher.html",
         "azu_project_hub.bat",
         ".azuworkflows/hub_config.json"
       ]
@@ -51,15 +49,6 @@
       "category": "tool",
       "paths": [
         "tools/tracker"
-      ]
-    },
-    {
-      "id": "site_preview",
-      "name": "Site Live Preview",
-      "category": "tool",
-      "paths": [
-        ".azuworkflows/site_preview.py",
-        ".azuworkflows/site_preview_shell.html"
       ]
     },
     {

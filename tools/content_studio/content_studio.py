@@ -86,13 +86,6 @@ def create_handler():
             if path.startswith('/assets/'):
                 self._serve_static_dir(ASSETS_DIR, unquote(path[len('/assets/'):]), extra_headers=self._common_headers())
                 return
-            if path == '/common/diff_ui.js':
-                diff_file = HERE.parent / 'common' / 'diff_ui.js'
-                if not diff_file.is_file():
-                    self.send_error(404)
-                    return
-                self._send_bytes(200, 'application/javascript; charset=utf-8', diff_file.read_bytes(), extra_headers=self._common_headers())
-                return
 
             if path == '/preview-frame':
                 rendered_pv = PREVIEW_FRAME_HTML.replace('__SITE_LIGHTBOX_HTML__', _extract_site_lightbox_html())

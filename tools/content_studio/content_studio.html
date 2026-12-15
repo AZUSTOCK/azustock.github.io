@@ -200,14 +200,20 @@
             </h3>
             <div class="sec-body">
               <div class="tracker-subbox">
-                <div class="tracker-sub-title"><span class="ico-svg" data-svg="pinSmall"></span>狀態與自訂標籤 (tags)</div>
-                <div class="pills-wrap" id="tagPills"></div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                  <select class="sel" id="tagSelect"></select>
-                  <input class="inp" id="tagCustomInput" style="width:130px;display:none;" placeholder="輸入自訂標籤文字" />
-                  <input class="inp" id="tagDateInput" style="width:145px;" placeholder="日期 YYYY-MM-DD" />
-                  <button class="btn small primary" id="addTagBtn">+ 新增標籤</button>
+                <div class="tracker-sub-title" style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                  <span><span class="ico-svg" data-svg="pinSmall"></span>狀態與自訂標籤 (tags)</span>
                   <button type="button" class="btn small" id="batchRenameTagBtn" title="跨專案批次重新命名標籤">批次改名</button>
+                </div>
+                <div class="azu-tag-box tag-pixiv-box" id="tagPixivBox">
+                  <div class="pills-wrap tag-pixiv-pills" id="tagPills"></div>
+                  <input class="azu-tag-entry" id="tagCustomInput" placeholder="輸入標籤按 Enter 或逗號新增（支援既有標籤補全）" autocomplete="off" />
+                </div>
+                <div class="tag-quick-bar" id="tagQuickBar"></div>
+                <div class="tag-date-bar" id="tagDateRow" style="display:none;">
+                  <span class="tag-date-target" id="tagDateTarget"></span>
+                  <input class="inp" id="tagDateInput" style="width:155px;" placeholder="到期日 YYYY-MM-DD" />
+                  <button type="button" class="btn small primary" id="applyTagDateBtn">✓ 套用日期</button>
+                  <button type="button" class="btn small" id="clearTagDateBtn">清除日期</button>
                 </div>
               </div>
               <div class="tracker-subbox sub-flag">
@@ -230,11 +236,14 @@
               <div class="tracker-subbox sub-key">
                 <div class="tracker-sub-title"><span class="ico-svg" data-svg="lockSm"></span>金鑰鎖定與授予 (required_key / lock_mode / key)</div>
                 <div class="grid-2">
-                  <div class="field">
-                    <label>鎖定條件金鑰 (required_key)</label>
-                    <input class="inp" id="f_key" list="knownKeysList" placeholder="留空表示公開（支援 && / ||）" />
-                    <datalist id="knownKeysList"></datalist>
-                  </div>
+                  <div class="field" style="grid-column:span 2;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
+                      <label style="margin:0;">鎖定條件金鑰 (required_key — 同組為 && 且，多組為 || 或)</label>
+                      <button type="button" class="btn small" id="addReqKeyOrBtn">+ 新增 OR 條件組 (||)</button>
+                    </div>
+                    <input class="inp" id="f_key" style="display:none;" placeholder="留空表示公開（支援 && / ||）" />
+                    <div id="reqKeyBuilder" class="req-key-builder"></div>
+                            </div>
                   <div class="field">
                     <label>鎖定模式 (lock_mode)</label>
                     <select class="sel" id="f_lock_mode">
@@ -245,7 +254,7 @@
                   </div>
                   <div class="field" style="grid-column:span 2;">
                     <label>進入授予金鑰 (key — 多個以逗號分隔，進入內容時自動獲得)</label>
-                    <input class="inp" id="f_grant_key" list="knownKeysList" placeholder="如 KEY_A, KEY_B#1~3/3|SILENT" />
+                    <input class="inp" id="f_grant_key" placeholder="如 KEY_A, KEY_B#1~3/3|SILENT" />
                   </div>
                 </div>
               </div>
@@ -255,7 +264,7 @@
                 <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                   <select class="sel" id="sensSelect"></select>
                   <select class="sel" id="sensBypassSelect" style="flex:1;min-width:150px;"></select>
-                  <input class="inp" id="sensBypassInput" list="knownKeysList" style="flex:1;min-width:160px;display:none;" placeholder="自訂金鑰（逗號=OR 陣列，或 KEY_A && KEY_B）" />
+                  <input class="inp" id="sensBypassInput" style="flex:1;min-width:160px;display:none;" placeholder="自訂金鑰（逗號=OR 陣列，或 KEY_A && KEY_B）" />
                   <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
                 </div>
               </div>
@@ -346,7 +355,7 @@
       <div class="pv-key-checks" id="pvKeyChecks" style="display:none;"></div>
     </div>
     <div class="pv-frame-stage" id="pvFrameStage">
-      <iframe id="previewFrame" src="/preview-frame" title="Live Site Preview"></iframe>
+      <iframe id="previewFrame" src="/preview-frame" aria-label="Live Site Preview"></iframe>
     </div>
     <div class="pv-og-stage" id="pvOgStage" hidden></div>
   </section>
@@ -377,11 +386,11 @@
           <div class="diff-preview-grid">
             <div class="diff-preview-pane">
               <div class="pill" style="align-self:flex-start;">修改前（磁碟原版）</div>
-              <iframe id="diffBeforeFrame" src="about:blank" title="Before Preview"></iframe>
+              <iframe id="diffBeforeFrame" src="about:blank" aria-label="Before Preview"></iframe>
             </div>
             <div class="diff-preview-pane">
               <div class="pill dirty" style="align-self:flex-start;">修改後（暫存新版）</div>
-              <iframe id="diffAfterFrame" src="about:blank" title="After Preview"></iframe>
+              <iframe id="diffAfterFrame" src="about:blank" aria-label="After Preview"></iframe>
             </div>
           </div>
         </div>
@@ -573,7 +582,6 @@
 <script src="/assets/parser.js"></script>
 <script src="/assets/blocks.js"></script>
 <script src="/assets/media_crop.js"></script>
-<script src="/common/diff_ui.js"></script>
 <script src="/assets/studio_tools.js"></script>
 </body>
 </html>

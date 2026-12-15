@@ -39,7 +39,6 @@ from tools.common.web_server import (
 )
 from tools.config import site_config_editor
 from tools.content_studio import content_studio
-from tools.launcher import LauncherManager, create_handler as create_launcher_handler
 from tools.tracker import track_keys, tracker_common, tracker_web
 from tools.ui_studio.ui_studio import UIStudioEngine, create_handler as create_ui_handler
 
@@ -134,15 +133,29 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
 
 
     def test_tool_core_pointer_drag_and_content_studio_hooks(self):
+        web_server._SHARED_SCRIPT_CACHE.clear()
+        with unittest.mock.patch('tools.common.version_bridge.find_azu_workflows_root', return_value=None):
+            shared_ui = web_server._build_shared_ui_script_bytes().decode('utf-8')
         core = (REPO_ROOT / 'tools' / 'common' / 'assets' / 'tool_core.js').read_text(encoding='utf-8')
         blocks = (REPO_ROOT / 'tools' / 'content_studio' / 'assets' / 'blocks.js').read_text(encoding='utf-8')
         app = (REPO_ROOT / 'tools' / 'content_studio' / 'assets' / 'app.js').read_text(encoding='utf-8')
-        self.assertIn('function azuBindPointerDrag(', core)
-        self.assertIn('function onDocWheel(', core)
-        self.assertIn('function stepEdgeScroll(', core)
+        self.assertIn('AZU_SHARED_UI_OPTS', shared_ui)
+        self.assertIn('function azuBindPointerDrag(', shared_ui)
+        self.assertIn('function onDocWheel(', shared_ui)
+        self.assertIn('function stepEdgeScroll(', shared_ui)
+        self.assertNotIn('function azuBindPointerDrag(', core)
         self.assertIn('window.azuBindPointerDrag(vbMount', blocks)
         self.assertIn('window.azuBindPointerDrag(pgMount', blocks)
         self.assertIn('window.azuBindPointerDrag(tc', app)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as td:
+            fake_azu = Path(td)
+            (fake_azu / 'tools').mkdir()
+            (fake_azu / 'tools' / 'shared_ui.js').write_text('/* live-bridged-marker */', encoding='utf-8')
+            web_server._SHARED_SCRIPT_CACHE.clear()
+            with unittest.mock.patch('tools.common.version_bridge.find_azu_workflows_root', return_value=fake_azu):
+                bridged = web_server._build_shared_ui_script_bytes().decode('utf-8')
+            self.assertIn('/* live-bridged-marker */', bridged)
+        web_server._SHARED_SCRIPT_CACHE.clear()
 
     def test_cout_azucout_bridge_and_runner_module(self):
         from tools.common import cout as cout_mod
@@ -232,7 +245,7 @@ class SharedWebServerAndGuideTests(unittest.TestCase):
             self.assertEqual(snap2['versions']['guide:new.md'], 'U1.8.0')
 
 
-class LauncherAndAllToolsE2ETests(unittest.TestCase):
+class AllToolsE2ETests(unittest.TestCase):
     def _fetch_from_server(self, srv, tool_id: str) -> str:
         srv._azu_tool_id = tool_id
         srv._azu_root_dir = REPO_ROOT
@@ -250,71 +263,43 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
     def _fetch_html(self, handler_cls, tool_id: str) -> str:
         return self._fetch_from_server(ThreadingHTTPServer(('127.0.0.1', 0), handler_cls), tool_id)
 
-    def test_launcher_guides_include_version_info(self):
-        mgr = LauncherManager(REPO_ROOT, warmup=False)
-        guides = mgr.list_guides()
+    def test_shared_guides_include_version_info(self):
+        guides = web_server.list_guide_docs(REPO_ROOT)
         self.assertTrue(len(guides) > 0)
         for g in guides:
             self.assertIn('version_info', g)
             self.assertIn('version', g['version_info'])
-        detail = mgr.get_guide(guides[0]['file'])
+        detail = web_server.read_guide_doc(REPO_ROOT, guides[0]['file'])
         self.assertIn('version_info', detail)
         self.assertTrue(detail['version_info']['version'])
 
-    def test_launcher_injects_working_azuRenderMarkdown_and_fast_status(self):
-        mgr = LauncherManager(REPO_ROOT, warmup=False)
-        handler_cls = create_launcher_handler(mgr, REPO_ROOT / 'tools' / 'launcher.html')
-        srv = ThreadingHTTPServer(('127.0.0.1', 0), handler_cls)
-        srv._azu_tool_id = 'hub'
-        srv._azu_root_dir = REPO_ROOT
-        port = srv.server_address[1]
-        t = threading.Thread(target=srv.serve_forever, kwargs={'poll_interval': 0.02}, daemon=True)
-        t.start()
-        try:
-            with urlopen(f'http://127.0.0.1:{port}/', timeout=15) as r:
-                html = r.read().decode('utf-8')
-            self.assertIn('data-azu-shared="core"', html)
-            self.assertIn('data-azu-shared="markdown"', html)
-            self.assertIn('data-azu-shared="theme"', html)
+    def test_web_tool_injects_working_azuRenderMarkdown_and_core(self):
+        html = self._fetch_html(content_studio.create_handler(), 'content_studio')
+        self.assertIn('data-azu-shared="shared-ui"', html)
+        self.assertIn('data-azu-shared="core"', html)
+        self.assertIn('data-azu-shared="markdown"', html)
+        self.assertIn('data-azu-shared="theme"', html)
 
-            shared_blocks = re.findall(r'<script data-azu-shared="(?:core|markdown)">([\s\S]*?)</script>', html)
-            self.assertEqual(len(shared_blocks), 2)
-            node_bin = shutil.which('node')
-            if node_bin:
-                node_code = (
-                    "const vm = require('vm');\n"
-                    "const ctx = { window: {} };\n"
-                    "vm.createContext(ctx);\n"
-                    + "".join(f"vm.runInContext({json.dumps(blk)}, ctx);\n" for blk in shared_blocks)
-                    + "if (typeof ctx.window.azuEscapeHtml !== 'function') throw new Error('azuEscapeHtml missing');\n"
-                    + "if (ctx.window.azuEscapeHtml(\"'\") !== '&#39;') throw new Error('single quote not escaped');\n"
-                    + "if (typeof ctx.window.azuFetchJson !== 'function' || typeof ctx.window.azuPostJson !== 'function') throw new Error('azuFetchJson/azuPostJson missing');\n"
-                    + "if (typeof ctx.window.azuRenderMarkdown !== 'function') throw new Error('azuRenderMarkdown missing');\n"
-                    + "const out = ctx.window.azuRenderMarkdown('# Title\\n\\n## Sec\\n\\n- **bold** [doc](README.md)', { enableGuideLinks: true });\n"
-                    + "if (!out.html.includes('<h1') || !out.html.includes('data-guide-link=\"README.md\"') || out.toc.length !== 1) throw new Error('bad render');\n"
-                    + "console.log('SHARED_MD_RUNTIME_OK');\n"
-                )
-                res = subprocess.run([node_bin, '-e', node_code], capture_output=True, text=True, timeout=20)
-                self.assertEqual(res.returncode, 0, msg=res.stderr)
-                self.assertIn('SHARED_MD_RUNTIME_OK', res.stdout)
-
-            t0 = time.perf_counter()
-            with urlopen(f'http://127.0.0.1:{port}/api/status', timeout=15) as r:
-                st = json.loads(r.read().decode('utf-8'))
-            self.assertLess(time.perf_counter() - t0, 1.5)
-            self.assertIn('tools', st)
-            self.assertIn('tasks', st)
-            self.assertIn('guides', st)
-
-            with urlopen(f'http://127.0.0.1:{port}/api/versions', timeout=15) as r:
-                vdata = json.loads(r.read().decode('utf-8'))
-            self.assertTrue(vdata['hub_version']['version'])
-            self.assertTrue(len(vdata['tools']) >= 4)
-            self.assertTrue(len(vdata['tasks']) >= 4)
-            self.assertTrue(len(vdata['guides']) >= 1)
-        finally:
-            srv.shutdown()
-            srv.server_close()
+        shared_blocks = re.findall(r'<script data-azu-shared="(?:core|markdown)">([\s\S]*?)</script>', html)
+        self.assertEqual(len(shared_blocks), 2)
+        node_bin = shutil.which('node')
+        if node_bin:
+            node_code = (
+                "const vm = require('vm');\n"
+                "const ctx = { window: {} };\n"
+                "vm.createContext(ctx);\n"
+                + "".join(f"vm.runInContext({json.dumps(blk)}, ctx);\n" for blk in shared_blocks)
+                + "if (typeof ctx.window.azuEscapeHtml !== 'function') throw new Error('azuEscapeHtml missing');\n"
+                + "if (ctx.window.azuEscapeHtml(\"'\") !== '&#39;') throw new Error('single quote not escaped');\n"
+                + "if (typeof ctx.window.azuFetchJson !== 'function' || typeof ctx.window.azuPostJson !== 'function') throw new Error('azuFetchJson/azuPostJson missing');\n"
+                + "if (typeof ctx.window.azuRenderMarkdown !== 'function') throw new Error('azuRenderMarkdown missing');\n"
+                + "const out = ctx.window.azuRenderMarkdown('# Title\\n\\n## Sec\\n\\n- **bold** [doc](README.md)', { enableGuideLinks: true });\n"
+                + "if (!out.html.includes('<h1') || !out.html.includes('data-guide-link=\"README.md\"') || out.toc.length !== 1) throw new Error('bad render');\n"
+                + "console.log('SHARED_MD_RUNTIME_OK');\n"
+            )
+            res = subprocess.run([node_bin, '-e', node_code], capture_output=True, text=True, timeout=20)
+            self.assertEqual(res.returncode, 0, msg=res.stderr)
+            self.assertIn('SHARED_MD_RUNTIME_OK', res.stdout)
 
     def test_ui_studio_serves_modular_assets_and_blocks_traversal(self):
         engine = UIStudioEngine(REPO_ROOT)
@@ -370,13 +355,6 @@ class LauncherAndAllToolsE2ETests(unittest.TestCase):
                 self.assertIn('window.AZU_VERSION=', html)
 
 
-    def test_launcher_web_tools_and_cli_tasks_have_unique_shortcut_numbers(self):
-        from tools.launcher import CLI_TASKS, WEB_TOOLS, LauncherManager
-        nums = [t['num'] for t in WEB_TOOLS] + [spec['num'] for spec in CLI_TASKS.values()]
-        self.assertEqual(len(nums), len(set(nums)), f'Duplicate shortcut numbers: {nums}')
-        self.assertEqual(nums, [str(i) for i in range(1, len(nums) + 1)])
-        for tid in CLI_TASKS:
-            self.assertIn(tid, LauncherManager._TASK_WATCH_PATHS)
 
 
 class TrackerAndParserCoreTests(unittest.TestCase):

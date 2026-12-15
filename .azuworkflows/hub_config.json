@@ -66,22 +66,6 @@
         "tools/config/site_config_editor.html"
       ],
       "category": "project"
-    },
-    {
-      "id": "site_preview",
-      "num": "5",
-      "name": "整站本機預覽 (Site Preview)",
-      "tag": "Preview",
-      "category": "project",
-      "mode": "subprocess",
-      "script": ".azuworkflows/site_preview.py",
-      "base_args": [],
-      "port": 8786,
-      "desc": "啟動本機靜態伺服器即時預覽完整主站（無快取、支援 404.html 頁面測試）。",
-      "paths": [
-        ".azuworkflows/site_preview.py",
-        ".azuworkflows/site_preview_shell.html"
-      ]
     }
   ],
   "tasks": [

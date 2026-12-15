@@ -36,14 +36,7 @@ azusvgUrlInput.addEventListener('change', () => {
   try { localStorage.setItem('ui_studio_azusvg_url', azusvgUrlInput.value.trim()); } catch {}
 });
 
-function showToast(msg, isErr = false) {
-  if (typeof window.azuToast === 'function') { window.azuToast(msg, isErr, 3400); return; }
-  const el = document.getElementById('toast'); if (!el) return;
-  el.textContent = msg;
-  el.className = 'toast show' + (isErr ? ' err' : '');
-  clearTimeout(showToast._t);
-  showToast._t = setTimeout(() => el.classList.remove('show'), 3400);
-}
+const showToast = (msg, isErr = false) => window.azuToast(msg, isErr, 3400);
 
 function api(path, method = 'GET', body = null) {
   if (body === null) return window.azuFetchJson(path, { method });

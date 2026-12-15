@@ -12,15 +12,13 @@
     "build_cache",
     "markdown_code",
     "diff_ui",
-    "markdown_ui",
-    "site_preview"
+    "markdown_ui"
   ],
   "packs": [
     "core",
     "build_cache",
     "markdown_code",
-    "markdown_ui",
-    "site_preview"
+    "markdown_ui"
   ],
   "path_map": {
     "atomic_io.py": "tools/common/atomic_io.py",
@@ -28,19 +26,15 @@
     "diff_ui.js": "tools/common/diff_ui.js",
     "markdown.js": "tools/common/assets/markdown.js",
     "build_cache.py": "tools/common/build_cache.py",
-    "markdown_code.py": "tools/common/markdown_code.py",
-    "site_preview.py": ".azuworkflows/site_preview.py",
-    "site_preview_shell.html": ".azuworkflows/site_preview_shell.html"
+    "markdown_code.py": "tools/common/markdown_code.py"
   },
   "files": {
-    "version_bridge.py": "22e7c28af343",
-    "atomic_io.py": "c510bb667eb9",
+    "version_bridge.py": "f27725f90ead",
+    "atomic_io.py": "273484cd71d5",
     "json_utils.py": "7eb761462db5",
     "build_cache.py": "022048a35456",
     "markdown_code.py": "e518d65817ca",
-    "diff_ui.js": "561a4e1a4ff6",
-    "markdown.js": "6681e806b472",
-    "site_preview.py": "f47310e427bd",
-    "site_preview_shell.html": "6c177aeb61ce"
+    "diff_ui.js": "7f9eb1e3e1a7",
+    "markdown.js": "254d9be40190"
   }
 }

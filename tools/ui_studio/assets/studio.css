@@ -261,3 +261,9 @@
     .preview-stage { flex: 1; min-height: 40vh; }
   }
   .ui-ico { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px; vertical-align: -2px; margin-right: 4px; }
+
+    .sticky-search-bar {
+      position: sticky; top: -12px; z-index: 6;
+      background: var(--panel); padding: 10px 12px 8px; margin: -12px -12px 8px;
+      border-bottom: 1px solid var(--border);
+    }

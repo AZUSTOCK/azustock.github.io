@@ -386,9 +386,7 @@ function splitSlotBlocks(slotHtml) {
   tpl.innerHTML = raw;
   return Array.from(tpl.content.children).map(el => el.outerHTML);
 }
-function escapeHtml(s) {
-  return typeof window.azuEscapeHtml === 'function' ? window.azuEscapeHtml(s) : String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-}
+const escapeHtml = (s) => window.azuEscapeHtml(s);
 function renderSlotPanel() {
   const sel = document.getElementById('slot-select');
   const names = Object.keys(state.htmlSlots || {});
@@ -412,7 +410,6 @@ function renderSlotPanel() {
   blocks.forEach((htmlStr, idx) => {
     const card = document.createElement('div');
     card.className = 'slot-block-card';
-    card.draggable = true;
     card.innerHTML = `
       <div class="slot-block-head" style="cursor:grab;" title="可拖曳調整順序">
         <span class="rule-sel">:: 積木 #${idx + 1}</span>
@@ -455,7 +452,7 @@ function renderSlotPanel() {
       renderSlotPanel();
       updateDirtyBadge();
       syncIframePreview();
-    }, { inlineHint: true });
+    }, { inlineHint: true, collapseSelector: '.rule-body' });
   }
 }
 document.getElementById('slot-select').addEventListener('change', (e) => {

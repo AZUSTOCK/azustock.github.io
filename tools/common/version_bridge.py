@@ -164,6 +164,68 @@ def load_azu_module(module_name: str, *, repo_root: Path | str | None = None, su
         return mod
 
 
+def resolve_azu_asset(
+    rel_path: str,
+    *,
+    repo_root: Path | str | None = None,
+    subdir: str = "tools",
+    fallback: Path | str | None = None,
+) -> Path | None:
+    """Resolve a shared asset file (e.g. diff_ui.js, markdown.js, shared_ui.js)
+    from azu-workflows first, falling back to a local copy when unavailable."""
+    wf_root = find_azu_workflows_root(repo_root)
+    if wf_root is not None:
+        cand = (wf_root / subdir / rel_path) if subdir else (wf_root / rel_path)
+        if cand.is_file():
+            return cand
+    if fallback is not None:
+        fb = Path(fallback)
+        if fb.is_file():
+            return fb
+    return None
+
+
+def bind_azu_module(
+    module_name: str,
+    target_globals: dict,
+    *,
+    repo_root: Path | str | None = None,
+    subdir: str = "tools",
+    fallback_module=None,
+    fallback_loader=None,
+    required: tuple[str, ...] = (),
+) -> bool:
+    """Re-export symbols from azu-workflows/<subdir>/<module_name>.py into target_globals.
+    Falls back to fallback_module or lazy fallback_loader() when azu-workflows is unavailable
+    or missing required symbols. Returns True if bridged."""
+    mod = load_azu_module(module_name, repo_root=repo_root, subdir=subdir)
+    if mod is not None and required and any(not hasattr(mod, attr) for attr in required):
+        mod = None
+    bridged = mod is not None
+    if bridged:
+        src = mod
+    elif fallback_module is not None:
+        src = fallback_module
+    elif callable(fallback_loader):
+        src = fallback_loader()
+    else:
+        src = None
+    if src is None:
+        return False
+    skip = {
+        "__name__", "__doc__", "__package__", "__loader__",
+        "__spec__", "__file__", "__cached__", "__builtins__",
+    }
+    for key, val in vars(src).items():
+        if key not in skip:
+            target_globals[key] = val
+    if hasattr(src, "__all__"):
+        target_globals["__all__"] = list(src.__all__)
+    target_globals["_AZU_BRIDGED"] = bridged
+    target_globals["_AZU_SOURCE_FILE"] = getattr(src, "__file__", "")
+    return bridged
+
+
 def load_azu_tool(repo_root: Path | str, module_name: str):
     """Load azu-workflows/tools/<module_name>.py with cached root & isolated module loading."""
     return load_azu_module(module_name, repo_root=repo_root, subdir="tools")
