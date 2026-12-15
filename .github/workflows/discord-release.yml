@@ -24,6 +24,7 @@ jobs:
       site_url: "https://azustock.com"
       banner_url: "https://azustock.com/assets/og.png"
       author_mode: "actor"
+      silent_tags: "PATCH"
       tag: ${{ inputs.tag || '' }}
       send: ${{ inputs.send || false }}
     secrets:

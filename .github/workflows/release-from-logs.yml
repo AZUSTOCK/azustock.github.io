@@ -22,17 +22,5 @@ jobs:
     with:
       logs_dir: "logs"
       tag_prefix: "U"
+      draft: true
       tag_override: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || '' }}
-
-  notify:
-    needs: log-release
-    if: needs.log-release.outputs.created == 'true'
-    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-discord-release.yml@main
-    with:
-      site_url: "https://azustock.com"
-      banner_url: "https://azustock.com/assets/og.png"
-      author_mode: "actor"
-      tag: ${{ needs.log-release.outputs.tag }}
-      send: true
-    secrets:
-      DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
