@@ -62,7 +62,7 @@ jobs:
       check_exif: true
       check_webp: true
       site_health_check: true
-      required_site_files: "index.html,404.html,CNAME,robots.txt,sitemap.xml"
+      required_site_files: "index.html,404.html,robots.txt,sitemap.xml,feed.xml"
       alert_on_failure: true
       force_deploy: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.skip_github != true }}
     secrets:
