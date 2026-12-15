@@ -25,7 +25,7 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages-${{ github.ref }}
+  group: site-pages-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
@@ -59,6 +59,12 @@ jobs:
       publish_dir: ".gh-pages-temp"
       inventory_dir: "tools/public-site-inventory/"
       forbid_ori: true
+      check_exif: true
+      check_webp: true
+      site_health_check: true
+      required_site_files: "index.html,404.html,CNAME,robots.txt,sitemap.xml"
+      alert_on_failure: true
       force_deploy: ${{ github.event_name == 'workflow_dispatch' && inputs.deploy && inputs.skip_github != true }}
     secrets:
       GH_SYNC_TOKEN: ${{ secrets.GH_SYNC_TOKEN }}
+      ALERT_DISCORD_WEBHOOK: ${{ secrets.ALERT_DISCORD_WEBHOOK }}

@@ -1,0 +1,26 @@
+name: External Link Check
+
+on:
+  schedule:
+    - cron: "0 3 * * 1"
+  pull_request:
+    branches: [main]
+    paths:
+      - "**/*.md"
+      - "**/*.json"
+      - "**/*.html"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  link-check:
+    uses: AZUSTOCK/azu-workflows/.github/workflows/reusable-link-check.yml@main
+    with:
+      target_dir: "."
+      include_html: false
+      strict: true
+      strict_warn: false
+    secrets:
+      DISCORD_WEBHOOK: ${{ secrets.ALERT_DISCORD_WEBHOOK }}
