@@ -342,6 +342,7 @@ window.STATUS_LIST = [
     [
         "MAJOR",
         "HOTFIX",
+        "FIX",
         "LATEST",
         "FEATURE",
         "NEW",
