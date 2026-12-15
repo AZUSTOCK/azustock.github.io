@@ -99,6 +99,7 @@ SHARE_HTML_TEMPLATE = """<!DOCTYPE html>
 {robots_meta}    <title>{title}</title>
     <meta name="description" content="{description}">
     <meta property="og:type" content="article">
+    <meta property="og:site_name" content="Azustock">
     <meta property="og:url" content="{share_url}">
     <meta property="og:title" content="{title}">
     <meta property="og:description" content="{description}">
@@ -110,6 +111,7 @@ SHARE_HTML_TEMPLATE = """<!DOCTYPE html>
     <meta name="twitter:title" content="{title}">
     <meta name="twitter:description" content="{description}">
     <meta name="twitter:image" content="{image}">
+    <link rel="canonical" href="{share_url}">
     <script>window.location.replace({target_url_js});</script>
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align: center; padding-top: 15vh; background: #f4f4f5; color: #3f3f46; margin: 0;">
