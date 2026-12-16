@@ -12,7 +12,6 @@ from tools.common.cout import Cout
 from tools.common.json_utils import strict_json, read_strict_json
 from tools.common.web_server import build_local_csp
 from tools.config import site_config as cfg
-from tools import launcher
 from tools.tracker import track_tags
 
 
@@ -49,11 +48,7 @@ class Phase12RefactorTests(unittest.TestCase):
         self.assertTrue(is_exp)
         self.assertTrue(hide_on_exp)
 
-    def test_launcher_uses_native_cli_without_monkeypatch(self):
-        for tool in launcher.WEB_TOOLS:
-            self.assertTrue(tool['supports_port_and_no_open'])
-        src = Path(launcher.__file__).read_text(encoding='utf-8')
-        self.assertNotIn('_hub_sh', src)
+    def test_local_csp_allows_hub_frame(self):
         self.assertIn('http://127.0.0.1:*', build_local_csp(allow_local_frame=True))
 
     def test_extensible_resources_and_sensitive_templates(self):
@@ -108,7 +103,6 @@ class Phase12RefactorTests(unittest.TestCase):
             'tools.common.cout',
             'tools.common.json_utils',
             'tools.common.web_server',
-            'tools.launcher',
             'tools.config.site_config_editor',
             'tools.ui_studio.ui_studio',
             'tools.tracker.tracker_web',
@@ -168,15 +162,15 @@ class Phase12RefactorTests(unittest.TestCase):
 
 
 
-    def test_launcher_guides_listing_and_safe_reading(self):
-        mgr = launcher.LauncherManager(cfg.ROOT_DIR)
-        guides = mgr.list_guides()
+    def test_shared_guides_listing_and_safe_reading(self):
+        from tools.common import web_server
+        guides = web_server.list_guide_docs(cfg.ROOT_DIR)
         names = [g['file'] for g in guides]
         self.assertIn('js_architecture_guide.md', names)
-        doc = mgr.get_guide('js_architecture_guide.md')
+        doc = web_server.read_guide_doc(cfg.ROOT_DIR, 'js_architecture_guide.md')
         self.assertIn('01_config.js', doc['markdown'])
         with self.assertRaises(ValueError):
-            mgr.get_guide('../README.md')
+            web_server.read_guide_doc(cfg.ROOT_DIR, '../README.md')
 
 
 

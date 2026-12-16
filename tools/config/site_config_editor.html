@@ -71,9 +71,9 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .primary:hover:enabled{background:var(--accent-hover);border-color:var(--accent-hover);color:var(--accent-ink)}
 .danger{color:var(--danger);border-color:var(--danger-border)}
 .danger:hover:enabled{background:var(--danger);color:#fff;border-color:var(--danger)}
-.top{padding:16px 24px;background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-shrink:0;flex-wrap:wrap}
-.eyebrow{font-size:10px;font-weight:700;letter-spacing:2.5px;color:var(--accent)}
-h1{font-size:20px;margin:2px 0}
+.top{padding:8px 18px;background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;flex-wrap:wrap}
+.eyebrow{font-size:9.5px;font-weight:700;letter-spacing:2px;line-height:1.15;color:var(--accent)}
+h1{font-size:16px;line-height:1.25;margin:1px 0 0}
 h2,h3,p{margin:0}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .status{font-size:12px;color:var(--muted)}
@@ -86,7 +86,7 @@ h2,h3,p{margin:0}
 .banner.warn{border:1px solid var(--alert-border);background:var(--alert-bg);color:var(--alert-ink)}
 .banner.ok{border:1px solid var(--ok-border);background:var(--ok-bg);color:var(--ok-ink)}
 .banner.err{border:1px solid var(--danger-border);background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
-.shell{display:grid;grid-template-columns:224px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
 .sidebar{padding:18px 14px;border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column;gap:6px}
 .nav-btn{border:0;background:transparent;text-align:left;padding:9px 11px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px}
 .nav-btn small{font-size:11px;color:var(--muted)}
@@ -94,12 +94,16 @@ h2,h3,p{margin:0}
 .nav-btn.active:hover:enabled{background:var(--accent-hover);color:var(--accent-ink)}
 .nav-btn.active small{color:inherit;opacity:.8}
 .side-meta{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:11px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
-.main{overflow:auto;padding:0 28px 40px;min-height:0}.main::before{content:"";display:block;height:24px}
-.sec-head{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:18px;flex-wrap:wrap}
-.sec-head h2{font-size:18px}
+.main{overflow:auto;padding:0 28px 40px;min-height:0;--azu-ta-sticky-top:56px}
+.main > .card,.main > .grid-2,.main > .row-card,.main > .hint,.main > .azu-ta-wrap{max-width:1120px;margin-left:auto;margin-right:auto}
+.main > .card:has(.theme-table),.main > .azu-ta-wrap:has(.raw-editor),.main > .raw-editor{max-width:1440px;margin-left:auto;margin-right:auto}
+.sec-head{position:sticky;top:0;z-index:12;background:var(--bg);margin:0 -28px 16px;padding:12px 28px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.sec-head h2{font-size:17px}
 .hint{font-size:12px;color:var(--muted);line-height:1.6}
 .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .card{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.tags-palette-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:10px;margin-bottom:12px}
+.tags-palette-grid .row-card{margin-bottom:0;padding:10px 12px}
 .card h3{font-size:14px;margin-bottom:12px;color:var(--accent)}
 .field{display:flex;flex-direction:column;gap:5px;margin-bottom:12px}
 .field:last-child{margin-bottom:0}
@@ -149,19 +153,19 @@ h2,h3,p{margin:0}
 .check-grid{display:flex;flex-wrap:wrap;gap:8px}
 .check-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface-alt);font-size:12px;cursor:pointer;user-select:none}
 .check-pill input{width:auto;margin:0}
-.raw-editor{width:100%;min-height:62vh;font:12px/1.75 ui-monospace,Consolas,monospace;background:var(--surface-code);padding:14px;resize:vertical;tab-size:2}
+.raw-editor{width:100%;min-height:calc(100dvh - 185px);font:12px/1.75 ui-monospace,Consolas,monospace;background:var(--surface-code);padding:14px;resize:vertical;tab-size:2}
 .dialog{width:820px;max-width:95vw;max-height:90vh;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink)}
 .dialog::backdrop{background:var(--backdrop)}
 .dialog-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
 .dialog-body{padding:16px 18px;overflow:auto;max-height:calc(90vh - 64px)}
-.diff-box{font:12px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-code);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:52vh;overflow:auto}
+.diff-box{font:12px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-code);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:64vh;overflow:auto}
 .diff-add{color:#10b981}
 .diff-del{color:#ef4444}
 .diff-hunk{color:var(--accent)}
 .dialog-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
 .backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:var(--surface-alt)}
 [hidden]{display:none!important}
-@media(max-width:860px){.shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:1fr}.main{padding:0 16px 16px}.main::before{height:16px}}
+@media(max-width:860px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:minmax(0,1fr)}.main{padding:0 16px 16px}.main::before{height:16px}}
 
     .row-card .row-head { cursor: grab; }
     .row-card .row-head:active { cursor: grabbing; }
@@ -378,6 +382,13 @@ function colorEditor(value, themeObj, onChange) {
   return h('div', { class: 'color-cell' }, swatch, textInput);
 }
 
+function getThemeAccentColor(name) {
+  if (!name) return '#64748b';
+  const t = state.config && state.config.themes && state.config.themes[name];
+  if (t && typeof t['--accent'] === 'string' && t['--accent'].trim()) return t['--accent'].trim();
+  return name === 'light' ? '#0284c7' : '#38bdf8';
+}
+
 function renderGeneral(root) {
   const site = state.config.site;
   const fe = state.config.frontend;
@@ -410,6 +421,9 @@ function renderGeneral(root) {
       )
     )
   );
+  if (typeof window.azuEnhanceColorSelect === 'function') {
+    window.azuEnhanceColorSelect(themeSel, { columns: 1, getColor: getThemeAccentColor });
+  }
 }
 
 function renderSocial(root) {
@@ -495,7 +509,7 @@ function renderSocial(root) {
       ? h('div', { class: 'field' }, h('label', {}, '複製內容'), h('input', { value: state.config.site.url + '/（自動跟隨 site.url）', disabled: true, class: 'mono' }))
       : fieldInput(mode === 'copyUrl' ? '複製網址 (copyUrl)' : '連結網址 (url，留空代表停用灰階按鈕)', item[mode] || '', v => item[mode] = v, { mono: true });
 
-    const card = h('div', { class: 'row-card', draggable: 'true', 'data-social-idx': String(idx) },
+    const card = h('div', { class: 'row-card', 'data-social-idx': String(idx) },
       h('div', { class: 'row-head', title: '可拖曳調整順序' },
         h('strong', {}, `:: #${idx + 1} ${item.name || '(未命名)'}`),
         h('div', { class: 'actions' },
@@ -519,7 +533,7 @@ function renderSocial(root) {
       list.splice(dest, 0, moved);
       updateDirty();
       renderTab();
-    });
+    }, { collapseSelector: '.grid-2' });
   }
 
   const dl = h('datalist', { id: 'social-icon-list' }, ...KNOWN_SOCIAL_ICONS.map(k => h('option', { value: k })));
@@ -693,7 +707,12 @@ function renderThemes(root) {
   primarySel.addEventListener('change', () => { state.primaryTheme = primarySel.value; renderThemeRows(); });
   compareSel.addEventListener('change', () => { state.compareTheme = compareSel.value; renderThemeRows(); });
   diffCb.addEventListener('change', () => { state.themeDiffOnly = diffCb.checked; renderThemeRows(); });
-  search.addEventListener('input', () => { state.themeSearch = search.value; renderThemeRows(); });
+  let _themeSearchTimer = 0;
+  search.addEventListener('input', () => {
+    state.themeSearch = search.value;
+    clearTimeout(_themeSearchTimer);
+    _themeSearchTimer = setTimeout(renderThemeRows, 100);
+  });
   renderThemeRows();
 
   root.append(
@@ -708,6 +727,10 @@ function renderThemes(root) {
       h('table', { class: 'theme-table' }, h('thead', {}, theadRow), tbody)
     )
   );
+  if (typeof window.azuEnhanceColorSelect === 'function') {
+    window.azuEnhanceColorSelect(primarySel, { columns: 1, getColor: getThemeAccentColor });
+    window.azuEnhanceColorSelect(compareSel, { columns: 1, getColor: getThemeAccentColor });
+  }
 }
 
 function renderStatus(root) {
@@ -734,19 +757,60 @@ function renderStatus(root) {
     return h('label', { class: 'check-pill' }, cb, name);
   }));
 
-  const groupsText = h('textarea', { class: 'mono', rows: 5, style: 'width:100%' }, st.groups.map(g => g.join(', ')).join('\n'));
-  groupsText.addEventListener('input', () => {
-    const parsed = groupsText.value.split('\n').map(line => line.split(',').map(s => s.trim().toUpperCase()).filter(Boolean)).filter(g => g.length);
-    if (parsed.length) { st.groups = parsed; updateDirty(); }
-  });
+  const groupsWrap = h('div', { style: 'display:flex;flex-direction:column;gap:8px;' });
+  const renderGroupsEditor = () => {
+    groupsWrap.innerHTML = '';
+    const commitGroups = () => {
+      const next = Array.from(groupsWrap.querySelectorAll('input[data-group-idx]'))
+        .map(el => el.value.split(',').map(s => s.trim().toUpperCase()).filter(Boolean))
+        .filter(g => g.length);
+      if (next.length) { st.groups = next; updateDirty(); }
+    };
+    const tagColors = {};
+    Object.entries(st.tags || {}).forEach(([k, v]) => {
+      if (v && v.color && !String(v.color).startsWith('var(')) tagColors[k.toUpperCase()] = v.color;
+    });
+    (st.groups || []).forEach((grp, idx) => {
+      const inp = h('input', { type: 'text', 'data-group-idx': String(idx), value: grp.join(', '), placeholder: '輸入標籤按 Enter 或逗號新增（左→右為優先序）', style: 'width:100%;' });
+      const delBtn = h('button', { class: 'mini-btn danger', type: 'button', style: 'flex:0 0 auto;', onClick: () => {
+        if ((st.groups || []).length <= 1) return;
+        st.groups.splice(idx, 1);
+        updateDirty();
+        renderGroupsEditor();
+      }}, '刪除');
+      const row = h('div', { style: 'display:flex;align-items:flex-start;gap:8px;' },
+        h('span', { class: 'mono', style: 'font-size:11.5px;color:var(--muted);padding-top:9px;min-width:44px;' }, `群組 ${idx + 1}`),
+        h('div', { style: 'flex:1;min-width:0;' }, inp),
+        delBtn
+      );
+      groupsWrap.append(row);
+      if (typeof window.azuCreateTagInput === 'function') {
+        window.azuCreateTagInput(inp, {
+          suggestions: allNames,
+          placeholder: '輸入標籤按 Enter 或逗號新增（左→右為優先序）',
+          normalize: v => String(v || '').trim().toUpperCase(),
+          getColor: v => tagColors[String(v || '').toUpperCase()] || '',
+          onChange: commitGroups,
+        });
+      } else {
+        inp.addEventListener('input', commitGroups);
+      }
+    });
+    groupsWrap.append(h('div', {}, h('button', { class: 'mini-btn', type: 'button', onClick: () => {
+      st.groups = [...(st.groups || []), []];
+      renderGroupsEditor();
+    }}, '＋ 新增互斥群組')));
+  };
+  renderGroupsEditor();
 
   const tagsCard = h('div', { class: 'card' }, h('h3', {}, '標籤色盤 (status.tags)'));
+  const tagsGrid = h('div', { class: 'tags-palette-grid' });
   Object.entries(st.tags).forEach(([tag, spec]) => {
-    tagsCard.append(
+    tagsGrid.append(
       h('div', { class: 'row-card' },
         h('div', { class: 'row-head' },
           h('strong', { class: 'mono' }, tag),
-          h('button', { class: 'mini-btn danger', type: 'button', onClick: () => { delete st.tags[tag]; updateDirty(); renderTab(); } }, '移除色票')
+          h('button', { class: 'mini-btn danger', type: 'button', onClick: () => { delete st.tags[tag]; updateDirty(); renderTab(); } }, '移除')
         ),
         h('div', { class: 'grid-2' },
           h('div', { class: 'field' }, h('label', {}, 'color'), colorEditor(spec.color, dark, v => spec.color = v)),
@@ -755,6 +819,7 @@ function renderStatus(root) {
       )
     );
   });
+  tagsCard.append(tagsGrid);
   tagsCard.append(h('button', { class: 'mini-btn', type: 'button', onClick: async () => {
     const name = await window.azuPrompt('請輸入新標籤大寫名稱（例如 BETA）：', '', {
       title: '新增狀態標籤色票',
@@ -786,7 +851,7 @@ function renderStatus(root) {
       ),
       h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, '會自動過期的標籤 (expirable_tags)'), expChecks),
       h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, '支援 is_xxx 布林欄位的標籤 (metadata_flag_tags)'), metaChecks),
-      h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, '互斥群組與優先序 (groups，每行一組，逗號分隔)'), groupsText)
+      h('div', { class: 'field', style: 'margin-top:12px' }, h('label', {}, '互斥群組與優先序 (groups，每列一組，左→右為顯示優先序)'), groupsWrap)
     ),
     tagsCard
   );

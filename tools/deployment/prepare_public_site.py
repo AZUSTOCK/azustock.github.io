@@ -33,13 +33,14 @@ BRANCH = "main"
 
 # Single source of truth for copying AND validation. Case-sensitive like rsync.
 ROOT_EXCLUDED = frozenset({
-    "tools", "logs", "guide", "src", "README.md", "CNAME", "index_local.html",
+    "tools", "logs", "guide", "src", "azuworkflows", "README.md", "CNAME", "index_local.html",
     "generate_projects.py", "main.js", "style.css", LEGACY_REPORT_DIR,
 })
 ROOT_EXCLUDED_SUFFIXES = (".bat", ".zip")
 # All dotfiles/dotdirs (.git, .github, .gh-pages-temp, .env, .secrets.json,
 # .github_sync.json, .DS_Store, etc.) are excluded by p.startswith(".").
 ANYWHERE_EXCLUDED = frozenset({"private", "node_modules", "__pycache__", "backups"})
+ANYWHERE_EXCLUDED_LOWER = frozenset({"desktop.ini", "thumbs.db"})
 ORI_MEDIA_EXTS = frozenset({".png", ".jpg", ".jpeg", ".webp", ".gif", ".avif", ".bmp", ".tif", ".tiff", ".psd", ".clip"})
 SCOPED_EXCLUDED = {
     "api": frozenset({"meta.json"}),
@@ -67,7 +68,7 @@ def should_exclude(relative):
         return False
     # upload-pages-artifact@v4 already excludes dotfiles/dirs in its tar.
     # Match this explicitly so the inventory describes the actual payload.
-    if any(p.startswith(".") or p in ANYWHERE_EXCLUDED for p in parts):
+    if any(p.startswith(".") or p in ANYWHERE_EXCLUDED or p.lower() in ANYWHERE_EXCLUDED_LOWER for p in parts):
         return True
     if parts[0] in ROOT_EXCLUDED:
         return True

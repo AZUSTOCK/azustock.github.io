@@ -28,11 +28,11 @@ class SiteConfigTests(unittest.TestCase):
     def test_theme_changes_propagate(self):
         self.config['themes']['dark']['--accent'] = '#123456'
         cfg.validate_config(self.config)
-        self.assertEqual(cfg.status_colors(self.config)['PATCH'], 0x123456)
         self.assertEqual(cfg.status_colors(self.config)['UPDATED'], 0x123456)
+        self.assertEqual(cfg.status_colors(self.config)['PATCH'], 0x64748B)
         self.assertIn('--accent: #123456;', cfg.render_theme(self.config, 'dark'))
-        self.assertIn('[data-status="PATCH"] { --s-color: var(--accent);', cfg.render_palette(self.config))
-        self.assertEqual(cfg.resolve_status_color('PATCH','light',self.config), cfg.resolve_status_color('PATCH','light'))
+        self.assertIn('[data-status="UPDATED"] { --s-color: var(--accent);', cfg.render_palette(self.config))
+        self.assertEqual(cfg.resolve_status_color('UPDATED','light',self.config), cfg.resolve_status_color('UPDATED','light'))
 
     def test_add_status_once(self):
         self.config['status']['groups'].append(['EXPERIMENTAL'])

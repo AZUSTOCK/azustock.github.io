@@ -27,7 +27,7 @@ if not __package__:
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 from tools.tracker.tracker_common import (
     build_location_record,
-    filter_grouped_records,TrackerApp, styled, apply_changes, make_plan)
+    filter_grouped_records, TrackerApp, styled, apply_changes, make_plan, read_text_cached)
 from tools.tracker.tracker_sensitive_rules import sensitive_bypass, valid_sensitive_condition, discover_sensitive_templates
 
 from tools.common.paths import ROOT_DIR
@@ -206,68 +206,96 @@ def _escaped(text, pos):
     return bool(count % 2)
 
 
-def mask_markdown_code(text):
-    """遮蔽程式碼與註解，保留每個字元的位置和換行供定位。"""
+_RE_HTML_CODE = re.compile(
+    r'<!--[\s\S]*?(?:-->|$)|<(pre|script|style)\b[^>]*>[\s\S]*?(?:</\1\s*>|$)',
+    re.IGNORECASE,
+)
+_RE_HTML_BLOCK = re.compile(
+    r'^[ \t]*(?:>[ \t]*)*</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?=[\s/>])',
+    re.IGNORECASE,
+)
+_RE_PARA_BREAK = re.compile(r'\r?\n[ \t]*\r?\n')
+
+
+def _mask_markdown_for_keys(text):
+    """遮蔽程式碼、HTML 區塊與註解，保留每個字元的位置和換行供金鑰定位。"""
     chars = list(text)
+    dirty = False
+
     def hide(start, end):
+        nonlocal dirty
         for i in range(start, end):
-            if chars[i] not in '\r\n':
+            ch = chars[i]
+            if ch != '\n' and ch != '\r' and ch != ' ':
                 chars[i] = ' '
+                dirty = True
 
     mask_fenced_code_chars(text, chars, allow_list_prefix=True)
 
     masked = ''.join(chars)
-    html_code = re.compile(r'<!--[\s\S]*?(?:-->|$)|<(pre|script|style)\b[^>]*>[\s\S]*?(?:</\1\s*>|$)', re.IGNORECASE)
-    for match in html_code.finditer(masked):
+    dirty = False
+    for match in _RE_HTML_CODE.finditer(masked):
         hide(match.start(), match.end())
+    if dirty:
+        masked = ''.join(chars)
+        dirty = False
 
     # 常見 HTML 區塊連續行由 Marked 原樣輸出；空行後的 Markdown 才重新解析。
-    html_block = re.compile(r'^[ \t]*(?:>[ \t]*)*</?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h[1-6]|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|search|section|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?=[\s/>])', re.IGNORECASE)
     in_html, offset = False, 0
-    for line in ''.join(chars).splitlines(keepends=True):
+    for line in masked.splitlines(keepends=True):
         if in_html and not line.strip():
             in_html = False
-        elif in_html or html_block.match(line):
+        elif in_html or _RE_HTML_BLOCK.match(line):
             in_html = True
             hide(offset, offset + len(line))
         offset += len(line)
+    if dirty:
+        masked = ''.join(chars)
+        dirty = False
 
-    masked = ''.join(chars)
-    paragraph_breaks = [match.start() for match in re.finditer(r'\r?\n[ \t]*\r?\n', masked)]
-    index = 0
-    while index < len(masked):
-        if masked[index] != '`' or _escaped(masked, index):
-            index += 1
-            continue
-        end_run = index
-        while end_run < len(masked) and masked[end_run] == '`':
-            end_run += 1
-        size = end_run - index
-        break_index = bisect.bisect_left(paragraph_breaks, end_run)
-        limit = paragraph_breaks[break_index] if break_index < len(paragraph_breaks) else len(masked)
-        cursor, closing = end_run, None
-        while cursor < limit:
-            candidate = masked.find('`', cursor, limit)
-            if candidate < 0:
+    if '`' in masked:
+        paragraph_breaks = [match.start() for match in _RE_PARA_BREAK.finditer(masked)]
+        index = 0
+        total = len(masked)
+        while index < total:
+            pos = masked.find('`', index)
+            if pos < 0:
                 break
-            run_end = candidate
-            while run_end < limit and masked[run_end] == '`':
-                run_end += 1
-            if run_end - candidate == size:
-                closing = run_end
-                break
-            cursor = run_end
-        if closing is None:
-            index = end_run
-        else:
-            hide(index, closing)
-            index = closing
-    return ''.join(chars)
+            if _escaped(masked, pos):
+                index = pos + 1
+                continue
+            end_run = pos
+            while end_run < total and masked[end_run] == '`':
+                end_run += 1
+            size = end_run - pos
+            break_index = bisect.bisect_left(paragraph_breaks, end_run)
+            limit = paragraph_breaks[break_index] if break_index < len(paragraph_breaks) else total
+            cursor, closing = end_run, None
+            while cursor < limit:
+                candidate = masked.find('`', cursor, limit)
+                if candidate < 0:
+                    break
+                run_end = candidate
+                while run_end < limit and masked[run_end] == '`':
+                    run_end += 1
+                if run_end - candidate == size:
+                    closing = run_end
+                    break
+                cursor = run_end
+            if closing is None:
+                index = end_run
+            else:
+                hide(pos, closing)
+                index = closing
+    return ''.join(chars) if dirty else masked
+
+
+mask_markdown_code = _mask_markdown_for_keys
 
 
 def markdown_grants(text, masked=None):
     """提供有效 KEY 高光的原始內容與精確範圍，也供 SILENT 預覽使用。"""
-    masked = mask_markdown_code(text) if masked is None else masked
+    masked = _mask_markdown_for_keys(text) if masked is None else masked
     for match in RE_HIGHLIGHT.finditer(masked):
         if _escaped(masked, match.start()) or match.group(1) is None:
             continue
@@ -329,7 +357,7 @@ def collect_keys():
             path = os.path.join(root, name)
             total_files += 1
             try:
-                text = Path(path).read_text(encoding='utf-8-sig')
+                text = read_text_cached(path, encoding='utf-8-sig')
                 lines = text.splitlines()
                 starts = [0] + [match.end() for match in re.finditer('\n', text)]
                 def record(base, kind, raw, offset, silent=None):
@@ -339,7 +367,7 @@ def collect_keys():
                     add_record(base, kind, path, line, raw, context, column, silent)
 
                 if name.lower().endswith('.md'):
-                    masked = mask_markdown_code(text)
+                    masked = _mask_markdown_for_keys(text)
                     for item in markdown_grants(text, masked):
                         record(item['base'], 'getters', item['raw'], item['token_start'], item['silent'])
                     for pattern, label in RE_INLINE:
@@ -538,7 +566,7 @@ def build_key_graph(projects_dir=None, *, key_results=None):
         parsed = {}
         if dpath.is_file():
             try:
-                obj = json.loads(dpath.read_text(encoding='utf-8-sig'))
+                obj = json.loads(read_text_cached(dpath, encoding='utf-8-sig'))
                 if isinstance(obj, dict):
                     parsed = obj
             except (OSError, UnicodeError, ValueError):

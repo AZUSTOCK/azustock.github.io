@@ -104,7 +104,7 @@ def _get_repo_meta(root: Path) -> dict:
     return meta
 
 TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
-    'hub': ('tools/launcher.py', 'tools/launcher.html', 'azu_project_hub.bat'),
+    'hub': ('azu_project_hub.bat', '.azuworkflows/hub_config.json'),
     'content_studio': ('tools/content_studio',),
     'ui_studio': ('tools/ui_studio',),
     'config_editor': (
@@ -113,7 +113,6 @@ TOOL_VERSION_WATCH_PATHS: dict[str, tuple[str, ...]] = {
         'tools/config/start_config_editor.bat',
     ),
     'tracker': ('tools/tracker',),
-    'site_preview': ('.azuworkflows/site_preview.py', '.azuworkflows/site_preview_shell.html'),
 }
 
 
@@ -481,8 +480,19 @@ def sync_version_snapshot_for_build(root_dir: Path | str | None = None, *, targe
 
 
 
-_SHARED_CORE_CACHE = {'mtime': None, 'bytes': b''}
+_SHARED_SCRIPT_CACHE: dict[str, tuple[str, float, bytes]] = {}
 _SHARED_THEME_CACHE = {'mtime': None, 'src': ''}
+
+_SHARED_UI_OPTS_SNIPPET = (
+    '<script data-azu-shared="shared-ui-opts">'
+    'window.AZU_SHARED_UI_OPTS=Object.assign({'
+    'heartbeat:false,i18nDom:false,autoHeaderBtns:false,autoHydrateSvgs:false,guideModal:false,hubIframeBridge:false,themeInit:false,'
+    'labels:{confirm:"確定",cancel:"取消",input:"請輸入",notice:"提示",'
+    'expandTextarea:"展開文字區塊",collapseTextarea:"收合文字區塊",copied:"已複製",copyFailed:"請反白路徑複製"},'
+    'textareaWrapClass:"cs-md-hl-wrap",skipTextarea:function(ta){return Boolean((ta.closest&&ta.closest("#visualBlocksMount"))||(ta.id==="f_md"&&!ta.classList.contains("cs-md-hl-ta")));}'
+    '},window.AZU_SHARED_UI_OPTS||{});'
+    '</script>'
+).encode('utf-8')
 
 
 def _load_shared_theme_script_src() -> str:
@@ -499,19 +509,32 @@ def _load_shared_theme_script_src() -> str:
         return ''
 
 
+def _build_cached_script_tag(tag_name: str, path: Path | None, *, prefix: bytes = b'') -> bytes:
+    """讀取 JS 檔案並依 (path, mtime) 快取為內聯 <script data-azu-shared=...> 位元組。"""
+    if path is None:
+        return b''
+    try:
+        mtime = path.stat().st_mtime
+        cached = _SHARED_SCRIPT_CACHE.get(tag_name)
+        if cached and cached[0] == str(path) and cached[1] == mtime:
+            return cached[2]
+        js_src = path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+        script = prefix + f'<script data-azu-shared="{tag_name}">{js_src}</script>'.encode('utf-8')
+        _SHARED_SCRIPT_CACHE[tag_name] = (str(path), mtime, script)
+        return script
+    except OSError:
+        return b''
+
+
+def _build_shared_ui_script_bytes() -> bytes:
+    """優先即時讀取鄰近 azu-workflows 的 shared_ui.js，找不到時回退至本地備份。"""
+    local_ui = Path(__file__).resolve().parent / 'assets' / 'shared_ui.js'
+    return _build_cached_script_tag('shared-ui', _resolve_shared_asset('shared_ui.js', local_ui), prefix=_SHARED_UI_OPTS_SNIPPET)
+
+
 def _build_shared_core_script_bytes() -> bytes:
     core_path = Path(__file__).resolve().parent / 'assets' / 'tool_core.js'
-    try:
-        mtime = core_path.stat().st_mtime
-        if _SHARED_CORE_CACHE['mtime'] == mtime and _SHARED_CORE_CACHE['bytes']:
-            return _SHARED_CORE_CACHE['bytes']
-        js_src = core_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
-        script = f'<script data-azu-shared="core">{js_src}</script>'.encode('utf-8')
-        _SHARED_CORE_CACHE['mtime'] = mtime
-        _SHARED_CORE_CACHE['bytes'] = script
-        return script
-    except Exception:
-        return b''
+    return _build_cached_script_tag('core', core_path)
 
 
 def list_guide_docs(root_dir: Path | str | None = None, *, include_versions: bool = True) -> list[dict]:
@@ -578,32 +601,27 @@ def read_guide_doc(root_dir: Path | str | None, filename: str) -> dict:
     }
 
 
-_SHARED_MD_CACHE = {'mtime': None, 'bytes': b''}
+def _resolve_shared_asset(rel_name: str, fallback: Path) -> Path | None:
+    try:
+        from tools.common.version_bridge import resolve_azu_asset
+        repo_root = Path(__file__).resolve().parents[2]
+        resolved = resolve_azu_asset(rel_name, repo_root=repo_root, fallback=fallback)
+        if resolved is not None:
+            return resolved
+    except Exception:
+        pass
+    return fallback if fallback.is_file() else None
 
 
 def _build_shared_md_script_bytes() -> bytes:
-    md_path = Path(__file__).resolve().parent / 'assets' / 'markdown.js'
-    try:
-        mtime = md_path.stat().st_mtime
-        if _SHARED_MD_CACHE['mtime'] == mtime and _SHARED_MD_CACHE['bytes']:
-            return _SHARED_MD_CACHE['bytes']
-        js_src = md_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
-        script = f'<script data-azu-shared="markdown">{js_src}</script>'.encode('utf-8')
-        _SHARED_MD_CACHE['mtime'] = mtime
-        _SHARED_MD_CACHE['bytes'] = script
-        return script
-    except Exception:
-        return b''
-
+    local_md = Path(__file__).resolve().parent / 'assets' / 'markdown.js'
+    return _build_cached_script_tag('markdown', _resolve_shared_asset('markdown.js', local_md))
 
 
 def _build_shared_diff_script_bytes() -> bytes:
     """回傳內聯的共用 Diff／Git 風格審查與視覺預覽模組（diff_ui.js）。"""
-    diff_path = Path(__file__).resolve().parent / 'diff_ui.js'
-    if not diff_path.is_file():
-        return b''
-    js_src = diff_path.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
-    return f'<script data-azu-shared="diff-ui">{js_src}</script>'.encode('utf-8')
+    local_diff = Path(__file__).resolve().parent / 'diff_ui.js'
+    return _build_cached_script_tag('diff-ui', _resolve_shared_asset('diff_ui.js', local_diff))
 
 
 def _build_svgs_script_bytes() -> bytes:
@@ -716,10 +734,11 @@ class LocalToolHandler(BaseHTTPRequestHandler):
             ver_prefix = f'window.AZU_VERSION={payload};'
         theme_src = _load_shared_theme_script_src()
         snippet = f'<script data-azu-shared="theme">{ver_prefix}\n{theme_src}</script>'.encode('utf-8')
+        shared_ui_script = b'' if b'data-azu-shared="shared-ui"' in html_bytes else _build_shared_ui_script_bytes()
         core_script = b'' if b'data-azu-shared="core"' in html_bytes else _build_shared_core_script_bytes()
         md_script = b'' if b'data-azu-shared="markdown"' in html_bytes else _build_shared_md_script_bytes()
         diff_script = b'' if b'data-azu-shared="diff-ui"' in html_bytes else _build_shared_diff_script_bytes()
-        bundle = snippet + core_script + md_script + diff_script
+        bundle = snippet + shared_ui_script + core_script + md_script + diff_script
         if b'</head>' in html_bytes:
             return html_bytes.replace(b'</head>', bundle + b'</head>', 1)
         return bundle + html_bytes

@@ -154,6 +154,7 @@
       [
         "MAJOR",
         "HOTFIX",
+        "FIX",
         "LATEST",
         "FEATURE",
         "NEW",
@@ -209,6 +210,10 @@
         "color": "#FF5722",
         "shadow": "rgba(255, 87, 34, 0.6)"
       },
+      "FIX": {
+        "color": "#FB923C",
+        "shadow": "rgba(251, 146, 60, 0.45)"
+      },
       "FEATURE": {
         "color": "#10B981",
         "shadow": "rgba(16, 185, 129, 0.5)"
@@ -222,8 +227,8 @@
         "shadow": "rgba(99, 102, 241, 0.5)"
       },
       "PATCH": {
-        "color": "var(--accent)",
-        "shadow": "rgba(64, 120, 153, 0.4)"
+        "color": "#64748B",
+        "shadow": "rgba(100, 116, 139, 0.45)"
       },
       "STABLE": {
         "color": "#06B6D4",

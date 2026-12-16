@@ -478,7 +478,7 @@ $("cropApplyBtn").addEventListener("click", async () => {
 });
 
 /* ---- Bootstrap ---- */
-hydrateUserSvgs();
+if (typeof window.azuHydrateSvgs === "function") window.azuHydrateSvgs();
 renderPalette();
 fetchBlocksSchema();
 fetchTree();

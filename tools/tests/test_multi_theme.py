@@ -242,24 +242,7 @@ class GlobalSvgsTests(unittest.TestCase):
             self.assertFalse(bundle_js(root, check=True))
 
 
-class ToolsHubLauncherTests(unittest.TestCase):
-    def test_launcher_status_lists_all_tools_and_tasks(self):
-        from tools.launcher import LauncherManager
-        mgr = LauncherManager(root=sc.ROOT_DIR)
-        st = mgr.get_status()
-        tool_ids = [t['id'] for t in st['tools']]
-        self.assertEqual(tool_ids, ['content_studio', 'ui_studio', 'tracker', 'config_editor', 'site_preview'])
-        self.assertIsInstance(st.get('azu_workflows_available'), bool)
-        bridge_ids = set()
-        for t in st['tools']:
-            expected_req = t['id'] in bridge_ids
-            self.assertEqual(t.get('requires_workflows'), expected_req)
-            self.assertEqual(t.get('workflows_missing'), expected_req and not st['azu_workflows_available'])
-        task_ids = [t['id'] for t in st['tasks']]
-        self.assertIn('site_config', task_ids)
-        self.assertIn('build', task_ids)
-
-
+class ToolsHubCommonTests(unittest.TestCase):
     def test_shared_lookup_terms_and_markdown_url_escaping(self):
         import subprocess, shutil
         from tools.common.paths import folder_lookup_terms, normalize_lookup_text

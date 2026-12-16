@@ -4,7 +4,7 @@
 /* ================================================================== */
 // BEGIN GENERATED SITE CONFIG
 const CONFIG = {
-    VERSION: "U1.7.11",
+    VERSION: "U1.8.0",
     DEFAULT_THEME: "dark",
     THEMES: [
         "dark",
@@ -342,6 +342,7 @@ window.STATUS_LIST = [
     [
         "MAJOR",
         "HOTFIX",
+        "FIX",
         "LATEST",
         "FEATURE",
         "NEW",

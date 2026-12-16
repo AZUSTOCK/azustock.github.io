@@ -53,7 +53,7 @@
           <button id="import-theme-btn" class="btn small" title="匯入主題 JSON">匯入 JSON</button>
           <input type="file" id="import-theme-file" accept=".json" style="display:none;" />
         </div>
-        <div style="margin-bottom:10px;">
+        <div class="sticky-search-bar">
           <input type="text" id="token-search" placeholder="搜尋變數名稱（如 accent, bg, glow, ease）..." />
         </div>
         <div class="hint">修改主題色會同步寫回 <code>site_config.json</code>（SSOT）並重新注入 <code>style.css</code>，下次建置不會被覆蓋。</div>
@@ -208,7 +208,7 @@
       <!-- Tab: Global SVG Icon Library (svgs.json) -->
       <section class="tab-pane" id="tab-svgs">
         <div class="hint">檢視與管理 <code>tools/config/svgs.json</code>（SSOT），存檔時自動同步注入 <code>main.js</code> 的 <code>GLOBAL_SVGS</code> 並驗證 <code>social_links[].icon</code>。</div>
-        <div style="display:flex;gap:6px;margin-bottom:8px;">
+        <div class="sticky-search-bar" style="display:flex;gap:6px;">
           <input type="text" id="svg-lib-search" placeholder="搜尋圖示鍵名（如 social, niconico, lock）..." />
           <button id="svg-lib-add-btn" class="btn small primary" style="white-space:nowrap;">＋ 新增圖示</button>
         </div>

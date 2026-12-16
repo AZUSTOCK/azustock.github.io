@@ -4,7 +4,10 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from contextlib import contextmanager, redirect_stderr, redirect_stdout
+import ast
+import hashlib
 import io
+import json
 import os
 os.environ.setdefault("AZU_ICON_MODE", "text")
 from pathlib import Path
@@ -84,8 +87,191 @@ def _iter_test_cases(suite: unittest.TestSuite):
             yield item
 
 
-def _group_suite(suite: unittest.TestSuite, category_filter: str = "") -> unittest.TestSuite:
+
+_LAST_FAILED_CACHE = ROOT / ".azu-backups" / ".last_failed_tests.json"
+_REQUIRED_CORE_FILES = (
+    "tools/common/assets/shared_ui.js",
+    "tools/config/site_config.json",
+    "tools/content_studio/content_studio.py",
+    "tools/content_studio/studio_ops.py",
+    "tools/tracker/tracker_common.py",
+    "tools/build/bundle_frontend.py",
+)
+_REQUIRED_CONTENT_STUDIO_EXPORTS = ("ROOT_DIR", "PROJECTS_DIR", "BACKUP_DIR", "_item_sort_key")
+
+
+def _find_adjacent_azuworkflows() -> Path | None:
+    candidates = [
+        ROOT.parent / "azu-workflows",
+        ROOT.parent / "AzuWorkflows",
+        ROOT / "azu-workflows",
+    ]
+    cfg_path = ROOT / ".azuworkflows" / "hub_config.json"
+    if cfg_path.is_file():
+        try:
+            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+            raw = cfg.get("azu_workflows_dir") or cfg.get("workflows_dir")
+            if isinstance(raw, str) and raw.strip():
+                p_cfg = Path(raw.strip())
+                candidates.insert(0, p_cfg if p_cfg.is_absolute() else (ROOT / p_cfg))
+        except Exception:
+            pass
+    for c in candidates:
+        if (c / "tools" / "shared_ui.js").is_file():
+            return c
+    return None
+
+
+def _run_preflight_checks() -> list[str]:
+    """Fast (<50ms) repository integrity, re-export contract & shared_ui.js sync check."""
+    warnings: list[str] = []
+    missing = [rel for rel in _REQUIRED_CORE_FILES if not (ROOT / rel).is_file()]
+    if missing:
+        warnings.append(f"Missing required core file(s): {', '.join(missing)}")
+
+    cs_path = ROOT / "tools" / "content_studio" / "content_studio.py"
+    if cs_path.is_file():
+        try:
+            tree = ast.parse(cs_path.read_text(encoding="utf-8"))
+            defined: set[str] = set()
+            for node in tree.body:
+                if isinstance(node, ast.Assign):
+                    for tgt in node.targets:
+                        if isinstance(tgt, ast.Name):
+                            defined.add(tgt.id)
+                elif isinstance(node, ast.ImportFrom):
+                    for alias in node.names:
+                        defined.add(alias.asname or alias.name)
+            missing_exp = [sym for sym in _REQUIRED_CONTENT_STUDIO_EXPORTS if sym not in defined]
+            if missing_exp:
+                warnings.append(
+                    f"content_studio.py missing test-patched re-export(s): {', '.join(missing_exp)} "
+                    "(may have been stripped by IDE Organize Imports)"
+                )
+        except Exception:
+            pass
+
+    azu_dir = _find_adjacent_azuworkflows()
+    local_ui = ROOT / "tools" / "common" / "assets" / "shared_ui.js"
+    if azu_dir and local_ui.is_file():
+        try:
+            h_local = hashlib.sha256(local_ui.read_bytes()).hexdigest()
+            h_up = hashlib.sha256((azu_dir / "tools" / "shared_ui.js").read_bytes()).hexdigest()
+            if h_local != h_up:
+                warnings.append(
+                    f"tools/common/assets/shared_ui.js differs from {azu_dir.name}/tools/shared_ui.js (sync recommended)"
+                )
+        except Exception:
+            pass
+    return warnings
+
+
+def _load_last_failed() -> set[str]:
+    try:
+        data = json.loads(_LAST_FAILED_CACHE.read_text(encoding="utf-8"))
+        if isinstance(data, list):
+            return {str(x) for x in data if isinstance(x, str)}
+    except Exception:
+        pass
+    return set()
+
+
+def _save_last_failed(failed_ids: list[str], *, full_run: bool) -> None:
+    try:
+        if failed_ids:
+            _LAST_FAILED_CACHE.parent.mkdir(parents=True, exist_ok=True)
+            _LAST_FAILED_CACHE.write_text(json.dumps(sorted(set(failed_ids)), indent=2) + "\n", encoding="utf-8")
+        elif full_run and _LAST_FAILED_CACHE.is_file():
+            _LAST_FAILED_CACHE.unlink()
+    except Exception:
+        pass
+
+
+def _extract_error_signature(tb: str) -> tuple[str, str]:
+    lines = [ln.strip() for ln in tb.strip().splitlines() if ln.strip()]
+    last = lines[-1] if lines else "UnknownError"
+    exc_type = last.split(":", 1)[0].strip() if ":" in last else last
+    return exc_type, last
+
+
+def _diagnose_error_hint(exc_type: str, last_line: str) -> str:
+    low = last_line.lower()
+    if exc_type == "FileNotFoundError" or "no such file or directory" in low:
+        return "Hint: Missing file on disk — check if a patch/ZIP was not extracted or a build step was skipped."
+    if exc_type in ("ModuleNotFoundError", "ImportError"):
+        return "Hint: Missing module or import — check sys.path, virtual environment, or deleted helper files."
+    if exc_type == "AttributeError" and "does not have the attribute" in low:
+        return "Hint: Missing module attribute/re-export — check if an IDE or linter removed an 'unused' import."
+    if exc_type == "JSONDecodeError":
+        return "Hint: Invalid JSON syntax — check trailing commas or unescaped characters in config/data files."
+    if exc_type == "PermissionError":
+        return "Hint: File locked or permission denied — close any process holding the file and retry."
+    return ""
+
+
+def _categorize_skip_reason(reason: str) -> str:
+    low = (reason or "").strip().lower()
+    if "node" in low:
+        return "Env: Node.js unavailable"
+    if "symlink" in low:
+        return "Env: Symlinks unavailable"
+    if "gh " in low or "github cli" in low:
+        return "Env: gh CLI unavailable"
+    if "windows" in low or "posix" in low or "linux" in low:
+        return "Env: OS-specific"
+    return f"Other: {reason.strip() or 'unspecified'}"
+
+
+def _print_skip_breakdown(skip_reasons: list[tuple[str, str]]) -> None:
+    if not skip_reasons:
+        return
+    counts: dict[str, int] = {}
+    for _, reason in skip_reasons:
+        label = _categorize_skip_reason(reason)
+        counts[label] = counts.get(label, 0) + 1
+    parts = [f"{k} ({v})" for k, v in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    cout.info(f"Skipped breakdown ({len(skip_reasons)}): {', '.join(parts)}")
+
+
+def _print_grouped_failures(fail_err_list: list[tuple[str, str]], *, all_tracebacks: bool = False) -> None:
+    def _emit_single(tid: str, tb: str) -> None:
+        exc_type, last_line = _extract_error_signature(tb)
+        cout.error(tid)
+        hint = _diagnose_error_hint(exc_type, last_line)
+        if hint:
+            cout.warn(hint)
+        print(tb, flush=True)
+
+    if all_tracebacks or len(fail_err_list) <= 1:
+        for tid, tb in fail_err_list:
+            _emit_single(tid, tb)
+        return
+    groups: dict[tuple[str, str], list[tuple[str, str]]] = {}
+    for tid, tb in fail_err_list:
+        sig = _extract_error_signature(tb)
+        groups.setdefault(sig, []).append((tid, tb))
+    for (exc_type, last_line), items in groups.items():
+        if len(items) == 1:
+            _emit_single(*items[0])
+        else:
+            cout.error(f"[x{len(items)} tests with identical root cause] {last_line}")
+            hint = _diagnose_error_hint(exc_type, last_line)
+            if hint:
+                cout.warn(hint)
+            for tid, _ in items:
+                print(f"  - {tid}", flush=True)
+            print(f"{styled('Representative traceback (use --all-tracebacks to show all):', 'gray')}", flush=True)
+            print(items[0][1], flush=True)
+
+
+def _group_suite(
+    suite: unittest.TestSuite,
+    category_filter: str = "",
+    keyword_filter: str = "",
+    only_ids: set[str] | None = None,
+) -> unittest.TestSuite:
     filt = category_filter.strip().lower()
+    kw = keyword_filter.strip().lower()
     cases = list(_iter_test_cases(suite))
     if filt:
         cases = [
@@ -93,6 +279,14 @@ def _group_suite(suite: unittest.TestSuite, category_filter: str = "") -> unitte
             if filt in _module_category(tc.__class__.__module__.split(".")[-1]).lower()
             or filt in tc.__class__.__module__.split(".")[-1].lower()
         ]
+    if kw:
+        cases = [
+            tc for tc in cases
+            if kw in tc.id().lower()
+            or kw in _module_category(tc.__class__.__module__.split(".")[-1]).lower()
+        ]
+    if only_ids is not None:
+        cases = [tc for tc in cases if tc.id() in only_ids]
     cases.sort(
         key=lambda tc: (
             _category_rank(_module_category(tc.__class__.__module__.split(".")[-1])),
@@ -311,12 +505,16 @@ class _WorkerResult(unittest.TestResult):
         self.err_items.append((test.id(), tb))
 
 
-def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str) -> dict:
-    """Execute a single test module in an isolated worker process and return structured stats."""
-    if root_dir not in sys.path:
-        sys.path.insert(0, root_dir)
+def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str, test_ids: list[str] | None = None) -> dict:
+    """Execute a single test module (or filtered test IDs) in an isolated worker process."""
+    for p_dir in (tests_dir, root_dir):
+        if p_dir not in sys.path:
+            sys.path.insert(0, p_dir)
     loader = unittest.TestLoader()
-    suite = loader.discover(start_dir=tests_dir, pattern=f"{mod_name}.py")
+    if test_ids:
+        suite = loader.loadTestsFromNames(test_ids)
+    else:
+        suite = loader.discover(start_dir=tests_dir, pattern=f"{mod_name}.py")
     res = _WorkerResult()
     buf = io.StringIO()
     t0 = time.perf_counter()
@@ -339,7 +537,6 @@ def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str) -> dict:
         "events": res.events,
         "failures": res.fail_items,
         "errors": res.err_items,
-        "captured": buf.getvalue(),
     }
 
 
@@ -356,19 +553,20 @@ def _resolve_jobs(requested: int, module_count: int) -> int:
 
 
 def _run_parallel_modules(
-    mod_counts: dict[str, int],
+    mod_items: dict[str, tuple[int, list[str] | None]],
     tests_dir: str,
     root_dir: str,
     jobs: int,
     quiet: bool,
-) -> tuple[dict[str, dict], int, int, list[tuple[str, str]]]:
-    ordered_mods = sorted(mod_counts.keys(), key=lambda m: (-mod_counts[m], m))
+) -> tuple[dict[str, dict], int, int, list[tuple[str, str]], list[tuple[str, str]]]:
+    ordered_mods = sorted(mod_items.keys(), key=lambda m: (-mod_items[m][0], m))
     module_stats: dict[str, dict] = {}
     failures_and_errors: list[tuple[str, str]] = []
+    skip_reasons: list[tuple[str, str]] = []
     tests_run = 0
     skipped = 0
     with ProcessPoolExecutor(max_workers=jobs) as pool:
-        futs = {pool.submit(_run_module_worker, m, tests_dir, root_dir): m for m in ordered_mods}
+        futs = {pool.submit(_run_module_worker, m, tests_dir, root_dir, mod_items[m][1]): m for m in ordered_mods}
         for fut in as_completed(futs):
             rec = fut.result()
             mod = rec["module"]
@@ -391,12 +589,13 @@ def _run_parallel_modules(
                 if st == "ok" and not quiet:
                     print(f"  {styled('OK  ', 'green', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
                 elif st == "skip":
+                    skip_reasons.append((tid, extra))
                     print(f"  {styled('SKIP', 'yellow', 'bold')} {tid} ({extra})", flush=True)
                 elif st == "fail":
                     print(f"  {styled('FAIL', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
                 elif st == "err":
                     print(f"  {styled('ERR ', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
-    return module_stats, tests_run, skipped, failures_and_errors
+    return module_stats, tests_run, skipped, failures_and_errors, skip_reasons
 
 
 def _build_summary_rows(module_stats: dict[str, dict]) -> list[list[object]]:
@@ -450,6 +649,10 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-v", "--verbose", action="store_true", help="Verbose unittest output when using --output unittest")
     ap.add_argument("-q", "--quiet", action="store_true", help="Hide per-test OK lines and show summary table only")
     ap.add_argument("-c", "--category", default="", help="Filter tests by subcategory or module substring")
+    ap.add_argument("-k", "--keyword", default="", help="Filter tests by module/class/method substring")
+    ap.add_argument("--lf", "--last-failed", dest="last_failed", action="store_true", help="Re-run only tests that failed in the previous run")
+    ap.add_argument("--no-preflight", action="store_true", help="Skip fast repository integrity & sync preflight check")
+    ap.add_argument("--all-tracebacks", action="store_true", help="Print every individual traceback without root-cause grouping")
     ap.add_argument("-p", "--pattern", default="test_*.py", help="Test file glob pattern (default: test_*.py)")
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Parallel worker processes (0=auto, 1=sequential)")
     ap.add_argument("--no-bundle", action="store_true", help="Skip auto-bundling src/js/*.js into main.js before running tests")
@@ -459,15 +662,21 @@ def main(argv: list[str] | None = None) -> int:
         default=default_output,
         help="Output renderer: table (default, built-in table), azucout (no-emoji text mode), or unittest (stdlib).",
     )
+    ap.add_argument("filter_terms", nargs="*", help="Optional positional keyword filter(s)")
     args, _ = ap.parse_known_args(argv)
     mode = args.output if args.output in ("azucout", "table", "unittest") else "table"
     icon_mode = (os.environ.get("AZU_TEST_ICON_MODE") or "text").strip().lower()
 
     bundled_main_js = False if args.no_bundle else _ensure_frontend_bundle()
 
+    kw_filter = args.keyword.strip() or (" ".join(args.filter_terms).strip() if args.filter_terms else "")
+    only_ids: set[str] | None = None
+    if args.last_failed:
+        only_ids = _load_last_failed()
+
     loader = unittest.TestLoader()
     raw_suite = loader.discover(start_dir=str(TESTS_DIR), pattern=args.pattern)
-    suite = _group_suite(raw_suite, args.category)
+    suite = _group_suite(raw_suite, args.category, kw_filter, only_ids if only_ids else None)
 
     if mode == "unittest":
         print(f"[Output: unittest] Tests dir: {TESTS_DIR}", flush=True)
@@ -477,29 +686,46 @@ def main(argv: list[str] | None = None) -> int:
     cout, styled, BACKEND_TAG = _init_cout(mode, icon_mode)
     cout.stage("AZUSTOCK SITE UNIT TESTS", f"Engine: {BACKEND_TAG}", icon_key="stage")
 
-    mod_counts: dict[str, int] = {}
+    if not args.no_preflight:
+        for w in _run_preflight_checks():
+            cout.warn(f"[Preflight] {w}")
+
+    if args.last_failed and not only_ids:
+        cout.info("No previously failed tests recorded — running full discovered suite.")
+
+    is_filtered = bool(args.category or kw_filter or (args.last_failed and only_ids))
+    mod_ids: dict[str, list[str]] = {}
     for tc in _iter_test_cases(suite):
         m = tc.__class__.__module__.split(".")[-1]
-        mod_counts[m] = mod_counts.get(m, 0) + 1
-    jobs = _resolve_jobs(args.jobs, len(mod_counts))
+        mod_ids.setdefault(m, []).append(tc.id())
+    mod_items: dict[str, tuple[int, list[str] | None]] = {m: (len(ids), ids if is_filtered else None) for m, ids in mod_ids.items()}
+
+    jobs = _resolve_jobs(args.jobs, len(mod_items))
     total_tests = suite.countTestCases()
     cat_note = f" | Filter: {args.category}" if args.category else ""
+    kw_note = f" | Keyword: {kw_filter}" if kw_filter else ""
+    lf_note = f" | Last-Failed: {len(only_ids)}" if (args.last_failed and only_ids) else ""
     par_note = f" | Parallel: {jobs} workers" if jobs > 1 else ""
-    cout.info(f"Tests dir: {TESTS_DIR} | Discovered {total_tests} test(s){cat_note}{par_note}")
+    cout.info(f"Tests dir: {TESTS_DIR} | Discovered {total_tests} test(s){cat_note}{kw_note}{lf_note}{par_note}")
     if bundled_main_js:
         cout.info("Auto-bundled main.js from src/js/*.js")
+
+    if total_tests == 0:
+        cout.warn("No tests matched the current filter.")
+        return 0
 
     module_stats: dict[str, dict] = {}
     tests_run = 0
     skipped = 0
     fail_err_list: list[tuple[str, str]] = []
+    skip_reasons: list[tuple[str, str]] = []
     used_parallel = False
 
     with cout.timer("Total Duration", icon_key="timer"):
         if jobs > 1:
             try:
-                module_stats, tests_run, skipped, fail_err_list = _run_parallel_modules(
-                    mod_counts, str(TESTS_DIR), str(ROOT), jobs, args.quiet
+                module_stats, tests_run, skipped, fail_err_list, skip_reasons = _run_parallel_modules(
+                    mod_items, str(TESTS_DIR), str(ROOT), jobs, args.quiet
                 )
                 used_parallel = True
             except (OSError, PermissionError):
@@ -510,6 +736,7 @@ def main(argv: list[str] | None = None) -> int:
             module_stats = result.module_stats
             tests_run = result.testsRun
             skipped = len(result.skipped)
+            skip_reasons = [(t.id(), r) for t, r in result.skipped]
             fail_err_list = [(t.id(), tb) for t, tb in result.failures + result.errors]
 
     cout.table(
@@ -518,15 +745,16 @@ def main(argv: list[str] | None = None) -> int:
         title="Category & Module Summary",
         aligns=["left", "left", "right", "right", "right", "right", "right"],
     )
+    _print_skip_breakdown(skip_reasons)
+
+    _save_last_failed([tid for tid, _ in fail_err_list], full_run=not is_filtered)
 
     if fail_err_list:
         fail_n = sum(st["fail"] for st in module_stats.values())
         err_n = sum(st["err"] for st in module_stats.values())
         cout.stage("FAILURES & ERRORS", icon_key="error")
-        for tid, tb in fail_err_list:
-            cout.error(tid)
-            print(tb, flush=True)
-        cout.error(f"Ran {tests_run} test(s): {fail_n} failed, {err_n} errors, {skipped} skipped")
+        _print_grouped_failures(fail_err_list, all_tracebacks=args.all_tracebacks)
+        cout.error(f"Ran {tests_run} test(s): {fail_n} failed, {err_n} errors, {skipped} skipped (re-run with --lf)")
         return 1
 
     cout.success(f"All {tests_run} test(s) passed ({skipped} skipped)", icon_key="success")

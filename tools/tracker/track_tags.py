@@ -29,7 +29,7 @@ if not __package__:
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 from tools.tracker.tracker_common import (
     build_location_record,
-    filter_grouped_records,TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, print_unset_targets_list)
+    filter_grouped_records, TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, print_unset_targets_list, read_text_cached)
 
 from tools.common.paths import ROOT_DIR
 from tools.build.expiration_check import is_date_expired, mask_markdown_code, parse_highlight_badge_details
@@ -179,7 +179,7 @@ def scan_markdown_highlights_in_dir(dir_path, detail_path, title, target_id, exp
             continue
         md_files_scanned += 1
         try:
-            md_text = md_path.read_text(encoding='utf-8-sig')
+            md_text = read_text_cached(md_path, encoding='utf-8-sig')
         except (OSError, UnicodeError):
             continue
 
@@ -278,7 +278,7 @@ def collect_tags():
                 continue
             total_files += 1
             try:
-                text = path_obj.read_text(encoding='utf-8-sig')
+                text = read_text_cached(path_obj, encoding='utf-8-sig')
                 data = json.loads(text)
                 if not isinstance(data, dict):
                     raise ValueError('detail.json 的頂層必須是物件')

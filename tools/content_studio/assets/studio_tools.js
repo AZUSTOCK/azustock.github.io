@@ -8,9 +8,9 @@
   window.__AZU_STUDIO_TOOLS_INIT__ = true;
 
   const $id = (id) => document.getElementById(id);
-  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
+  const esc = (s) => (typeof window.azuEscapeHtml === 'function' ? window.azuEscapeHtml(s) : String(s ?? '').replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  }[c]));
+  }[c])));
 
   function notify(msg, isError = false) {
     if (typeof window.toast === 'function') {
@@ -108,7 +108,10 @@
 
   // ---- 共用彈窗外殼 ----
   let activeModal = null;
+  let activeModalCleanups = [];
   function closeModal() {
+    activeModalCleanups.forEach((fn) => { try { fn(); } catch {} });
+    activeModalCleanups = [];
     if (activeModal) {
       activeModal.remove();
       activeModal = null;
@@ -143,22 +146,11 @@
   // ---- 1. 標籤自動補全 (GET /api/tags) ----
   let cachedTags = [];
   async function refreshTagsDatalist() {
-    const input = $id('tagCustomInput');
-    if (!input) return;
-    let dl = $id('studioTagsDatalist');
-    if (!dl) {
-      dl = document.createElement('datalist');
-      dl.id = 'studioTagsDatalist';
-      input.setAttribute('list', dl.id);
-      input.parentNode.insertBefore(dl, input.nextSibling);
-    }
     try {
       const data = await reqGet('/api/tags');
       cachedTags = data.tags || [];
-      dl.innerHTML = cachedTags.map((t) => {
-        const tagKind = t.is_system ? '系統' : '自訂';
-        return `<option value="${esc(t.name)}">${esc(tagKind)} · ${t.count} 次</option>`;
-      }).join('');
+      window.azuStudioTagsCatalog = cachedTags;
+      window.dispatchEvent(new CustomEvent('azu:studio-tags-loaded', { detail: cachedTags }));
     } catch (e) {
       console.warn('[StudioTools] 讀取標籤目錄失敗:', e);
     }
@@ -281,10 +273,9 @@
   }
 
   function renderTagRenameTab(mount) {
-    const opts = cachedTags.map((t) => `<option value="${esc(t.name)}">${esc(t.name)} (${t.count})</option>`).join('');
     mount.innerHTML = `
       <div class="st-form-grid">
-        <label class="st-field"><span>原標籤名稱</span><input class="inp" id="stTagOld" list="stTagList" placeholder="選擇或輸入原標籤" /><datalist id="stTagList">${opts}</datalist></label>
+        <label class="st-field"><span>原標籤名稱</span><input class="inp" id="stTagOld" placeholder="輸入關鍵字篩選或選擇原標籤" autocomplete="off" /></label>
         <label class="st-field"><span>新標籤名稱</span><input class="inp" id="stTagNew" placeholder="輸入新標籤名稱" /></label>
         <label class="st-field"><span>路徑／標題篩選（選填）</span><input class="inp" id="stTagFilter" placeholder="留空代表全站" /></label>
         <label class="st-field"><span>套用範圍</span>
@@ -303,10 +294,23 @@
       </div>
       <div id="stTagOut" class="st-out"><div class="st-empty">輸入新舊標籤後點擊「預覽改名 Diff」。</div></div>
     `;
+    const toComboItems = (list) => (list || []).map((t) => ({
+      value: t.name,
+      label: t.name,
+      meta: `${t.is_system ? '系統 · ' : ''}${t.count}`,
+    }));
+    const oldInp = mount.querySelector('#stTagOld');
+    let oldCombo = null;
+    if (oldInp && typeof window.azuCreateCombobox === 'function') {
+      oldCombo = window.azuCreateCombobox(oldInp, {
+        items: toComboItems(cachedTags),
+        emptyText: '找不到符合的標籤',
+      });
+      activeModalCleanups.push(() => { if (oldCombo) oldCombo.destroy(); });
+    }
     if (!cachedTags.length) {
       refreshTagsDatalist().then(() => {
-        const dl = mount.querySelector('#stTagList');
-        if (dl) dl.innerHTML = cachedTags.map((t) => `<option value="${esc(t.name)}">${esc(t.name)} (${t.count})</option>`).join('');
+        if (oldCombo) oldCombo.setItems(toComboItems(cachedTags));
       });
     }
     const out = mount.querySelector('#stTagOut');

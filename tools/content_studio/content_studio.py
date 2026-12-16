@@ -17,13 +17,13 @@ from tools.common.cout import cout
 from tools.common.web_server import LocalToolHandler, build_local_csp, read_guide_doc, read_site_version as _read_site_version, serve_local_http
 from tools.content_studio.studio_ops import (
     ASSETS_DIR,
-    BACKUP_DIR,
+    BACKUP_DIR as BACKUP_DIR,  # noqa: F401 - re-exported for studio_ops._ctx() & test patching
     HTML_PATH,
     PREVIEW_HTML_PATH,
-    PROJECTS_DIR,
+    PROJECTS_DIR as PROJECTS_DIR,  # noqa: F401 - re-exported for studio_ops._ctx() & test patching
     SITE_JS_MODULES,
     _extract_site_lightbox_html,
-    _item_sort_key,
+    _item_sort_key as _item_sort_key,  # noqa: F401 - re-exported for unit tests
     _resolve_media_with_fallback,
     compute_item_diff,
     create_content_item,
@@ -58,6 +58,20 @@ from tools.content_studio.studio_tools import (
 
 PREVIEW_FRAME_HTML = PREVIEW_HTML_PATH.read_text(encoding='utf-8')
 
+__all__ = [
+    'ROOT_DIR',
+    'PROJECTS_DIR',
+    'BACKUP_DIR',
+    'ASSETS_DIR',
+    'HTML_PATH',
+    'PREVIEW_HTML_PATH',
+    'SITE_JS_MODULES',
+    '_item_sort_key',
+    'PREVIEW_FRAME_HTML',
+    'create_handler',
+    'main',
+]
+
 
 def create_handler():
     csrf_token = secrets.token_urlsafe(24)
@@ -85,13 +99,6 @@ def create_handler():
                 return
             if path.startswith('/assets/'):
                 self._serve_static_dir(ASSETS_DIR, unquote(path[len('/assets/'):]), extra_headers=self._common_headers())
-                return
-            if path == '/common/diff_ui.js':
-                diff_file = HERE.parent / 'common' / 'diff_ui.js'
-                if not diff_file.is_file():
-                    self.send_error(404)
-                    return
-                self._send_bytes(200, 'application/javascript; charset=utf-8', diff_file.read_bytes(), extra_headers=self._common_headers())
                 return
 
             if path == '/preview-frame':

@@ -1480,6 +1480,17 @@ function renderProjectGroupsEditor() {
       </div>`;
   }).join("");
 
+  if (typeof window.azuEnhanceColorSelect === "function") {
+    mount.querySelectorAll('select[data-pg-k="color"]').forEach((sel) => {
+      window.azuEnhanceColorSelect(sel, {
+        columns: 1,
+        getColor: (v) => {
+          const m = /^var\((--[^)]+)\)$/.exec(String(v || "").trim());
+          return (m && gColors[m[1]]) || "var(--accent,#38bdf8)";
+        },
+      });
+    });
+  }
   mount.querySelectorAll(".vblock[data-pg-idx]").forEach((card) => {
     const idx = Number(card.dataset.pgIdx);
     const gid = card.dataset.pgKey;
@@ -1531,7 +1542,7 @@ if (typeof window.azuBindPointerDrag === "function") {
       const card = head.closest(".vblock[data-pg-idx]");
       if (card) card.classList.add("dragging-card");
       const gid = card?.dataset.pgKey || `#${idx + 1}`;
-      return { kind: "pg", fromIdx: idx, label: gid };
+      return { kind: "pg", fromIdx: idx, label: gid, collapseSelector: ".vblock[data-pg-idx] > .vblock-body" };
     },
     onMove: (x, y, hitEl) => {
       clearDropIndicators(pgMount);

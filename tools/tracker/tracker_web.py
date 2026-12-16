@@ -137,7 +137,7 @@ class TrackerEngine:
         return directory
 
     def scan(self):
-        with self.lock:
+        with self.lock, common.scan_read_cache():
             reports = {}
             for name, module in self.modules.items():
                 module.PROJECTS_DIR = str(self.projects)

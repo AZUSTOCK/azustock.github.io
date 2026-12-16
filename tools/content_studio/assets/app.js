@@ -49,9 +49,6 @@ function svgIcon(key, fallback = "") {
   if (typeof raw === "string" && raw.trim().startsWith("<svg")) return `<span class="ico-svg">${raw.replace(/\s(?:id|style)="[^"]*"/g, "")}</span>`;
   return fallback;
 }
-function hydrateUserSvgs(root = document) {
-  if (typeof window.azuHydrateSvgs === "function") window.azuHydrateSvgs(root, "data-svg");
-}
 function toast(msg, isErr = false) {
   if (typeof window.azuToast === "function") { window.azuToast(msg, isErr, 2800); return; }
   const el = $("toast"); if (!el) return;
@@ -245,12 +242,24 @@ document.querySelectorAll("#editorBody .sec > .sec-head").forEach((hdr) => {
 });
 
 /* ---- Tree (with User Folder & Doc SVGs) ---- */
+const CSS_VAR_COLOR_MAP = {
+  "var(--error-color)": "#EF4444",
+  "var(--accent)": "var(--accent, #38BDF8)",
+  "var(--muted)": "#64748B",
+};
+function resolveTagColorValue(val) {
+  if (typeof val !== "string") return "";
+  const s = val.trim();
+  if (!s) return "";
+  if (CSS_VAR_COLOR_MAP[s]) return CSS_VAR_COLOR_MAP[s];
+  if (/^(#[0-9a-f]{3,8}|rgb[a]?\(|hsl[a]?\(|var\(--[a-z0-9_-]+)/i.test(s)) return s;
+  return "";
+}
 function tagColor(rawTag) {
   const base = String(rawTag || "").split(":")[0].toUpperCase();
   const entry = ((treeData && treeData.status_tags) || {})[base];
-  if (typeof entry === "string" && entry.startsWith("#")) return entry;
-  if (entry && typeof entry.color === "string" && entry.color.startsWith("#")) return entry.color;
-  return "#334155";
+  const raw = typeof entry === "string" ? entry : (entry && entry.color);
+  return resolveTagColorValue(raw) || "#334155";
 }
 function matchesFilter(node) {
   const q = $("treeSearch").value.trim().toLowerCase();
@@ -503,27 +512,67 @@ $("treeContainer").addEventListener("click", (e) => {
 
 if (typeof window.azuBindPointerDrag === "function") {
   const tc = $("treeContainer");
-  const clearTreeHints = () => tc.querySelectorAll(".drag-over-top,.drag-over-bottom,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "dragging"));
+  const clearTreeHints = () => tc.querySelectorAll(".drag-over-top,.drag-over-bottom,.drag-over-blocked,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "drag-over-blocked", "dragging"));
+  const resolveTreeDropRow = (y, hitEl) => {
+    const direct = hitEl && hitEl.closest ? hitEl.closest(".tree-row[data-open-path]") : null;
+    if (direct && tc.contains(direct)) return direct;
+    if (!hitEl || !tc.contains(hitEl)) return null;
+    let best = null;
+    let bestDist = 14;
+    const rows = tc.querySelectorAll(".tree-row[data-open-path]");
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i].getBoundingClientRect();
+      if (r.height === 0) continue;
+      const dist = y < r.top ? (r.top - y) : (y > r.bottom ? (y - r.bottom) : 0);
+      if (dist <= bestDist) {
+        bestDist = dist;
+        best = rows[i];
+      }
+    }
+    return best;
+  };
+  const explainBucketMismatch = (srcBucket, dstBucket) => {
+    const sp = String(srcBucket || "").split(":");
+    const dp = String(dstBucket || "").split(":");
+    if (sp[0] === dp[0] && sp[1] === dp[1]) {
+      if (sp[0] === "proj") return "置頂與一般項目分開排序";
+      if (sp[0] === "art") return sp[2] === dp[2] ? "置頂與一般文章分開排序" : "僅限同群組內排序";
+    }
+    return "僅限同層內排序";
+  };
   window.azuBindPointerDrag(tc, {
     ignoreSelector: "button, input, select, textarea, a",
     scrollTarget: tc,
     onStart: (downEv) => {
       const row = downEv.target.closest(".tree-row[data-open-path]");
       if (!row || !row.dataset.sortBucket) return false;
+      const bucket = row.dataset.sortBucket;
+      const collapseSelector = bucket === "cat:root"
+        ? ".tree-group > .tree-children"
+        : (bucket.startsWith("proj:") ? ".tree-children .tree-children" : "");
       row.classList.add("dragging");
       const title = (row.querySelector(".tree-title")?.textContent || row.dataset.openPath).trim();
-      return { srcPath: row.dataset.openPath, bucket: row.dataset.sortBucket, label: title };
+      return { srcPath: row.dataset.openPath, bucket, label: title, collapseSelector };
     },
     onMove: (x, y, hitEl, session) => {
-      tc.querySelectorAll(".drag-over-top,.drag-over-bottom").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom"));
-      const row = hitEl && hitEl.closest ? hitEl.closest(".tree-row[data-open-path]") : null;
-      if (!row || row.dataset.sortBucket !== session.bucket || row.dataset.openPath === session.srcPath) return;
+      tc.querySelectorAll(".drag-over-top,.drag-over-bottom,.drag-over-blocked").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "drag-over-blocked"));
+      const row = resolveTreeDropRow(y, hitEl);
+      if (!row || row.dataset.openPath === session.srcPath) {
+        session.setGhostHint?.("", false);
+        return;
+      }
+      if (row.dataset.sortBucket !== session.bucket) {
+        row.classList.add("drag-over-blocked");
+        session.setGhostHint?.(explainBucketMismatch(session.bucket, row.dataset.sortBucket), true);
+        return;
+      }
+      session.setGhostHint?.("", false);
       const rect = row.getBoundingClientRect();
       const isAfter = (y - rect.top) > rect.height / 2;
       row.classList.add(isAfter ? "drag-over-bottom" : "drag-over-top");
     },
     onDrop: (x, y, hitEl, session) => {
-      const row = hitEl && hitEl.closest ? hitEl.closest(".tree-row[data-open-path]") : null;
+      const row = resolveTreeDropRow(y, hitEl);
       clearTreeHints();
       if (!row || row.dataset.sortBucket !== session.bucket || row.dataset.openPath === session.srcPath) return;
       const rect = row.getBoundingClientRect();
@@ -895,6 +944,15 @@ function buildSensitiveBypassOptions(currentSel) {
   opts.push(`<option value="__CUSTOM__" ${currentSel === "__CUSTOM__" ? "selected" : ""}>自訂條件...</option>`);
   return opts.join("");
 }
+function setSensCustomVisible(inp, widget, visible) {
+  if (widget && widget.box) {
+    widget.box.style.display = visible ? "flex" : "none";
+    widget.box.style.flex = "1";
+    widget.box.style.minWidth = "160px";
+  } else if (inp) {
+    inp.style.display = visible ? "block" : "none";
+  }
+}
 function syncSensBypassAddUI() {
   const sel = $("sensBypassSelect");
   const inp = $("sensBypassInput");
@@ -902,10 +960,15 @@ function syncSensBypassAddUI() {
   const cur = sel.value || "";
   sel.innerHTML = buildSensitiveBypassOptions(cur);
   const isCustom = sel.value === "__CUSTOM__";
-  inp.style.display = isCustom ? "block" : "none";
-  if (!isCustom) inp.value = "";
+  setSensCustomVisible(inp, sensBypassTagInput, isCustom);
+  if (!isCustom) {
+    inp.value = "";
+    if (sensBypassTagInput) sensBypassTagInput.sync();
+  }
 }
 function renderSensitiveList() {
+  for (const w of sensRowWidgets) { try { if (w && typeof w.destroy === "function") w.destroy(); } catch {} }
+  sensRowWidgets = [];
   const keys = collectKnownKeys();
   const entries = Object.entries(normalizeSensitiveMap(draftDetail.sensitive));
   $("sensList").innerHTML = entries.map(([k, v]) => {
@@ -916,28 +979,56 @@ function renderSensitiveList() {
     <div class="sens-row" style="flex-wrap:wrap;">
       <strong style="color:#fbbf24;min-width:74px;">${svgIcon("warning", "")} ${esc(k)}</strong>
       <select class="sel" data-edit-sens-sel="${esc(k)}" style="min-width:145px;padding:4px 8px;font-size:11.5px;">${buildSensitiveBypassOptions(selVal)}</select>
-      <input class="inp" list="knownKeysList" data-edit-sens-custom="${esc(k)}" value="${esc(isCustom ? formatted : "")}" placeholder="自訂金鑰（逗號=OR 或 && / ||）" style="flex:1;min-width:140px;padding:4px 8px;font-size:11.5px;display:${isCustom ? "block" : "none"};" />
+      <input class="inp" data-edit-sens-custom="${esc(k)}" value="${esc(isCustom ? formatted : "")}" placeholder="輸入金鑰按 Enter 或逗號新增（逗號=OR）" style="flex:1;min-width:140px;padding:4px 8px;font-size:11.5px;display:${isCustom ? "block" : "none"};" />
       <button type="button" class="btn small danger" data-del-sens="${esc(k)}">刪除</button>
     </div>`;
   }).join("") || '<div style="font-size:11.5px;color:var(--muted);">未設定敏感頁面警告</div>';
+  const rowWidgets = new Map();
+  $("sensList").querySelectorAll("[data-edit-sens-custom]").forEach((inp) => {
+    const k = inp.dataset.editSensCustom;
+    const isVis = inp.style.display !== "none";
+    let w = null;
+    if (typeof window.azuEnhanceSelect === "function" && $("backupSelect")) {
+    window.azuEnhanceSelect($("backupSelect"), { placeholder: "搜尋備份…", minWidth: "145px", maxWidth: "220px" });
+  }
+  if (typeof window.azuCreateTagInput === "function") {
+      w = window.azuCreateTagInput(inp, {
+        suggestions: keys,
+        placeholder: "輸入金鑰按 Enter 或逗號新增（逗號=OR）",
+        caseInsensitive: false,
+        onChange: () => {
+          const m = normalizeSensitiveMap(draftDetail.sensitive);
+          m[k] = parseSensitiveBypass(inp.value);
+          writeSensitiveMap(m);
+        },
+      });
+      setSensCustomVisible(inp, w, isVis);
+      rowWidgets.set(k, w);
+      sensRowWidgets.push(w);
+    } else {
+      inp.addEventListener("change", () => {
+        const m = normalizeSensitiveMap(draftDetail.sensitive);
+        m[k] = parseSensitiveBypass(inp.value);
+        writeSensitiveMap(m);
+      });
+    }
+  });
   $("sensList").querySelectorAll("[data-edit-sens-sel]").forEach((sel) => {
     sel.addEventListener("change", () => {
       const k = sel.dataset.editSensSel;
       const customInp = $("sensList").querySelector(`[data-edit-sens-custom="${CSS.escape(k)}"]`);
+      const w = rowWidgets.get(k);
       if (sel.value === "__CUSTOM__") {
-        if (customInp) { customInp.style.display = "block"; customInp.focus(); }
+        setSensCustomVisible(customInp, w, true);
+        if (w && w.entry) w.entry.focus();
+        else if (customInp) customInp.focus();
         return;
       }
-      if (customInp) { customInp.style.display = "none"; customInp.value = ""; }
+      setSensCustomVisible(customInp, w, false);
+      if (customInp) customInp.value = "";
+      if (w) w.sync();
       const m = normalizeSensitiveMap(draftDetail.sensitive);
       m[k] = parseSensitiveBypass(sel.value);
-      writeSensitiveMap(m);
-    });
-  });
-  $("sensList").querySelectorAll("[data-edit-sens-custom]").forEach((inp) => {
-    inp.addEventListener("change", () => {
-      const m = normalizeSensitiveMap(draftDetail.sensitive);
-      m[inp.dataset.editSensCustom] = parseSensitiveBypass(inp.value);
       writeSensitiveMap(m);
     });
   });
@@ -961,13 +1052,16 @@ function populateMetadataDropdowns() {
       $("siteVersionPill").textContent = treeData.site_version;
     }
   }
-  const tags = Object.keys((treeData && treeData.status_tags) || {});
-  $("tagSelect").innerHTML = tags.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("") + '<option value="__CUSTOM__">自訂標籤...</option>';
+  refreshTagSuggestions();
+  renderTagQuickBar();
   syncTagInputState();
   const keys = (treeData && treeData.known_keys) || [];
-  $("knownKeysList").innerHTML = keys.map((k) => `<option value="${esc(k)}"></option>`).join("");
+  if (sensBypassTagInput) sensBypassTagInput.setSuggestions(keys);
+  if (grantKeyTagInput) grantKeyTagInput.setSuggestions(keys);
+  updateReqKeySuggestions(keys);
   const sensTpls = (treeData && treeData.sensitive_templates) || ["DEFAULT"];
   $("sensSelect").innerHTML = sensTpls.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  if ($("sensSelect")._azuColorSelect) $("sensSelect")._azuColorSelect.sync();
   renderPreviewKeyCheckboxes();
 }
 
@@ -1003,25 +1097,198 @@ function renderPreviewKeyCheckboxes() {
   });
 }
 
-function syncTagInputState() {
-  const val = $("tagSelect").value;
-  const isCustom = val === "__CUSTOM__";
+let selectedFlagKey = "";
+let tagEntryCombo = null;
+let ghSyncTagInput = null;
+let grantKeyTagInput = null;
+let sensBypassTagInput = null;
+let sensRowWidgets = [];
+
+function isExpirableTag(baseUpper) {
   const expList = (treeData && treeData.expirable_tags) || [];
-  const canDate = !isCustom && expList.includes(val);
-  $("tagCustomInput").style.display = isCustom ? "block" : "none";
-  $("tagDateInput").disabled = !canDate;
-  $("tagDateInput").placeholder = canDate ? "到期日 YYYY-MM-DD" : "此標籤不支援日期";
-  if (!canDate) $("tagDateInput").value = "";
-  $("addTagBtn").textContent = selectedTagIdx >= 0 ? "✓ 更新標籤" : "+ 新增標籤";
+  return expList.includes(String(baseUpper || "").toUpperCase());
+}
+
+function refreshTagSuggestions() {
+  if (!tagEntryCombo) return;
+  const sysTags = (treeData && treeData.status_tags) || {};
+  const seen = new Set();
+  const items = [];
+  Object.keys(sysTags).forEach((name) => {
+    seen.add(name.toLowerCase());
+    items.push({ value: name, label: name, meta: "系統", color: tagColor(name) });
+  });
+  (window.azuStudioTagsCatalog || []).forEach((t) => {
+    const key = String(t.name || "").toLowerCase();
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    items.push({ value: t.name, label: t.name, meta: `${t.count}` });
+  });
+  tagEntryCombo.setItems(items);
+}
+
+function syncTagInputState() {
+  const row = $("tagDateRow");
+  const targetEl = $("tagDateTarget");
+  const dateInp = $("tagDateInput");
+  if (!row || !targetEl || !dateInp) return;
+  const tags = (draftDetail && Array.isArray(draftDetail.tags)) ? draftDetail.tags : [];
+  if (selectedFlagKey && draftDetail) {
+    const upper = String(selectedFlagKey).toUpperCase();
+    if (isExpirableTag(upper)) {
+      const val = draftDetail[selectedFlagKey] !== undefined ? draftDetail[selectedFlagKey] : draftDetail[upper];
+      row.style.display = "flex";
+      targetEl.textContent = `${upper} 到期日：`;
+      dateInp.disabled = false;
+      dateInp.value = typeof val === "string" ? val.trim() : "";
+      return;
+    }
+    selectedFlagKey = "";
+  }
+  if (selectedTagIdx >= 0 && selectedTagIdx < tags.length) {
+    const raw = String(tags[selectedTagIdx] || "");
+    const colon = raw.indexOf(":");
+    const base = (colon >= 0 ? raw.slice(0, colon) : raw).trim().toUpperCase();
+    if (isExpirableTag(base)) {
+      row.style.display = "flex";
+      targetEl.textContent = `${base} 到期日：`;
+      dateInp.disabled = false;
+      dateInp.value = colon >= 0 ? raw.slice(colon + 1).trim() : "";
+      return;
+    }
+    selectedTagIdx = -1;
+  }
+  row.style.display = "none";
+  dateInp.value = "";
+}
+
+function addTagValues(rawText) {
+  if (!draftDetail) return false;
+  const parts = String(rawText || "").split(/[,，\n]+/).map((s) => s.trim()).filter(Boolean);
+  if (!parts.length) return false;
+  const knownSys = new Map(Object.keys((treeData && treeData.status_tags) || {}).map((k) => [k.toUpperCase(), k]));
+  const flagKeys = getMetaFlagKeys();
+  let changed = false;
+  parts.forEach((raw) => {
+    const colon = raw.indexOf(":");
+    const rawBase = (colon >= 0 ? raw.slice(0, colon) : raw).trim();
+    const rawDt = colon >= 0 ? raw.slice(colon + 1).trim() : "";
+    const upperBase = rawBase.toUpperCase();
+    const canonicalBase = knownSys.get(upperBase) || rawBase;
+    const tag = rawDt ? `${canonicalBase}:${rawDt}` : canonicalBase;
+
+    const matchFlagKey = flagKeys.find((k) => String(k).toUpperCase() === upperBase);
+    if (matchFlagKey) {
+      selectedTagIdx = -1;
+      selectedFlagKey = isExpirableTag(upperBase) ? matchFlagKey : "";
+      applyMetaFlagValue(matchFlagKey, rawDt || true, `已更新狀態旗標 ${matchFlagKey}`);
+      renderMetaFlagTags();
+      changed = true;
+      return;
+    }
+    draftDetail.tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+    const existingIdx = draftDetail.tags.findIndex((t) => String(t).split(":")[0].trim().toUpperCase() === upperBase);
+    if (existingIdx >= 0) {
+      if (rawDt || draftDetail.tags[existingIdx] !== tag) {
+        draftDetail.tags[existingIdx] = tag;
+        changed = true;
+      }
+      selectedFlagKey = "";
+      selectedTagIdx = isExpirableTag(upperBase) ? existingIdx : -1;
+    } else {
+      draftDetail.tags.push(tag);
+      changed = true;
+      selectedFlagKey = "";
+      selectedTagIdx = isExpirableTag(upperBase) ? draftDetail.tags.length - 1 : -1;
+    }
+  });
+  if (changed) {
+    renderTagPills();
+    syncTagInputState();
+    markChanged(-1, "已更新狀態標籤");
+  } else {
+    renderTagPills();
+    syncTagInputState();
+  }
+  return changed;
+}
+
+function renderTagQuickBar() {
+  const bar = $("tagQuickBar");
+  if (!bar) return;
+  const sysTags = Object.keys((treeData && treeData.status_tags) || {});
+  if (!sysTags.length) { bar.innerHTML = ""; return; }
+  const activeBases = new Set();
+  getMetaFlagKeys().forEach((fk) => {
+    const val = draftDetail && (draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()]);
+    if (val) activeBases.add(String(fk).toUpperCase());
+  });
+  ((draftDetail && Array.isArray(draftDetail.tags)) ? draftDetail.tags : []).forEach((t) => {
+    activeBases.add(String(t).split(":")[0].trim().toUpperCase());
+  });
+  bar.innerHTML = '<span class="tag-quick-label">系統狀態快選：</span>' + sysTags.map((t) => {
+    const on = activeBases.has(t.toUpperCase());
+    const col = tagColor(t);
+    const style = on ? `background:${col};` : "";
+    const dot = on ? "" : `<span class="tag-quick-dot" style="background:${col}"></span>`;
+    return `<button type="button" class="tag-quick-pill${on ? " is-active" : ""}" data-quick-tag="${esc(t)}" style="${style}" title="${on ? "點擊編輯或移除" : "點擊加入"} ${esc(t)}">${dot}${esc(t)}</button>`;
+  }).join("");
+  bar.querySelectorAll("[data-quick-tag]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      if (!draftDetail) return;
+      const name = btn.dataset.quickTag;
+      const upper = name.toUpperCase();
+      const matchFlag = getMetaFlagKeys().find((k) => String(k).toUpperCase() === upper);
+      if (matchFlag) {
+        const cur = draftDetail[matchFlag] !== undefined ? draftDetail[matchFlag] : draftDetail[upper];
+        if (cur) {
+          if (isExpirableTag(upper) && selectedFlagKey !== matchFlag) {
+            selectedTagIdx = -1;
+            selectedFlagKey = matchFlag;
+            renderTagPills(); syncTagInputState();
+            $("tagDateInput").focus();
+          } else {
+            selectedFlagKey = "";
+            applyMetaFlagValue(matchFlag, false, `已移除狀態旗標 ${matchFlag}`);
+            renderMetaFlagTags();
+          }
+        } else {
+          addTagValues(name);
+        }
+        return;
+      }
+      const tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+      const idx = tags.findIndex((t) => String(t).split(":")[0].trim().toUpperCase() === upper);
+      if (idx >= 0) {
+        if (isExpirableTag(upper) && selectedTagIdx !== idx) {
+          selectedFlagKey = "";
+          selectedTagIdx = idx;
+          renderTagPills(); syncTagInputState();
+          $("tagDateInput").focus();
+        } else {
+          const removedTag = draftDetail.tags[idx];
+          draftDetail.tags.splice(idx, 1);
+          if (!draftDetail.tags.length) delete draftDetail.tags;
+          if (selectedTagIdx === idx) selectedTagIdx = -1;
+          else if (selectedTagIdx > idx) selectedTagIdx--;
+          clearFlagForRemovedTag(removedTag);
+          renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
+        }
+      } else {
+        addTagValues(name);
+      }
+    });
+  });
 }
 
 function renderTagPills() {
-  const tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+  const tags = (draftDetail && Array.isArray(draftDetail.tags)) ? draftDetail.tags : [];
   if (selectedTagIdx >= tags.length) selectedTagIdx = -1;
   const flagKeys = getMetaFlagKeys();
   const activeFlagPills = [];
   const activeFlagBases = new Set();
   flagKeys.forEach((fk) => {
+    if (!draftDetail) return;
     const val = draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()];
     if (!val) return;
     const upper = String(fk).toUpperCase();
@@ -1029,46 +1296,38 @@ function renderTagPills() {
     activeFlagBases.add(upper);
     activeFlagPills.push({ fk, label: dt ? `${upper}:${dt}` : upper, base: upper, dt });
   });
+  if (selectedFlagKey && !activeFlagBases.has(String(selectedFlagKey).toUpperCase())) selectedFlagKey = "";
   const flagHtml = activeFlagPills.map((fp) => `
-    <span class="tag-pill" style="background:${tagColor(fp.label)}" data-sel-flag="${esc(fp.fk)}" title="獨立狀態旗標（寫入頂層 ${esc(fp.fk)} 欄位，點此可修改日期或點 × 關閉）">
+    <span class="tag-pill${selectedFlagKey === fp.fk ? " selected-pill" : ""}" style="background:${tagColor(fp.label)}" data-sel-flag="${esc(fp.fk)}" title="獨立狀態旗標（寫入頂層 ${esc(fp.fk)} 欄位，點此可設定到期日或點 × 關閉）">
       ${esc(fp.label)} <button type="button" data-del-flag="${esc(fp.fk)}">×</button>
     </span>`).join("");
   const customHtml = tags.map((t, i) => {
     const base = String(t).split(":")[0].trim().toUpperCase();
     if (activeFlagBases.has(base)) return "";
+    const expHint = isExpirableTag(base) ? "點擊設定到期日或點 × 移除" : "點 × 移除";
     return `
-    <span class="tag-pill${i === selectedTagIdx ? " selected-pill" : ""}" style="background:${tagColor(t)}" data-sel-tag="${i}" title="點擊選取並在下方修改">
+    <span class="tag-pill${i === selectedTagIdx ? " selected-pill" : ""}" style="background:${tagColor(t)}" data-sel-tag="${i}" title="${expHint}">
       ${esc(t)} <button type="button" data-del-tag="${i}">×</button>
     </span>`;
   }).join("");
-  $("tagPills").innerHTML = (flagHtml + customHtml) || '<span style="font-size:11.5px;color:var(--muted);">尚未設定狀態標籤</span>';
+  $("tagPills").innerHTML = flagHtml + customHtml;
   $("tagPills").querySelectorAll("[data-del-flag]").forEach((b) => {
     b.addEventListener("click", (e) => {
       e.stopPropagation();
       const fk = b.dataset.delFlag;
+      if (selectedFlagKey === fk) selectedFlagKey = "";
       applyMetaFlagValue(fk, false, `已移除狀態旗標 ${fk}`);
       renderMetaFlagTags();
     });
   });
-  const fillTagEditorInputs = (raw, base, dt) => {
-    const knownTags = Object.keys((treeData && treeData.status_tags) || {});
-    if (knownTags.includes(base)) {
-      $("tagSelect").value = base;
-      $("tagCustomInput").value = "";
-    } else {
-      $("tagSelect").value = "__CUSTOM__";
-      $("tagCustomInput").value = raw;
-    }
-    syncTagInputState();
-    if (!$("tagDateInput").disabled) $("tagDateInput").value = dt;
-  };
   $("tagPills").querySelectorAll("[data-sel-flag]").forEach((pill) => {
     pill.addEventListener("click", () => {
       const fp = activeFlagPills.find((x) => x.fk === pill.dataset.selFlag);
-      if (!fp) return;
+      if (!fp || !isExpirableTag(fp.base)) return;
       selectedTagIdx = -1;
-      fillTagEditorInputs(fp.label, fp.base, fp.dt);
-      renderTagPills();
+      selectedFlagKey = selectedFlagKey === fp.fk ? "" : fp.fk;
+      renderTagPills(); syncTagInputState();
+      if (selectedFlagKey) $("tagDateInput").focus();
     });
   });
   $("tagPills").querySelectorAll("[data-del-tag]").forEach((b) => {
@@ -1087,18 +1346,16 @@ function renderTagPills() {
   $("tagPills").querySelectorAll("[data-sel-tag]").forEach((pill) => {
     pill.addEventListener("click", () => {
       const idx = Number(pill.dataset.selTag);
-      if (selectedTagIdx === idx) {
-        selectedTagIdx = -1;
-        $("tagCustomInput").value = ""; $("tagDateInput").value = "";
-      } else {
-        selectedTagIdx = idx;
-        const raw = String(tags[idx] || "");
-        const colon = raw.indexOf(":");
-        fillTagEditorInputs(raw, colon >= 0 ? raw.slice(0, colon) : raw, colon >= 0 ? raw.slice(colon + 1) : "");
-      }
+      const raw = String(tags[idx] || "");
+      const base = raw.split(":")[0].trim().toUpperCase();
+      if (!isExpirableTag(base)) return;
+      selectedFlagKey = "";
+      selectedTagIdx = selectedTagIdx === idx ? -1 : idx;
       renderTagPills(); syncTagInputState();
+      if (selectedTagIdx >= 0) $("tagDateInput").focus();
     });
   });
+  renderTagQuickBar();
 }
 
 function renderMediaGrid() {
@@ -1360,10 +1617,13 @@ function populateEditor() {
   $("f_min_sys").value = draftDetail.min_sys_version ?? "";
   $("f_default_sort_wrap").style.display = (currentItem.kind === "project" || currentItem.kind === "category") ? "flex" : "none";
   $("f_default_sort").value = draftDetail.default_sort ?? "";
-  $("f_key").value = draftDetail.required_key ?? "";
+  $("f_key").value = Array.isArray(draftDetail.required_key) ? draftDetail.required_key.join(" || ") : (draftDetail.required_key ?? "");
+  syncReqKeyBuilderFromInput();
   $("f_lock_mode").value = draftDetail.lock_mode ?? "";
+  if ($("f_lock_mode")._azuColorSelect) $("f_lock_mode")._azuColorSelect.sync();
   const rawGrant = draftDetail.key;
   $("f_grant_key").value = Array.isArray(rawGrant) ? rawGrant.join(", ") : (rawGrant ?? "");
+  if (grantKeyTagInput) grantKeyTagInput.sync();
   const pVal = draftDetail.pinned;
   $("f_pinned").checked = Boolean(pVal);
   $("f_pinned_date").disabled = !pVal;
@@ -1697,6 +1957,7 @@ function syncGithubControlsFromDraft() {
     if (cb) cb.checked = syncFields.includes(f);
   });
   $("f_gh_sync_custom").value = syncFields.filter((f) => !GH_SYNC_KNOWN_FIELDS.includes(f)).join(", ");
+  if (ghSyncTagInput) ghSyncTagInput.sync();
   const dateSource = String(obj.date_source || "release").trim().toLowerCase() === "push" ? "push" : "release";
   const tagsMode = String(obj.tags_mode || "merge").trim().toLowerCase() === "replace" ? "replace" : "merge";
   const branch = obj.branch ?? "";
@@ -1912,6 +2173,9 @@ function renderMetaFlagTags() {
         <button type="button" class="btn small" data-mft-fill-dt="${esc(fk)}" ${on ? "" : "disabled"} title="填入上方基本資料的日期 (date)">帶入日期</button>
       </div>`;
     }).join("");
+  if (typeof window.azuEnhanceDateInput === "function") {
+    mount.querySelectorAll("[data-mft-dt]").forEach((el) => window.azuEnhanceDateInput(el));
+  }
 }
 $("metaFlagTagsMount").addEventListener("change", (e) => {
   if (e.target && e.target.id === "mftAutoDateCb") {
@@ -1980,50 +2244,222 @@ $("f_md").addEventListener("input", (e) => { draftMd = e.target.value; renderPre
 $("modeBlocksBtn").addEventListener("click", () => setMdMode("blocks"));
 $("modeRawBtn").addEventListener("click", () => setMdMode("raw"));
 
-$("tagSelect").addEventListener("change", syncTagInputState);
-$("addTagBtn").addEventListener("click", () => {
-  const sel = $("tagSelect").value;
-  let tag = "";
-  if (sel === "__CUSTOM__") {
-    tag = $("tagCustomInput").value.trim();
-    if (!tag) { toast("請輸入自訂標籤文字", true); return; }
-  } else {
-    if (!sel) return;
-    const dt = !$("tagDateInput").disabled ? $("tagDateInput").value.trim() : "";
-    tag = dt ? `${sel}:${dt}` : sel;
+function initStudioTagWidgets() {
+  if (typeof window.azuCreateCombobox === "function" && $("tagCustomInput")) {
+    tagEntryCombo = window.azuCreateCombobox($("tagCustomInput"), {
+      items: [],
+      hideOnEmpty: true,
+      autoSelectFirst: false,
+      getExcludeSet: () => {
+        const s = new Set();
+        getMetaFlagKeys().forEach((fk) => {
+          const val = draftDetail && (draftDetail[fk] !== undefined ? draftDetail[fk] : draftDetail[fk.toUpperCase()]);
+          if (val) s.add(String(fk).toLowerCase());
+        });
+        ((draftDetail && Array.isArray(draftDetail.tags)) ? draftDetail.tags : []).forEach((t) => {
+          s.add(String(t).split(":")[0].trim().toLowerCase());
+        });
+        return s;
+      },
+      onSelect: (it) => {
+        addTagValues(it.value);
+        $("tagCustomInput").value = "";
+        $("tagCustomInput").focus();
+      },
+    });
+    refreshTagSuggestions();
   }
-  const newBase = tag.split(":")[0].trim().toUpperCase();
-  const matchFlagKey = getMetaFlagKeys().find((k) => String(k).toUpperCase() === newBase);
-  if (matchFlagKey) {
-    if (selectedTagIdx >= 0 && Array.isArray(draftDetail.tags) && selectedTagIdx < draftDetail.tags.length) {
-      draftDetail.tags.splice(selectedTagIdx, 1);
-      selectedTagIdx = -1;
+  if (typeof window.azuCreateTagInput === "function") {
+    if ($("f_gh_sync_custom")) {
+      ghSyncTagInput = window.azuCreateTagInput($("f_gh_sync_custom"), {
+        placeholder: "輸入欄位按 Enter 或逗號新增（如 license, homepage）",
+        morePlaceholder: "繼續新增欄位…",
+        suggestions: ["license", "homepage", "language", "topics", "stargazers_count"],
+      });
     }
-    const colon = tag.indexOf(":");
-    const dt = colon >= 0 ? tag.slice(colon + 1).trim() : "";
-    applyMetaFlagValue(matchFlagKey, dt || true, `已更新狀態旗標 ${matchFlagKey}`);
+    if ($("f_grant_key")) {
+      grantKeyTagInput = window.azuCreateTagInput($("f_grant_key"), {
+        placeholder: "輸入金鑰按 Enter 或逗號新增（如 KEY_A）",
+        morePlaceholder: "繼續新增金鑰…",
+        suggestions: (treeData && treeData.known_keys) || [],
+        caseInsensitive: false,
+      });
+    }
+    if ($("sensBypassInput")) {
+      sensBypassTagInput = window.azuCreateTagInput($("sensBypassInput"), {
+        placeholder: "輸入金鑰按 Enter 或逗號新增（逗號=OR）",
+        morePlaceholder: "繼續新增金鑰…",
+        suggestions: (treeData && treeData.known_keys) || [],
+        caseInsensitive: false,
+      });
+      setSensCustomVisible($("sensBypassInput"), sensBypassTagInput, $("sensBypassSelect") && $("sensBypassSelect").value === "__CUSTOM__");
+    }
+  }
+}
+let reqKeyGroups = [[]];
+let reqKeyGroupWidgets = [];
+
+function parseReqKeyGroups(raw) {
+  const str = Array.isArray(raw) ? raw.join(" || ") : String(raw || "");
+  if (!str.trim()) return [[]];
+  const groups = str.split("||").map((g) => g.split("&&").map((k) => k.trim()).filter(Boolean)).filter((g) => g.length);
+  return groups.length ? groups : [[]];
+}
+
+function serializeReqKeyGroups() {
+  return reqKeyGroups.map((g) => g.filter(Boolean).join(" && ")).filter(Boolean).join(" || ");
+}
+
+function commitReqKeyFromBuilder() {
+  const nextVal = serializeReqKeyGroups();
+  if ($("f_key").value !== nextVal) {
+    $("f_key").value = nextVal;
+    $("f_key").dispatchEvent(new Event("input", { bubbles: true }));
+  }
+}
+
+function updateReqKeySuggestions(keys) {
+  reqKeyGroupWidgets.forEach((w) => { if (w) w.setSuggestions(keys || []); });
+}
+
+function renderReqKeyBuilder() {
+  const host = $("reqKeyBuilder");
+  if (!host) return;
+  reqKeyGroupWidgets.forEach((w) => { try { if (w) w.destroy(); } catch {} });
+  reqKeyGroupWidgets = [];
+  host.innerHTML = "";
+  const knownKeys = (treeData && treeData.known_keys) || [];
+  reqKeyGroups.forEach((grp, gIdx) => {
+    if (gIdx > 0) {
+      const sep = document.createElement("div");
+      sep.className = "req-key-or-sep";
+      sep.textContent = "OR (||)";
+      host.appendChild(sep);
+    }
+    const row = document.createElement("div");
+    row.className = "req-key-group-row";
+    const backing = document.createElement("input");
+    backing.type = "text";
+    backing.value = grp.join(" && ");
+    row.appendChild(backing);
+    host.appendChild(row);
+    if (typeof window.azuCreateTagInput === "function") {
+      const widget = window.azuCreateTagInput(backing, {
+        separator: " && ",
+        splitRegex: /(?:\s*&&\s*|[,，\n]+)/,
+        placeholder: gIdx === 0 ? "留空表示公開；輸入金鑰按 Enter 新增（同組為 &&）" : "輸入替代解鎖金鑰按 Enter 新增（同組為 &&）",
+        morePlaceholder: "再加 && 金鑰…",
+        suggestions: knownKeys,
+        caseInsensitive: false,
+        onChange: (nextTags) => {
+          reqKeyGroups[gIdx] = nextTags;
+          commitReqKeyFromBuilder();
+        },
+      });
+      reqKeyGroupWidgets.push(widget);
+    }
+    if (reqKeyGroups.length > 1) {
+      const delBtn = document.createElement("button");
+      delBtn.type = "button";
+      delBtn.className = "btn small danger";
+      delBtn.title = "移除此 OR 條件組";
+      delBtn.textContent = "×";
+      delBtn.addEventListener("click", () => {
+        reqKeyGroups.splice(gIdx, 1);
+        if (!reqKeyGroups.length) reqKeyGroups = [[]];
+        renderReqKeyBuilder();
+        commitReqKeyFromBuilder();
+      });
+      row.appendChild(delBtn);
+    }
+  });
+}
+
+function syncReqKeyBuilderFromInput() {
+  reqKeyGroups = parseReqKeyGroups($("f_key") ? $("f_key").value : "");
+  renderReqKeyBuilder();
+}
+
+initStudioTagWidgets();
+syncReqKeyBuilderFromInput();
+$("addReqKeyOrBtn").addEventListener("click", () => {
+  reqKeyGroups.push([]);
+  renderReqKeyBuilder();
+  const last = reqKeyGroupWidgets[reqKeyGroupWidgets.length - 1];
+  if (last) last.focus();
+});
+window.addEventListener("azu:studio-tags-loaded", refreshTagSuggestions);
+
+$("tagPixivBox").addEventListener("click", (e) => {
+  if (e.target === $("tagPixivBox")) $("tagCustomInput").focus();
+});
+$("tagCustomInput").addEventListener("keydown", (e) => {
+  if (e.isComposing) return;
+  if (e.key === "Enter" || e.key === "," || e.key === "，") {
+    if (tagEntryCombo && tagEntryCombo.hasActive() && e.key === "Enter") return;
+    const raw = $("tagCustomInput").value.trim();
+    if (raw) {
+      e.preventDefault();
+      addTagValues(raw);
+      $("tagCustomInput").value = "";
+      if (tagEntryCombo) tagEntryCombo.close();
+    } else if (e.key === "," || e.key === "，") {
+      e.preventDefault();
+    }
+  } else if (e.key === "Backspace" && !$("tagCustomInput").value) {
+    if (!draftDetail) return;
+    const tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
+    if (tags.length) {
+      const removedTag = tags.pop();
+      if (!tags.length) delete draftDetail.tags;
+      if (selectedTagIdx >= tags.length) selectedTagIdx = -1;
+      clearFlagForRemovedTag(removedTag);
+      renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
+    }
+  }
+});
+$("tagCustomInput").addEventListener("paste", (e) => {
+  const txt = (e.clipboardData || window.clipboardData).getData("text");
+  if (txt && /[,，\n]/.test(txt)) {
+    e.preventDefault();
+    addTagValues(txt);
+    $("tagCustomInput").value = "";
+  }
+});
+
+function applySelectedTagDate(dtStr) {
+  if (!draftDetail) return;
+  const dt = String(dtStr || "").trim();
+  if (selectedFlagKey) {
+    applyMetaFlagValue(selectedFlagKey, dt || true, `已更新狀態旗標 ${selectedFlagKey}`);
     renderMetaFlagTags();
-    $("tagCustomInput").value = ""; $("tagDateInput").value = "";
+    selectedFlagKey = "";
+    renderTagPills(); syncTagInputState();
     return;
   }
-  draftDetail.tags = Array.isArray(draftDetail.tags) ? draftDetail.tags : [];
-  if (selectedTagIdx >= 0 && selectedTagIdx < draftDetail.tags.length) {
-    const prevTag = draftDetail.tags[selectedTagIdx];
-    draftDetail.tags[selectedTagIdx] = tag;
+  if (selectedTagIdx >= 0 && Array.isArray(draftDetail.tags) && selectedTagIdx < draftDetail.tags.length) {
+    const base = String(draftDetail.tags[selectedTagIdx]).split(":")[0].trim();
+    draftDetail.tags[selectedTagIdx] = dt ? `${base}:${dt}` : base;
     selectedTagIdx = -1;
-    if (prevTag && prevTag.split(":")[0].trim().toUpperCase() !== newBase) clearFlagForRemovedTag(prevTag);
-  } else if (!draftDetail.tags.includes(tag)) {
-    draftDetail.tags.push(tag);
+    renderTagPills(); syncTagInputState(); markChanged(-1, "已更新標籤到期日");
   }
-  $("tagCustomInput").value = ""; $("tagDateInput").value = "";
-  renderTagPills(); syncTagInputState(); markChanged(-1, "已更新狀態標籤");
+}
+$("applyTagDateBtn").addEventListener("click", () => applySelectedTagDate($("tagDateInput").value));
+$("clearTagDateBtn").addEventListener("click", () => applySelectedTagDate(""));
+$("tagDateInput").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") { e.preventDefault(); applySelectedTagDate($("tagDateInput").value); }
 });
 
 $("sensBypassSelect").addEventListener("change", () => {
   const isCustom = $("sensBypassSelect").value === "__CUSTOM__";
-  $("sensBypassInput").style.display = isCustom ? "block" : "none";
-  if (isCustom) $("sensBypassInput").focus();
-  else $("sensBypassInput").value = "";
+  setSensCustomVisible($("sensBypassInput"), sensBypassTagInput, isCustom);
+  if (isCustom) {
+    if (sensBypassTagInput && sensBypassTagInput.entry) sensBypassTagInput.entry.focus();
+    else $("sensBypassInput").focus();
+  } else {
+    $("sensBypassInput").value = "";
+    if (sensBypassTagInput) sensBypassTagInput.sync();
+  }
 });
 $("addSensBtn").addEventListener("click", () => {
   const st = $("sensSelect").value;
@@ -2034,7 +2470,8 @@ $("addSensBtn").addEventListener("click", () => {
   m[st] = parseSensitiveBypass(rawBypass);
   $("sensBypassSelect").value = "";
   $("sensBypassInput").value = "";
-  $("sensBypassInput").style.display = "none";
+  if (sensBypassTagInput) sensBypassTagInput.sync();
+  setSensCustomVisible($("sensBypassInput"), sensBypassTagInput, false);
   writeSensitiveMap(m);
 });
 
@@ -3240,4 +3677,29 @@ if ($("delBackupBtn")) {
   dd.addEventListener('click', (e) => { if (e.target.closest('.cs-batch-item')) close(); });
   document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && wrap.classList.contains('open')) close(); });
+})();
+
+
+(function initCustomPickers() {
+  if (typeof window.azuEnhanceDateInput === "function") {
+    ["f_date", "tagDateInput", "f_pinned_date", "f_hidden_date"].forEach((id) => {
+      window.azuEnhanceDateInput(id);
+    });
+  }
+  if (typeof window.azuEnhanceColorSelect === "function") {
+    window.azuEnhanceColorSelect("f_lock_mode", {
+      columns: 1,
+      getColor: (v) => (v === "hidden" ? "#a855f7" : (v === "visible" ? "#38bdf8" : "#64748b")),
+    });
+    window.azuEnhanceColorSelect("sensSelect", {
+      columns: 1,
+      getColor: (v) => {
+        const s = String(v || "").toLowerCase();
+        if (/nsfw|r18|18|gore|blood|violence|horror/.test(s)) return "#ef4444";
+        if (/spoiler|plot|story/.test(s)) return "#f59e0b";
+        if (/flash|epilepsy|strobe|motion/.test(s)) return "#a855f7";
+        return "#f59e0b";
+      },
+    });
+  }
 })();

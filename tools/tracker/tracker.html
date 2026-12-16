@@ -104,7 +104,7 @@ button, input, select, textarea {
   color: var(--ink);
 }
 button {
-  padding: 8px 12px;
+  padding: 5px 10px;
   cursor: pointer;
 }
 button:hover:enabled {
@@ -139,24 +139,26 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border-color: var(--danger-border);
 }
 .top {
-  padding: 19px 27px;
+  padding: 8px 18px;
   background: var(--paper);
   border-bottom: 1px solid var(--line);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 12px;
   flex-shrink: 0;
 }
 .eyebrow {
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
-  letter-spacing: 2.5px;
+  letter-spacing: 2px;
+  line-height: 1.15;
   color: var(--accent);
 }
 h1 {
-  font-size: 21px;
-  margin: 2px 0;
+  font-size: 16px;
+  line-height: 1.25;
+  margin: 1px 0 0;
 }
 h2, h3, p {
   margin: 0;
@@ -173,7 +175,7 @@ h2, h3, p {
 }
 .shell {
   display: grid;
-  grid-template-columns: 238px minmax(0,1fr) minmax(340px,420px);
+  grid-template-columns: 238px minmax(0,1fr) minmax(380px,600px);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -190,7 +192,7 @@ h2, h3, p {
 }
 .tool-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 23px;
 }
@@ -272,14 +274,24 @@ h2, h3, p {
   padding-top: 16px;
 }
 .gallery {
-  padding: 24px;
+  padding: 0 24px 24px;
+  --azu-ta-sticky-top: 64px;
+}
+.gallery-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 8;
+  background: var(--bg);
+  margin: 0 -24px 12px;
+  padding: 12px 24px 10px;
+  border-bottom: 1px solid var(--line);
 }
 .gallery-head {
   display: flex;
   justify-content: space-between;
   gap: 12px;
   align-items: center;
-  margin-bottom: 18px;
+  margin-bottom: 12px;
 }
 .gallery-head h2 {
   font-size: 18px;
@@ -311,7 +323,59 @@ h2, h3, p {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  margin-bottom: 2px;
+}
+.sidebar-diag {
+  margin: 12px 0 14px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.sidebar-diag .section-label {
+  margin: 0 0 6px;
+}
+.sidebar-tool-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
+  padding: 9px 11px;
+  border-radius: 10px;
+}
+.sidebar-tool-btn small {
+  font-size: 11px;
+  color: var(--muted);
+  font-weight: 500;
+}
+.sidebar-tool-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #020617;
+  font-weight: 700;
+}
+.sidebar-tool-btn.active small {
+  color: rgba(2, 6, 23, 0.78);
+}
+.p3-focus-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--soft-border);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+}
+.p3-focus-pill button {
+  padding: 2px 8px;
+  font-size: 11px;
+  border-radius: 999px;
+}
+.p3-svg-wrap svg path, .p3-svg-wrap svg g[data-node-id] {
+  transition: opacity .14s ease;
 }
 .summary {
   display: flex;
@@ -843,6 +907,42 @@ h2, h3, p {
   [data-theme="light"] { --backdrop: rgba(15,23,42,.38); }
   [data-theme="light"] .card, [data-theme="light"] .modal { box-shadow: 0 8px 24px rgba(15,23,42,.08); }
   [data-theme="light"] .btn:hover:not(:disabled) { background: #e2e8f0; }
+
+details {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  padding: 8px 12px;
+  margin-top: 8px;
+  transition: border-color .15s ease;
+}
+details:hover, details[open] {
+  border-color: var(--soft-border);
+}
+details > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+  user-select: none;
+}
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after {
+  content: "展開 ▾";
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--soft-border);
+  flex-shrink: 0;
+}
+details[open] > summary::after { content: "收合 ▴"; }
 </style>
   </head>
   <body>
@@ -862,6 +962,10 @@ h2, h3, p {
       <aside class="sidebar">
         <nav id="tools" class="tool-tabs" aria-label="Tracker 類型">
         </nav>
+        <div class="sidebar-diag">
+          <div class="section-label">全站診斷工具</div>
+          <button id="media-mode" type="button" class="sidebar-tool-btn"><span>孤兒媒體</span><small>未引用掃描</small></button>
+        </div>
 <button id="folder-button" type="button" style="width:100%">▱ 選擇資料夾</button>
         <div class="scope-label" id="scope">全部專案
         </div>
@@ -876,18 +980,20 @@ h2, h3, p {
         </div>
       </aside>
       <main id="gallery" class="gallery" tabindex="0" aria-label="搜尋結果">
-        <div class="gallery-head">
-          <h2 id="view-title">金鑰
-          </h2>
-          <div class="view-tabs"><button id="records-mode" class="active" type="button">紀錄</button><button id="files-mode" type="button">檔案</button><button id="graph-mode" type="button">金鑰圖</button><button id="media-mode" type="button">孤兒媒體</button>
+        <div class="gallery-sticky">
+          <div class="gallery-head">
+            <h2 id="view-title">金鑰
+            </h2>
+            <div class="view-tabs" id="view-tabs"><button id="records-mode" class="active" type="button">紀錄</button><button id="files-mode" type="button">檔案</button><button id="graph-mode" type="button">金鑰圖</button>
+            </div>
           </div>
-        </div>
-        <form id="search-form" class="search"><input id="query" type="search" aria-label="搜尋紀錄或檔案" placeholder="搜尋名稱、標題、路徑或語法…">
-        </form>
-        <div class="summary-bar">
-          <div id="summary" class="summary" role="status" aria-live="polite">
-          </div>
-          <div id="active-filters" class="active-filters" aria-label="目前篩選">
+          <form id="search-form" class="search"><input id="query" type="search" aria-label="搜尋紀錄或檔案" placeholder="搜尋名稱、標題、路徑或語法…">
+          </form>
+          <div class="summary-bar">
+            <div id="summary" class="summary" role="status" aria-live="polite">
+            </div>
+            <div id="active-filters" class="active-filters" aria-label="目前篩選">
+            </div>
           </div>
         </div>
         <details id="scan-errors" hidden>
@@ -1075,7 +1181,7 @@ async function status() {
   for (const tool of data.tools) {
     titles[tool.slug] = shortTitle(tool.title) || titles[tool.slug] || tool.slug;
     if (tool.default_field) defaultFields[tool.slug] = tool.default_field;
-    const b = element('button', undefined, tool.slug === state.tool?'active':'');
+    const b = element('button', undefined, (state.mode !== 'media' && tool.slug === state.tool)?'active':'');
     b.type = 'button';
     b.append(element('span', titles[tool.slug]), element('small', tool.records+' 筆'));
     b.onclick = () => {
@@ -1085,6 +1191,7 @@ async function status() {
       state.badges = [];
       state.page = 1;
       $('special-filter').value = '';
+      $('special-filter')._azuColorSelect?.sync();
       $('unset').checked = false;
       updateMode();
       status().catch (e => error('alert', e.message));
@@ -1095,14 +1202,25 @@ async function status() {
   return data;
 }
 function updateMode() {
+  const supportsGraph = state.tool === 'keys' || state.tool === 'sensitive';
+  if (state.mode === 'graph' && !supportsGraph) state.mode = 'records';
   const isGraph = state.mode === 'graph';
   const isMedia = state.mode === 'media';
   const isCustom = isGraph || isMedia;
+  const vt = $('view-tabs');
+  if (vt) vt.hidden = isMedia;
   $('records-mode').classList.toggle('active', state.mode === 'records');
   $('files-mode').classList.toggle('active', state.mode === 'files');
+  $('graph-mode').hidden = !supportsGraph;
+  $('graph-mode').textContent = state.tool === 'sensitive' ? '關聯圖' : '金鑰圖';
   $('graph-mode').classList.toggle('active', isGraph);
   $('media-mode').classList.toggle('active', isMedia);
-  $('view-title').textContent = isGraph ? '金鑰相依圖' : isMedia ? '孤兒媒體清理' : state.mode === 'files' ? '檔案' : titles[state.tool];
+  for (const btn of $('tools').querySelectorAll('button')) {
+    if (isMedia) btn.classList.remove('active');
+  }
+  $('view-title').textContent = isGraph
+    ? (state.tool === 'sensitive' ? '內容警告關聯圖' : '金鑰相依圖')
+    : isMedia ? '孤兒媒體清理' : state.mode === 'files' ? '檔案' : titles[state.tool];
   $('special-filter').disabled = state.mode !== 'records';
   $('unset').disabled = state.mode !== 'records';
   $('records').hidden = isCustom;
@@ -1114,7 +1232,7 @@ function updateMode() {
 }
 async function load(reset = true) {
   clearTimeout(state.timer);
-  if (state.mode === 'graph') return p3State.graphData ? renderKeyGraph() : loadKeyGraph();
+  if (state.mode === 'graph') return state.tool === 'sensitive' ? (p3State.sensGraphData ? renderSensitiveGraph() : loadSensitiveGraph()) : (p3State.graphData ? renderKeyGraph() : loadKeyGraph());
   if (state.mode === 'media') return p3State.mediaData ? renderMediaCleaner() : loadMediaCleaner();
   if (reset) state.page = 1;
   state.controller?.abort();
@@ -1220,6 +1338,7 @@ function render(data) {
       $('special-filter').append(group);
     }
     $('special-filter').value = previous;
+    $('special-filter')._azuColorSelect?.sync();
     $('scan-errors').hidden = !data.scan.errors?.length;
     $('scan-errors-text').textContent = (data.scan.errors || []).join('\n');
     $('groups').replaceChildren();
@@ -1508,7 +1627,7 @@ $('files-mode').onclick = () => {
 };
 
 // Phase 3: 金鑰相依圖與孤兒媒體清理器前端邏輯
-const p3State = { graphFilter: 'all', graphData: null, mediaFilter: 'orphan', mediaData: null, mediaSelected: new Set() };
+const p3State = { graphFilter: 'all', graphSort: 'cluster', graphData: null, focusedNodeId: null, sensGraphData: null, sensFocusedNodeId: null, mediaFilter: 'orphan', mediaData: null, mediaSelected: new Set() };
 
 function buildKpiBar(cards, activeKey, onSelect) {
   const kpis = element('div', undefined, 'p3-kpis');
@@ -1527,24 +1646,104 @@ function jumpToInspector(filePath, line, title, kindLabel) {
   select({ edit_path: filePath, edit_line: line || 1, group: title || filePath, kind: kindLabel || '定位', badges: [] }, -1);
 }
 
-function buildKeyGraphSvg(graph, query) {
-  const q = (query || '').trim().toLowerCase();
-  const keyNodes = graph.nodes.filter(n => n.kind === 'key' && (!q || n.label.toLowerCase().includes(q)));
-  const shownKeyIds = new Set(keyNodes.map(n => n.id));
-  const relEdges = graph.edges.filter(e => shownKeyIds.has(e.to) || shownKeyIds.has(e.from));
-  const itemMap = new Map(graph.nodes.filter(n => n.kind !== 'key').map(n => [n.id, n]));
-  const grantItems = [];
-  const lockItems = [];
-  const seenG = new Set(), seenL = new Set();
-  for (const e of relEdges) {
-    if (e.kind === 'grants' && itemMap.has(e.from) && !seenG.has(e.from)) { seenG.add(e.from); grantItems.push(itemMap.get(e.from)); }
-    if (e.kind === 'requires' && itemMap.has(e.from) && !seenL.has(e.from)) { seenL.add(e.from); lockItems.push(itemMap.get(e.from)); }
+function cleanDynamicLabel(text) {
+  return String(text || '').replace(/\?\?\[(.*?)\](?:[ \t]*"([^"]+)")?\s*([\s\S]*?)\s*\?\?/g, (_, _k, fb, inner) => (fb || inner || '***').trim());
+}
+
+const _natCmp = (a, b) => String(a || '').localeCompare(String(b || ''), undefined, { numeric: true, sensitivity: 'base' });
+
+function sortLayeredColumns(cols, edges, sortMode = 'cluster') {
+  const [c0, c1, c2] = cols.map(arr => arr.slice());
+  const byLabel = (a, b) => _natCmp(cleanDynamicLabel(a.label), cleanDynamicLabel(b.label));
+  if (sortMode === 'alpha') {
+    c0.sort(byLabel); c1.sort(byLabel); c2.sort(byLabel);
+    return [c0, c1, c2];
   }
+  // 1) Build undirected adjacency across side-scoped IDs (0:id, 1:id, 2:id)
+  const adj = new Map();
+  const addAdj = (u, v) => {
+    if (!adj.has(u)) adj.set(u, new Set());
+    if (!adj.has(v)) adj.set(v, new Set());
+    adj.get(u).add(v); adj.get(v).add(u);
+  };
+  const allSideNodes = new Map();
+  [c0, c1, c2].forEach((arr, ci) => arr.forEach(n => {
+    const sid = `${ci}:${n.id}`;
+    allSideNodes.set(sid, { ci, node: n, sid });
+    if (!adj.has(sid)) adj.set(sid, new Set());
+  }));
+  for (const e of edges) {
+    if (allSideNodes.has(e.fromSide) && allSideNodes.has(e.toSide)) addAdj(e.fromSide, e.toSide);
+  }
+  // 2) Connected components via BFS
+  const visited = new Set();
+  const comps = [];
+  for (const sid of allSideNodes.keys()) {
+    if (visited.has(sid)) continue;
+    const comp = [[], [], []];
+    const q = [sid];
+    visited.add(sid);
+    while (q.length) {
+      const cur = q.shift();
+      const rec = allSideNodes.get(cur);
+      if (rec) comp[rec.ci].push(rec.node);
+      for (const nb of (adj.get(cur) || [])) {
+        if (!visited.has(nb)) { visited.add(nb); q.push(nb); }
+      }
+    }
+    comp.forEach(arr => arr.sort(byLabel));
+    const total = comp[0].length + comp[1].length + comp[2].length;
+    const anchorName = cleanDynamicLabel((comp[1][0] || comp[0][0] || comp[2][0])?.label || '');
+    comps.push({ comp, total, anchorName });
+  }
+  // Sort larger / primary story clusters together, then by natural name
+  comps.sort((a, b) => (b.total - a.total) || _natCmp(a.anchorName, b.anchorName));
+
+  // 3) Within each component, run 2-pass barycenter heuristic to minimize crossings
+  const out = [[], [], []];
+  for (const { comp } of comps) {
+    const [g0, g1, g2] = comp;
+    const idxOf = (arr, ci) => {
+      const m = new Map();
+      arr.forEach((n, i) => m.set(`${ci}:${n.id}`, i));
+      return m;
+    };
+    const barySort = (arr, ci, neighborMaps) => {
+      arr.sort((a, b) => {
+        const calc = (n) => {
+          const nbs = adj.get(`${ci}:${n.id}`);
+          if (!nbs || !nbs.size) return Number.POSITIVE_INFINITY;
+          let sum = 0, cnt = 0;
+          for (const nb of nbs) {
+            for (const nm of neighborMaps) {
+              if (nm.has(nb)) { sum += nm.get(nb); cnt++; }
+            }
+          }
+          return cnt ? sum / cnt : Number.POSITIVE_INFINITY;
+        };
+        const ba = calc(a), bb = calc(b);
+        return (ba - bb) || byLabel(a, b);
+      });
+    };
+    for (let pass = 0; pass < 2; pass++) {
+      const m1 = idxOf(g1, 1);
+      barySort(g0, 0, [m1]);
+      barySort(g2, 2, [m1]);
+      const m0 = idxOf(g0, 0), m2 = idxOf(g2, 2);
+      barySort(g1, 1, [m0, m2]);
+    }
+    out[0].push(...g0); out[1].push(...g1); out[2].push(...g2);
+  }
+  return out;
+}
+
+function buildLayeredGraphSvg({ colTitles, cols, edges, focusId, sortMode = 'cluster', onNodeClick, onBgClick }) {
+  const [c0, c1, c2] = sortLayeredColumns(cols, edges, sortMode);
   const rowH = 38, padY = 34, colW = 190;
-  const maxRows = Math.max(1, grantItems.length, keyNodes.length, lockItems.length);
+  const maxRows = Math.max(1, c0.length, c1.length, c2.length);
   const h = Math.max(140, padY * 2 + maxRows * rowH);
   const w = 780;
-  const xG = 20, xK = 295, xL = 570;
+  const xs = [20, 295, 570];
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
@@ -1556,50 +1755,250 @@ function buildKeyGraphSvg(graph, query) {
     return el;
   };
   const headerText = (x, text) => mk('text', { x: x + colW / 2, y: 18, 'text-anchor': 'middle', 'font-size': 12, fill: 'currentColor', opacity: 0.65 }, text);
-  svg.append(headerText(xG, `發放項目 (${grantItems.length})`), headerText(xK, `金鑰 (${keyNodes.length})`), headerText(xL, `上鎖項目 (${lockItems.length})`));
+  svg.append(
+    headerText(xs[0], `${colTitles[0]} (${c0.length})`),
+    headerText(xs[1], `${colTitles[1]} (${c1.length})`),
+    headerText(xs[2], `${colTitles[2]} (${c2.length})`),
+  );
 
-  const posG = new Map(), posK = new Map(), posL = new Map();
-  grantItems.forEach((n, i) => posG.set(n.id, { x: xG, y: padY + i * rowH + 14 }));
-  keyNodes.forEach((n, i) => posK.set(n.id, { x: xK, y: padY + i * rowH + 14 }));
-  lockItems.forEach((n, i) => posL.set(n.id, { x: xL, y: padY + i * rowH + 14 }));
+  const posMaps = [new Map(), new Map(), new Map()];
+  [c0, c1, c2].forEach((arr, ci) => arr.forEach((n, i) => posMaps[ci].set(n.id, { x: xs[ci], y: padY + i * rowH + 14 })));
 
-  const colorByStatus = s => s === 'deadlock' || s === 'missing' ? 'var(--danger, #ef4444)' : s === 'unreachable' || s === 'orphan' ? 'var(--warn, #f59e0b)' : 'var(--accent, #38bdf8)';
+  const colorByStatus = s => s === 'deadlock' || s === 'missing' ? 'var(--danger, #ef4444)' : s === 'unreachable' || s === 'orphan' || s === 'warn' ? 'var(--warn, #f59e0b)' : 'var(--accent, #38bdf8)';
 
+  const edgeEls = [];
+  for (const e of edges) {
+    const a = posMaps[e.fromCol]?.get(e.fromId);
+    const b = posMaps[e.toCol]?.get(e.toId);
+    if (!a || !b) continue;
+    const path = mk('path', {
+      d: `M ${a.x + colW} ${a.y} C ${a.x + colW + 40} ${a.y}, ${b.x - 40} ${b.y}, ${b.x} ${b.y}`,
+      fill: 'none',
+      stroke: e.stroke || '#38bdf8',
+      'stroke-width': e.width || 1.5,
+      'stroke-dasharray': e.dash || '',
+      opacity: 0.72,
+      'data-from': e.fromSide,
+      'data-to': e.toSide,
+    });
+    edgeEls.push(path);
+    svg.append(path);
+  }
+
+  const nodeEls = [];
+  const applyHoverHighlight = (hoverSideId) => {
+    if (!hoverSideId) {
+      nodeEls.forEach(g => g.setAttribute('opacity', '1'));
+      edgeEls.forEach(p => p.setAttribute('opacity', '0.72'));
+      return;
+    }
+    const connected = new Set([hoverSideId]);
+    edgeEls.forEach(p => {
+      const fr = p.getAttribute('data-from'), to = p.getAttribute('data-to');
+      const hit = fr === hoverSideId || to === hoverSideId;
+      p.setAttribute('opacity', hit ? '1' : '0.1');
+      if (hit) { connected.add(fr); connected.add(to); }
+    });
+    nodeEls.forEach(g => {
+      g.setAttribute('opacity', connected.has(g.getAttribute('data-node-id')) ? '1' : '0.18');
+    });
+  };
+
+  [c0, c1, c2].forEach((arr, ci) => {
+    for (const n of arr) {
+      const p = posMaps[ci].get(n.id);
+      const isFocused = focusId && focusId === n.id;
+      const stroke = colorByStatus(n.status);
+      const sideId = `${ci}:${n.id}`;
+      const g = mk('g', { style: 'cursor:pointer', 'data-node-id': sideId });
+      const cleanTxt = cleanDynamicLabel(n.label);
+      g.append(mk('title', {}, `${cleanTxt}${cleanTxt !== n.label ? ' (' + n.label + ')' : ''}\n點擊聚焦此節點並於右側檢視檔案`));
+      g.append(mk('rect', {
+        x: p.x, y: p.y - 13, width: colW, height: 26, rx: n.isPill ? 13 : 7,
+        fill: isFocused ? 'var(--soft, rgba(56,189,248,0.16))' : 'var(--paper, #fffefa)',
+        stroke, 'stroke-width': isFocused ? 2.2 : 1.25,
+      }));
+      const txt = cleanTxt.length > 20 ? cleanTxt.slice(0, 19) + '…' : cleanTxt;
+      g.append(mk('text', { x: p.x + colW / 2, y: p.y + 4, 'text-anchor': 'middle', 'font-size': 12, fill: 'currentColor', 'font-weight': isFocused ? '700' : '400' }, txt));
+      g.addEventListener('mouseenter', () => applyHoverHighlight(sideId));
+      g.addEventListener('mouseleave', () => applyHoverHighlight(null));
+      g.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (typeof onNodeClick === 'function') onNodeClick(n, cleanTxt);
+      });
+      nodeEls.push(g);
+      svg.append(g);
+    }
+  });
+
+  svg.addEventListener('click', () => { if (typeof onBgClick === 'function') onBgClick(); });
+  return svg;
+}
+
+function buildKeyGraphSvg(graph, query, focusId) {
+  const q = (query || '').trim().toLowerCase();
+  const nodeMap = new Map(graph.nodes.map(n => [n.id, n]));
+  const itemMap = new Map(graph.nodes.filter(n => n.kind !== 'key').map(n => [n.id, n]));
+  const focusNode = focusId ? nodeMap.get(focusId) : null;
+
+  let keyNodes = [];
+  let relEdges = [];
+  if (focusNode) {
+    if (focusNode.kind === 'key') {
+      keyNodes = [focusNode];
+      relEdges = graph.edges.filter(e => e.to === focusNode.id || e.from === focusNode.id);
+    } else {
+      const directEdges = graph.edges.filter(e => e.from === focusNode.id || e.to === focusNode.id);
+      const touchedKeyIds = new Set();
+      for (const e of directEdges) {
+        if (nodeMap.get(e.to)?.kind === 'key') touchedKeyIds.add(e.to);
+        if (nodeMap.get(e.from)?.kind === 'key') touchedKeyIds.add(e.from);
+      }
+      keyNodes = graph.nodes.filter(n => n.kind === 'key' && touchedKeyIds.has(n.id));
+      relEdges = graph.edges.filter(e => touchedKeyIds.has(e.to) || touchedKeyIds.has(e.from));
+    }
+  } else {
+    keyNodes = graph.nodes.filter(n => n.kind === 'key' && (!q || n.label.toLowerCase().includes(q)));
+    const shownKeyIds = new Set(keyNodes.map(n => n.id));
+    relEdges = graph.edges.filter(e => shownKeyIds.has(e.to) || shownKeyIds.has(e.from));
+  }
+
+  const grantItems = [], lockItems = [];
+  const seenG = new Set(), seenL = new Set();
+  const normEdges = [];
   for (const e of relEdges) {
-    if (e.kind === 'grants' && posG.has(e.from) && posK.has(e.to)) {
-      const a = posG.get(e.from), b = posK.get(e.to);
-      svg.append(mk('path', {
-        d: `M ${a.x + colW} ${a.y} C ${a.x + colW + 40} ${a.y}, ${b.x - 40} ${b.y}, ${b.x} ${b.y}`,
-        fill: 'none', stroke: e.silent ? '#94a3b8' : '#22c55e', 'stroke-width': 1.5, 'stroke-dasharray': e.silent ? '4 3' : '', opacity: 0.72
-      }));
-    } else if (e.kind === 'requires' && posL.has(e.from) && posK.has(e.to)) {
-      const a = posK.get(e.to), b = posL.get(e.from);
-      svg.append(mk('path', {
-        d: `M ${a.x + colW} ${a.y} C ${a.x + colW + 40} ${a.y}, ${b.x - 40} ${b.y}, ${b.x} ${b.y}`,
-        fill: 'none', stroke: e.blocking ? '#38bdf8' : '#a78bfa', 'stroke-width': e.blocking ? 1.6 : 1.1, 'stroke-dasharray': e.blocking ? '' : '3 3', opacity: 0.72
-      }));
+    if (e.kind === 'grants' && itemMap.has(e.from)) {
+      if (!seenG.has(e.from)) { seenG.add(e.from); grantItems.push(itemMap.get(e.from)); }
+      normEdges.push({ fromCol: 0, fromId: e.from, toCol: 1, toId: e.to, fromSide: `0:${e.from}`, toSide: `1:${e.to}`, stroke: e.silent ? '#94a3b8' : '#22c55e', width: 1.5, dash: e.silent ? '4 3' : '' });
+    } else if (e.kind === 'requires' && itemMap.has(e.from)) {
+      if (!seenL.has(e.from)) { seenL.add(e.from); lockItems.push(itemMap.get(e.from)); }
+      normEdges.push({ fromCol: 1, fromId: e.to, toCol: 2, toId: e.from, fromSide: `1:${e.to}`, toSide: `2:${e.from}`, stroke: e.blocking ? '#38bdf8' : '#a78bfa', width: e.blocking ? 1.6 : 1.1, dash: e.blocking ? '' : '3 3' });
+    }
+  }
+  const midKeys = keyNodes.map(n => ({ ...n, isPill: true }));
+  return buildLayeredGraphSvg({
+    colTitles: ['發放項目', '金鑰', '上鎖項目'],
+    cols: [grantItems, midKeys, lockItems],
+    edges: normEdges,
+    focusId,
+    sortMode: p3State.graphSort,
+    onNodeClick: (n, cleanTxt) => {
+      p3State.focusedNodeId = p3State.focusedNodeId === n.id ? null : n.id;
+      renderKeyGraph();
+      jumpToInspector(n.edit_path, n.edit_line, cleanTxt, n.isPill ? '金鑰' : n.kind);
+    },
+    onBgClick: () => {
+      if (p3State.focusedNodeId) { p3State.focusedNodeId = null; renderKeyGraph(); }
+    },
+  });
+}
+
+async function loadSensitiveGraph() {
+  const panel = $('key-graph-panel');
+  error('alert');
+  $('summary').textContent = '載入內容警告關聯圖…';
+  try {
+    const params = new URLSearchParams({ tool: 'sensitive', page: '1', page_size: '500', folder: state.folder || '' });
+    const data = await api('/api/records?' + params.toString());
+    p3State.sensGraphData = data.items || [];
+    renderSensitiveGraph();
+  } catch (e) {
+    error('alert', e.message);
+    panel.replaceChildren(element('div', '無法載入內容警告關聯圖：' + e.message, 'empty'));
+  }
+}
+
+function renderSensitiveGraph() {
+  const items = p3State.sensGraphData || [];
+  const panel = $('key-graph-panel');
+  panel.replaceChildren();
+  const q = ($('query').value || '').trim().toLowerCase();
+
+  const tplMap = new Map(), workMap = new Map(), keyMap = new Map();
+  const allEdges = [];
+  const parseBypassKeys = (raw) => {
+    const s = String(raw || '').replace(/^["']|["']$/g, '').trim();
+    if (!s || /^(true|false|null|none)$/i.test(s)) return [];
+    return s.split(/\|\||&&|[,+]/).map(x => x.trim()).filter(x => x && !/^(true|false|null)$/i.test(x));
+  };
+
+  for (const it of items) {
+    const tpl = String(it.group || 'DEFAULT').trim() || 'DEFAULT';
+    const workId = it.edit_path || it.title || tpl;
+    const workLabel = it.title || it.edit_path || workId;
+    const bKeys = parseBypassKeys(it.raw);
+    if (q && !tpl.toLowerCase().includes(q) && !workLabel.toLowerCase().includes(q) && !bKeys.some(k => k.toLowerCase().includes(q))) continue;
+
+    if (!tplMap.has(tpl)) tplMap.set(tpl, { id: `tpl:${tpl}`, label: tpl, status: 'warn', isPill: true, edit_path: it.edit_path, edit_line: it.edit_line, kind: '警告模板' });
+    if (!workMap.has(workId)) workMap.set(workId, { id: `work:${workId}`, label: workLabel, status: 'ok', isPill: false, edit_path: it.edit_path, edit_line: it.edit_line, kind: '套用作品' });
+    allEdges.push({ fromCol: 0, fromId: `tpl:${tpl}`, toCol: 1, toId: `work:${workId}`, fromSide: `0:tpl:${tpl}`, toSide: `1:work:${workId}`, stroke: '#f59e0b', width: 1.5, dash: '' });
+    for (const bk of bKeys) {
+      if (!keyMap.has(bk)) keyMap.set(bk, { id: `skey:${bk}`, label: bk, status: 'ok', isPill: true, edit_path: it.edit_path, edit_line: it.edit_line, kind: '繞過金鑰' });
+      allEdges.push({ fromCol: 1, fromId: `work:${workId}`, toCol: 2, toId: `skey:${bk}`, fromSide: `1:work:${workId}`, toSide: `2:skey:${bk}`, stroke: '#38bdf8', width: 1.4, dash: '3 3' });
     }
   }
 
-  const drawNodes = (list, posMap, isKey) => {
-    for (const n of list) {
-      const p = posMap.get(n.id);
-      const stroke = colorByStatus(n.status);
-      const g = mk('g', { style: 'cursor:pointer' });
-      g.append(mk('rect', {
-        x: p.x, y: p.y - 13, width: colW, height: 26, rx: isKey ? 13 : 7,
-        fill: 'var(--paper, #fffefa)', stroke, 'stroke-width': 1.25
-      }));
-      const txt = n.label.length > 20 ? n.label.slice(0, 19) + '…' : n.label;
-      g.append(mk('text', { x: p.x + colW / 2, y: p.y + 4, 'text-anchor': 'middle', 'font-size': 12, fill: 'currentColor' }, txt));
-      g.addEventListener('click', () => jumpToInspector(n.edit_path, n.edit_line, n.label, isKey ? '金鑰' : n.kind));
-      svg.append(g);
-    }
-  };
-  drawNodes(grantItems, posG, false);
-  drawNodes(keyNodes, posK, true);
-  drawNodes(lockItems, posL, false);
-  return svg;
+  let c0 = Array.from(tplMap.values());
+  let c1 = Array.from(workMap.values());
+  let c2 = Array.from(keyMap.values());
+  let edges = allEdges;
+
+  const focusId = p3State.sensFocusedNodeId;
+  const allNodes = new Map([...c0, ...c1, ...c2].map(n => [n.id, n]));
+  const focusNode = focusId ? allNodes.get(focusId) : null;
+  if (!focusNode && focusId) p3State.sensFocusedNodeId = null;
+
+  if (focusNode) {
+    const keepIds = new Set([focusNode.id]);
+    const direct = allEdges.filter(e => e.fromId === focusNode.id || e.toId === focusNode.id);
+    for (const e of direct) { keepIds.add(e.fromId); keepIds.add(e.toId); }
+    edges = allEdges.filter(e => keepIds.has(e.fromId) && keepIds.has(e.toId));
+    c0 = c0.filter(n => keepIds.has(n.id));
+    c1 = c1.filter(n => keepIds.has(n.id));
+    c2 = c2.filter(n => keepIds.has(n.id));
+  }
+
+  $('summary').textContent = `警告模板 ${tplMap.size} 種 · 套用作品 ${workMap.size} 個 · 繞過金鑰 ${keyMap.size} 把`;
+
+  const bar = element('div', undefined, 'p3-bar');
+  if (focusNode) {
+    const pill = element('span', undefined, 'p3-focus-pill');
+    pill.append(element('span', `聚焦節點：${cleanDynamicLabel(focusNode.label)}`));
+    const resetBtn = element('button', '顯示全部 (Esc)');
+    resetBtn.type = 'button';
+    resetBtn.onclick = () => { p3State.sensFocusedNodeId = null; renderSensitiveGraph(); };
+    pill.append(resetBtn);
+    bar.append(pill);
+  } else {
+    bar.append(element('span', '懸停節點可高亮連線；點擊節點可聚焦子圖並於右側檢視檔案。', 'hint'));
+  }
+  const sortBtn = element('button', p3State.graphSort === 'cluster' ? '排序：智慧分群' : '排序：名稱順序');
+  sortBtn.type = 'button';
+  sortBtn.onclick = () => { p3State.graphSort = p3State.graphSort === 'cluster' ? 'alpha' : 'cluster'; renderSensitiveGraph(); };
+  bar.append(sortBtn);
+  panel.append(bar);
+
+  if (c0.length || c1.length || c2.length) {
+    const wrap = element('div', undefined, 'p3-svg-wrap');
+    wrap.append(buildLayeredGraphSvg({
+      colTitles: ['警告模板', '套用作品', '繞過金鑰'],
+      cols: [c0, c1, c2],
+      edges,
+      focusId: p3State.sensFocusedNodeId,
+      sortMode: p3State.graphSort,
+      onNodeClick: (n, cleanTxt) => {
+        p3State.sensFocusedNodeId = p3State.sensFocusedNodeId === n.id ? null : n.id;
+        renderSensitiveGraph();
+        if (n.edit_path) jumpToInspector(n.edit_path, n.edit_line, cleanTxt, n.kind);
+      },
+      onBgClick: () => {
+        if (p3State.sensFocusedNodeId) { p3State.sensFocusedNodeId = null; renderSensitiveGraph(); }
+      },
+    }));
+    panel.append(wrap);
+  } else {
+    panel.append(element('div', '目前沒有符合條件的敏感內容警告關聯。', 'empty'));
+  }
 }
 
 async function loadKeyGraph() {
@@ -1634,7 +2033,19 @@ function renderKeyGraph() {
   panel.append(buildKpiBar(cards, p3State.graphFilter, (key) => { p3State.graphFilter = key; renderKeyGraph(); }));
 
   const bar = element('div', undefined, 'p3-bar');
-  bar.append(element('span', '點擊節點或位置按鈕可直接於右側檢視檔案與行號。', 'hint'));
+  const focusNode = p3State.focusedNodeId ? graph.nodes.find(n => n.id === p3State.focusedNodeId) : null;
+  if (!focusNode && p3State.focusedNodeId) p3State.focusedNodeId = null;
+  if (focusNode) {
+    const pill = element('span', undefined, 'p3-focus-pill');
+    pill.append(element('span', `聚焦節點：${cleanDynamicLabel(focusNode.label)}`));
+    const resetBtn = element('button', '顯示全部 (Esc)');
+    resetBtn.type = 'button';
+    resetBtn.onclick = () => { p3State.focusedNodeId = null; renderKeyGraph(); };
+    pill.append(resetBtn);
+    bar.append(pill);
+  } else {
+    bar.append(element('span', '懸停節點可高亮連線；點擊節點可單獨聚焦子圖並於右側檢視檔案。', 'hint'));
+  }
   const exportBtn = element('button', '匯出 JSON');
   exportBtn.type = 'button';
   exportBtn.onclick = () => {
@@ -1645,12 +2056,15 @@ function renderKeyGraph() {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 500);
   };
-  bar.append(exportBtn);
+  const sortBtn = element('button', p3State.graphSort === 'cluster' ? '排序：智慧分群' : '排序：名稱順序');
+  sortBtn.type = 'button';
+  sortBtn.onclick = () => { p3State.graphSort = p3State.graphSort === 'cluster' ? 'alpha' : 'cluster'; renderKeyGraph(); };
+  bar.append(sortBtn, exportBtn);
   panel.append(bar);
 
   if (graph.nodes.length) {
     const wrap = element('div', undefined, 'p3-svg-wrap');
-    wrap.append(buildKeyGraphSvg(graph, $('query').value));
+    wrap.append(buildKeyGraphSvg(graph, $('query').value, p3State.focusedNodeId));
     panel.append(wrap);
   }
 
@@ -1879,6 +2293,20 @@ $('special-filter').onchange = () => {
   state.badges = [];
   load();
 };
+if (typeof window.azuEnhanceColorSelect === 'function') {
+  window.azuEnhanceColorSelect('special-filter', {
+    columns: 1,
+    getColor: (v) => {
+      const s = String(v || '').toLowerCase();
+      if (!s) return '#64748b';
+      if (/expired|missing|broken|error|invalid|orphan|conflict/.test(s)) return '#ef4444';
+      if (/soon|warn|sensitive|nsfw|spoiler|hidden/.test(s)) return '#f59e0b';
+      if (/lock|key|required|wip/.test(s)) return '#a855f7';
+      if (/active|valid|ok|grant|pinned|new|updated/.test(s)) return '#10b981';
+      return '#38bdf8';
+    },
+  });
+}
 $('unset').onchange = () => {
   state.groups = [];
   state.badges = [];
@@ -1902,7 +2330,7 @@ $('scan-button').onclick = async () => {
   button.textContent = '掃描中…';
   try {
     await post('/api/scan', {});
-    p3State.graphData = null;
+    p3State.graphData = null; p3State.sensGraphData = null;
     p3State.mediaData = null;
     await status();
     await load();
@@ -1934,6 +2362,10 @@ document.addEventListener('keydown', event => {
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     $('query').focus();
+  } else if (event.key === 'Escape' && state.mode === 'graph' && (p3State.focusedNodeId || p3State.sensFocusedNodeId)) {
+    event.preventDefault();
+    if (state.tool === 'sensitive') { p3State.sensFocusedNodeId = null; renderSensitiveGraph(); }
+    else { p3State.focusedNodeId = null; renderKeyGraph(); }
   }
 });
 if (window.azuBindArrowNav) window.azuBindArrowNav({getCount:() => state.items?.length || 0, getCurrentIndex:() => state.items.indexOf(state.selected), onSelect:i => select(state.items[i], i), getItemElement:i => $('records').children[i]});
