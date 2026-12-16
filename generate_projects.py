@@ -99,7 +99,6 @@ SHARE_HTML_TEMPLATE = """<!DOCTYPE html>
 {robots_meta}    <title>{title}</title>
     <meta name="description" content="{description}">
     <meta property="og:type" content="article">
-    <meta property="og:site_name" content="Azustock">
     <meta property="og:url" content="{share_url}">
     <meta property="og:title" content="{title}">
     <meta property="og:description" content="{description}">
@@ -107,11 +106,11 @@ SHARE_HTML_TEMPLATE = """<!DOCTYPE html>
     <meta property="og:image:type" content="{image_type}">
     <meta property="og:image:width" content="{image_width}">
     <meta property="og:image:height" content="{image_height}">
+    <meta property="og:image:alt" content="{title}">
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="{title}">
     <meta name="twitter:description" content="{description}">
     <meta name="twitter:image" content="{image}">
-    <link rel="canonical" href="{share_url}">
     <script>window.location.replace({target_url_js});</script>
 </head>
 <body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; text-align: center; padding-top: 15vh; background: #f4f4f5; color: #3f3f46; margin: 0;">
@@ -561,6 +560,41 @@ def check_hash_status(source_path, target_path, old_hash_dict, key, force_overwr
 # ==========================================
 # 🗜️ 自動化壓縮、版號與版本日誌
 # ==========================================
+def stamp_homepage_og_image(html):
+    """為首頁 HTML 的 og:image / og:image:secure_url / twitter:image 掛上內容 Hash (?v=...) 以破除社群快取。"""
+    def _stamp_meta(match):
+        tag = match.group(0)
+        if not re.search(
+            r'\b(?:property|name)\s*=\s*(["\'])(?:og:image|og:image:secure_url|twitter:image)\1',
+            tag,
+            flags=re.IGNORECASE,
+        ):
+            return tag
+        cm = re.search(r'(\bcontent\s*=\s*)(["\'])([^"\']+)\2', tag, flags=re.IGNORECASE)
+        if not cm:
+            return tag
+        raw_url = cm.group(3)
+        parts = urlsplit(raw_url)
+        base_parts = urlsplit(BASE_URL)
+        local_path = None
+        if parts.scheme and parts.netloc:
+            if parts.netloc.lower() == base_parts.netloc.lower():
+                local_path = unquote(parts.path).lstrip('/')
+        elif parts.path:
+            local_path = unquote(parts.path).lstrip('/').removeprefix('./')
+        if not local_path or not os.path.isfile(local_path):
+            if raw_url.split('?', 1)[0] == BANNER_URL and os.path.isfile(BANNER_PATH):
+                local_path = BANNER_PATH
+            else:
+                return tag
+        stamped = get_hash_url(local_path, raw_url)
+        if stamped == raw_url:
+            return tag
+        return tag[:cm.start(3)] + stamped + tag[cm.end(3):]
+
+    return re.sub(r'<meta\b[^>]*>', _stamp_meta, html, flags=re.IGNORECASE)
+
+
 def render_release_homepage(latest_version):
     with open('index_local.html', encoding='utf-8') as stream:
         html = stream.read()
@@ -578,7 +612,8 @@ def render_release_homepage(latest_version):
             cleaned = re.sub(r'^\s*//.*$', '', cleaned, flags=re.MULTILINE)
         return open_tag + cleaned + close_tag
     html = re.sub(r'(<(?:style|script)\b[^>]*>)([\s\S]*?)(</(?:style|script)\s*>)', _strip_block_comments, html, flags=re.IGNORECASE)
-    return re.sub(r'\n\s*\n', '\n', html)
+    html = re.sub(r'\n\s*\n', '\n', html)
+    return stamp_homepage_og_image(html)
 
 
 def minify_assets(latest_version=None):
@@ -632,6 +667,7 @@ def minify_assets(latest_version=None):
             pattern = r'((?:src|href)=")((?:\./)?' + re.escape(resource) + r'(?:\?[^"#]*)?(?:#[^"]*)?)(")'
             html = re.sub(pattern, lambda m: m.group(1) + get_hash_url(resource, m.group(2)) + m.group(3), html)
 
+        html = stamp_homepage_og_image(html)
         atomic_write('index.html', html, _FILE_HASH_MEMO)
         cout.action("網頁掛載成功", f"已從 {source_html} 輸出帶內容 Hash 的正式版 index.html。", color='green')
     except Exception as e:
