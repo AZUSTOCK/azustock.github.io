@@ -28,7 +28,7 @@ if not __package__:
     _sys.path.insert(0, str(_Path(__file__).resolve().parents[2]))
 from tools.tracker.tracker_common import (
     build_location_record,
-    filter_grouped_records,TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, location, print_unset_targets_list, source_path)
+    filter_grouped_records, TrackerApp, styled, classify_detail_path, json_field_spans, apply_changes, location, print_unset_targets_list, source_path, read_text_cached)
 
 from tools.common.paths import ROOT_DIR
 PROJECTS_DIR = str(ROOT_DIR / "projects")
@@ -72,7 +72,7 @@ def detect_current_sys_version():
     ver_file = source_path(PROJECTS_DIR, 'version.json')
     if ver_file.is_file():
         try:
-            data = json.loads(ver_file.read_text(encoding='utf-8-sig'))
+            data = json.loads(read_text_cached(ver_file, encoding='utf-8-sig'))
             if isinstance(data, dict) and data.get('version'):
                 return str(data['version']).strip()
         except (OSError, UnicodeError, ValueError):
@@ -80,7 +80,7 @@ def detect_current_sys_version():
     main_js = source_path(PROJECTS_DIR, 'main.js')
     if main_js.is_file():
         try:
-            text = main_js.read_text(encoding='utf-8-sig')
+            text = read_text_cached(main_js, encoding='utf-8-sig')
             match = re.search(r'VERSION:\s*["\']([^"\']+)["\']', text)
             if match:
                 return match.group(1).strip()
@@ -144,7 +144,7 @@ def collect_versions():
                 continue
             total_files += 1
             try:
-                text = path_obj.read_text(encoding='utf-8-sig')
+                text = read_text_cached(path_obj, encoding='utf-8-sig')
                 data = json.loads(text)
                 if not isinstance(data, dict):
                     raise ValueError('detail.json 的頂層必須是物件')

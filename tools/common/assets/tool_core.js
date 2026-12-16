@@ -62,6 +62,19 @@
   async function azuFetchJson(url, options, cfg) {
     const opts = options || {};
     const meta = cfg || {};
+    const method = String(opts.method || 'GET').toUpperCase();
+    if (
+      typeof global.azuApiJson === 'function' &&
+      method === 'GET' &&
+      !opts.headers &&
+      !opts.signal &&
+      !meta.parseError &&
+      !meta.allowInvalidJson &&
+      !meta.networkError &&
+      !meta.defaultError
+    ) {
+      return global.azuApiJson(url);
+    }
     let res;
     try {
       res = await fetch(url, opts);
@@ -87,13 +100,28 @@
 
   function azuPostJson(url, body, cfg) {
     const meta = cfg || {};
+    const method = String(meta.method || 'POST').toUpperCase();
+    const payload = body == null ? {} : body;
+    if (
+      typeof global.azuApiJson === 'function' &&
+      method === 'POST' &&
+      !meta.headers &&
+      !meta.tokenHeader &&
+      !meta.signal &&
+      !meta.parseError &&
+      !meta.allowInvalidJson &&
+      !meta.networkError &&
+      !meta.defaultError
+    ) {
+      return global.azuApiJson(url, payload);
+    }
     const headers = Object.assign({ 'Content-Type': 'application/json' }, meta.headers || {});
     if (meta.tokenHeader && meta.token) {
       headers[meta.tokenHeader] = meta.token;
     }
     return azuFetchJson(
       url,
-      { method: meta.method || 'POST', headers: headers, body: JSON.stringify(body == null ? {} : body), signal: meta.signal },
+      { method: method, headers: headers, body: JSON.stringify(payload), signal: meta.signal },
       meta
     );
   }

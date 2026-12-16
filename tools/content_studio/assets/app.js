@@ -1061,6 +1061,7 @@ function populateMetadataDropdowns() {
   updateReqKeySuggestions(keys);
   const sensTpls = (treeData && treeData.sensitive_templates) || ["DEFAULT"];
   $("sensSelect").innerHTML = sensTpls.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
+  if ($("sensSelect")._azuColorSelect) $("sensSelect")._azuColorSelect.sync();
   renderPreviewKeyCheckboxes();
 }
 
@@ -1619,6 +1620,7 @@ function populateEditor() {
   $("f_key").value = Array.isArray(draftDetail.required_key) ? draftDetail.required_key.join(" || ") : (draftDetail.required_key ?? "");
   syncReqKeyBuilderFromInput();
   $("f_lock_mode").value = draftDetail.lock_mode ?? "";
+  if ($("f_lock_mode")._azuColorSelect) $("f_lock_mode")._azuColorSelect.sync();
   const rawGrant = draftDetail.key;
   $("f_grant_key").value = Array.isArray(rawGrant) ? rawGrant.join(", ") : (rawGrant ?? "");
   if (grantKeyTagInput) grantKeyTagInput.sync();
@@ -2171,6 +2173,9 @@ function renderMetaFlagTags() {
         <button type="button" class="btn small" data-mft-fill-dt="${esc(fk)}" ${on ? "" : "disabled"} title="填入上方基本資料的日期 (date)">帶入日期</button>
       </div>`;
     }).join("");
+  if (typeof window.azuEnhanceDateInput === "function") {
+    mount.querySelectorAll("[data-mft-dt]").forEach((el) => window.azuEnhanceDateInput(el));
+  }
 }
 $("metaFlagTagsMount").addEventListener("change", (e) => {
   if (e.target && e.target.id === "mftAutoDateCb") {
@@ -3672,4 +3677,29 @@ if ($("delBackupBtn")) {
   dd.addEventListener('click', (e) => { if (e.target.closest('.cs-batch-item')) close(); });
   document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && wrap.classList.contains('open')) close(); });
+})();
+
+
+(function initCustomPickers() {
+  if (typeof window.azuEnhanceDateInput === "function") {
+    ["f_date", "tagDateInput", "f_pinned_date", "f_hidden_date"].forEach((id) => {
+      window.azuEnhanceDateInput(id);
+    });
+  }
+  if (typeof window.azuEnhanceColorSelect === "function") {
+    window.azuEnhanceColorSelect("f_lock_mode", {
+      columns: 1,
+      getColor: (v) => (v === "hidden" ? "#a855f7" : (v === "visible" ? "#38bdf8" : "#64748b")),
+    });
+    window.azuEnhanceColorSelect("sensSelect", {
+      columns: 1,
+      getColor: (v) => {
+        const s = String(v || "").toLowerCase();
+        if (/nsfw|r18|18|gore|blood|violence|horror/.test(s)) return "#ef4444";
+        if (/spoiler|plot|story/.test(s)) return "#f59e0b";
+        if (/flash|epilepsy|strobe|motion/.test(s)) return "#a855f7";
+        return "#f59e0b";
+      },
+    });
+  }
 })();

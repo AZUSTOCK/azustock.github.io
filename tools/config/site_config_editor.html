@@ -86,7 +86,7 @@ h2,h3,p{margin:0}
 .banner.warn{border:1px solid var(--alert-border);background:var(--alert-bg);color:var(--alert-ink)}
 .banner.ok{border:1px solid var(--ok-border);background:var(--ok-bg);color:var(--ok-ink)}
 .banner.err{border:1px solid var(--danger-border);background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
-.shell{display:grid;grid-template-columns:224px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
+.shell{display:grid;grid-template-columns:240px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
 .sidebar{padding:18px 14px;border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column;gap:6px}
 .nav-btn{border:0;background:transparent;text-align:left;padding:9px 11px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px}
 .nav-btn small{font-size:11px;color:var(--muted)}
@@ -94,8 +94,10 @@ h2,h3,p{margin:0}
 .nav-btn.active:hover:enabled{background:var(--accent-hover);color:var(--accent-ink)}
 .nav-btn.active small{color:inherit;opacity:.8}
 .side-meta{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:11px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
-.main{overflow:auto;padding:0 28px 40px;min-height:0}
-.sec-head{position:sticky;top:0;z-index:6;background:var(--bg);margin:0 -28px 16px;padding:12px 28px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.main{overflow:auto;padding:0 28px 40px;min-height:0;--azu-ta-sticky-top:56px}
+.main > .card,.main > .grid-2,.main > .row-card,.main > .hint,.main > .azu-ta-wrap{max-width:1120px;margin-left:auto;margin-right:auto}
+.main > .card:has(.theme-table),.main > .azu-ta-wrap:has(.raw-editor),.main > .raw-editor{max-width:1440px;margin-left:auto;margin-right:auto}
+.sec-head{position:sticky;top:0;z-index:12;background:var(--bg);margin:0 -28px 16px;padding:12px 28px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
 .sec-head h2{font-size:17px}
 .hint{font-size:12px;color:var(--muted);line-height:1.6}
 .grid-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
@@ -151,19 +153,19 @@ h2,h3,p{margin:0}
 .check-grid{display:flex;flex-wrap:wrap;gap:8px}
 .check-pill{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;border:1px solid var(--line);background:var(--surface-alt);font-size:12px;cursor:pointer;user-select:none}
 .check-pill input{width:auto;margin:0}
-.raw-editor{width:100%;min-height:62vh;font:12px/1.75 ui-monospace,Consolas,monospace;background:var(--surface-code);padding:14px;resize:vertical;tab-size:2}
+.raw-editor{width:100%;min-height:calc(100dvh - 185px);font:12px/1.75 ui-monospace,Consolas,monospace;background:var(--surface-code);padding:14px;resize:vertical;tab-size:2}
 .dialog{width:820px;max-width:95vw;max-height:90vh;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink)}
 .dialog::backdrop{background:var(--backdrop)}
 .dialog-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
 .dialog-body{padding:16px 18px;overflow:auto;max-height:calc(90vh - 64px)}
-.diff-box{font:12px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-code);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:52vh;overflow:auto}
+.diff-box{font:12px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-code);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:64vh;overflow:auto}
 .diff-add{color:#10b981}
 .diff-del{color:#ef4444}
 .diff-hunk{color:var(--accent)}
 .dialog-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
 .backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:var(--surface-alt)}
 [hidden]{display:none!important}
-@media(max-width:860px){.shell{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:1fr}.main{padding:0 16px 16px}.main::before{height:16px}}
+@media(max-width:860px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:minmax(0,1fr)}.main{padding:0 16px 16px}.main::before{height:16px}}
 
     .row-card .row-head { cursor: grab; }
     .row-card .row-head:active { cursor: grabbing; }
@@ -380,6 +382,13 @@ function colorEditor(value, themeObj, onChange) {
   return h('div', { class: 'color-cell' }, swatch, textInput);
 }
 
+function getThemeAccentColor(name) {
+  if (!name) return '#64748b';
+  const t = state.config && state.config.themes && state.config.themes[name];
+  if (t && typeof t['--accent'] === 'string' && t['--accent'].trim()) return t['--accent'].trim();
+  return name === 'light' ? '#0284c7' : '#38bdf8';
+}
+
 function renderGeneral(root) {
   const site = state.config.site;
   const fe = state.config.frontend;
@@ -412,6 +421,9 @@ function renderGeneral(root) {
       )
     )
   );
+  if (typeof window.azuEnhanceColorSelect === 'function') {
+    window.azuEnhanceColorSelect(themeSel, { columns: 1, getColor: getThemeAccentColor });
+  }
 }
 
 function renderSocial(root) {
@@ -695,7 +707,12 @@ function renderThemes(root) {
   primarySel.addEventListener('change', () => { state.primaryTheme = primarySel.value; renderThemeRows(); });
   compareSel.addEventListener('change', () => { state.compareTheme = compareSel.value; renderThemeRows(); });
   diffCb.addEventListener('change', () => { state.themeDiffOnly = diffCb.checked; renderThemeRows(); });
-  search.addEventListener('input', () => { state.themeSearch = search.value; renderThemeRows(); });
+  let _themeSearchTimer = 0;
+  search.addEventListener('input', () => {
+    state.themeSearch = search.value;
+    clearTimeout(_themeSearchTimer);
+    _themeSearchTimer = setTimeout(renderThemeRows, 100);
+  });
   renderThemeRows();
 
   root.append(
@@ -710,6 +727,10 @@ function renderThemes(root) {
       h('table', { class: 'theme-table' }, h('thead', {}, theadRow), tbody)
     )
   );
+  if (typeof window.azuEnhanceColorSelect === 'function') {
+    window.azuEnhanceColorSelect(primarySel, { columns: 1, getColor: getThemeAccentColor });
+    window.azuEnhanceColorSelect(compareSel, { columns: 1, getColor: getThemeAccentColor });
+  }
 }
 
 function renderStatus(root) {

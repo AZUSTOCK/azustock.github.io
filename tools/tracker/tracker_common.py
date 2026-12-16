@@ -6,6 +6,8 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
+from contextvars import ContextVar
 import json
 import os
 import re
@@ -171,14 +173,62 @@ def mutate_json_field(text, field_name, value=REMOVE):
                          after='(移除欄位)' if value is REMOVE else json.dumps(value, ensure_ascii=False))
 
 
+_SCAN_CACHE: ContextVar[dict | None] = ContextVar('_azu_tracker_scan_cache', default=None)
+
+
+@contextmanager
+def scan_read_cache():
+    """在單次全工具掃描週期內共用檔案位元組與 detail_targets 解析結果，避免重複磁碟 I/O。"""
+    token = _SCAN_CACHE.set({'bytes': {}, 'targets': {}})
+    try:
+        yield
+    finally:
+        _SCAN_CACHE.reset(token)
+
+
+def read_bytes_cached(path):
+    p = Path(path)
+    cache = _SCAN_CACHE.get()
+    if cache is None:
+        return p.read_bytes()
+    st = p.stat()
+    key = (str(p.resolve()), st.st_mtime_ns, st.st_size)
+    bucket = cache['bytes']
+    data = bucket.get(key)
+    if data is None:
+        data = p.read_bytes()
+        bucket[key] = data
+    return data
+
+
+def read_text_cached(path, encoding='utf-8-sig'):
+    return read_bytes_cached(path).decode(encoding)
+
+
 def detail_targets(projects, errors=None):
     root = Path(projects)
     if not root.is_dir():
         raise FileNotFoundError('找不到專案目錄：' + str(root.resolve()))
+    cache = _SCAN_CACHE.get()
+    cache_key = str(root.resolve()) if cache is not None and errors is not None else None
+    if cache_key is not None and cache_key in cache['targets']:
+        cached_items, cached_errs = cache['targets'][cache_key]
+        errors.extend(cached_errs)
+        for item in cached_items:
+            yield dict(item)
+        return
+
+    collected_items = [] if cache_key is not None else None
+    collected_errs = [] if cache_key is not None else None
+
     def onerror(error):
         if errors is None:
             raise error
-        errors.append(str(error))
+        msg = str(error)
+        errors.append(msg)
+        if collected_errs is not None:
+            collected_errs.append(msg)
+
     for directory, dirs, files in os.walk(root, onerror=onerror):
         dirs.sort()
         if 'detail.json' not in files:
@@ -188,18 +238,29 @@ def detail_targets(projects, errors=None):
         if kind == 'category':
             continue
         try:
-            before = path.read_bytes()
+            before = read_bytes_cached(path)
             text = before.decode('utf-8-sig')
             data = json.loads(text)
             if not isinstance(data, dict):
                 raise ValueError('detail.json 的頂層必須是物件')
-            yield dict(path=path, before=before, text=text, data=data, kind=kind,
-                       target_id=f'{project} / {article}' if article is not None else str(project),
-                       title=str(data.get('title') or article or project))
+            item = dict(path=path, before=before, text=text, data=data, kind=kind,
+                        target_id=f'{project} / {article}' if article is not None else str(project),
+                        title=str(data.get('title') or article or project))
+            if collected_items is not None:
+                collected_items.append(item)
+                yield dict(item)
+            else:
+                yield item
         except (OSError, UnicodeError, ValueError) as error:
             if errors is None:
                 raise
-            errors.append(str(path) + ': ' + str(error))
+            msg = str(path) + ': ' + str(error)
+            errors.append(msg)
+            if collected_errs is not None:
+                collected_errs.append(msg)
+
+    if cache_key is not None:
+        cache['targets'][cache_key] = (collected_items, collected_errs)
 
 
 def target_matches(item, file_filter='', kind='all'):

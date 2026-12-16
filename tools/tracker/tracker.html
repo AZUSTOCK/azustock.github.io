@@ -175,7 +175,7 @@ h2, h3, p {
 }
 .shell {
   display: grid;
-  grid-template-columns: 238px minmax(0,1fr) minmax(340px,420px);
+  grid-template-columns: 238px minmax(0,1fr) minmax(380px,600px);
   flex: 1;
   min-height: 0;
   overflow: hidden;
@@ -192,7 +192,7 @@ h2, h3, p {
 }
 .tool-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   margin-bottom: 23px;
 }
@@ -275,6 +275,7 @@ h2, h3, p {
 }
 .gallery {
   padding: 0 24px 24px;
+  --azu-ta-sticky-top: 64px;
 }
 .gallery-sticky {
   position: sticky;
@@ -906,6 +907,42 @@ h2, h3, p {
   [data-theme="light"] { --backdrop: rgba(15,23,42,.38); }
   [data-theme="light"] .card, [data-theme="light"] .modal { box-shadow: 0 8px 24px rgba(15,23,42,.08); }
   [data-theme="light"] .btn:hover:not(:disabled) { background: #e2e8f0; }
+
+details {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-alt);
+  padding: 8px 12px;
+  margin-top: 8px;
+  transition: border-color .15s ease;
+}
+details:hover, details[open] {
+  border-color: var(--soft-border);
+}
+details > summary {
+  cursor: pointer;
+  font-weight: 700;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  list-style: none;
+  user-select: none;
+}
+details > summary::-webkit-details-marker { display: none; }
+details > summary::after {
+  content: "展開 ▾";
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--accent);
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--soft);
+  border: 1px solid var(--soft-border);
+  flex-shrink: 0;
+}
+details[open] > summary::after { content: "收合 ▴"; }
 </style>
   </head>
   <body>
@@ -1154,6 +1191,7 @@ async function status() {
       state.badges = [];
       state.page = 1;
       $('special-filter').value = '';
+      $('special-filter')._azuColorSelect?.sync();
       $('unset').checked = false;
       updateMode();
       status().catch (e => error('alert', e.message));
@@ -1300,6 +1338,7 @@ function render(data) {
       $('special-filter').append(group);
     }
     $('special-filter').value = previous;
+    $('special-filter')._azuColorSelect?.sync();
     $('scan-errors').hidden = !data.scan.errors?.length;
     $('scan-errors-text').textContent = (data.scan.errors || []).join('\n');
     $('groups').replaceChildren();
@@ -2254,6 +2293,20 @@ $('special-filter').onchange = () => {
   state.badges = [];
   load();
 };
+if (typeof window.azuEnhanceColorSelect === 'function') {
+  window.azuEnhanceColorSelect('special-filter', {
+    columns: 1,
+    getColor: (v) => {
+      const s = String(v || '').toLowerCase();
+      if (!s) return '#64748b';
+      if (/expired|missing|broken|error|invalid|orphan|conflict/.test(s)) return '#ef4444';
+      if (/soon|warn|sensitive|nsfw|spoiler|hidden/.test(s)) return '#f59e0b';
+      if (/lock|key|required|wip/.test(s)) return '#a855f7';
+      if (/active|valid|ok|grant|pinned|new|updated/.test(s)) return '#10b981';
+      return '#38bdf8';
+    },
+  });
+}
 $('unset').onchange = () => {
   state.groups = [];
   state.badges = [];

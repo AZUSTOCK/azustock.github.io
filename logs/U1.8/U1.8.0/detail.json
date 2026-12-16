@@ -1,7 +1,7 @@
 {
   "version": "U1.8.0",
-  "date": "2026-12-15",
   "status": "MAJOR",
-  "description": "AzuWorkflows 解耦、工具核心精簡與修正",
-  "discord_description": "Zero-Touch AzuWorkflows Decoupling, Slimmed Tool Core & Fixes"
+  "date": "2026-12-16",
+  "description": "AzuWorkflows 解耦、工具 UI 統一與部署加固",
+  "discord_description": "Zero-Touch AzuWorkflows Decoupling, Tool UI Upgrade & Deployment Hardening"
 }
