@@ -1,4 +1,4 @@
-"""Article-level opt-out affects build reminders only, never published data."""
+"""Project- and article-level opt-out affects build reminders only, never published data."""
 import importlib
 import json
 import os
@@ -58,15 +58,18 @@ class ExpirationReminderTests(unittest.TestCase):
                         example_reminders = [c.args[0] for c in reminders if "'Example'" in c.args[1]]
                         project_reminders = [c for c in reminders if "'Project'" in c.args[1]]
                         sibling_reminders = [c for c in reminders if "'Sibling'" in c.args[1]]
-                        skips = [c for c in cout.skip.call_args_list if 'skip_expiration_reminders: true' in c.args[0]]
-                        self.assertEqual(len(project_reminders), 1)
+                        proj_skips = [c for c in cout.skip.call_args_list if '跳過專案過期提醒' in c.args[0]]
+                        art_skips = [c for c in cout.skip.call_args_list if '跳過文章過期提醒' in c.args[0]]
+                        # Project-level opt-out silences only the project itself, not its articles
+                        self.assertEqual(project_reminders, [])
+                        self.assertEqual(len(proj_skips), 1)
                         self.assertEqual(len(sibling_reminders), 1)
                         if flag is True:
                             self.assertEqual(example_reminders, [])
-                            self.assertEqual(len(skips), 1)
+                            self.assertEqual(len(art_skips), 1)
                         else:
                             self.assertCountEqual(example_reminders, ['標籤過期', '狀態過期', '解封提醒', '高光過期', '高光過期'])
-                            self.assertEqual(skips, [])
+                            self.assertEqual(art_skips, [])
                         outputs = tuple(Path(path).read_bytes() for path in (
                             'all_projects.json', 'api/demo/example/contents.json', 'api/demo/example/index.html'))
                         if baseline is None:

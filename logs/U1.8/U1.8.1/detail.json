@@ -1,0 +1,8 @@
+{
+  "version": "U1.8.0.1",
+  "status": "PATCH",
+  "date": "2026-12-17",
+  "description": "GitHub 同步自動刷新 updated 與過期連動、本地自動回寫 detail.json，以及專案層級略過過期提醒",
+  "discord_description": "GitHub sync auto-refreshes updated & expiry dates, local detail.json writeback, and project-level reminder opt-out",
+  "hidden": true
+}

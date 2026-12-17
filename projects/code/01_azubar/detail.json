@@ -12,13 +12,10 @@
   "link": "https://github.com/AZUSTOCK/azubar",
   "cover": "./logo.webp",
   "date": "2026-06-08",
-  "version": "0.0.4.1",
+  "version": "v0.0.4.1",
   "github": {
     "repo": "AZUSTOCK/azubar",
-    "sync": [
-      "version",
-      "date"
-    ],
     "date_source": "release"
-  }
+  },
+  "updated": "2026-06-08"
 }

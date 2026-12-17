@@ -94,7 +94,7 @@ def _parse_highlight_badge_date(raw_badge):
     return dt, hide_on_expire
 
 
-def check_expiration_reminders(item_title, item_type, data_dict, detail_path, days=None, *, cout_obj=cout):
+def check_expiration_reminders(item_title, item_type, data_dict, detail_path, days=None, *, cout_obj=cout, ignore_keys=None):
     """檢查 JSON 內的日期標籤或屬性是否過期，並交由 Cout 收集提醒"""
     if days is None:
         days = TAG_EXPIRE_DAYS
@@ -116,7 +116,10 @@ def check_expiration_reminders(item_title, item_type, data_dict, detail_path, da
                 except ValueError:
                     pass
 
+    ignored = {str(k).lower() for k in (ignore_keys or ())}
     for key in (*METADATA_FLAG_TAGS, 'hidden'):
+        if key.lower() in ignored:
+            continue
         val = data_dict.get(key) or data_dict.get(key.upper())
         if isinstance(val, str) and RE_DATE_STR.match(val):
             try:

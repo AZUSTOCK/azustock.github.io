@@ -22,6 +22,7 @@ from tools.build.github_sync import (
     set_skip_github_sync,
     prefetch_github_repos,
     sync_github_metadata,
+    writeback_github_sync_detail,
     _should_omit_project_link,
 )
 from tools.build.expiration_check import (
@@ -840,6 +841,21 @@ def generate_version_json(latest_version=_UNSET, is_github_actions=False, *, pre
 # ==========================================
 # 📄 單篇文章解析與排程
 # ==========================================
+def _sync_and_writeback_github_detail(detail_path, orig_data, context):
+    merged_data, github_synced = sync_github_metadata(orig_data, context, cout_obj=cout)
+    if github_synced:
+        stats["gh_writeback_total"] += 1
+        if writeback_github_sync_detail(
+            detail_path, orig_data, github_synced,
+            write_fn=lambda p, txt: atomic_write(p, txt, _FILE_HASH_MEMO),
+            cout_obj=cout,
+        ):
+            stats["gh_writeback_updated"] += 1
+        else:
+            stats["gh_writeback_skipped"] += 1
+    return merged_data, github_synced
+
+
 def process_article(
     *, state: BuildState, item_path, proj_path, proj_folder, proj_id, proj_title, proj_desc,
     proj_detail_path, proj_api_dir, proj_api_url, proj_data, proj_og_local_path, local_proj_cover,
@@ -852,9 +868,11 @@ def process_article(
     md_file_path = None
 
     try:
-        sub_data = load_detail_json(art_detail_path, required=True)
-        skip_expiration_reminders = sub_data.get('skip_expiration_reminders') is True
-        sub_data, art_github_synced = sync_github_metadata(sub_data, f"文章 {proj_folder}/{item}", cout_obj=cout)
+        orig_art_data = load_detail_json(art_detail_path, required=True)
+        skip_expiration_reminders = orig_art_data.get('skip_expiration_reminders') is True
+        sub_data, art_github_synced = _sync_and_writeback_github_detail(
+            art_detail_path, orig_art_data, f"文章 {proj_folder}/{item}",
+        )
         default_art_order, clean_art_title = parse_folder_meta(item)
 
         is_art_targeted = is_targeted(target_folders, item, clean_art_title)
@@ -870,7 +888,8 @@ def process_article(
         meta_cover = sub_data.get('cover')
 
         if not skip_expiration_reminders:
-            check_expiration_reminders(meta_title, "文章", sub_data, art_detail_path, expire_days, cout_obj=cout)
+            art_gh_ignore = ("updated",) if "updated" in art_github_synced else None
+            check_expiration_reminders(meta_title, "文章", sub_data, art_detail_path, expire_days, cout_obj=cout, ignore_keys=art_gh_ignore)
 
         rel_base = item_path.replace(os.sep, '/')
         for sub_item in sorted(os.listdir(item_path)):
@@ -1307,8 +1326,11 @@ def generate_projects_json(
             proj_folder = os.path.basename(proj_path)
             stats["proj_total"] += 1
             proj_detail_path = os.path.join(proj_path, 'detail.json')
-            raw_proj_data = load_detail_json(proj_detail_path, required=True)
-            raw_proj_data, proj_github_synced = sync_github_metadata(raw_proj_data, f"專案 {proj_folder}", cout_obj=cout)
+            orig_proj_data = load_detail_json(proj_detail_path, required=True)
+            proj_skip_expiration_reminders = orig_proj_data.get('skip_expiration_reminders') is True
+            raw_proj_data, proj_github_synced = _sync_and_writeback_github_detail(
+                proj_detail_path, orig_proj_data, f"專案 {proj_folder}",
+            )
             default_proj_order, clean_proj_title = parse_folder_meta(proj_folder)
 
             is_proj_targeted = is_targeted(target_folders, proj_folder, clean_proj_title)
@@ -1316,7 +1338,11 @@ def generate_projects_json(
             p_overwrite_og = overwrite_og or is_proj_targeted
             p_overwrite_thumb = overwrite_thumb or is_proj_targeted
 
-            check_expiration_reminders(raw_proj_data.get('title', clean_proj_title), "專案", raw_proj_data, proj_detail_path, expire_days, cout_obj=cout)
+            if proj_skip_expiration_reminders:
+                cout.skip(f"跳過專案過期提醒：{proj_folder} (skip_expiration_reminders: true)", indent=1)
+            else:
+                proj_gh_ignore = ("updated",) if "updated" in proj_github_synced else None
+                check_expiration_reminders(raw_proj_data.get('title', clean_proj_title), "專案", raw_proj_data, proj_detail_path, expire_days, cout_obj=cout, ignore_keys=proj_gh_ignore)
 
             proj_id = clean_proj_title
             register_api_id(proj_id, proj_path, seen_proj_ids)
@@ -1649,6 +1675,7 @@ if __name__ == "__main__":
             ("專案 HTML (index)", "proj"),
             ("文章 HTML (index)", "art"),
             ("內文 JSON (contents)", "json"),
+            ("GitHub 回寫 (detail)", "gh_writeback"),
             ("版本日誌 JSON (logs)", "log"),
             ("專案與文章 OG 圖", "og"),
             ("專案與文章封面縮圖", "thumb"),

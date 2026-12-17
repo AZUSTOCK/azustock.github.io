@@ -15,7 +15,8 @@ GITHUB_API_BASE = "https://api.github.com"
 GITHUB_API_TIMEOUT = 10
 GITHUB_TOKEN_ENV_KEYS = ("GH_SYNC_TOKEN", "GH_TOKEN", "GITHUB_SYNC_TOKEN", "GITHUB_TOKEN")
 GITHUB_LOCAL_SECRET_FILES = (".github_sync.json", "tools/.secrets.json")
-GITHUB_DEFAULT_SYNC_FIELDS = ("version", "date")
+GITHUB_DEFAULT_SYNC_FIELDS = ("version", "date", "updated")
+GITHUB_DATE_SYNC_FIELDS = ("date", "updated", "new")
 GITHUB_REMOTE_JSON_RESERVED_KEYS = frozenset({"github", "order", "category", "cover", "groups", "hide_link"})
 
 RE_GITHUB_REPO_URL = re.compile(r'^https?://(?:www\.)?github\.com/([^/\s]+)/([^/\s#?]+?)(?:\.git)?/?$', re.IGNORECASE)
@@ -242,7 +243,7 @@ def _apply_github_api_fields(
             synced["version"] = clean_ver
 
     synced_date = synced.get("date")
-    if ("date" in api_needed or "updated" in api_needed) and not synced_date:
+    if any(k in api_needed for k in GITHUB_DATE_SYNC_FIELDS) and not synced_date:
         synced_date = _resolve_github_sync_date(
             repo_api_base=repo_api_base,
             target_file=target_file,
@@ -253,7 +254,7 @@ def _apply_github_api_fields(
             cout_obj=cout_obj,
         )
     if synced_date:
-        for field in ("date", "updated"):
+        for field in GITHUB_DATE_SYNC_FIELDS:
             if field in api_needed:
                 merged[field] = synced_date
                 synced[field] = synced_date
@@ -331,6 +332,19 @@ def sync_github_metadata(raw_data, context, *, cout_obj=cout):
                 branch=branch, date_source=date_source, tags_mode=tags_mode, cout_obj=cout_obj,
             )
 
+        effective_date = synced.get("date") or synced.get("updated")
+        clean_eff = effective_date.strip().replace("/", "-") if isinstance(effective_date, str) else ""
+        if clean_eff and RE_DATE_STR.match(clean_eff) and "new" not in synced:
+            local_new_key = "new" if "new" in merged else ("NEW" if "NEW" in merged else None)
+            local_new_val = merged.get(local_new_key) if local_new_key else None
+            if isinstance(local_new_val, str):
+                clean_new = local_new_val.strip().replace("/", "-")
+                if RE_DATE_STR.match(clean_new) and clean_eff < clean_new:
+                    if local_new_key == "NEW":
+                        merged.pop("NEW", None)
+                    merged["new"] = clean_eff
+                    synced["new"] = clean_eff
+
         if synced:
             summary = ", ".join(f"{k}={synced[k]}" for k in synced if k != "tags")
             if "tags" in synced:
@@ -341,6 +355,46 @@ def sync_github_metadata(raw_data, context, *, cout_obj=cout):
         return raw_data, {}
 
     return merged, synced
+
+
+def _is_ci_environment():
+    return (
+        os.getenv("GITHUB_ACTIONS", "").strip().lower() == "true"
+        or os.getenv("CI", "").strip().lower() == "true"
+    )
+
+
+def writeback_github_sync_detail(detail_path, raw_data, synced, *, write_fn=None, cout_obj=cout):
+    """在本地環境將 GitHub 同步後有變動的欄位回寫至 detail.json（CI 環境自動略過）。"""
+    if _is_ci_environment() or not detail_path or not synced or not isinstance(raw_data, dict):
+        return False
+    updated_doc = dict(raw_data)
+    changed_keys = []
+    for key, val in synced.items():
+        upper_key = key.upper()
+        if key in ("new", "updated") and upper_key in updated_doc and upper_key != key:
+            updated_doc.pop(upper_key, None)
+        if updated_doc.get(key) != val:
+            updated_doc[key] = val
+            changed_keys.append(key)
+    if not changed_keys:
+        return False
+    encoded = json.dumps(updated_doc, ensure_ascii=False, indent=2) + "\n"
+    if write_fn is not None:
+        changed = write_fn(detail_path, encoded)
+    else:
+        with open(detail_path, "w", encoding="utf-8") as f:
+            f.write(encoded)
+        changed = True
+    if changed:
+        cout_obj.action(
+            "回寫本地設定",
+            f"{detail_path} ({', '.join(changed_keys)})",
+            icon_key='refresh',
+            color='green',
+            tree=True,
+        )
+    return bool(changed)
 
 
 def _is_github_repo_private(repo, context="", *, cout_obj=cout):

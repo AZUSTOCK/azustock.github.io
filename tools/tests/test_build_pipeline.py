@@ -253,5 +253,118 @@ class BuildAndMediaPipelineTests(unittest.TestCase):
             _check_balanced_braces('.a { color: red;')
 
 
+
+    def test_github_sync_auto_updates_updated_and_clamps_new_date(self):
+        from tools.build.expiration_check import check_expiration_reminders
+        from unittest import mock as _mock
+
+        def make_fake_get(release_date, tag_name="v1.2.3"):
+            def _fake(endpoint, *, raw=False, allow_404=False, cout_obj=None):
+                if endpoint.endswith("/releases/latest"):
+                    return {"tag_name": tag_name, "published_at": f"{release_date}T08:00:00Z"}
+                return {}
+            return _fake
+
+        github_sync.clear_github_cache()
+        github_sync.set_skip_github_sync(False)
+        try:
+            # 1. Default sync refreshes version, date, updated, and clamps later local `new` down to GitHub date
+            with _mock.patch.object(github_sync, '_github_api_get', side_effect=make_fake_get("2026-12-01", "V0.0.1")):
+                merged, synced = github_sync.sync_github_metadata(
+                    {"title": "azucout", "github": "AZUSTOCK/azucout", "new": "2026-12-04", "updated": "2026-12-04"},
+                    "專案 05_azucout",
+                )
+            self.assertEqual(merged["version"], "V0.0.1")
+            self.assertEqual(merged["date"], "2026-12-01")
+            self.assertEqual(merged["updated"], "2026-12-01")
+            self.assertEqual(merged["new"], "2026-12-01")
+            self.assertEqual(synced.get("updated"), "2026-12-01")
+            self.assertEqual(synced.get("new"), "2026-12-01")
+
+            # 2. Newer GitHub release refreshes `updated` without extending earlier local `new`
+            github_sync.clear_github_cache()
+            with _mock.patch.object(github_sync, '_github_api_get', side_effect=make_fake_get("2026-12-11", "U0.0.5")):
+                merged2, synced2 = github_sync.sync_github_metadata(
+                    {"title": "azu-workflows", "github": "AZUSTOCK/azu-workflows", "new": "2026-12-04", "updated": "2026-12-04"},
+                    "專案 06_azu-workflows",
+                )
+            self.assertEqual(merged2["date"], "2026-12-11")
+            self.assertEqual(merged2["updated"], "2026-12-11")
+            self.assertEqual(merged2["new"], "2026-12-04")
+            self.assertNotIn("new", synced2)
+
+            # 3. Project without `new` gets `updated` automatically, never invents `new`
+            github_sync.clear_github_cache()
+            with _mock.patch.object(github_sync, '_github_api_get', side_effect=make_fake_get("2026-06-08", "v0.0.4.1")):
+                merged3, synced3 = github_sync.sync_github_metadata(
+                    {"title": "azubar", "github": "AZUSTOCK/azubar"},
+                    "專案 01_azubar",
+                )
+            self.assertEqual(merged3["updated"], "2026-06-08")
+            self.assertNotIn("new", merged3)
+
+            # 4. Expiration reminders ignore GitHub-synced `updated` while still reporting expired `new`
+            collected = []
+            fake_cout = _mock.Mock()
+            fake_cout.collect_reminder.side_effect = lambda cat, msg, **kw: collected.append((cat, msg))
+            check_expiration_reminders(
+                "azucout", "專案", merged, "projects/code/05_azucout/detail.json",
+                days=14, cout_obj=fake_cout, ignore_keys=("updated",),
+            )
+            self.assertTrue(any("'new: 2026-12-01'" in msg for _, msg in collected))
+            self.assertFalse(any("'updated:" in msg for _, msg in collected))
+        finally:
+            github_sync.clear_github_cache()
+
+
+
+    def test_github_sync_writeback_local_only_and_idempotent(self):
+        import json as _json
+        import os as _os
+        import tempfile as _tempfile
+        from pathlib import Path as _Path
+        from unittest import mock as _mock
+
+        with _tempfile.TemporaryDirectory() as tmp:
+            detail_path = _Path(tmp) / "detail.json"
+            orig = {
+                "title": "azucout",
+                "github": "AZUSTOCK/azucout",
+                "new": "2026-12-04",
+                "updated": "2026-12-04",
+            }
+            detail_path.write_text(_json.dumps(orig, ensure_ascii=False, indent=2), encoding="utf-8")
+            synced = {"version": "V0.0.1", "date": "2026-12-01", "updated": "2026-12-01", "new": "2026-12-01"}
+
+            # Skipped in CI environment
+            with _mock.patch.dict(_os.environ, {"GITHUB_ACTIONS": "true"}, clear=False):
+                self.assertFalse(github_sync.writeback_github_sync_detail(str(detail_path), orig, synced))
+            self.assertEqual(_json.loads(detail_path.read_text(encoding="utf-8")), orig)
+
+            # Written locally when changed
+            clean_env = {k: v for k, v in _os.environ.items() if k not in ("GITHUB_ACTIONS", "CI")}
+            with _mock.patch.dict(_os.environ, clean_env, clear=True):
+                self.assertTrue(github_sync.writeback_github_sync_detail(str(detail_path), orig, synced))
+                saved = _json.loads(detail_path.read_text(encoding="utf-8"))
+                self.assertEqual(saved["version"], "V0.0.1")
+                self.assertEqual(saved["date"], "2026-12-01")
+                self.assertEqual(saved["updated"], "2026-12-01")
+                self.assertEqual(saved["new"], "2026-12-01")
+                # Idempotent on second call with identical values
+                self.assertFalse(github_sync.writeback_github_sync_detail(str(detail_path), saved, synced))
+
+            # Verify generate_projects._sync_and_writeback_github_detail updates stats counters
+            import generate_projects as gp
+            gp.stats.clear()
+            detail_path.write_text(_json.dumps(orig, ensure_ascii=False, indent=2), encoding="utf-8")
+            with _mock.patch.dict(_os.environ, clean_env, clear=True), \
+                 _mock.patch.object(gp, "sync_github_metadata", return_value=({**orig, **synced}, synced)):
+                gp._sync_and_writeback_github_detail(str(detail_path), orig, "專案 05_azucout")
+                gp._sync_and_writeback_github_detail(str(detail_path), {**orig, **synced}, "專案 05_azucout")
+            self.assertEqual(gp.stats["gh_writeback_total"], 2)
+            self.assertEqual(gp.stats["gh_writeback_updated"], 1)
+            self.assertEqual(gp.stats["gh_writeback_skipped"], 1)
+
+
 if __name__ == '__main__':
     unittest.main()
