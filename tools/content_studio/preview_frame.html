@@ -294,6 +294,8 @@
   }
 
   function renderPreviewMsg(msg) {
+    window._pvSavedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    window._pvSavedVwLefts = Array.from(document.querySelectorAll('.vertical-wrapper')).map((vw) => vw.scrollLeft);
     _lastMsg = msg;
     const theme = msg.theme || 'dark';
     document.documentElement.dataset.theme = theme;
@@ -448,10 +450,27 @@
       window.renderTocMenu(tocItems, '文章目錄');
     }
 
-    if (typeof msg.restoreScrollY === 'number' && msg.restoreScrollY > 0) {
-      requestAnimationFrame(() => { window.scrollTo({ top: msg.restoreScrollY, behavior: 'instant' }); });
-      setTimeout(() => { window.scrollTo({ top: msg.restoreScrollY, behavior: 'instant' }); }, 250);
-    } else if (typeof msg.activeBlockIdx === 'number' && msg.activeBlockIdx >= 0) {
+    const _prevRel = window._pvLastRelPath || '';
+    const _curRel = String(msg.relPath || '');
+    const _autoScrollY = (_prevRel && _prevRel === _curRel) ? (window._pvSavedScrollY || 0) : 0;
+    const _autoVwLefts = (_prevRel && _prevRel === _curRel) ? (window._pvSavedVwLefts || []) : [];
+    window._pvLastRelPath = _curRel;
+    const _targetY = (typeof msg.restoreScrollY === 'number' && msg.restoreScrollY > 0)
+      ? msg.restoreScrollY
+      : ((typeof msg.activeBlockIdx !== 'number' || msg.activeBlockIdx < 0) ? _autoScrollY : 0);
+    if (_targetY > 0 || _autoVwLefts.length) {
+      const _restorePos = () => {
+        if (_targetY > 0) window.scrollTo({ top: _targetY, behavior: 'instant' });
+        if (_autoVwLefts.length) {
+          document.querySelectorAll('.vertical-wrapper').forEach((vw, vi) => {
+            if (typeof _autoVwLefts[vi] === 'number') vw.scrollLeft = _autoVwLefts[vi];
+          });
+        }
+      };
+      requestAnimationFrame(_restorePos);
+      setTimeout(_restorePos, 220);
+    }
+    if (!(typeof msg.restoreScrollY === 'number' && msg.restoreScrollY > 0) && typeof msg.activeBlockIdx === 'number' && msg.activeBlockIdx >= 0) {
       scrollToBlockAnchor(msg.activeBlockIdx, msg.activeActionLabel || '');
     } else if (msg.activeActionLabel) {
       showHud(msg.activeActionLabel);
@@ -490,6 +509,15 @@
     const msg = ev.data || {};
     if (msg.type === 'render-preview') renderPreviewMsg(msg);
     else if (msg.type === 'scroll-to-block') scrollToBlockAnchor(Number(msg.blockIdx), msg.label || '');
+    else if (msg.type === 'scroll-to-heading') {
+      const artMount = document.getElementById('pv-article-mount');
+      const hs = artMount ? artMount.querySelectorAll('h1, h2, h3, h4') : [];
+      const target = hs[Number(msg.headingIdx)];
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        showHud('跳轉標題：' + (target.textContent || '').trim().slice(0, 24));
+      }
+    }
     else if (msg.type === 'scroll-to-group') scrollToGroupCard(String(msg.groupId || ''), msg.label || '');
     else if (msg.type === 'set-inspect-mode') {
       _inspectOn = Boolean(msg.enabled);

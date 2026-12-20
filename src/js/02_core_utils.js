@@ -660,7 +660,7 @@ window.getReadingMeterInfo = function(article) {
     if (!article || typeof article !== 'object') return null;
     const wc = Number(article.word_count);
     if (!Number.isFinite(wc) || wc <= 0) return null;
-    if (wc >= 2000) return { strokes: 6, label: 'LV5' };
+    if (wc >= 1500) return { strokes: 6, label: 'LV5' };
     if (wc >= 1000) return { strokes: 5, label: 'LV4' };
     if (wc >= 100) return { strokes: 3, label: 'LV3' };
     if (wc >= 30) return { strokes: 1, label: 'LV2' };

@@ -1,8 +1,6 @@
 {
-  "version": "U1.8.0.1",
-  "status": "PATCH",
-  "date": "2026-12-17",
-  "description": "GitHub 同步自動刷新 updated 與過期連動、本地自動回寫 detail.json，以及專案層級略過過期提醒",
-  "discord_description": "GitHub sync auto-refreshes updated & expiry dates, local detail.json writeback, and project-level reminder opt-out",
-  "hidden": true
+  "version": "U1.8.1",
+  "status": "FEATURE",
+  "date": "2026-12-20",
+  "description": "Markdown 行內 SVG 圖示（完整原生 CSS 色彩）、直書排版優化、LV5 字數調整與 Content Studio 全面升級"
 }

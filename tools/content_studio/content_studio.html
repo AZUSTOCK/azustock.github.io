@@ -38,6 +38,8 @@
       </div>
     </div>
     <span class="ctrl-divider" aria-hidden="true"></span>
+    <button class="btn small" id="focusModeBtn" title="專注寫作模式：同時收合／還原左右兩側欄">專注</button>
+    <button class="btn small" id="togglePreviewBtn" aria-expanded="true" title="收合／展開右側預覽區">隱藏預覽</button>
     <button class="btn small" id="uiThemeBtn" title="切換編輯器介面深／淺色（同步所有本機工具，不影響右側主站預覽）">深／淺色</button>
     <button class="btn icon-btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span></button>
     <span class="ctrl-divider" aria-hidden="true"></span>
@@ -63,25 +65,40 @@
 
     <div id="sidebarTreeView" class="sidebar-tree-wrap">
       <div class="tree-sticky-header">
-        <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤..." />
+        <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤… (Ctrl+K 快跳)" />
         <div class="filter-bar" id="filterBar">
           <button class="chip active" data-filter="all">全部</button>
+          <button class="chip" data-filter="dirty" id="filterDirtyChip" title="僅顯示目前有暫存異動的項目">暫存</button>
           <button class="chip" data-filter="pinned">置頂</button>
           <button class="chip" data-filter="hidden">隱藏</button>
           <button class="chip" data-filter="locked">金鑰</button>
           <button class="chip" data-filter="sensitive">敏感</button>
           <span style="flex:1"></span>
+          <button class="btn small" id="treeBatchSelectBtn" title="開啟多選模式批次套用標籤、金鑰或敏感規則">多選</button>
           <button class="btn small primary" id="newItemBtn" title="新增分類／專案／文章">+ 新增</button>
-          <button class="btn small" id="expandTreeBtn" title="全部展開">+</button>
-          <button class="btn small" id="collapseTreeBtn" title="全部收合">−</button>
+          <button class="btn small" id="locateTreeBtn" title="展開並定位目前編輯中的項目">定位</button>
+          <button class="btn small" id="expandTreeBtn" title="全部展開目錄">全展</button>
+          <button class="btn small" id="collapseTreeBtn" title="全部收合目錄">全收</button>
+        </div>
+        <div id="treeBatchBar" class="tree-batch-bar" style="display:none;">
+          <span id="treeBatchCount" class="st-mono">已選 0 項</span>
+          <span style="flex:1"></span>
+          <button type="button" class="btn small" id="treeBatchSelectAllBtn" title="勾選目前顯示的全部文章">全選</button>
+          <button type="button" class="btn small primary" id="treeBatchApplyBtn">批次套用…</button>
+          <button type="button" class="btn small" id="treeBatchClearBtn">清空</button>
         </div>
       </div>
       <div id="treeContainer" class="tree-scroll-list">載入中...</div>
     </div>
 
     <div id="sidebarPaletteView" class="sidebar-scroll-pane" style="display:none;">
-      <div style="font-size:11px;color:var(--muted);line-height:1.45;">
-        拖曳積木到中間文章區插入，或點擊直接加入文末。
+      <div class="palette-sticky-bar">
+        <input class="search" id="paletteSearch" placeholder="搜尋積木名稱或說明..." />
+        <div style="display:flex;align-items:center;gap:6px;margin-top:6px;">
+          <span style="font-size:11px;color:var(--muted);flex:1;">拖曳插入或點擊加到文末</span>
+          <button type="button" class="btn small" id="expandPaletteBtn" title="展開全部積木分類">全展</button>
+          <button type="button" class="btn small" id="collapsePaletteBtn" title="收合全部積木分類">全收</button>
+        </div>
       </div>
       <div class="palette-list" id="paletteList"></div>
     </div>
@@ -94,6 +111,13 @@
       請從左側「文章目錄」點選任一分類、專案或文章開始編輯。
     </div>
     <div id="editorBody" style="display:none;">
+      <div id="draftRecoveryBanner" class="cs-draft-banner" style="display:none;">
+        <span id="draftRecoveryText"></span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn small primary" id="draftRestoreBtn">還原草稿</button>
+          <button type="button" class="btn small" id="draftDismissBtn">忽略並清除</button>
+        </div>
+      </div>
 
       <!-- TOP ZONE: Common Settings (Indigo Theme, Collapsible as a Whole + Per Sub-Section) -->
       <div class="zone-card zone-common" id="zoneCommon">
@@ -115,6 +139,7 @@
                       <button type="button" data-fi-pre='??[KEY] "偽裝" ' data-fi-suf=" ??" data-fi-ph="真實">??偽裝</button>
                       <button type="button" data-fi-pre='!![KEY] "LOCKED" ' data-fi-suf=" !!" data-fi-ph="機密">!!機密</button>
                       <button type="button" data-fi-pre="||" data-fi-suf="||" data-fi-ph="防雷">||防雷</button>
+                      <button type="button" data-fi-svg="f_title" title="選擇站內 SVG 圖示插入標題">:svg圖示</button>
                     </div>
                   </div>
                   <input class="inp" id="f_title" />
@@ -138,6 +163,7 @@
                       <button type="button" data-fi-pre='!![KEY] "LOCKED" ' data-fi-suf=" !!" data-fi-ph="機密">!!機密</button>
                       <button type="button" data-fi-pre="||" data-fi-suf="||" data-fi-ph="防雷">||防雷</button>
                       <button type="button" data-fi-pre="^^" data-fi-suf="(かんじ)^^" data-fi-ph="漢字">^^注音</button>
+                      <button type="button" data-fi-svg="f_desc" title="選擇站內 SVG 圖示插入描述">:svg圖示</button>
                     </div>
                   </div>
                   <input class="inp" id="f_desc" />
@@ -252,6 +278,10 @@
                       <option value="hidden">hidden（解鎖前隱藏）</option>
                     </select>
                   </div>
+                  <div class="field">
+                    <label>自訂鎖定提示 (lock_prompt — 留空使用預設)</label>
+                    <input class="inp" id="f_lock_prompt" placeholder="例如：請先完成前一篇章解鎖…" />
+                  </div>
                   <div class="field" style="grid-column:span 2;">
                     <label>進入授予金鑰 (key — 多個以逗號分隔，進入內容時自動獲得)</label>
                     <input class="inp" id="f_grant_key" placeholder="如 KEY_A, KEY_B#1~3/3|SILENT" />
@@ -316,6 +346,8 @@
               <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
             </div>
             <button type="button" class="btn small" id="insertAnchorLinkBtn" title="選擇站內文章與標題錨點並插入連結">站內連結</button>
+            <button type="button" class="btn small" id="insertSvgIconBtn" title="選擇站內 SVG 圖示、顏色與大小並插入文章">插入圖示</button>
+            <button type="button" class="btn small" id="insertSnippetBtn" title="管理並插入常用 Markdown 語法片段 (Snippets)">常用片段</button>
             <span class="ctrl-divider"></span>
             <div class="seg-switch" role="tablist" aria-label="編輯模式切換">
               <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="puzzle"></span>視覺積木</button>
@@ -324,6 +356,24 @@
           </div>
         </div>
         <div class="zone-body">
+          <div class="cs-ux-strip">
+            <button type="button" class="btn small" id="csPrevArtBtn" title="切換至同專案上一篇文章 (Alt+←)" style="display:none;">← 上篇</button>
+            <button type="button" class="btn small" id="csNextArtBtn" title="切換至同專案下一篇文章 (Alt+→)" style="display:none;">下篇 →</button>
+            <select class="sel cs-toc-sel" id="csTocJumpSelect" title="快速跳轉至文章標題段落"><option value="">大綱跳轉 (0)</option></select>
+            <button type="button" class="btn small" id="csFindReplaceBtn" title="單篇搜尋與取代 (Ctrl+H)">搜尋／取代</button>
+            <span style="flex:1"></span>
+            <span id="csWordStats" class="cs-word-stats">0 字 · 0 行 · 約 0 分鐘</span>
+          </div>
+          <div id="csFindBar" class="cs-find-bar" style="display:none;">
+            <input class="inp" id="csFindInput" placeholder="尋找文字…" style="min-width:140px;flex:1;" />
+            <input class="inp" id="csReplaceInput" placeholder="取代為…" style="min-width:120px;flex:1;" />
+            <label class="toggle" style="font-size:11.5px;white-space:nowrap;"><input type="checkbox" id="csFindCase" /> 區分大小寫</label>
+            <span id="csFindCount" class="st-mono" style="font-size:11.5px;color:var(--muted);min-width:46px;text-align:right;"></span>
+            <button type="button" class="btn small" id="csFindNextBtn">下一個</button>
+            <button type="button" class="btn small" id="csReplaceOneBtn">取代</button>
+            <button type="button" class="btn small primary" id="csReplaceAllBtn">全部取代</button>
+            <button type="button" class="btn small" id="csFindCloseBtn" title="關閉 (Esc)">×</button>
+          </div>
           <div id="syntaxMigrateBanner" style="display:none;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 10px;margin-bottom:10px;border-radius:8px;background:rgba(245,158,11,0.14);border:1px solid rgba(245,158,11,0.5);font-size:12px;color:#fde68a;"><span id="syntaxMigrateText"></span><button type="button" class="btn small primary" id="runSyntaxMigrateBtn">一鍵升級為新語法</button></div>
           <div id="visualBlocksMount" class="visual-blocks-list"></div>
           <textarea class="ta" id="f_md" style="display:none;"></textarea>
@@ -378,6 +428,7 @@
     <div class="diff-review-shell">
       <aside id="diffItemTabs" class="diff-sidebar" aria-label="暫存異動清單"></aside>
       <div class="diff-main-col" id="diffMainScroll">
+        <div id="diffPreCheckBanner" class="cs-precheck-banner" style="display:none;"></div>
         <div id="diffCodePane">
           <div id="diffFieldsMount"></div>
           <div id="diffRawMount"></div>
@@ -583,5 +634,6 @@
 <script src="/assets/blocks.js"></script>
 <script src="/assets/media_crop.js"></script>
 <script src="/assets/studio_tools.js"></script>
+<script src="/assets/studio_ux.js"></script>
 </body>
 </html>

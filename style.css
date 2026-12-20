@@ -4349,6 +4349,26 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 .vertical-wrapper img { max-height: 70%; width: auto !important; margin: 0 1.5rem !important; }
 .vertical-wrapper[data-indent="false"] p { text-indent: 0; }
 .vertical-wrapper table, .vertical-wrapper ul, .vertical-wrapper ol, .vertical-wrapper figure, .vertical-wrapper .gallery { text-indent: 0 !important; }
+/* 直書模式編號清單：以縱中橫 (tate-chu-yoko) 讓 1. 2. 3. 維持直立正寫 */
+.vertical-wrapper ol {
+    list-style: none;
+    counter-reset: v-ol;
+    padding-inline-start: 2em;
+}
+.vertical-wrapper[data-indent="false"] ol {
+    padding-inline-start: 0;
+}
+.vertical-wrapper ol > li {
+    counter-increment: v-ol;
+}
+.vertical-wrapper ol > li::before {
+    content: counter(v-ol) ".";
+    display: inline-block;
+    text-combine-upright: all;
+    -webkit-text-combine: horizontal;
+    font-variant-numeric: tabular-nums;
+    margin-inline-end: 0.35em;
+}
 /* ✨ 直書模式的垂直分隔線 (不破壞換行完美版) */
 .vertical-wrapper hr {
     display: block;                  /* ⚠️ 關鍵：維持 block，讓它成為一個標準的「直欄」，絕不干擾文字換行 */
@@ -6263,4 +6283,31 @@ html.is-debug-pwa #pwa-status-bar-shield {
 @media (max-width: 480px) {
     .pwa-text-full { display: none; }
     .pwa-text-short { display: inline; }
+}
+
+/* ✨ 文章行內 SVG 圖示 (:svg[name|color|size]:) — 以 em 相對單位跟隨 --sys-base-font-size 縮放 */
+.md-inline-svg {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--svg-size, 1em);
+    height: var(--svg-size, 1em);
+    color: var(--svg-color, currentColor);
+    vertical-align: -0.15em;
+    line-height: 1;
+    margin: 0 0.08em;
+    flex-shrink: 0;
+}
+.md-inline-svg > svg {
+    width: 100% !important;
+    height: 100% !important;
+    display: block;
+    color: inherit;
+    flex-shrink: 0;
+}
+/* 直書模式下的行內 SVG：維持正向直立並對齊垂直文字中軸 */
+.vertical-wrapper .md-inline-svg {
+    writing-mode: horizontal-tb;
+    vertical-align: middle;
+    margin: 0.1em 0;
 }

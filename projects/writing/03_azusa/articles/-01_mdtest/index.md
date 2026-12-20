@@ -200,6 +200,7 @@ This English paragraph uses `<div id="lang-en" class="no-format">`, applying the
 | :--- | :--- | :--- |
 | **防雷貼紙** | `\|\|文字\|\|`| 遮蔽防雷，點擊撕開 |
 | **日文小字** | `^^漢字(小字)[lang]^^` | 產生上標注音文字 (Ruby)，支援語言變數 |
+| **行內 SVG** | `:svg[圖示\|顏色\|尺寸]:` | 插入 `GLOBAL_SVGS` 行內圖示，支援語意色／色碼與相對字體縮放（`em`/`rem`/`%`） |
 | **行內高光** | `++[標籤]文字++` | 帶有跑馬燈透視特效的行內高光 |
 | **解鎖金鑰** | `++[KEY:代碼]文字++` | 滾動進入視野時觸發解鎖並彈出系統通知 |
 | **金鑰碎片** | `++[KEY:代碼#1/3]文字++` | 碎片收集系統，支援指定總數 `/N` 或單純編號 `#1` |
@@ -374,6 +375,23 @@ GitHub 上常見的小徽章與自訂實體按鈕測試：
 ```
 
 [返回自訂錨點](#syntax-demo-anchor)
+
+### 11.4 行內 SVG 圖示 (Inline SVG)
+
+從全站共用圖示庫 `tools/config/svgs.json`（`GLOBAL_SVGS`）插入如文字般排版的行內 SVG；亦可透過 Content Studio 文章工具列的「**插入圖示**」快速挑選。
+
+```markdown
+這是一段 :svg[check]: 文字
+語意色（深淺主題自動適配）：:svg[check|ok]: :svg[warning|warn]: :svg[errorAlert|danger]: :svg[sparkle|accent]:
+自訂色碼與相對尺寸：:svg[sparkle|#22c55e|1.25em]: :svg[download||120%]: :svg[pin|purple|1.4]:
+```
+
+實際測試（請切換全站「字體大小變換」與深淺主題，確認圖示隨字級等比例縮放且不撐開行距）：
+
+* **基本與跟隨文字色**：這是一段 :svg[check]: 文字，圖示高度預設為 `1em` 並自動繼承段落顏色。
+* **語意色（深淺主題自動切換）**：主題色 :svg[sparkle|accent]:、成功綠 :svg[check|ok]:、警示橘 :svg[warning|warn]:、錯誤紅 :svg[errorAlert|danger]:、紫色 :svg[pin|purple]:、青色 :svg[download|cyan]:、淡灰 :svg[lockSm|muted]:。
+* **自訂色碼與相對倍率**：自訂綠 :svg[check|#22c55e]:、略小 `0.85em` :svg[socialGithub|accent|0.85em]:、標準 `1em` :svg[socialGithub|accent]:、強調 `1.35em` :svg[socialGithub|accent|1.35em]:、百分比 `120%`（自動轉 `1.2em`）:svg[sparkle|#f59e0b|120%]:。
+* **邊界與安全退回**：陣列型圖示自動取單一圖示 :svg[endMarker|accent]:；查無圖示名稱時原樣保留 :svg[not_exist_icon]:；非法的 `px` 或不安全色碼會自動忽略並退回預設值。
 
 ## 12. 進階排版與媒體操作 (Layout & Media)
 

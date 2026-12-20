@@ -1302,6 +1302,10 @@ vbMount.addEventListener("click", (e) => {
         if (focusIdx >= 0) openMediaPicker("block:" + focusIdx);
         return;
       }
+      if (tool.action === "insert_svg") {
+        if (typeof window.openSvgPickerForTarget === "function") window.openSvgPickerForTarget(ta);
+        return;
+      }
       if (tool.action === "insert_md_img") {
         window._pendingMdImgInsert = { blockIdx: i, start: s, end: en, selected: ta.value.slice(s, en).trim() };
         openMediaPicker("mdimg:" + i);

@@ -403,30 +403,7 @@
       loadTargetAnchors();
     };
 
-    const insertMarkdown = (mdSnippet) => {
-      const ta = $id('f_md');
-      if (ta && ta.style.display !== 'none') {
-        const start = ta.selectionStart ?? ta.value.length;
-        const end = ta.selectionEnd ?? ta.value.length;
-        ta.value = ta.value.slice(0, start) + mdSnippet + ta.value.slice(end);
-        ta.selectionStart = ta.selectionEnd = start + mdSnippet.length;
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
-        ta.focus();
-        notify('已插入站內連結至游標位置');
-        closeModal();
-        return;
-      }
-      if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(mdSnippet).then(() => {
-          notify('目前為視覺積木模式，已複製連結語法至剪貼簿');
-          closeModal();
-        }).catch(() => {
-          window.azuPrompt('請複製以下站內連結語法：', mdSnippet, { title: '複製站內連結語法' });
-        });
-      } else {
-        window.azuPrompt('請複製以下站內連結語法：', mdSnippet, { title: '複製站內連結語法' });
-      }
-    };
+    const insertMarkdown = (mdSnippet) => insertMarkdownSnippet(mdSnippet, '站內連結');
 
     const loadTargetAnchors = async () => {
       const rel = selEl.value;
@@ -515,7 +492,310 @@
     }
   }
 
+  // ---- 共用：插入 Markdown 片段（支援原始碼與視覺積木游標） ----
+  let _lastMdInput = null;
+  function trackMdFocus() {
+    const mdSec = $id('mdSection');
+    if (!mdSec) return;
+    mdSec.addEventListener('focusin', (e) => {
+      const el = e.target;
+      if (el && (el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && (!el.type || el.type === 'text')))) {
+        _lastMdInput = el;
+      }
+    });
+  }
+
+  function insertMarkdownSnippet(mdSnippet, label = '語法') {
+    const rawTa = $id('f_md');
+    let target = (rawTa && rawTa.style.display !== 'none') ? rawTa : null;
+    if (!target && _lastMdInput && document.body.contains(_lastMdInput) && _lastMdInput.offsetParent !== null) {
+      target = _lastMdInput;
+    }
+    if (target) {
+      const start = target.selectionStart ?? target.value.length;
+      const end = target.selectionEnd ?? target.value.length;
+      target.value = target.value.slice(0, start) + mdSnippet + target.value.slice(end);
+      target.selectionStart = target.selectionEnd = start + mdSnippet.length;
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+      target.focus();
+      notify(`已插入${label}至游標位置`);
+      closeModal();
+      return;
+    }
+    const copyPromise = (typeof window.azuCopyText === 'function')
+      ? window.azuCopyText(mdSnippet)
+      : (navigator.clipboard && navigator.clipboard.writeText
+        ? navigator.clipboard.writeText(mdSnippet).then(() => true, () => false)
+        : Promise.resolve(false));
+    copyPromise.then((ok) => {
+      if (ok) {
+        notify(`已複製${label}至剪貼簿（請貼至目標段落）`);
+        closeModal();
+      } else {
+        window.azuPrompt(`請複製以下${label}：`, mdSnippet, { title: `複製${label}` });
+      }
+    });
+  }
+
+  // ---- 4b. 插入站內 SVG 圖示選擇器 (直接讀取 window.AZU_SVGS) ----
+  function openSvgPickerModal(explicitTarget) {
+    const PRESET_COLORS = [
+      { key: '', label: '跟隨文字', preview: 'currentColor' },
+      { key: 'accent', label: '主題色', preview: '#38bdf8' },
+      { key: 'ok', label: '成功綠', preview: '#10E781' },
+      { key: 'warn', label: '警示橘', preview: '#FF9F1C' },
+      { key: 'danger', label: '錯誤紅', preview: '#ef4444' },
+      { key: 'purple', label: '紫色', preview: '#C77DFF' },
+      { key: 'cyan', label: '青色', preview: '#00E5FF' },
+      { key: 'muted', label: '淡灰', preview: '#9ca3af' },
+    ];
+    const modal = openModal('插入行內 SVG 圖示（支援字體縮放）', `
+      <div class="st-svg-preview-bar">
+        <div class="st-svg-sample">這是一段<span id="stSvgPreviewWrap" class="md-inline-svg"></span>範例文字</div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <code id="stSvgSnippetOut" class="st-mono" style="font-size:12px;">:svg[check]:</code>
+          <button type="button" class="btn small primary" id="stSvgInsertBtn">插入圖示</button>
+        </div>
+      </div>
+      <div class="st-svg-controls">
+        <input class="inp" id="stSvgFilter" placeholder="搜尋圖示名稱（如 check、warning、sparkle…）" style="flex:1;min-width:180px;" />
+        <select class="sel" id="stSvgSize" title="相對字體倍率（自動跟隨字體大小變換）">
+          <option value="">1em（與文字同高）</option>
+          <option value="0.85em">0.85em（略小）</option>
+          <option value="1.15em">1.15em（略大）</option>
+          <option value="1.35em">1.35em（強調）</option>
+          <option value="1.6em">1.6em（標題級）</option>
+        </select>
+        <input type="color" id="stSvgColorPicker" value="#22c55e" title="自訂顏色" style="width:32px;height:28px;padding:1px;border:1px solid var(--border);border-radius:6px;background:transparent;cursor:pointer;" />
+        <input class="inp st-mono" id="stSvgColorText" placeholder="色碼或語意色" style="width:110px;" />
+      </div>
+      <div class="st-swatch-row" id="stSvgSwatches" style="margin-bottom:10px;">
+        ${PRESET_COLORS.map((c, idx) => `<button type="button" class="st-swatch${idx === 0 ? ' active' : ''}" data-color="${esc(c.key)}" data-preview="${esc(c.preview)}"><span class="st-swatch-dot" style="background:${esc(c.preview === 'currentColor' ? '#e5e7eb' : c.preview)};"></span>${esc(c.label)}</button>`).join('')}
+      </div>
+      <div id="stSvgGrid" class="st-svg-grid"><div class="st-empty">載入圖示庫…</div></div>
+    `);
+
+    const filterEl = modal.querySelector('#stSvgFilter');
+    const sizeEl = modal.querySelector('#stSvgSize');
+    const colorPicker = modal.querySelector('#stSvgColorPicker');
+    const colorText = modal.querySelector('#stSvgColorText');
+    const swatchRow = modal.querySelector('#stSvgSwatches');
+    const gridEl = modal.querySelector('#stSvgGrid');
+    const previewWrap = modal.querySelector('#stSvgPreviewWrap');
+    const snippetOut = modal.querySelector('#stSvgSnippetOut');
+    const insertBtn = modal.querySelector('#stSvgInsertBtn');
+
+    let svgsMap = {};
+    let selectedName = 'check';
+    let selectedColor = '';
+    let previewCssColor = 'currentColor';
+
+    const buildSnippet = () => {
+      const sz = sizeEl.value.trim();
+      const col = selectedColor.trim();
+      if (!col && !sz) return `:svg[${selectedName}]:`;
+      if (col && !sz) return `:svg[${selectedName}|${col}]:`;
+      return `:svg[${selectedName}|${col}|${sz}]:`;
+    };
+
+    const syncPreview = () => {
+      const svg = svgsMap[selectedName] || '';
+      previewWrap.innerHTML = svg;
+      previewWrap.style.setProperty('--svg-color', previewCssColor || 'currentColor');
+      previewWrap.style.setProperty('--svg-size', sizeEl.value.trim() || '1em');
+      snippetOut.textContent = buildSnippet();
+    };
+
+    const doInsert = () => {
+      const snip = buildSnippet();
+      if (explicitTarget && typeof explicitTarget.value === 'string') {
+        const s = explicitTarget.selectionStart ?? explicitTarget.value.length;
+        const e = explicitTarget.selectionEnd ?? s;
+        explicitTarget.value = explicitTarget.value.slice(0, s) + snip + explicitTarget.value.slice(e);
+        explicitTarget.dispatchEvent(new Event('input', { bubbles: true }));
+        explicitTarget.focus();
+        try { explicitTarget.setSelectionRange(s + snip.length, s + snip.length); } catch {}
+        closeModal();
+        return;
+      }
+      insertMarkdownSnippet(snip, 'SVG 圖示');
+      closeModal();
+    };
+
+    const renderGrid = () => {
+      const q = filterEl.value.trim().toLowerCase();
+      const keys = Object.keys(svgsMap).filter((k) => !q || k.toLowerCase().includes(q));
+      if (!keys.length) {
+        gridEl.innerHTML = '<div class="st-empty" style="grid-column:1/-1;">找不到符合的圖示。</div>';
+        return;
+      }
+      if (!svgsMap[selectedName]) selectedName = keys[0];
+      gridEl.innerHTML = keys.map((k) => `
+        <button type="button" class="st-svg-item${k === selectedName ? ' active' : ''}" data-svg-key="${esc(k)}" title="${esc(k)}（雙擊直接插入）">
+          <span class="st-svg-ico">${svgsMap[k]}</span>
+          <span class="st-svg-name st-mono">${esc(k)}</span>
+        </button>
+      `).join('');
+      gridEl.querySelectorAll('.st-svg-item').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedName = btn.dataset.svgKey;
+          gridEl.querySelectorAll('.st-svg-item').forEach((b) => b.classList.toggle('active', b === btn));
+          syncPreview();
+        });
+        btn.addEventListener('dblclick', () => {
+          selectedName = btn.dataset.svgKey;
+          doInsert();
+        });
+      });
+      syncPreview();
+    };
+
+    swatchRow.querySelectorAll('.st-swatch').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedColor = btn.dataset.color || '';
+        previewCssColor = btn.dataset.preview || 'currentColor';
+        colorText.value = selectedColor;
+        swatchRow.querySelectorAll('.st-swatch').forEach((b) => b.classList.toggle('active', b === btn));
+        syncPreview();
+      });
+    });
+    colorPicker.addEventListener('input', () => {
+      selectedColor = colorPicker.value;
+      previewCssColor = colorPicker.value;
+      colorText.value = selectedColor;
+      swatchRow.querySelectorAll('.st-swatch').forEach((b) => b.classList.remove('active'));
+      syncPreview();
+    });
+    colorText.addEventListener('input', () => {
+      selectedColor = colorText.value.trim();
+      const matched = PRESET_COLORS.find((p) => p.key === selectedColor.toLowerCase());
+      previewCssColor = matched ? matched.preview : (selectedColor || 'currentColor');
+      swatchRow.querySelectorAll('.st-swatch').forEach((b) => b.classList.toggle('active', (b.dataset.color || '') === selectedColor.toLowerCase()));
+      syncPreview();
+    });
+    sizeEl.addEventListener('change', syncPreview);
+    filterEl.addEventListener('input', renderGrid);
+    insertBtn.addEventListener('click', doInsert);
+
+    const rawMap = (window.AZU_SVGS && typeof window.AZU_SVGS === 'object') ? window.AZU_SVGS : {};
+    svgsMap = {};
+    Object.keys(rawMap).forEach((k) => {
+      const v = rawMap[k];
+      const svgStr = typeof v === 'string' ? v : (Array.isArray(v) && typeof v[0] === 'string' ? v[0] : '');
+      if (svgStr && svgStr.includes('<svg')) svgsMap[k] = svgStr;
+    });
+    if (!svgsMap[selectedName]) selectedName = Object.keys(svgsMap)[0] || '';
+    renderGrid();
+  }
+
   // ---- 綁定按鈕與樣式 ----
+  const SNIPPETS_STORAGE_KEY = 'azu_cs_snippets_v1';
+  const DEFAULT_SNIPPETS = [
+    { id: 'def_hl', name: '重點高光框', body: ':::highlight UPDATED\n重點內容\n:::' },
+    { id: 'def_det', name: '折疊詳細區塊', body: ':::details 點擊展開說明\n詳細內容\n:::' },
+    { id: 'def_svg', name: '行內 SVG 註記', body: ':svg[info|var(--accent)|1.1em]: 補充說明' },
+  ];
+  function loadSnippets() {
+    try {
+      const raw = localStorage.getItem(SNIPPETS_STORAGE_KEY);
+      if (!raw) return DEFAULT_SNIPPETS.slice();
+      const arr = JSON.parse(raw);
+      return Array.isArray(arr) ? arr : DEFAULT_SNIPPETS.slice();
+    } catch { return DEFAULT_SNIPPETS.slice(); }
+  }
+  function saveSnippets(list) {
+    try { localStorage.setItem(SNIPPETS_STORAGE_KEY, JSON.stringify(list)); } catch {}
+  }
+  function getSelectedEditorText() {
+    const rawTa = $id('f_md');
+    const candidates = [
+      (rawTa && rawTa.style.display !== 'none') ? rawTa : null,
+      (_lastMdInput && document.body.contains(_lastMdInput) && _lastMdInput.offsetParent !== null) ? _lastMdInput : null,
+      document.activeElement,
+    ];
+    for (const el of candidates) {
+      if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') && el.selectionEnd > el.selectionStart) {
+        return el.value.slice(el.selectionStart, el.selectionEnd);
+      }
+    }
+    return String(window.getSelection ? window.getSelection().toString() : '');
+  }
+  function openSnippetsModal() {
+    const prefillBody = getSelectedEditorText().trim();
+    const body = `
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+        <input class="inp" id="stSnipSearch" placeholder="搜尋片段名稱或內容…" style="flex:1;" />
+      </div>
+      <div id="stSnipList" class="st-snip-list"></div>
+      <div class="st-snip-add">
+        <div style="font-size:12px;font-weight:700;margin-bottom:6px;color:var(--accent);">＋ 新增自訂片段（儲存在本機瀏覽器）</div>
+        <input class="inp" id="stSnipName" placeholder="片段名稱（例如：章節結尾、角色備註）" style="margin-bottom:6px;" />
+        <textarea class="ta compact" id="stSnipBody" rows="3" placeholder="輸入要重複使用的 Markdown 語法…"></textarea>
+        <div style="display:flex;justify-content:flex-end;margin-top:6px;">
+          <button type="button" class="btn small primary" id="stSnipAddBtn">儲存新片段</button>
+        </div>
+      </div>
+    `;
+    const modal = openModal('常用語法片段 (Snippets)', body);
+    const searchEl = modal.querySelector('#stSnipSearch');
+    const listEl = modal.querySelector('#stSnipList');
+    const nameEl = modal.querySelector('#stSnipName');
+    const bodyEl = modal.querySelector('#stSnipBody');
+    if (prefillBody) bodyEl.value = prefillBody;
+    let snippets = loadSnippets();
+    const render = () => {
+      const q = searchEl.value.trim().toLowerCase();
+      const rows = snippets.filter((s) => !q || (s.name + ' ' + s.body).toLowerCase().includes(q));
+      if (!rows.length) {
+        listEl.innerHTML = '<div style="color:var(--muted);font-size:12px;padding:10px;">沒有符合條件的片段。</div>';
+        return;
+      }
+      listEl.innerHTML = rows.map((s) => `
+        <div class="st-snip-item" data-snip-id="${esc(s.id)}">
+          <div class="st-snip-meta">
+            <div class="st-snip-name">${esc(s.name)}</div>
+            <pre class="st-snip-code">${esc(s.body)}</pre>
+          </div>
+          <div class="st-snip-acts">
+            <button type="button" class="btn small primary" data-snip-ins="${esc(s.id)}">插入</button>
+            <button type="button" class="btn small danger" data-snip-del="${esc(s.id)}" title="刪除此片段">×</button>
+          </div>
+        </div>`).join('');
+    };
+    listEl.addEventListener('click', (ev) => {
+      const insBtn = ev.target.closest('[data-snip-ins]');
+      if (insBtn) {
+        const found = snippets.find((s) => s.id === insBtn.dataset.snipIns);
+        if (found) {
+          closeModal();
+          insertMarkdownSnippet(found.body, `片段：${found.name}`);
+        }
+        return;
+      }
+      const delBtn = ev.target.closest('[data-snip-del]');
+      if (delBtn) {
+        snippets = snippets.filter((s) => s.id !== delBtn.dataset.snipDel);
+        saveSnippets(snippets);
+        render();
+        notify('已刪除語法片段');
+      }
+    });
+    modal.querySelector('#stSnipAddBtn').addEventListener('click', () => {
+      const name = nameEl.value.trim();
+      const txt = bodyEl.value;
+      if (!name || !txt.trim()) { notify('請填寫片段名稱與內容', true); return; }
+      snippets.unshift({ id: 'u_' + Date.now(), name, body: txt });
+      saveSnippets(snippets);
+      nameEl.value = '';
+      bodyEl.value = '';
+      render();
+      notify(`已儲存片段：${name}`);
+    });
+    searchEl.addEventListener('input', render);
+    render();
+    searchEl.focus();
+  }
+
   function wireUi() {
     const srBtn = $id('searchReplaceBtn');
     if (srBtn) srBtn.addEventListener('click', () => openBatchToolsModal('search'));
@@ -525,6 +805,12 @@
     if (renameTagBtn) renameTagBtn.addEventListener('click', () => openBatchToolsModal('tags'));
     const ancBtn = $id('insertAnchorLinkBtn');
     if (ancBtn) ancBtn.addEventListener('click', openAnchorPickerModal);
+    const svgBtn = $id('insertSvgIconBtn');
+    if (svgBtn) svgBtn.addEventListener('click', () => openSvgPickerModal(null));
+    const snipBtn = $id('insertSnippetBtn');
+    if (snipBtn) snipBtn.addEventListener('click', openSnippetsModal);
+    window.openSvgPickerForTarget = (el) => openSvgPickerModal(el || null);
+    trackMdFocus();
     refreshTagsDatalist();
   }
 

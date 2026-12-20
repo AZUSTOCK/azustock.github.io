@@ -141,7 +141,7 @@ DETAIL_KEY_ORDER = (
     'lang', 'min_sys_version', 'default_sort', 'group', 'groups',
     'link', 'hide_link', 'cover', 'watermark_url', 'github',
     'tags', 'pinned', 'hidden', 'new', 'updated', 'wip', 'archived',
-    'skip_expiration_reminders', 'required_key', 'lock_mode', 'key', 'sensitive',
+    'skip_expiration_reminders', 'required_key', 'lock_mode', 'lock_prompt', 'key', 'sensitive',
 )
 
 
@@ -369,7 +369,7 @@ def scan_content_tree() -> dict:
         'status_tags': status_tags,
         'expirable_tags': expirable_tags,
         'metadata_flag_tags': metadata_flag_tags,
-        'known_keys': sorted(known_keys),
+        'known_keys': sorted(known_keys, key=lambda k: [(0, -int(p)) if p.isdigit() else (1, p.lower()) for p in re.split(r'(\d+)', str(k))]),
         'sensitive_templates': sensitive_templates,
         'tag_expire_days': site_cfg.TAG_EXPIRE_DAYS,
         'themes': list(themes.keys()),
@@ -740,7 +740,6 @@ def create_content_item(
         f_ord = float(order)
         detail['order'] = int(f_ord) if f_ord.is_integer() else f_ord
     if kind_clean == 'article':
-        detail['date'] = datetime.now().strftime('%Y-%m-%d')
         if str(group or '').strip():
             detail['group'] = str(group).strip()
 
@@ -870,7 +869,7 @@ def duplicate_content_item(
         old_title = str(src_detail.get('title') or base_slug).strip()
         new_detail['title'] = f'{old_title} (複製)'
         if kind == 'article':
-            new_detail['date'] = datetime.now().strftime('%Y-%m-%d')
+            new_detail.pop('date', None)
         if order is not None and not isinstance(order, bool):
             f_val = float(order)
             new_detail['order'] = int(f_val) if f_val.is_integer() else f_val

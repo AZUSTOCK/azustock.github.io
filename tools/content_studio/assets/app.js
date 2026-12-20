@@ -17,7 +17,19 @@ let pendingRestoreScrollY = 0;
 let foldedBlockIndices = new Set();
 let selectedTreePath = "";
 let selectedTagIdx = -1;
-let collapsedPaletteCats = new Set();
+function _loadStoredSet(key) {
+  try {
+    const arr = JSON.parse(localStorage.getItem(key) || "[]");
+    return new Set(Array.isArray(arr) ? arr.map(String) : []);
+  } catch { return new Set(); }
+}
+function _saveStoredSet(key, setObj) {
+  try { localStorage.setItem(key, JSON.stringify(Array.from(setObj))); } catch {}
+}
+const COLLAPSED_PATHS_KEY = "azu_cs_collapsed_paths_v1";
+const COLLAPSED_PALETTE_KEY = "azu_cs_collapsed_palette_v1";
+let collapsedPaletteCats = _loadStoredSet(COLLAPSED_PALETTE_KEY);
+function saveCollapsedPaletteCats() { _saveStoredSet(COLLAPSED_PALETTE_KEY, collapsedPaletteCats); }
 const stagedDrafts = new Map(); // rel_path -> { detail, md, origDetail, origMd, title, autoCoverName }
 const stagedOps = new Map(); // opId -> { id, op: 'create'|'duplicate'|'delete', rel_path, title, kind, payload, summary }
 let pendingDeleteNode = null;
@@ -29,7 +41,10 @@ let previewReady = false;
 let previewTheme = document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 let sidebarMode = "tree";
 let sidebarCollapsed = false;
-let collapsedPaths = new Set();
+let previewCollapsed = false;
+let _focusSavedState = null;
+let collapsedPaths = _loadStoredSet(COLLAPSED_PATHS_KEY);
+function saveCollapsedPaths() { _saveStoredSet(COLLAPSED_PATHS_KEY, collapsedPaths); }
 let unlockedCustomKeys = new Set();
 
 let undoStack = [];
@@ -81,9 +96,19 @@ async function apiPost(path, payload = {}, _retried = false) {
 function draftStoreKey(relPath) { return "azu_cs_draft:" + String(relPath || ""); }
 function saveLocalDraft() {
   if (!currentItem || !isDirty) return;
-  try { sessionStorage.setItem(draftStoreKey(currentItem.rel_path), JSON.stringify({ detail: draftDetail, md: draftMd, ts: Date.now() })); } catch {}
+  try { localStorage.setItem(draftStoreKey(currentItem.rel_path), JSON.stringify({ detail: draftDetail, md: draftMd, ts: Date.now() })); } catch {}
+}
+function readLocalDraft(relPath) {
+  if (!relPath) return null;
+  try {
+    const raw = localStorage.getItem(draftStoreKey(relPath));
+    if (!raw) return null;
+    const obj = JSON.parse(raw);
+    return (obj && typeof obj === "object" && obj.detail) ? obj : null;
+  } catch { return null; }
 }
 function clearLocalDraft(relPath) {
+  try { localStorage.removeItem(draftStoreKey(relPath || (currentItem && currentItem.rel_path))); } catch {}
   try { sessionStorage.removeItem(draftStoreKey(relPath || (currentItem && currentItem.rel_path))); } catch {}
 }
 const DETAIL_KEY_ORDER = [
@@ -91,7 +116,7 @@ const DETAIL_KEY_ORDER = [
   "lang", "min_sys_version", "default_sort", "group", "groups",
   "link", "hide_link", "cover", "watermark_url", "github",
   "tags", "pinned", "hidden", "new", "updated", "wip", "archived",
-  "skip_expiration_reminders", "required_key", "lock_mode", "key", "sensitive",
+  "skip_expiration_reminders", "required_key", "lock_mode", "lock_prompt", "key", "sensitive",
 ];
 function _canonicalizeNested(val) {
   if (Array.isArray(val)) return val.map(_canonicalizeNested);
@@ -160,6 +185,11 @@ function updateStageButtons() {
     currentItem && (stagedDrafts.has(currentItem.rel_path) || stagedOps.has("del:" + currentItem.rel_path))
   );
   $("discardStageBtn").disabled = !curHasStage && stagedOps.size === 0;
+  const dirtyChip = $("filterDirtyChip");
+  if (dirtyChip) {
+    dirtyChip.textContent = count > 0 ? `暫存 (${count})` : "暫存";
+    dirtyChip.classList.toggle("has-dirty", count > 0);
+  }
 }
 
 function setDirty(flag) {
@@ -216,7 +246,42 @@ function setSidebarCollapsed(flag) {
   const ico = $("toggleSidebarBtn").querySelector(".ico-svg");
   if (ico) ico.style.transform = sidebarCollapsed ? "rotate(180deg)" : "";
 }
-$("toggleSidebarBtn").addEventListener("click", () => setSidebarCollapsed(!sidebarCollapsed));
+function syncFocusModeBtn() {
+  const btn = $("focusModeBtn");
+  if (btn) btn.classList.toggle("active-mode", sidebarCollapsed && previewCollapsed);
+}
+function setPreviewCollapsed(flag, persist = true) {
+  previewCollapsed = Boolean(flag);
+  const pv = $("previewCol");
+  const rz = $("previewResizer");
+  if (pv) pv.classList.toggle("collapsed", previewCollapsed);
+  if (rz) rz.classList.toggle("collapsed", previewCollapsed);
+  const btn = $("togglePreviewBtn");
+  if (btn) {
+    btn.textContent = previewCollapsed ? "展開預覽" : "隱藏預覽";
+    btn.setAttribute("aria-expanded", String(!previewCollapsed));
+    btn.classList.toggle("active-mode", previewCollapsed);
+  }
+  if (persist) { try { localStorage.setItem("azu_cs_preview_collapsed", previewCollapsed ? "1" : "0"); } catch {} }
+  syncFocusModeBtn();
+}
+try { if (localStorage.getItem("azu_cs_preview_collapsed") === "1") setPreviewCollapsed(true, false); } catch {}
+$("toggleSidebarBtn").addEventListener("click", () => { _focusSavedState = null; setSidebarCollapsed(!sidebarCollapsed); syncFocusModeBtn(); });
+if ($("togglePreviewBtn")) $("togglePreviewBtn").addEventListener("click", () => { _focusSavedState = null; setPreviewCollapsed(!previewCollapsed); });
+if ($("focusModeBtn")) $("focusModeBtn").addEventListener("click", () => {
+  if (sidebarCollapsed && previewCollapsed) {
+    const prev = _focusSavedState || { left: false, right: false };
+    _focusSavedState = null;
+    setSidebarCollapsed(prev.left);
+    setPreviewCollapsed(prev.right);
+    toast("已結束專注模式");
+  } else {
+    _focusSavedState = { left: sidebarCollapsed, right: previewCollapsed };
+    setSidebarCollapsed(true);
+    setPreviewCollapsed(true);
+    toast("已進入專注寫作模式");
+  }
+});
 $("tabTreeBtn").addEventListener("click", () => setSidebarMode("tree"));
 $("tabPaletteBtn").addEventListener("click", () => setSidebarMode("palette"));
 
@@ -261,8 +326,13 @@ function tagColor(rawTag) {
   const raw = typeof entry === "string" ? entry : (entry && entry.color);
   return resolveTagColorValue(raw) || "#334155";
 }
+function isNodeDirty(node) {
+  if (!node || !node.rel_path) return false;
+  return stagedDrafts.has(node.rel_path) || stagedOps.has("del:" + node.rel_path) || stagedOps.has("ren:" + node.rel_path);
+}
 function matchesFilter(node) {
   const q = $("treeSearch").value.trim().toLowerCase();
+  if (activeFilter === "dirty" && !isNodeDirty(node)) return false;
   if (activeFilter === "pinned" && !node.pinned) return false;
   if (activeFilter === "hidden" && !node.hidden) return false;
   if (activeFilter === "locked" && !node.required_key) return false;
@@ -353,15 +423,22 @@ function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
   if (node.sensitive) badges.push(`<span class="mini" style="color:#fbbf24;border-color:rgba(245,158,11,0.45);" title="敏感警告">${svgIcon("warning", "")}敏感</span>`);
   if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
   const delCls = isStagedDel ? " staged-delete" : "";
+  const batchCb = (typeof batchSelectMode !== "undefined" && batchSelectMode && node.kind === "article")
+    ? `<input type="checkbox" class="tree-batch-cb" data-batch-sel="${esc(node.rel_path)}" ${batchSelectedPaths.has(node.rel_path) ? "checked" : ""} />`
+    : "";
+  const nextEpBtn = node.kind === "article"
+    ? `<button type="button" class="tree-next-ep-btn" data-next-ep-path="${esc(node.rel_path)}" title="以末位序號建立下一話（自動遞增 #N 標題、金鑰與敏感略過編號並清空內文）">下一話</button>`
+    : "";
   const rowHtml = `
     <div class="tree-row ${indentCls}${active}${selTree}${delCls}" data-open-path="${esc(node.rel_path)}" data-sort-bucket="${esc(sortBucket)}" role="button" tabindex="0" title="拖曳或按 ↑↓ 調整同層排序（僅修改 detail.json order）；雙擊開啟積木面板">
-      ${chev}${thumb}
+      ${batchCb}${chev}${thumb}
       <div class="tree-meta">
         <div class="tree-title">${esc(node.title)}</div>
         ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
       </div>
       <div class="tree-row-actions">
         <div class="tree-act-col">
+          ${nextEpBtn}
           <button type="button" class="tree-dup-btn" data-dup-path="${esc(node.rel_path)}" title="以末位序號複製相同模板（加入暫存）">複製</button>
           <button type="button" class="tree-del-btn" data-del-path="${esc(node.rel_path)}" title="${isStagedDel ? "取消暫存刪除" : "刪除項目（先加入暫存）"}">${isStagedDel ? "復原" : "刪除"}</button>
         </div>
@@ -428,7 +505,7 @@ function renderTree() {
         );
       }
     }
-    if (activeFilter === "all" || projBlocks.length) {
+    if (activeFilter === "all" || projBlocks.length || matchesFilter(cat)) {
       const cCol = collapsedPaths.has(cat.rel_path);
       chunks.push(
         `<div class="tree-group">` +
@@ -453,6 +530,7 @@ $("treeContainer").addEventListener("click", (e) => {
     e.stopPropagation();
     const p = chev.dataset.chevPath;
     if (collapsedPaths.has(p)) collapsedPaths.delete(p); else collapsedPaths.add(p);
+    saveCollapsedPaths();
     renderTree();
     return;
   }
@@ -466,6 +544,20 @@ $("treeContainer").addEventListener("click", (e) => {
   if (mvDn) {
     e.stopPropagation();
     reorderSiblingNode(mvDn.dataset.moveDown, 1, false);
+    return;
+  }
+  const batchCbEl = e.target.closest("[data-batch-sel]");
+  if (batchCbEl) {
+    e.stopPropagation();
+    const p = batchCbEl.dataset.batchSel;
+    if (batchCbEl.checked) batchSelectedPaths.add(p); else batchSelectedPaths.delete(p);
+    updateTreeBatchBar();
+    return;
+  }
+  const nextEp = e.target.closest("[data-next-ep-path]");
+  if (nextEp) {
+    e.stopPropagation();
+    createNextEpisodeItem(nextEp.dataset.nextEpPath);
     return;
   }
   const dup = e.target.closest("[data-dup-path]");
@@ -832,6 +924,40 @@ function duplicateTreeItem(relPath) {
   toast(`已暫存複製「${title}」（序號 #${nextOrder}），已切換至複製項目`);
 }
 
+function createNextEpisodeItem(relPath) {
+  if (!relPath) return;
+  const info = findTreeNodeByPath(relPath);
+  const title = info ? info.node.title : relPath.split("/").pop();
+  const kind = info ? info.kind : "article";
+  const parentRel = info ? (info.parentRel || "") : "";
+  const nextOrder = getNextSiblingOrder(info);
+  const defaultFolderName = `${formatOrderPrefix(nextOrder)}_ep${nextOrder}`;
+  const nextTitle = /^#(\d+)/.test(title) ? title.replace(/^#(\d+).*$/, (_, n) => `#${Number(n) + 1} `) : `#${nextOrder} `;
+  const opId = `dup:${relPath}:next:${Date.now()}`;
+  stagedOps.set(opId, {
+    id: opId,
+    op: "duplicate",
+    is_next_episode: true,
+    kind,
+    parent_rel: parentRel,
+    defaultOrder: nextOrder,
+    customFolderName: defaultFolderName,
+    rel_path: relPath,
+    title: nextTitle,
+    payload: { rel_path: relPath, folder_name_override: defaultFolderName },
+    summary: `延續「${title}」建立下一話 ${defaultFolderName}（自動遞增編號並清空內文）`,
+  });
+  selectedTreePath = "";
+  updateStageButtons();
+  renderTree();
+  openStagedOp(opId, false).then(() => {
+    const rowEl = document.querySelector(`[data-open-staged="${CSS.escape(opId)}"]`);
+    if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    if ($("f_title")) { $("f_title").focus(); $("f_title").setSelectionRange($("f_title").value.length, $("f_title").value.length); }
+  });
+  toast(`已建立下一話草稿「${nextTitle.trim()}」（序號 #${nextOrder}）`);
+}
+
 function requestDeleteTreeItem(relPath) {
   if (!relPath) return;
   const delKey = "del:" + relPath;
@@ -899,26 +1025,52 @@ $("treeContainer").addEventListener("dblclick", (e) => {
 });
 
 /* ---- Sensitive, Tags, Keys, Media ---- */
+function _splitLegacySensitiveEntry(rawStr) {
+  const s = String(rawStr ?? "").trim();
+  if (!s) return null;
+  const m = s.match(/^(.*?)\s+\|\s+(.*)$/);
+  if (m) {
+    const left = m[1].trim();
+    const bypass = m[2].trim();
+    if (left) return { types: left.split(/[,+&]|\|\|/).map((x) => x.trim().toUpperCase()).filter(Boolean), bypass: parseSensitiveBypass(bypass) };
+  }
+  return { types: s.split(/[,+&]|\|\|/).map((x) => x.trim().toUpperCase()).filter(Boolean), bypass: true };
+}
 function normalizeSensitiveMap(raw) {
   if (!raw) return {};
   if (typeof raw === "object" && !Array.isArray(raw)) {
     const out = {};
-    for (const [k, v] of Object.entries(raw)) if (v !== false) out[k.trim().toUpperCase()] = v;
+    for (const [k, v] of Object.entries(raw)) {
+      if (v === false) continue;
+      const parsed = _splitLegacySensitiveEntry(k);
+      if (parsed && parsed.bypass !== true && v === true) {
+        parsed.types.forEach((t) => { out[t] = parsed.bypass; });
+      } else {
+        out[k.trim().toUpperCase()] = v;
+      }
+    }
     return out;
   }
   if (Array.isArray(raw)) {
     const out = {};
-    raw.forEach((v) => { if (String(v).trim()) out[String(v).trim().toUpperCase()] = true; });
+    raw.forEach((v) => {
+      const parsed = _splitLegacySensitiveEntry(v);
+      if (parsed) parsed.types.forEach((t) => { out[t] = parsed.bypass; });
+    });
     return out;
   }
   if (raw === true) return { DEFAULT: true };
   const out = {};
-  String(raw).split(/[,+&]|\|\|/).forEach((v) => { if (v.trim()) out[v.trim().toUpperCase()] = true; });
+  const parsed = _splitLegacySensitiveEntry(raw);
+  if (parsed) parsed.types.forEach((t) => { out[t] = parsed.bypass; });
   return out;
 }
+function assignSensitiveMap(targetDetail, mapObj) {
+  if (!Object.keys(mapObj).length) delete targetDetail.sensitive;
+  else targetDetail.sensitive = mapObj;
+}
 function writeSensitiveMap(mapObj) {
-  if (!Object.keys(mapObj).length) delete draftDetail.sensitive;
-  else draftDetail.sensitive = mapObj;
+  assignSensitiveMap(draftDetail, mapObj);
   renderSensitiveList(); markChanged(-1, "已更新敏感規則");
 }
 function parseSensitiveBypass(raw) {
@@ -947,8 +1099,8 @@ function buildSensitiveBypassOptions(currentSel) {
 function setSensCustomVisible(inp, widget, visible) {
   if (widget && widget.box) {
     widget.box.style.display = visible ? "flex" : "none";
-    widget.box.style.flex = "1";
-    widget.box.style.minWidth = "160px";
+    widget.box.style.flex = "1 1 220px";
+    widget.box.style.minWidth = "180px";
   } else if (inp) {
     inp.style.display = visible ? "block" : "none";
   }
@@ -965,6 +1117,11 @@ function syncSensBypassAddUI() {
     inp.value = "";
     if (sensBypassTagInput) sensBypassTagInput.sync();
   }
+}
+function mutateSensitiveMap(mutator) {
+  const m = normalizeSensitiveMap(draftDetail.sensitive);
+  mutator(m);
+  writeSensitiveMap(m);
 }
 function renderSensitiveList() {
   for (const w of sensRowWidgets) { try { if (w && typeof w.destroy === "function") w.destroy(); } catch {} }
@@ -988,29 +1145,18 @@ function renderSensitiveList() {
     const k = inp.dataset.editSensCustom;
     const isVis = inp.style.display !== "none";
     let w = null;
-    if (typeof window.azuEnhanceSelect === "function" && $("backupSelect")) {
-    window.azuEnhanceSelect($("backupSelect"), { placeholder: "搜尋備份…", minWidth: "145px", maxWidth: "220px" });
-  }
-  if (typeof window.azuCreateTagInput === "function") {
+    if (typeof window.azuCreateTagInput === "function") {
       w = window.azuCreateTagInput(inp, {
         suggestions: keys,
         placeholder: "輸入金鑰按 Enter 或逗號新增（逗號=OR）",
         caseInsensitive: false,
-        onChange: () => {
-          const m = normalizeSensitiveMap(draftDetail.sensitive);
-          m[k] = parseSensitiveBypass(inp.value);
-          writeSensitiveMap(m);
-        },
+        onChange: () => mutateSensitiveMap((m) => { m[k] = parseSensitiveBypass(inp.value); }),
       });
       setSensCustomVisible(inp, w, isVis);
       rowWidgets.set(k, w);
       sensRowWidgets.push(w);
     } else {
-      inp.addEventListener("change", () => {
-        const m = normalizeSensitiveMap(draftDetail.sensitive);
-        m[k] = parseSensitiveBypass(inp.value);
-        writeSensitiveMap(m);
-      });
+      inp.addEventListener("change", () => mutateSensitiveMap((m) => { m[k] = parseSensitiveBypass(inp.value); }));
     }
   });
   $("sensList").querySelectorAll("[data-edit-sens-sel]").forEach((sel) => {
@@ -1027,17 +1173,11 @@ function renderSensitiveList() {
       setSensCustomVisible(customInp, w, false);
       if (customInp) customInp.value = "";
       if (w) w.sync();
-      const m = normalizeSensitiveMap(draftDetail.sensitive);
-      m[k] = parseSensitiveBypass(sel.value);
-      writeSensitiveMap(m);
+      mutateSensitiveMap((m) => { m[k] = parseSensitiveBypass(sel.value); });
     });
   });
   $("sensList").querySelectorAll("[data-del-sens]").forEach((b) => {
-    b.addEventListener("click", () => {
-      const m = normalizeSensitiveMap(draftDetail.sensitive);
-      delete m[b.dataset.delSens];
-      writeSensitiveMap(m);
-    });
+    b.addEventListener("click", () => mutateSensitiveMap((m) => { delete m[b.dataset.delSens]; }));
   });
   syncSensBypassAddUI();
 }
@@ -1055,7 +1195,7 @@ function populateMetadataDropdowns() {
   refreshTagSuggestions();
   renderTagQuickBar();
   syncTagInputState();
-  const keys = (treeData && treeData.known_keys) || [];
+  const keys = sortKeysNewestFirst((treeData && treeData.known_keys) || []);
   if (sensBypassTagInput) sensBypassTagInput.setSuggestions(keys);
   if (grantKeyTagInput) grantKeyTagInput.setSuggestions(keys);
   updateReqKeySuggestions(keys);
@@ -1080,7 +1220,30 @@ function collectKnownKeys() {
     scanText(draftDetail.description);
   }
   scanText(draftMd);
-  return Array.from(keys).sort();
+  return sortKeysNewestFirst(Array.from(keys));
+}
+function sortKeysNewestFirst(arr) {
+  const splitParts = (s) => String(s || "").split(/(\d+)/);
+  return [...arr].sort((a, b) => {
+    const pa = splitParts(a);
+    const pb = splitParts(b);
+    const len = Math.max(pa.length, pb.length);
+    for (let i = 0; i < len; i++) {
+      const sa = pa[i] ?? "";
+      const sb = pb[i] ?? "";
+      if (sa === sb) continue;
+      const na = /^\d+$/.test(sa);
+      const nb = /^\d+$/.test(sb);
+      if (na && nb) {
+        const diff = Number(sb) - Number(sa);
+        if (diff !== 0) return diff;
+      } else {
+        const cmp = sa.toLowerCase().localeCompare(sb.toLowerCase());
+        if (cmp !== 0) return cmp;
+      }
+    }
+    return String(a).localeCompare(String(b));
+  });
 }
 
 function renderPreviewKeyCheckboxes() {
@@ -1508,9 +1671,10 @@ function openMediaActionSheet(m) {
   });
 })();
 
-async function handleUploadFiles(fileList) {
-  if (!currentItem || !fileList || !fileList.length) return;
-  const asOri = $("uploadAsOri").checked;
+async function uploadMediaFiles(fileList, toastPrefix = "已加入圖片：") {
+  if (!currentItem || !fileList || !fileList.length) return [];
+  const asOri = Boolean($("uploadAsOri") && $("uploadAsOri").checked);
+  const uploaded = [];
   for (const file of Array.from(fileList)) {
     try {
       const b64 = await new Promise((resolve, reject) => {
@@ -1522,10 +1686,17 @@ async function handleUploadFiles(fileList) {
       const data = await apiPost("/api/media/upload", {
         rel_path: currentItem.rel_path, filename: file.name, data_b64: b64, as_ori: asOri,
       });
-      currentItem.media = data.item.media; treeData = data.tree;
-      toast("已加入圖片：" + data.filename);
+      currentItem.media = data.item.media;
+      treeData = data.tree;
+      uploaded.push(data.filename);
+      toast(toastPrefix + data.filename);
     } catch (err) { toast(err.message, true); }
   }
+  return uploaded;
+}
+async function handleUploadFiles(fileList) {
+  const uploaded = await uploadMediaFiles(fileList, "已加入圖片：");
+  if (!uploaded.length) return;
   renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已上傳新圖片");
 }
 
@@ -1540,6 +1711,8 @@ function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
   draftMd = _normMdForSnapshot(item.md_text);
   resetHistory();
+  const recBanner = $("draftRecoveryBanner");
+  if (recBanner) recBanner.style.display = "none";
   const staged = stagedDrafts.get(item.rel_path);
   if (staged) {
     draftDetail = JSON.parse(JSON.stringify(staged.detail));
@@ -1552,6 +1725,23 @@ function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   updateStageButtons();
   if (newTree) populateMetadataDropdowns();
   populateEditor();
+  if (!staged && !item.is_staged_op) {
+    const savedLocal = readLocalDraft(item.rel_path);
+    if (savedLocal) {
+      const sameDetail = canonicalJson(savedLocal.detail || {}) === canonicalJson(draftDetail || {});
+      const sameMd = _normMdForSnapshot(savedLocal.md) === _normMdForSnapshot(draftMd);
+      if (!sameDetail || !sameMd) {
+        const dt = savedLocal.ts ? new Date(savedLocal.ts).toLocaleString("zh-TW", { hour12: false }) : "先前";
+        if ($("draftRecoveryText")) $("draftRecoveryText").textContent = `偵測到 ${dt} 尚未套用的本機草稿，是否還原？`;
+        if ($("draftRecoveryBanner")) {
+          $("draftRecoveryBanner").style.display = "flex";
+          $("draftRecoveryBanner").dataset.relPath = item.rel_path;
+        }
+      } else {
+        clearLocalDraft(item.rel_path);
+      }
+    }
+  }
   renderTree();
   pushPreview();
   if (autoOpenPalette && (item.md_text !== null || item.kind === "project")) {
@@ -1621,6 +1811,7 @@ function populateEditor() {
   syncReqKeyBuilderFromInput();
   $("f_lock_mode").value = draftDetail.lock_mode ?? "";
   if ($("f_lock_mode")._azuColorSelect) $("f_lock_mode")._azuColorSelect.sync();
+  if ($("f_lock_prompt")) $("f_lock_prompt").value = draftDetail.lock_prompt ?? "";
   const rawGrant = draftDetail.key;
   $("f_grant_key").value = Array.isArray(rawGrant) ? rawGrant.join(", ") : (rawGrant ?? "");
   if (grantKeyTagInput) grantKeyTagInput.sync();
@@ -1654,9 +1845,13 @@ function populateEditor() {
   }
 
   renderBackupSelect(currentItem.backups || []);
+  updateSiblingNavButtons();
 }
 
 function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
+  if (window.StudioUX && typeof window.StudioUX.refreshEditorUxBar === "function") {
+    window.StudioUX.refreshEditorUxBar(draftMd);
+  }
   if (previewOgMode) renderOgPreview();
   if (!previewReady || !currentItem || !draftDetail) return;
   const frame = $("previewFrame");
@@ -1896,6 +2091,7 @@ function performRedo(focusVbIdx = null, prevTaScroll = 0, prevSelEnd = null) {
   ["f_lang", "lang", false, true, null],
   ["f_min_sys", "min_sys_version", false, true, null],
   ["f_key", "required_key", false, true, renderPreviewKeyCheckboxes],
+  ["f_lock_prompt", "lock_prompt", false, true, null],
 ].forEach(([id, key, isNum, doTrim, hook]) => {
   $(id).addEventListener("input", (e) => {
     setFieldVal(key, doTrim ? e.target.value.trim() : e.target.value, isNum);
@@ -2281,7 +2477,7 @@ function initStudioTagWidgets() {
       grantKeyTagInput = window.azuCreateTagInput($("f_grant_key"), {
         placeholder: "輸入金鑰按 Enter 或逗號新增（如 KEY_A）",
         morePlaceholder: "繼續新增金鑰…",
-        suggestions: (treeData && treeData.known_keys) || [],
+        suggestions: sortKeysNewestFirst((treeData && treeData.known_keys) || []),
         caseInsensitive: false,
       });
     }
@@ -2289,7 +2485,7 @@ function initStudioTagWidgets() {
       sensBypassTagInput = window.azuCreateTagInput($("sensBypassInput"), {
         placeholder: "輸入金鑰按 Enter 或逗號新增（逗號=OR）",
         morePlaceholder: "繼續新增金鑰…",
-        suggestions: (treeData && treeData.known_keys) || [],
+        suggestions: sortKeysNewestFirst((treeData && treeData.known_keys) || []),
         caseInsensitive: false,
       });
       setSensCustomVisible($("sensBypassInput"), sensBypassTagInput, $("sensBypassSelect") && $("sensBypassSelect").value === "__CUSTOM__");
@@ -2328,7 +2524,7 @@ function renderReqKeyBuilder() {
   reqKeyGroupWidgets.forEach((w) => { try { if (w) w.destroy(); } catch {} });
   reqKeyGroupWidgets = [];
   host.innerHTML = "";
-  const knownKeys = (treeData && treeData.known_keys) || [];
+  const knownKeys = sortKeysNewestFirst((treeData && treeData.known_keys) || []);
   reqKeyGroups.forEach((grp, gIdx) => {
     if (gIdx > 0) {
       const sep = document.createElement("div");
@@ -2465,14 +2661,15 @@ $("addSensBtn").addEventListener("click", () => {
   const st = $("sensSelect").value;
   if (!st) return;
   const selVal = $("sensBypassSelect").value;
+  if (selVal === "__CUSTOM__" && sensBypassTagInput && typeof sensBypassTagInput.flush === "function") {
+    sensBypassTagInput.flush();
+  }
   const rawBypass = selVal === "__CUSTOM__" ? $("sensBypassInput").value : selVal;
-  const m = normalizeSensitiveMap(draftDetail.sensitive);
-  m[st] = parseSensitiveBypass(rawBypass);
   $("sensBypassSelect").value = "";
   $("sensBypassInput").value = "";
   if (sensBypassTagInput) sensBypassTagInput.sync();
   setSensCustomVisible($("sensBypassInput"), sensBypassTagInput, false);
-  writeSensitiveMap(m);
+  mutateSensitiveMap((m) => { m[st] = parseSensitiveBypass(rawBypass); });
 });
 
 $("uploadMediaBtn").addEventListener("click", () => $("mediaFileInput").click());
@@ -2755,15 +2952,87 @@ $("pvThemeBtn").addEventListener("click", () => {
   pushPreview(-1, previewTheme === "light" ? "預覽：淺色" : "預覽：深色");
 });
 
-$("expandTreeBtn").addEventListener("click", () => { collapsedPaths.clear(); renderTree(); });
+$("expandTreeBtn").addEventListener("click", () => { collapsedPaths.clear(); saveCollapsedPaths(); renderTree(); });
 $("collapseTreeBtn").addEventListener("click", () => {
   if (!treeData) return;
   for (const c of treeData.categories || []) {
     collapsedPaths.add(c.rel_path);
     for (const p of c.projects || []) collapsedPaths.add(p.rel_path);
   }
+  saveCollapsedPaths();
   renderTree();
 });
+if ($("locateTreeBtn")) $("locateTreeBtn").addEventListener("click", () => {
+  if (!currentItem || !currentItem.rel_path) { toast("請先開啟任一項目"); return; }
+  const targetRel = currentItem.rel_path;
+  for (const c of (treeData && treeData.categories) || []) {
+    for (const p of c.projects || []) {
+      if (p.rel_path === targetRel) { collapsedPaths.delete(c.rel_path); }
+      for (const a of p.articles || []) {
+        if (a.rel_path === targetRel) {
+          collapsedPaths.delete(c.rel_path);
+          collapsedPaths.delete(p.rel_path);
+        }
+      }
+    }
+  }
+  saveCollapsedPaths();
+  setSidebarMode("tree");
+  if (sidebarCollapsed) { setSidebarCollapsed(false); syncFocusModeBtn(); }
+  if ($("treeSearch") && $("treeSearch").value) $("treeSearch").value = "";
+  if (activeFilter !== "all") {
+    activeFilter = "all";
+    $("filterBar").querySelectorAll("[data-filter]").forEach((b) => b.classList.toggle("active", b.dataset.filter === "all"));
+  }
+  renderTree();
+  const row = Array.from($("treeContainer").querySelectorAll(".tree-row[data-open-path], .tree-row[data-open-staged]")).find(
+    (el) => el.dataset.openPath === targetRel || el.dataset.openStaged === targetRel
+  );
+  if (row) {
+    row.scrollIntoView({ behavior: "smooth", block: "center" });
+    row.classList.remove("tree-locate-flash");
+    void row.offsetWidth;
+    row.classList.add("tree-locate-flash");
+  }
+});
+function getAdjacentArticles() {
+  if (!currentItem || currentItem.kind !== "article" || !treeData) return { prev: null, next: null };
+  for (const c of treeData.categories || []) {
+    for (const p of c.projects || []) {
+      const isArtDesc = String(p.default_sort || "").trim().toLowerCase() === "desc";
+      const sortedArts = sortNodesLive(p.articles || [], { includePinned: true, desc: isArtDesc, byGroup: true });
+      const idx = sortedArts.findIndex((a) => a.rel_path === currentItem.rel_path);
+      if (idx !== -1) {
+        return { prev: idx > 0 ? sortedArts[idx - 1] : null, next: idx < sortedArts.length - 1 ? sortedArts[idx + 1] : null };
+      }
+    }
+  }
+  return { prev: null, next: null };
+}
+function updateSiblingNavButtons() {
+  const prevBtn = $("csPrevArtBtn");
+  const nextBtn = $("csNextArtBtn");
+  if (!prevBtn || !nextBtn) return;
+  const isArt = Boolean(currentItem && currentItem.kind === "article" && !currentItem.is_staged_op);
+  prevBtn.style.display = isArt ? "" : "none";
+  nextBtn.style.display = isArt ? "" : "none";
+  if (!isArt) return;
+  const { prev, next } = getAdjacentArticles();
+  prevBtn.disabled = !prev;
+  nextBtn.disabled = !next;
+  prevBtn.title = prev ? `上一篇：${prev.title} (Alt+←)` : "已是最前面一篇文章";
+  nextBtn.title = next ? `下一篇：${next.title} (Alt+→)` : "已是最後一篇文章";
+}
+function navigateSiblingArticle(delta) {
+  const { prev, next } = getAdjacentArticles();
+  const target = delta < 0 ? prev : next;
+  if (!target) { toast(delta < 0 ? "已是最前面一篇文章" : "已是最後一篇文章"); return; }
+  selectItem(target.rel_path);
+}
+window.csGetTreeData = () => treeData;
+window.csGetStagedOps = () => stagedOps;
+window.csNavigateSibling = navigateSiblingArticle;
+window.csUpdateSiblingNav = updateSiblingNavButtons;
 
 function updateConfirmFooter() {
   const acc = confirmDiffList.filter((d) => d.accept !== false).length;
@@ -3011,6 +3280,19 @@ $("saveBtn").addEventListener("click", async () => {
       stagedDrafts.clear(); stagedOps.clear(); updateStageButtons(); renderTree();
       toast("所有暫存項目皆與磁碟內容相同");
       return;
+    }
+    const preEl = $("diffPreCheckBanner");
+    if (preEl) {
+      const warns = (window.StudioUX && typeof window.StudioUX.runPreSaveChecks === "function")
+        ? window.StudioUX.runPreSaveChecks(stagedDrafts, treeData, currentItem)
+        : [];
+      if (warns.length) {
+        preEl.innerHTML = `<strong>⚠ 儲存前防呆提醒（${warns.length} 項，不阻擋儲存）</strong><ul>${warns.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`;
+        preEl.style.display = "block";
+      } else {
+        preEl.style.display = "none";
+        preEl.innerHTML = "";
+      }
     }
     activeConfirmIdx = 0;
     setDiffModalTab("code");
@@ -3334,6 +3616,11 @@ $("redoBtn").addEventListener("click", performRedo);
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
+  if (k === "s" && !e.shiftKey) {
+    e.preventDefault();
+    if ($("saveBtn")) $("saveBtn").click();
+    return;
+  }
   if (k !== "z" && k !== "y") return;
   const active = document.activeElement;
   const tag = (active && active.tagName || "").toLowerCase();
@@ -3399,14 +3686,22 @@ async function openStagedOp(opId, jumpToPalette = false) {
     try {
       const src = await apiGet("/api/item?path=" + encodeURIComponent(op.rel_path)).catch(() => null);
       if (src) {
-        baseDetail = { ...(src.detail || {}), title: op.title };
-        delete baseDetail.order; // 預設跟隨新資料夾前綴，不寫入 detail.json
-        if (op.kind === "article") baseDetail.date = new Date().toISOString().slice(0, 10);
-        if (src.md_text !== undefined && src.md_text !== null) {
-          baseMdText = src.md_text;
+        if (op.is_next_episode && window.StudioUX && typeof window.StudioUX.buildNextEpisodeDetail === "function") {
+          baseDetail = window.StudioUX.buildNextEpisodeDetail(src.detail || {}, op.defaultOrder, op.title);
+          op.title = baseDetail.title || op.title;
+          baseMdText = `# ${(baseDetail.title || op.title).trim()}\n\n`;
           baseMdFile = src.md_file || "index.md";
+          baseImages = [];
+        } else {
+          baseDetail = { ...(src.detail || {}), title: op.title };
+          delete baseDetail.order; // 預設跟隨新資料夾前綴，不寫入 detail.json
+          if (op.kind === "article") delete baseDetail.date;
+          if (src.md_text !== undefined && src.md_text !== null) {
+            baseMdText = src.md_text;
+            baseMdFile = src.md_file || "index.md";
+          }
+          baseImages = Array.isArray(src.images) ? src.images : [];
         }
-        baseImages = Array.isArray(src.images) ? src.images : [];
       }
     } catch {}
   } else if (op.op === "create" && op.payload) {
@@ -3448,6 +3743,7 @@ window.azuHighlightMdText = function azuHighlightMdText(text) {
     h = h.replace(/(\|\|[^|\n]+\|\|)/g, (m) => stash(`<span class="cs-syn-spoiler">${m}</span>`));
     h = h.replace(/(\^\^[^^\n]+\^\^)/g, (m) => stash(`<span class="cs-syn-ruby">${m}</span>`));
     h = h.replace(/(\{#[^}\s]+\})/g, (m) => stash(`<span class="cs-syn-anchor">${m}</span>`));
+    h = h.replace(/(:svg\[[A-Za-z_][A-Za-z0-9_-]*(?:\|[^\]\n]*)?\]:)/g, (m) => stash(`<span class="cs-syn-svg">${m}</span>`));
     // 3. 常見 Markdown 行內語法與 HTML 標籤
     h = h.replace(/(!?\[[^\]]*\]\([^)]+\))/g, (m) => stash(`<span class="cs-syn-link">${m}</span>`));
     h = h.replace(/(\*\*[^*\n]+\*\*)/g, '<span class="cs-syn-bold">$1</span>');
@@ -3686,6 +3982,9 @@ if ($("delBackupBtn")) {
       window.azuEnhanceDateInput(id);
     });
   }
+  if (typeof window.azuEnhanceSelect === "function" && $("backupSelect")) {
+    window.azuEnhanceSelect($("backupSelect"), { placeholder: "搜尋備份…", minWidth: "150px", maxWidth: "240px" });
+  }
   if (typeof window.azuEnhanceColorSelect === "function") {
     window.azuEnhanceColorSelect("f_lock_mode", {
       columns: 1,
@@ -3703,3 +4002,242 @@ if ($("delBackupBtn")) {
     });
   }
 })();
+
+/* ---- StudioUX Bridges, Draft Recovery & Sidebar Batch Multi-Select ---- */
+let batchSelectMode = false;
+const batchSelectedPaths = new Set();
+
+function updateTreeBatchBar() {
+  const bar = $("treeBatchBar");
+  const cnt = $("treeBatchCount");
+  if (bar) bar.style.display = batchSelectMode ? "flex" : "none";
+  if (cnt) cnt.textContent = `已選 ${batchSelectedPaths.size} 項`;
+  if ($("treeBatchSelectBtn")) $("treeBatchSelectBtn").classList.toggle("primary", batchSelectMode);
+}
+
+if ($("treeBatchSelectBtn")) {
+  $("treeBatchSelectBtn").addEventListener("click", () => {
+    batchSelectMode = !batchSelectMode;
+    if (!batchSelectMode) batchSelectedPaths.clear();
+    updateTreeBatchBar();
+    renderTree();
+  });
+}
+if ($("treeBatchSelectAllBtn")) {
+  $("treeBatchSelectAllBtn").addEventListener("click", () => {
+    document.querySelectorAll("#treeContainer [data-batch-sel]").forEach((cb) => {
+      batchSelectedPaths.add(cb.dataset.batchSel);
+      cb.checked = true;
+    });
+    updateTreeBatchBar();
+  });
+}
+if ($("treeBatchClearBtn")) {
+  $("treeBatchClearBtn").addEventListener("click", () => {
+    batchSelectedPaths.clear();
+    updateTreeBatchBar();
+    renderTree();
+  });
+}
+document.addEventListener("click", (e) => {
+  const btn = e.target && e.target.closest("[data-fi-svg]");
+  if (!btn) return;
+  const target = $(btn.dataset.fiSvg);
+  if (target && typeof window.openSvgPickerForTarget === "function") {
+    window.openSvgPickerForTarget(target);
+  }
+});
+
+if ($("treeBatchApplyBtn")) {
+  $("treeBatchApplyBtn").addEventListener("click", () => {
+    if (!batchSelectedPaths.size) { toast("請先勾選至少一篇文章", true); return; }
+    const sensTypes = Object.keys((treeData && treeData.sensitive_types) || {});
+    const ov = document.createElement("div");
+    ov.className = "modal open";
+    ov.style.zIndex = "9999";
+    ov.innerHTML = `
+      <div class="modal-card" style="max-width:520px;width:92vw;">
+        <div class="modal-head">
+          <h3>批次屬性調整（已選 ${batchSelectedPaths.size} 篇，加入暫存）</h3>
+          <button type="button" class="btn small" data-bm-close>✕</button>
+        </div>
+        <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
+          <div class="field">
+            <label>標籤調整（逗號分隔；前綴 <code>-</code> 代表移除，留空不變）</label>
+            <input class="inp" id="bmTagsInp" placeholder="例如：MAIN STORY, -草稿" />
+          </div>
+          <div class="field">
+            <label>所屬群組 (group — 留空不變；輸入 <code>-</code> 清除)</label>
+            <input class="inp" id="bmGroupInp" placeholder="例如：main_story 或 -" />
+          </div>
+          <div class="field">
+            <label>隱藏狀態 (hidden)</label>
+            <select class="sel" id="bmHiddenSel">
+              <option value="">不變更</option>
+              <option value="true">設為隱藏 (true)</option>
+              <option value="false">取消隱藏</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>敏感警告規則 (sensitive)</label>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <select class="sel" id="bmSensMode" style="width:110px;">
+                <option value="">不變更</option>
+                <option value="add">新增／覆寫</option>
+                <option value="del">移除類型</option>
+              </select>
+              <select class="sel" id="bmSensType" style="flex:1;min-width:120px;">
+                ${sensTypes.map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join("") || '<option value="MAIN">MAIN</option>'}
+              </select>
+              <input class="inp" id="bmSensBypass" placeholder="略過金鑰（留空=一律警告）" style="flex:1;min-width:140px;" />
+            </div>
+          </div>
+        </div>
+        <div class="modal-foot" style="display:flex;justify-content:flex-end;gap:8px;padding:12px 16px;border-top:1px solid var(--border);">
+          <button type="button" class="btn" data-bm-close>取消</button>
+          <button type="button" class="btn primary" id="bmConfirmBtn">套用至暫存</button>
+        </div>
+      </div>`;
+    const onBmKey = (ev) => { if (ev.key === "Escape") { ev.preventDefault(); closeBm(); } };
+    const closeBm = () => { document.removeEventListener("keydown", onBmKey); ov.remove(); };
+    document.addEventListener("keydown", onBmKey);
+    ov.querySelectorAll("[data-bm-close]").forEach((b) => b.addEventListener("click", closeBm));
+    ov.addEventListener("click", (ev) => { if (ev.target === ov) closeBm(); });
+    ov.querySelector("#bmConfirmBtn").addEventListener("click", async () => {
+      const tagOps = String(ov.querySelector("#bmTagsInp").value || "").split(",").map((s) => s.trim()).filter(Boolean);
+      const grpVal = String(ov.querySelector("#bmGroupInp").value || "").trim();
+      const hidVal = ov.querySelector("#bmHiddenSel").value;
+      const sensMode = ov.querySelector("#bmSensMode").value;
+      const sensType = ov.querySelector("#bmSensType").value;
+      const sensBypass = String(ov.querySelector("#bmSensBypass").value || "").trim();
+      if (!tagOps.length && !grpVal && !hidVal && !sensMode) { toast("尚未設定任何變更", true); return; }
+      const addTags = tagOps.filter((s) => !s.startsWith("-"));
+      const rmTags = new Set(tagOps.filter((s) => s.startsWith("-")).map((s) => s.slice(1).trim()).filter(Boolean));
+      let stagedCnt = 0;
+      for (const relPath of Array.from(batchSelectedPaths)) {
+        try {
+          let base = stagedDrafts.get(relPath);
+          if (!base) {
+            const src = await apiGet("/api/item?path=" + encodeURIComponent(relPath));
+            if (!src) continue;
+            base = {
+              rel_path: relPath,
+              title: (src.detail && src.detail.title) || relPath.split("/").pop(),
+              detail: JSON.parse(JSON.stringify(src.detail || {})),
+              md: _normMdForSnapshot(src.md_text),
+              origDetail: JSON.parse(JSON.stringify(src.detail || {})),
+              origMd: _normMdForSnapshot(src.md_text),
+            };
+          }
+          if (tagOps.length) {
+            const curTags = Array.isArray(base.detail.tags) ? base.detail.tags.slice() : [];
+            let nextTags = curTags.filter((t) => !rmTags.has(String(t)));
+            for (const t of addTags) { if (!nextTags.includes(t)) nextTags.push(t); }
+            if (nextTags.length) base.detail.tags = nextTags; else delete base.detail.tags;
+          }
+          if (grpVal) {
+            if (grpVal === "-") delete base.detail.group; else base.detail.group = grpVal;
+          }
+          if (hidVal === "true") base.detail.hidden = true;
+          else if (hidVal === "false") delete base.detail.hidden;
+          if (sensMode && sensType) {
+            const sm = normalizeSensitiveMap(base.detail.sensitive);
+            if (sensMode === "add") sm[sensType] = parseSensitiveBypass(sensBypass);
+            else if (sensMode === "del") delete sm[sensType];
+            assignSensitiveMap(base.detail, sm);
+          }
+          stagedDrafts.set(relPath, base);
+          if (currentItem && currentItem.rel_path === relPath) {
+            draftDetail = JSON.parse(JSON.stringify(base.detail));
+            populateEditor();
+          }
+          stagedCnt++;
+        } catch (err) { toast(`處理 ${relPath} 失敗：${err.message}`, true); }
+      }
+      closeBm();
+      updateStageButtons();
+      renderTree();
+      toast(`已將 ${stagedCnt} 篇文章的批次調整加入暫存（請按儲存檢視 Diff 套用）`);
+    });
+    document.body.appendChild(ov);
+    const firstInp = ov.querySelector("#bmTagsInp");
+    if (firstInp) firstInp.focus();
+  });
+}
+
+if ($("draftRestoreBtn")) {
+  $("draftRestoreBtn").addEventListener("click", () => {
+    const rel = $("draftRecoveryBanner") && $("draftRecoveryBanner").dataset.relPath;
+    if (!rel || !currentItem || currentItem.rel_path !== rel) return;
+    const saved = readLocalDraft(rel);
+    if (saved) {
+      draftDetail = JSON.parse(JSON.stringify(saved.detail || {}));
+      draftMd = _normMdForSnapshot(saved.md);
+      populateEditor();
+      markChanged(-1, "已還原本機草稿");
+      toast("已還原本機未儲存草稿");
+    }
+    $("draftRecoveryBanner").style.display = "none";
+  });
+}
+if ($("draftDismissBtn")) {
+  $("draftDismissBtn").addEventListener("click", () => {
+    const rel = $("draftRecoveryBanner") && $("draftRecoveryBanner").dataset.relPath;
+    if (rel) clearLocalDraft(rel);
+    $("draftRecoveryBanner").style.display = "none";
+    toast("已清除該篇本機草稿");
+  });
+}
+
+window.csToast = toast;
+window.csGetDraftMd = () => String(draftMd || "");
+window.csApplyDraftMd = (nextMd, label) => {
+  draftMd = String(nextMd || "");
+  if ($("f_md")) $("f_md").value = draftMd;
+  if (mdEditorMode === "blocks") renderVisualBlocks();
+  markChanged(-1, label || "已更新文章內容");
+};
+window.csRevealMdRange = (start, end) => {
+  if (mdEditorMode !== "raw" && $("modeRawBtn")) $("modeRawBtn").click();
+  const ta = $("f_md");
+  if (!ta) return;
+  ta.focus();
+  ta.setSelectionRange(start, end);
+  const linesBefore = ta.value.slice(0, start).split(/\r?\n/).length - 1;
+  ta.scrollTop = Math.max(0, linesBefore * 21 - ta.clientHeight / 3);
+};
+window.csJumpToHeading = (headingIdx, lineIdx) => {
+  if (mdEditorMode === "raw" && $("f_md")) {
+    const ta = $("f_md");
+    const lines = ta.value.split(/\r?\n/);
+    let pos = 0;
+    for (let i = 0; i < Math.min(lineIdx, lines.length); i++) pos += lines[i].length + 1;
+    ta.focus();
+    ta.setSelectionRange(pos, pos + (lines[lineIdx] || "").length);
+    ta.scrollTop = Math.max(0, lineIdx * 21 - 60);
+  } else {
+    const cards = Array.from(document.querySelectorAll("#visualBlocksMount .vb-card"));
+    const targetLine = (String(draftMd || "").split(/\r?\n/)[lineIdx] || "").trim();
+    const matchCard = cards.find((c) => targetLine && (c.textContent || "").includes(targetLine.replace(/^#+\s*/, "").slice(0, 12)));
+    if (matchCard) matchCard.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  const frame = $("previewFrame");
+  if (frame && frame.contentWindow) {
+    frame.contentWindow.postMessage({ type: "scroll-to-heading", headingIdx }, window.location.origin);
+  }
+};
+window.csUploadAndInsertImages = async (files, targetTa) => {
+  if (!currentItem || !files || !files.length) return;
+  if (currentItem.is_staged_op) { toast("請先儲存建立此文章後，再貼上圖片上傳", true); return; }
+  const uploaded = await uploadMediaFiles(files, "已貼上並上傳圖片：");
+  if (uploaded.length && targetTa) {
+    const snippet = uploaded.map((fn) => `![](${fn})`).join("\n");
+    const s = targetTa.selectionStart ?? targetTa.value.length;
+    const e = targetTa.selectionEnd ?? s;
+    targetTa.value = targetTa.value.slice(0, s) + snippet + targetTa.value.slice(e);
+    targetTa.setSelectionRange(s + snippet.length, s + snippet.length);
+    targetTa.dispatchEvent(new Event("input", { bubbles: true }));
+  }
+  renderMediaGrid();
+  renderTree();
+};

@@ -872,10 +872,122 @@ const detailsBlockExtension = {
     }
 };
 
+// ✨ 行內 SVG 圖示擴充 (語法：:svg[name]:、:svg[name|color]:、:svg[name|color|size]:)
+// 尺寸預設 1em，強制採用相對單位 (em/rem/%) 以完整跟隨 --sys-base-font-size 字體縮放
+const INLINE_SVG_COLOR_ALIASES = {
+    accent: 'var(--accent)',
+    accent2: 'var(--accent-2)',
+    ok: 'var(--group-c2)',
+    success: 'var(--group-c2)',
+    green: 'var(--group-c2)',
+    warn: 'var(--group-c3)',
+    warning: 'var(--group-c3)',
+    amber: 'var(--group-c3)',
+    danger: 'var(--error-color)',
+    error: 'var(--error-color)',
+    red: 'var(--error-color)',
+    purple: 'var(--group-c4)',
+    cyan: 'var(--group-c5)',
+    info: 'var(--group-c5)',
+    pink: 'var(--group-c1)',
+    muted: 'var(--muted)',
+    text: 'currentColor',
+    current: 'currentColor',
+    transparent: 'transparent',
+    inherit: 'currentColor',
+};
+
+function _hasBalancedParens(str) {
+    let depth = 0;
+    for (let i = 0; i < str.length; i++) {
+        const ch = str[i];
+        if (ch === '(') depth++;
+        else if (ch === ')') { depth--; if (depth < 0) return false; }
+    }
+    return depth === 0;
+}
+
+function resolveInlineSvgColor(rawColor) {
+    const c = String(rawColor || '').trim();
+    if (!c || c.length > 200) return '';
+    // 防注入：禁止跳出 style 屬性、括號失衡或引入外部資源
+    if (/[;"'<>\\{}\r\n]/.test(c) || /(?:url|expression|@import)\s*\(?/i.test(c) || !_hasBalancedParens(c)) return '';
+    const lower = c.toLowerCase();
+    if (Object.prototype.hasOwnProperty.call(INLINE_SVG_COLOR_ALIASES, lower)) {
+        return INLINE_SVG_COLOR_ALIASES[lower];
+    }
+    if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function') {
+        return CSS.supports('color', c) ? c : '';
+    }
+    // 非瀏覽器環境 fallback
+    if (/^(?:#[0-9a-fA-F]{3,8}|[a-zA-Z]+|(?:var|rgb|rgba|hsl|hsla|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\(.+\))$/.test(c)) {
+        return c;
+    }
+    return '';
+}
+
+function resolveInlineSvgSize(rawSize) {
+    const s = String(rawSize || '').trim().toLowerCase();
+    if (!s) return '';
+    // 純數字倍率（如 1.2）一律轉為 em，確保跟隨字體大小變換
+    if (/^\d+(?:\.\d+)?$/.test(s)) {
+        const n = Math.min(Math.max(parseFloat(s), 0.5), 3);
+        return `${n}em`;
+    }
+    const mRel = s.match(/^(\d+(?:\.\d+)?)(em|rem)$/);
+    if (mRel) {
+        const n = Math.min(Math.max(parseFloat(mRel[1]), 0.5), 3);
+        return `${n}${mRel[2]}`;
+    }
+    const mPct = s.match(/^(\d+(?:\.\d+)?)%$/);
+    if (mPct) {
+        const n = Math.min(Math.max(parseFloat(mPct[1]), 50), 300);
+        return `${+(n / 100).toFixed(3)}em`;
+    }
+    return '';
+}
+
+const inlineSvgExtension = {
+    name: 'inlineSvg',
+    level: 'inline',
+    start(src) { return src.match(/:svg\[/)?.index; },
+    tokenizer(src) {
+        const rule = /^:svg\[([a-zA-Z0-9_-]+)(?:\|([^|\]]*))?(?:\|([^|\]]*))?\]:/;
+        const match = rule.exec(src);
+        if (match) {
+            return {
+                type: 'inlineSvg',
+                raw: match[0],
+                iconName: match[1],
+                colorRaw: (match[2] || '').trim(),
+                sizeRaw: (match[3] || '').trim(),
+            };
+        }
+    },
+    renderer(token) {
+        const svgs = (typeof GLOBAL_SVGS !== 'undefined' && GLOBAL_SVGS) ? GLOBAL_SVGS : {};
+        const rawEntry = Object.prototype.hasOwnProperty.call(svgs, token.iconName) ? svgs[token.iconName] : '';
+        const rawSvg = typeof rawEntry === 'string'
+            ? rawEntry
+            : (Array.isArray(rawEntry) && typeof rawEntry[0] === 'string' ? rawEntry[0] : '');
+        if (!rawSvg) {
+            return (typeof window.escapeHtml === 'function') ? window.escapeHtml(token.raw) : token.raw;
+        }
+        const color = resolveInlineSvgColor(token.colorRaw);
+        const size = resolveInlineSvgSize(token.sizeRaw);
+        const styles = [];
+        if (color) styles.push(`--svg-color:${color}`);
+        if (size) styles.push(`--svg-size:${size}`);
+        const styleAttr = styles.length ? ` style="${styles.join(';')}"` : '';
+        const safeName = (typeof window.escapeHtml === 'function') ? window.escapeHtml(token.iconName) : token.iconName;
+        return `<span class="md-inline-svg" data-svg-name="${safeName}" aria-hidden="true"${styleAttr}>${rawSvg}</span>`;
+    }
+};
+
 // ⚠️ 註冊擴充元件
 marked.use({ 
     // ✨ 確保 langBlockExtension 有加進去
-    extensions: [spoilerExtension, highlightExtension, secretBlockExtension, inlineSecretExtension, stealthSecretExtension, stealthBlockExtension, highlightBlockExtension, rubyExtension, langBlockExtension, detailsBlockExtension], 
+    extensions: [spoilerExtension, highlightExtension, secretBlockExtension, inlineSecretExtension, stealthSecretExtension, stealthBlockExtension, highlightBlockExtension, rubyExtension, inlineSvgExtension, langBlockExtension, detailsBlockExtension], 
     renderer: renderer,
     breaks: false, 
     gfm: true      
