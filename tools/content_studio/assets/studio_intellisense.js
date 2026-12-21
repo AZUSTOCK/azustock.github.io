@@ -793,9 +793,11 @@
   });
 
   document.addEventListener("scroll", (e) => {
-    if (!popupEl || popupEl.hidden) return;
-    if (e.target && popupEl.contains(e.target)) return;
-    hidePopup(false);
+    if (!popupEl || popupEl.hidden || !activeEl) return;
+    const t = e.target;
+    if (!t || popupEl.contains(t)) return;
+    const affectsActive = t === activeEl || t === document || (typeof t.contains === "function" && t.contains(activeEl));
+    if (affectsActive) hidePopup(false);
   }, { capture: true, passive: true });
 
   // Bind toggle checkbox in topbar More drawer

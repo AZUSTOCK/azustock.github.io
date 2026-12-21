@@ -1523,6 +1523,7 @@
               decisions.set(tid, !decisions.get(tid));
               renderList();
               updateSummary();
+              syncSectionToggles();
               return;
             }
             activeId = row.dataset.revItem;
@@ -1584,7 +1585,7 @@
             `<button type="button" class="azu-diff-btn ${acc ? 'is-accept' : 'is-keep'}" data-sec-toggle="${esc(it.id)}" style="padding:2px 8px;font-size:11px;">${esc(tx(acc ? 'Accept Change' : 'Keep Original'))}</button>`;
           hdr.querySelector('[data-sec-toggle]').onclick = () => {
             decisions.set(it.id, !decisions.get(it.id));
-            renderList(); updateSummary(); renderPane();
+            renderList(); updateSummary(); syncSectionToggles();
           };
           const body = document.createElement('div');
           body.style.cssText = 'padding:10px 12px;';
@@ -1625,13 +1626,21 @@
       document.addEventListener('keydown', onKey);
       backdrop.querySelectorAll('[data-act="cancel"]').forEach((b) => { b.onclick = () => finish(false); });
       confirmBtn.onclick = () => finish(true);
+      const syncSectionToggles = () => {
+        paneEl.querySelectorAll('[data-sec-toggle]').forEach((btn) => {
+          const acc = Boolean(decisions.get(btn.dataset.secToggle));
+          btn.classList.toggle('is-accept', acc);
+          btn.classList.toggle('is-keep', !acc);
+          btn.textContent = tx(acc ? 'Accept Change' : 'Keep Original');
+        });
+      };
       backdrop.querySelector('[data-accept-all]').onclick = () => {
         items.forEach((it) => decisions.set(it.id, true));
-        renderList(); updateSummary();
+        renderList(); updateSummary(); syncSectionToggles();
       };
       backdrop.querySelector('[data-keep-all]').onclick = () => {
         items.forEach((it) => decisions.set(it.id, false));
-        renderList(); updateSummary();
+        renderList(); updateSummary(); syncSectionToggles();
       };
       backdrop.querySelectorAll('[data-view-mode]').forEach((b) => {
         b.onclick = () => { viewMode = b.dataset.viewMode; updateSummary(); renderPane(); };
