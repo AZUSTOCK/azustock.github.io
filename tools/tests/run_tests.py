@@ -414,12 +414,20 @@ cout, styled, BACKEND_TAG = _init_cout("table", "text")
 class CoutTestResult(unittest.TestResult):
     """Per-category and per-module timing/status collector with emoji-free progress output."""
 
-    def __init__(self, *, quiet: bool = False) -> None:
+    def __init__(self, *, quiet: bool = False, on_progress=None) -> None:
         super().__init__()
         self.quiet = quiet
+        self._on_progress = on_progress
         self.module_stats: dict[str, dict] = {}
         self._test_t0: float = 0.0
         self._current_category: str = ""
+
+    def stopTest(self, test: unittest.TestCase) -> None:
+        super().stopTest(test)
+        if callable(self._on_progress):
+            ok_n = sum(st["ok"] for st in self.module_stats.values())
+            fail_n = sum(st["fail"] + st["err"] for st in self.module_stats.values())
+            self._on_progress(self._mod_key(test), self.testsRun, ok_n, fail_n, len(self.skipped), 0)
 
     def _mod_key(self, test: unittest.TestCase) -> str:
         return test.__class__.__module__.split(".")[-1]
@@ -428,7 +436,7 @@ class CoutTestResult(unittest.TestResult):
         key = self._mod_key(test)
         return self.module_stats.setdefault(
             key,
-            {"category": _module_category(key), "ok": 0, "skip": 0, "fail": 0, "err": 0, "time": 0.0},
+            {"category": _module_category(key), "ok": 0, "skip": 0, "fail": 0, "err": 0, "time": 0.0, "tests": []},
         )
 
     def startTest(self, test: unittest.TestCase) -> None:
@@ -444,29 +452,35 @@ class CoutTestResult(unittest.TestResult):
         self._bucket(test)["time"] += dt
         return dt
 
+    def _record_result(self, test: unittest.TestCase, status: str, reason: str = "") -> float:
+        dt = self._record_time(test)
+        b = self._bucket(test)
+        b[status] += 1
+        rec = {"id": test.id(), "status": status, "time": round(dt, 3)}
+        if reason:
+            rec["reason"] = reason
+        b["tests"].append(rec)
+        return dt
+
     def addSuccess(self, test: unittest.TestCase) -> None:
         super().addSuccess(test)
-        dt = self._record_time(test)
-        self._bucket(test)["ok"] += 1
+        dt = self._record_result(test, "ok")
         if not self.quiet:
             print(f"  {styled('OK  ', 'green', 'bold')} {test.id()} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
 
     def addSkip(self, test: unittest.TestCase, reason: str) -> None:
         super().addSkip(test, reason)
-        self._record_time(test)
-        self._bucket(test)["skip"] += 1
+        self._record_result(test, "skip", str(reason))
         print(f"  {styled('SKIP', 'yellow', 'bold')} {test.id()} ({reason})", flush=True)
 
     def addFailure(self, test: unittest.TestCase, err) -> None:
         super().addFailure(test, err)
-        dt = self._record_time(test)
-        self._bucket(test)["fail"] += 1
+        dt = self._record_result(test, "fail")
         print(f"  {styled('FAIL', 'red', 'bold')} {test.id()} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
 
     def addError(self, test: unittest.TestCase, err) -> None:
         super().addError(test, err)
-        dt = self._record_time(test)
-        self._bucket(test)["err"] += 1
+        dt = self._record_result(test, "err")
         print(f"  {styled('ERR ', 'red', 'bold')} {test.id()} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
 
 
@@ -540,61 +554,124 @@ def _run_module_worker(mod_name: str, tests_dir: str, root_dir: str, test_ids: l
     }
 
 
-def _resolve_jobs(requested: int, module_count: int) -> int:
-    if module_count <= 1:
+_CHUNK_THRESHOLD = 6
+_CHUNK_SIZE = 5
+
+
+def _build_work_chunks(suite: unittest.TestSuite, *, filtered: bool = False) -> list[tuple[str, list[str] | None]]:
+    """Split large test modules into balanced test-ID chunks while keeping setUpClass classes intact."""
+    mod_cases: dict[str, list[unittest.TestCase]] = {}
+    for tc in _iter_test_cases(suite):
+        m = tc.__class__.__module__.split(".")[-1]
+        mod_cases.setdefault(m, []).append(tc)
+
+    ordered_mods = sorted(mod_cases.keys(), key=lambda m: (-len(mod_cases[m]), m))
+    chunks: list[tuple[str, list[str] | None]] = []
+    for mod in ordered_mods:
+        cases = mod_cases[mod]
+        if len(cases) <= _CHUNK_THRESHOLD:
+            chunks.append((mod, [tc.id() for tc in cases] if filtered else None))
+            continue
+        base_setup = getattr(unittest.TestCase.setUpClass, "__func__", unittest.TestCase.setUpClass)
+        base_teardown = getattr(unittest.TestCase.tearDownClass, "__func__", unittest.TestCase.tearDownClass)
+        has_class_fixture = any(
+            getattr(getattr(tc.__class__, "setUpClass", None), "__func__", None) is not base_setup
+            or getattr(getattr(tc.__class__, "tearDownClass", None), "__func__", None) is not base_teardown
+            for tc in cases
+        )
+        if has_class_fixture:
+            chunks.append((mod, [tc.id() for tc in cases] if filtered else None))
+            continue
+        ids = [tc.id() for tc in cases]
+        for i in range(0, len(ids), _CHUNK_SIZE):
+            chunks.append((mod, ids[i : i + _CHUNK_SIZE]))
+    return chunks
+
+
+def _resolve_jobs(requested: int, work_count: int) -> int:
+    if work_count <= 1:
         return 1
     if requested > 0:
-        return min(requested, module_count)
+        return min(requested, work_count)
     env_raw = (os.environ.get("AZU_TEST_JOBS") or "").strip()
     if env_raw.isdigit() and int(env_raw) > 0:
-        return min(int(env_raw), module_count)
+        return min(int(env_raw), work_count)
     cpu = os.cpu_count() or 1
-    return min(module_count, max(1, cpu), 6)
+    return min(work_count, max(1, cpu), 6)
+
+
+def _print_module_events(mod: str, cat_name: str, events: list[tuple[str, str, float, str]], quiet: bool) -> None:
+    if not quiet:
+        print(f"\n{styled(f'-- [{cat_name}] {mod} --', 'cyan', 'bold')}", flush=True)
+    for st, tid, dt, extra in events:
+        if st == "ok" and not quiet:
+            print(f"  {styled('OK  ', 'green', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+        elif st == "skip":
+            print(f"  {styled('SKIP', 'yellow', 'bold')} {tid} ({extra})", flush=True)
+        elif st == "fail":
+            print(f"  {styled('FAIL', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+        elif st == "err":
+            print(f"  {styled('ERR ', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
 
 
 def _run_parallel_modules(
-    mod_items: dict[str, tuple[int, list[str] | None]],
+    chunks: list[tuple[str, list[str] | None]],
     tests_dir: str,
     root_dir: str,
     jobs: int,
     quiet: bool,
+    on_progress=None,
 ) -> tuple[dict[str, dict], int, int, list[tuple[str, str]], list[tuple[str, str]]]:
-    ordered_mods = sorted(mod_items.keys(), key=lambda m: (-mod_items[m][0], m))
     module_stats: dict[str, dict] = {}
+    pending_chunks: dict[str, int] = {}
+    buffered_events: dict[str, list[tuple[str, str, float, str]]] = {}
+    for mod, _ in chunks:
+        pending_chunks[mod] = pending_chunks.get(mod, 0) + 1
     failures_and_errors: list[tuple[str, str]] = []
     skip_reasons: list[tuple[str, str]] = []
     tests_run = 0
     skipped = 0
+    done_ok = 0
+    done_fail = 0
+    done_chunks = 0
     with ProcessPoolExecutor(max_workers=jobs) as pool:
-        futs = {pool.submit(_run_module_worker, m, tests_dir, root_dir, mod_items[m][1]): m for m in ordered_mods}
+        futs = {
+            pool.submit(_run_module_worker, mod, tests_dir, root_dir, tids): mod
+            for mod, tids in chunks
+        }
         for fut in as_completed(futs):
             rec = fut.result()
             mod = rec["module"]
-            module_stats[mod] = {
-                "category": rec["category"],
-                "ok": rec["ok"],
-                "skip": rec["skip"],
-                "fail": rec["fail"],
-                "err": rec["err"],
-                "time": rec["time"],
-            }
+            st = module_stats.setdefault(
+                mod,
+                {"category": rec["category"], "ok": 0, "skip": 0, "fail": 0, "err": 0, "time": 0.0, "tests": []},
+            )
+            st["ok"] += rec["ok"]
+            st["skip"] += rec["skip"]
+            st["fail"] += rec["fail"]
+            st["err"] += rec["err"]
+            st["time"] += rec["time"]
             tests_run += rec["tests_run"]
             skipped += rec["skip"]
             failures_and_errors.extend(rec["failures"])
             failures_and_errors.extend(rec["errors"])
-            if not quiet:
-                cat_name = rec["category"]
-                print(f"\n{styled(f'-- [{cat_name}] {mod} --', 'cyan', 'bold')}", flush=True)
-            for st, tid, dt, extra in rec["events"]:
-                if st == "ok" and not quiet:
-                    print(f"  {styled('OK  ', 'green', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
-                elif st == "skip":
-                    skip_reasons.append((tid, extra))
-                    print(f"  {styled('SKIP', 'yellow', 'bold')} {tid} ({extra})", flush=True)
-                elif st == "fail":
-                    print(f"  {styled('FAIL', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
-                elif st == "err":
-                    print(f"  {styled('ERR ', 'red', 'bold')} {tid} {styled(f'({dt:.2f}s)', 'gray')}", flush=True)
+            buffered_events.setdefault(mod, []).extend(rec["events"])
+            for st_ev, tid_ev, dt_ev, reason_ev in rec["events"]:
+                entry = {"id": tid_ev, "status": st_ev, "time": round(float(dt_ev or 0.0), 3)}
+                if reason_ev:
+                    entry["reason"] = reason_ev
+                st["tests"].append(entry)
+                if st_ev == "skip":
+                    skip_reasons.append((tid_ev, reason_ev))
+            done_ok += rec["ok"]
+            done_fail += rec["fail"] + rec["err"]
+            done_chunks += 1
+            if callable(on_progress):
+                on_progress(mod, tests_run, done_ok, done_fail, skipped, done_chunks)
+            pending_chunks[mod] -= 1
+            if pending_chunks[mod] == 0:
+                evs = sorted(buffered_events.pop(mod, []), key=lambda e: e[1])
+                _print_module_events(mod, st["category"], evs, quiet)
     return module_stats, tests_run, skipped, failures_and_errors, skip_reasons
 
 
@@ -656,6 +733,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("-p", "--pattern", default="test_*.py", help="Test file glob pattern (default: test_*.py)")
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Parallel worker processes (0=auto, 1=sequential)")
     ap.add_argument("--no-bundle", action="store_true", help="Skip auto-bundling src/js/*.js into main.js before running tests")
+    ap.add_argument("--json-report", action="store_true", help="Emit structured JSON summary to stdout (for Hub Visual Test Runner)")
+    ap.add_argument("--json-progress", action="store_true", help="Stream NDJSON progress events to stdout during --json-report")
     ap.add_argument(
         "--output",
         choices=("azucout", "table", "unittest"),
@@ -667,7 +746,13 @@ def main(argv: list[str] | None = None) -> int:
     mode = args.output if args.output in ("azucout", "table", "unittest") else "table"
     icon_mode = (os.environ.get("AZU_TEST_ICON_MODE") or "text").strip().lower()
 
-    bundled_main_js = False if args.no_bundle else _ensure_frontend_bundle()
+    if args.no_bundle:
+        bundled_main_js = False
+    elif args.json_report:
+        with redirect_stdout(io.StringIO()):
+            bundled_main_js = _ensure_frontend_bundle()
+    else:
+        bundled_main_js = _ensure_frontend_bundle()
 
     kw_filter = args.keyword.strip() or (" ".join(args.filter_terms).strip() if args.filter_terms else "")
     only_ids: set[str] | None = None
@@ -677,6 +762,113 @@ def main(argv: list[str] | None = None) -> int:
     loader = unittest.TestLoader()
     raw_suite = loader.discover(start_dir=str(TESTS_DIR), pattern=args.pattern)
     suite = _group_suite(raw_suite, args.category, kw_filter, only_ids if only_ids else None)
+
+    if args.json_report:
+        is_filtered = bool(args.category or kw_filter or (args.last_failed and only_ids))
+        work_chunks = _build_work_chunks(suite, filtered=is_filtered)
+        jobs = _resolve_jobs(args.jobs, len(work_chunks))
+        total_tests = suite.countTestCases()
+        t0 = time.perf_counter()
+        module_stats: dict[str, dict] = {}
+        tests_run = 0
+        skipped = 0
+        fail_err_list: list[tuple[str, str]] = []
+        skip_reasons: list[tuple[str, str]] = []
+        real_stdout = sys.stdout
+        stream_prog = bool(args.json_progress)
+
+        def _emit_prog(obj: dict) -> None:
+            if not stream_prog:
+                return
+            try:
+                real_stdout.write(json.dumps(obj, ensure_ascii=False) + "\n")
+                real_stdout.flush()
+            except OSError:
+                pass
+
+        if stream_prog:
+            _emit_prog({
+                "event": "start",
+                "total_tests": total_tests,
+                "total_chunks": len(work_chunks),
+                "jobs": jobs,
+            })
+
+        def _on_prog(mod: str, done_t: int, ok_n: int, fail_n: int, skip_n: int, done_c: int) -> None:
+            _emit_prog({
+                "event": "progress",
+                "module": mod,
+                "done_tests": done_t,
+                "total_tests": total_tests,
+                "done_chunks": done_c,
+                "total_chunks": len(work_chunks),
+                "passed": ok_n,
+                "failed": fail_n,
+                "skipped": skip_n,
+                "elapsed": round(time.perf_counter() - t0, 2),
+            })
+
+        if total_tests > 0:
+            used_parallel = False
+            sink = io.StringIO()
+            with redirect_stdout(sink):
+                if jobs > 1:
+                    try:
+                        module_stats, tests_run, skipped, fail_err_list, skip_reasons = _run_parallel_modules(
+                            work_chunks, str(TESTS_DIR), str(ROOT), jobs, True,
+                            on_progress=_on_prog if stream_prog else None,
+                        )
+                        used_parallel = True
+                    except (OSError, PermissionError):
+                        used_parallel = False
+                if not used_parallel:
+                    result = CoutTestResult(quiet=True, on_progress=_on_prog if stream_prog else None)
+                    suite.run(result)
+                    module_stats = result.module_stats
+                    tests_run = result.testsRun
+                    skipped = len(result.skipped)
+                    skip_reasons = [(t.id(), r) for t, r in result.skipped]
+                    fail_err_list = [(t.id(), tb) for t, tb in result.failures + result.errors]
+        wall_time = round(time.perf_counter() - t0, 3)
+        _save_last_failed([tid for tid, _ in fail_err_list], full_run=not is_filtered)
+        ordered = sorted(module_stats.items(), key=lambda kv: (_category_rank(kv[1]["category"]), kv[0]))
+        modules_out = [
+            {
+                "category": st["category"],
+                "module": mod,
+                "ok": st["ok"],
+                "skip": st["skip"],
+                "fail": st["fail"],
+                "err": st["err"],
+                "time": round(st["time"], 3),
+                "tests": sorted(st.get("tests") or [], key=lambda t: t["id"]),
+            }
+            for mod, st in ordered
+        ]
+        passed_n = sum(m["ok"] for m in modules_out)
+        fail_n = sum(m["fail"] for m in modules_out)
+        err_n = sum(m["err"] for m in modules_out)
+        cats = list(dict.fromkeys(m["category"] for m in modules_out))
+        payload = {
+            "ok": not fail_err_list,
+            "exit_code": 1 if fail_err_list else 0,
+            "wall_time": wall_time,
+            "jobs": jobs,
+            "chunks": len(work_chunks),
+            "tests_run": tests_run,
+            "passed": passed_n,
+            "skipped": skipped,
+            "failed": fail_n,
+            "errors": err_n,
+            "categories": cats,
+            "modules": modules_out,
+            "failures": [{"id": tid, "traceback": tb} for tid, tb in fail_err_list],
+            "skip_reasons": [{"id": tid, "reason": rsn} for tid, rsn in skip_reasons],
+        }
+        if stream_prog:
+            payload["event"] = "done"
+        print(json.dumps(payload, ensure_ascii=False), flush=True)
+        return payload["exit_code"]
 
     if mode == "unittest":
         print(f"[Output: unittest] Tests dir: {TESTS_DIR}", flush=True)
@@ -694,13 +886,9 @@ def main(argv: list[str] | None = None) -> int:
         cout.info("No previously failed tests recorded — running full discovered suite.")
 
     is_filtered = bool(args.category or kw_filter or (args.last_failed and only_ids))
-    mod_ids: dict[str, list[str]] = {}
-    for tc in _iter_test_cases(suite):
-        m = tc.__class__.__module__.split(".")[-1]
-        mod_ids.setdefault(m, []).append(tc.id())
-    mod_items: dict[str, tuple[int, list[str] | None]] = {m: (len(ids), ids if is_filtered else None) for m, ids in mod_ids.items()}
+    work_chunks = _build_work_chunks(suite, filtered=is_filtered)
 
-    jobs = _resolve_jobs(args.jobs, len(mod_items))
+    jobs = _resolve_jobs(args.jobs, len(work_chunks))
     total_tests = suite.countTestCases()
     cat_note = f" | Filter: {args.category}" if args.category else ""
     kw_note = f" | Keyword: {kw_filter}" if kw_filter else ""
@@ -725,7 +913,7 @@ def main(argv: list[str] | None = None) -> int:
         if jobs > 1:
             try:
                 module_stats, tests_run, skipped, fail_err_list, skip_reasons = _run_parallel_modules(
-                    mod_items, str(TESTS_DIR), str(ROOT), jobs, args.quiet
+                    work_chunks, str(TESTS_DIR), str(ROOT), jobs, args.quiet
                 )
                 used_parallel = True
             except (OSError, PermissionError):

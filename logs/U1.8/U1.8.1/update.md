@@ -14,6 +14,7 @@
 1. Added `AZU_SVGS` icon pickers across the article toolbar, visual block toolbar, `title`, and `description` fields, plus `:svg[...]:` source highlighting (`studio_tools.js`, `parser.js`, `blocks.js`, `app.js`).
 2. Added caret-following typing IntelliSense and line-start `/` slash commands (`studio_intellisense.js`, `studio_tools.js`) covering `:svg[name|color|size]:` (thumbnails, color swatches, sizes), main-site interactive/block syntaxes (`++`, `!!`, `??`, `^^`, `||`, `:::`) with live `known_keys`, local media/button parameters, custom Snippets, IME composition protection, and a topbar toggle.
 3. Added writing and productivity upgrades (`studio_ux.js`, `studio_ops.py`, `content_studio.html`): `Ctrl+S` save, `Ctrl+H` find/replace, `Ctrl+K` quick jump, `Alt+←/→` sibling navigation, live word/LV/reading-time stats, TOC jump, `Ctrl+V` clipboard image paste, one-click "Next Episode" creation, batch metadata modal (with Select All), pre-save sanity checks, `localStorage` draft recovery, `lock_prompt` support, Snippets modal, preview collapse, and Focus mode.
+4. Added `--json-report` and `--json-progress` NDJSON streaming support (with balanced work-chunk parallelism and per-test case reporting) to `tools/tests/run_tests.py` for Hub Visual Test Runner integration.
 
 ### change / update
 1. Split the Content Studio editor into dual tabs (`detail.json` / `index.md` & `groups`) linked one-way with the left block palette.
