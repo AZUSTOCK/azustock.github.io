@@ -675,6 +675,32 @@ def _run_parallel_modules(
     return module_stats, tests_run, skipped, failures_and_errors, skip_reasons
 
 
+def _execute_suite(
+    suite: unittest.TestSuite,
+    work_chunks: list[tuple[str, list[str] | None]],
+    jobs: int,
+    quiet: bool,
+    on_progress=None,
+) -> tuple[dict[str, dict], int, int, list[tuple[str, str]], list[tuple[str, str]]]:
+    """Run discovered tests in parallel when possible, falling back to sequential CoutTestResult."""
+    if jobs > 1:
+        try:
+            return _run_parallel_modules(
+                work_chunks, str(TESTS_DIR), str(ROOT), jobs, quiet, on_progress=on_progress
+            )
+        except (OSError, PermissionError):
+            pass
+    result = CoutTestResult(quiet=quiet, on_progress=on_progress)
+    suite.run(result)
+    return (
+        result.module_stats,
+        result.testsRun,
+        len(result.skipped),
+        [(t.id(), tb) for t, tb in result.failures + result.errors],
+        [(t.id(), r) for t, r in result.skipped],
+    )
+
+
 def _build_summary_rows(module_stats: dict[str, dict]) -> list[list[object]]:
     ordered = sorted(module_stats.items(), key=lambda kv: (_category_rank(kv[1]["category"]), kv[0]))
     rows: list[list[object]] = []
@@ -786,13 +812,12 @@ def main(argv: list[str] | None = None) -> int:
             except OSError:
                 pass
 
-        if stream_prog:
-            _emit_prog({
-                "event": "start",
-                "total_tests": total_tests,
-                "total_chunks": len(work_chunks),
-                "jobs": jobs,
-            })
+        _emit_prog({
+            "event": "start",
+            "total_tests": total_tests,
+            "total_chunks": len(work_chunks),
+            "jobs": jobs,
+        })
 
         def _on_prog(mod: str, done_t: int, ok_n: int, fail_n: int, skip_n: int, done_c: int) -> None:
             _emit_prog({
@@ -809,26 +834,10 @@ def main(argv: list[str] | None = None) -> int:
             })
 
         if total_tests > 0:
-            used_parallel = False
-            sink = io.StringIO()
-            with redirect_stdout(sink):
-                if jobs > 1:
-                    try:
-                        module_stats, tests_run, skipped, fail_err_list, skip_reasons = _run_parallel_modules(
-                            work_chunks, str(TESTS_DIR), str(ROOT), jobs, True,
-                            on_progress=_on_prog if stream_prog else None,
-                        )
-                        used_parallel = True
-                    except (OSError, PermissionError):
-                        used_parallel = False
-                if not used_parallel:
-                    result = CoutTestResult(quiet=True, on_progress=_on_prog if stream_prog else None)
-                    suite.run(result)
-                    module_stats = result.module_stats
-                    tests_run = result.testsRun
-                    skipped = len(result.skipped)
-                    skip_reasons = [(t.id(), r) for t, r in result.skipped]
-                    fail_err_list = [(t.id(), tb) for t, tb in result.failures + result.errors]
+            with redirect_stdout(io.StringIO()):
+                module_stats, tests_run, skipped, fail_err_list, skip_reasons = _execute_suite(
+                    suite, work_chunks, jobs, True, on_progress=_on_prog if stream_prog else None
+                )
         wall_time = round(time.perf_counter() - t0, 3)
         _save_last_failed([tid for tid, _ in fail_err_list], full_run=not is_filtered)
         ordered = sorted(module_stats.items(), key=lambda kv: (_category_rank(kv[1]["category"]), kv[0]))
@@ -902,30 +911,10 @@ def main(argv: list[str] | None = None) -> int:
         cout.warn("No tests matched the current filter.")
         return 0
 
-    module_stats: dict[str, dict] = {}
-    tests_run = 0
-    skipped = 0
-    fail_err_list: list[tuple[str, str]] = []
-    skip_reasons: list[tuple[str, str]] = []
-    used_parallel = False
-
     with cout.timer("Total Duration", icon_key="timer"):
-        if jobs > 1:
-            try:
-                module_stats, tests_run, skipped, fail_err_list, skip_reasons = _run_parallel_modules(
-                    work_chunks, str(TESTS_DIR), str(ROOT), jobs, args.quiet
-                )
-                used_parallel = True
-            except (OSError, PermissionError):
-                used_parallel = False
-        if not used_parallel:
-            result = CoutTestResult(quiet=args.quiet)
-            suite.run(result)
-            module_stats = result.module_stats
-            tests_run = result.testsRun
-            skipped = len(result.skipped)
-            skip_reasons = [(t.id(), r) for t, r in result.skipped]
-            fail_err_list = [(t.id(), tb) for t, tb in result.failures + result.errors]
+        module_stats, tests_run, skipped, fail_err_list, skip_reasons = _execute_suite(
+            suite, work_chunks, jobs, args.quiet
+        )
 
     cout.table(
         headers=["Category", "Module", "Passed", "Skipped", "Failed", "Errors", "Duration"],

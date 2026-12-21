@@ -4349,7 +4349,7 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 .vertical-wrapper img { max-height: 70%; width: auto !important; margin: 0 1.5rem !important; }
 .vertical-wrapper[data-indent="false"] p { text-indent: 0; }
 .vertical-wrapper table, .vertical-wrapper ul, .vertical-wrapper ol, .vertical-wrapper figure, .vertical-wrapper .gallery { text-indent: 0 !important; }
-/* 直書模式編號清單：以縱中橫 (tate-chu-yoko) 讓 1. 2. 3. 維持直立正寫 */
+/* 直書模式編號清單：以橫排 inline-block 正交盒確保 iOS Safari / WebKit 與桌面瀏覽器皆維持直立正寫 */
 .vertical-wrapper ol {
     list-style: none;
     counter-reset: v-ol;
@@ -4364,10 +4364,12 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 .vertical-wrapper ol > li::before {
     content: counter(v-ol) ".";
     display: inline-block;
-    text-combine-upright: all;
-    -webkit-text-combine: horizontal;
+    writing-mode: horizontal-tb;
+    line-height: 1;
+    font-size: 0.92em;
+    text-align: center;
     font-variant-numeric: tabular-nums;
-    margin-inline-end: 0.35em;
+    margin-bottom: 0.35em;
 }
 /* ✨ 直書模式的垂直分隔線 (不破壞換行完美版) */
 .vertical-wrapper hr {

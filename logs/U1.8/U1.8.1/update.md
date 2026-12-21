@@ -4,7 +4,7 @@
 1. Added inline Markdown SVG syntax `:svg[name|color|size]:` (`06_markdown_tabs.js`, `main.js`, `style.css`, `reading_stats.py`) with semantic color aliases, native `CSS.supports('color', ...)` validation (supporting `var()`, `color-mix()`, `light-dark()`, and injection filtering), relative `--sys-base-font-size` scaling, and word-count exclusion.
 
 ### adjust
-1. Refined `.vertical-wrapper` ordered list numbering with `text-combine-upright: all` (supporting `data-indent="false"`) and aligned `.md-inline-svg` to the vertical text centerline (`text-orientation: upright; vertical-align: baseline`).
+1. Refined `.vertical-wrapper` ordered list numbering with an orthogonal `writing-mode: horizontal-tb` inline-block box (fixing iOS Safari 90° rotation and supporting `data-indent="false"`) and aligned `.md-inline-svg` to the vertical text centerline (`text-orientation: upright; vertical-align: baseline`).
 2. Lowered the reading progress **LV5** threshold from `2,000` to `1,500` words (`02_core_utils.js`, `main.js`, `studio_ux.js`, `test_reading_progress.cjs`).
 3. Split `index.html` metadata roles: expanded `<meta name="description">` with author and core category keywords for search snippets while keeping concise taglines for `og:description` and `twitter:description`.
 
