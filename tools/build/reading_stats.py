@@ -32,6 +32,7 @@ _RE_BARE_URL = re.compile(r"https?://[^\s<>)\]]+", re.IGNORECASE)
 _RE_HTML_TAG = re.compile(r"<[^>]+>")
 _RE_TABLE_SEP = re.compile(r"^[ \t]*\|?(?:[ \t]*:?-{2,}:?[ \t]*\|)+[ \t]*:?-{2,}:?[ \t]*\|?[ \t]*$", re.MULTILINE)
 _RE_MEDIA_TOKEN = re.compile(r"__[A-Z0-9_]+__")
+_RE_INLINE_SVG = re.compile(r":svg\[[^\]\n]+\]:")
 _RE_CJK_CHAR = re.compile(
     r"[\u3040-\u309f\u30a0-\u30ff\u3100-\u312f\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7af]"
 )
@@ -49,6 +50,7 @@ def extract_readable_text(markdown: Any) -> str:
     text = _RE_CUSTOM_HIGHLIGHT.sub(r" \1 ", text)
     text = _RE_INLINE_SECRET.sub(lambda m: f" {m.group(1) or ''} {m.group(2) or ''} ", text)
     text = _RE_INLINE_STEALTH.sub(lambda m: f" {m.group(1) or ''} {m.group(2) or ''} ", text)
+    text = _RE_INLINE_SVG.sub(" ", text)
     text = _RE_DIRECTIVE_LINE.sub(" ", text)
     text = _RE_MD_IMAGE.sub(" ", text)
     text = _RE_MD_REF_DEF.sub(" ", text)

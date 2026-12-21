@@ -238,7 +238,7 @@ function addProjectGroupFromPreset(preset, insertIdx = -1) {
   toast(`已加入專案群組：${obj.title}`);
 }
 
-function renderPalette() {
+function _getCurrentPaletteGroups() {
   const kind = currentItem ? currentItem.kind : "";
   if (kind === "project") {
     const gColors = (treeData && treeData.group_colors) || {};
@@ -252,46 +252,42 @@ function renderPalette() {
     const groups = colorItems.length
       ? [...PROJECT_PALETTE_GROUPS, { cat: "依主題色快速新增群組", items: colorItems }]
       : PROJECT_PALETTE_GROUPS;
-    $("paletteList").innerHTML = groups.map((g) => {
-      const col = collapsedPaletteCats.has("P:" + g.cat);
-      return `
-        <div>
-          <button type="button" class="palette-cat-btn" data-pal-cat="P:${esc(g.cat)}">
-            <span>${esc(g.cat)} (${g.items.length})</span><span>${col ? "▸" : "▾"}</span>
-          </button>
-          <div class="palette-cat-items${col ? " collapsed" : ""}">
-            ${g.items.map((it) => `
-              <div class="palette-item" draggable="true" data-palette-type="${esc(it.type)}">
-                ${it.dot ? `<span class="color-dot" style="background:${esc(it.dot)};width:12px;height:12px;"></span>` : svgIcon(it.icon, "+")}
-                <div style="min-width:0;"><div class="p-title">${esc(it.title)}</div><div class="p-desc">${esc(it.desc)}</div></div>
-              </div>`).join("")}
-          </div>
-        </div>`;
-    }).join("");
-    return;
+    return { kind, prefix: "P:", groups };
   }
-  if (kind === "category") {
-    $("paletteList").innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;line-height:1.5;">目前檢視的是 <strong>分類 (category)</strong>，無須積木內容；請切換回「文章目錄」選擇專案或文章進行積木編輯。</div>';
-    return;
-  }
+  if (kind === "category") return { kind, prefix: "", groups: [] };
   const groups = customBlockList.length
     ? [...PALETTE_GROUPS, {
         cat: "自訂擴充積木",
         items: customBlockList.map((d) => ({ type: "custom:" + d.tag.toLowerCase(), icon: d.icon, title: d.label, desc: d.desc })),
       }]
     : PALETTE_GROUPS;
-  $("paletteList").innerHTML = groups.map((g) => {
-    const col = collapsedPaletteCats.has(g.cat);
+  return { kind, prefix: "", groups };
+}
+function renderPalette() {
+  const { kind, prefix, groups } = _getCurrentPaletteGroups();
+  if (kind === "category") {
+    $("paletteList").innerHTML = '<div style="font-size:12px;color:var(--muted);padding:12px;line-height:1.5;">目前檢視的是 <strong>分類 (category)</strong>，無須積木內容；請切換回「文章目錄」選擇專案或文章進行積木編輯。</div>';
+    return;
+  }
+  const q = ($("paletteSearch") ? $("paletteSearch").value : "").trim().toLowerCase();
+  const rendered = groups.map((g) => {
+    const catMatch = q && g.cat.toLowerCase().includes(q);
+    const items = q
+      ? g.items.filter((it) => catMatch || [it.title, it.desc, it.type].join(" ").toLowerCase().includes(q))
+      : g.items;
+    if (!items.length) return "";
+    const catKey = prefix + g.cat;
+    const col = !q && collapsedPaletteCats.has(catKey);
     return `
       <div>
-        <button type="button" class="palette-cat-btn" data-pal-cat="${esc(g.cat)}">
-          <span>${esc(g.cat)} (${g.items.length})</span>
+        <button type="button" class="palette-cat-btn" data-pal-cat="${esc(catKey)}">
+          <span>${esc(g.cat)} (${items.length})</span>
           <span>${col ? "▸" : "▾"}</span>
         </button>
         <div class="palette-cat-items${col ? " collapsed" : ""}">
-          ${g.items.map((it) => `
+          ${items.map((it) => `
             <div class="palette-item" draggable="true" data-palette-type="${esc(it.type)}">
-              ${svgIcon(it.icon, "+")}
+              ${it.dot ? `<span class="color-dot" style="background:${esc(it.dot)};width:12px;height:12px;"></span>` : svgIcon(it.icon, "+")}
               <div style="min-width:0;">
                 <div class="p-title">${esc(it.title)}</div>
                 <div class="p-desc">${esc(it.desc)}</div>
@@ -299,7 +295,8 @@ function renderPalette() {
             </div>`).join("")}
         </div>
       </div>`;
-  }).join("");
+  }).filter(Boolean).join("");
+  $("paletteList").innerHTML = rendered || '<div style="font-size:12px;color:var(--muted);padding:12px;">找不到符合條件的積木。</div>';
 }
 
 const WRAPPER_PALETTE_TYPES = new Set(["highlight_pair", "lang", "vertical", "details", "secret", "stealth"]);
@@ -719,6 +716,19 @@ $("paletteList").addEventListener("dragstart", (e) => {
   e.dataTransfer.setData("text/azu-block-type", pType);
   e.dataTransfer.effectAllowed = "copy";
 });
+if ($("paletteSearch")) $("paletteSearch").addEventListener("input", renderPalette);
+if ($("expandPaletteBtn")) $("expandPaletteBtn").addEventListener("click", () => {
+  const { prefix, groups } = _getCurrentPaletteGroups();
+  for (const g of groups) collapsedPaletteCats.delete(prefix + g.cat);
+  if (typeof saveCollapsedPaletteCats === "function") saveCollapsedPaletteCats();
+  renderPalette();
+});
+if ($("collapsePaletteBtn")) $("collapsePaletteBtn").addEventListener("click", () => {
+  const { prefix, groups } = _getCurrentPaletteGroups();
+  for (const g of groups) collapsedPaletteCats.add(prefix + g.cat);
+  if (typeof saveCollapsedPaletteCats === "function") saveCollapsedPaletteCats();
+  renderPalette();
+});
 $("paletteList").addEventListener("dragend", () => {
   if (typeof dragState !== "undefined") dragState = null;
   if (typeof resetTextHoverExpand === "function") resetTextHoverExpand(true);
@@ -729,6 +739,7 @@ $("paletteList").addEventListener("click", (e) => {
   if (catBtn) {
     const c = catBtn.dataset.palCat;
     if (collapsedPaletteCats.has(c)) collapsedPaletteCats.delete(c); else collapsedPaletteCats.add(c);
+    if (typeof saveCollapsedPaletteCats === "function") saveCollapsedPaletteCats();
     renderPalette();
     return;
   }
@@ -1095,6 +1106,7 @@ const INLINE_TOOLS = [
   { cat: "主站互動", label: "++KEY++", pre: "++[KEY:KEY_01]", suf: "++", ph: "解鎖文字" },
   { cat: "主站互動", label: "!!機密!!", pre: '!![KEY_01] "LOCKED" ', suf: " !!", ph: "機密文字" },
   { cat: "主站互動", label: "??偽裝??", pre: '??[KEY_01] "偽裝文字" ', suf: " ??", ph: "真實文字" },
+  { cat: "主站互動", label: ":svg圖示:", action: "insert_svg" },
 ];
 const INLINE_CAT_ORDER = ["文字樣式", "排版結構", "主站互動"];
 const textBlockUiState = new Map();
@@ -1104,7 +1116,7 @@ function renderInlineToolbarHtml(blockIdx) {
       "粗體": "syn-style", "斜體": "syn-style", "刪除線": "syn-style", "行內碼": "syn-code", "連結": "syn-link",
       "<br />": "syn-layout", "分割線": "syn-layout", "引言": "syn-layout", "{#錨點}": "syn-anchor", "游標處切割": "syn-layout", "游標處插圖": "syn-link", "插 MD 圖": "syn-link",
       "||防雷||": "syn-spoiler", "^^注音^^": "syn-ruby", "++高光++": "syn-hl",
-      "++KEY++": "syn-key", "!!機密!!": "syn-secret", "??偽裝??": "syn-stealth",
+      "++KEY++": "syn-key", "!!機密!!": "syn-secret", "??偽裝??": "syn-stealth", ":svg圖示:": "syn-svg",
     };
     const btns = INLINE_TOOLS.map((t, ti) => t.cat === cat
       ? `<button type="button" class="${clsMap[t.label] || ""}" data-inline-i="${blockIdx}" data-inline-ti="${ti}">${esc(t.label)}</button>`

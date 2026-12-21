@@ -953,7 +953,29 @@ details[open] > summary::after { content: "收合 ▴"; }
         <h1>追蹤與專案管理
         </h1>
       </div>
-      <div class="actions"><span id="scan-time" class="status">連線中…</span><button id="toggle-sidebar" class="mobile-only" type="button" aria-expanded="false">篩選</button><button id="btn-guide" type="button">使用說明</button><button id="theme-toggle" type="button" aria-label="切換深淺主題">☾ 深色</button><button id="history-button" type="button">操作紀錄</button><button id="scan-button" type="button">↻ 重新掃描</button><button id="new-file" class="primary" type="button">＋ 新增檔案</button>
+      <div class="actions">
+        <span id="scan-time" class="status">連線中…</span>
+        <button id="toggle-sidebar" class="mobile-only" type="button" aria-expanded="false">篩選</button>
+        <div class="topbar-more-wrap" id="topbarMoreWrap" data-azu-more-wrap>
+          <button id="topbarMoreBtn" data-azu-more-btn type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="topbarMorePanel" title="更多專案工具與外觀選項">⋯ 更多</button>
+          <div class="topbar-more-panel" id="topbarMorePanel" data-azu-more-panel role="menu">
+            <div class="tb-more-sec">
+              <div class="tb-more-lbl">專案工具</div>
+              <div class="tb-more-grid">
+                <button id="scan-button" type="button">↻ 重新掃描</button>
+                <button id="history-button" type="button">操作紀錄</button>
+              </div>
+            </div>
+            <div class="tb-more-sec">
+              <div class="tb-more-lbl">外觀與說明</div>
+              <div class="tb-more-grid">
+                <button id="theme-toggle" type="button" data-keep-open aria-label="切換深淺主題">☾ 深色</button>
+                <button id="btn-guide" type="button">使用說明</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button id="new-file" class="primary" type="button">＋ 新增檔案</button>
       </div>
     </header>
     <div id="alert" class="alert" role="alert" hidden>

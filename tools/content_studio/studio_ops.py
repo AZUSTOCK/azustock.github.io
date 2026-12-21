@@ -141,7 +141,7 @@ DETAIL_KEY_ORDER = (
     'lang', 'min_sys_version', 'default_sort', 'group', 'groups',
     'link', 'hide_link', 'cover', 'watermark_url', 'github',
     'tags', 'pinned', 'hidden', 'new', 'updated', 'wip', 'archived',
-    'skip_expiration_reminders', 'required_key', 'lock_mode', 'key', 'sensitive',
+    'skip_expiration_reminders', 'required_key', 'lock_mode', 'lock_prompt', 'key', 'sensitive',
 )
 
 
@@ -369,7 +369,7 @@ def scan_content_tree() -> dict:
         'status_tags': status_tags,
         'expirable_tags': expirable_tags,
         'metadata_flag_tags': metadata_flag_tags,
-        'known_keys': sorted(known_keys),
+        'known_keys': sorted(known_keys, key=lambda k: [(0, -int(p)) if p.isdigit() else (1, p.lower()) for p in re.split(r'(\d+)', str(k))]),
         'sensitive_templates': sensitive_templates,
         'tag_expire_days': site_cfg.TAG_EXPIRE_DAYS,
         'themes': list(themes.keys()),
@@ -536,7 +536,7 @@ def compute_item_diff(rel_path: str, new_detail: dict, new_md: str | None) -> di
     rel_norm = _norm_rel(folder)
     detail_path = folder / 'detail.json'
     old_detail = _read_detail(detail_path)
-    old_detail_text = detail_path.read_text(encoding='utf-8-sig') if detail_path.is_file() else '{}\n'
+    old_detail_text = (detail_path.read_text(encoding='utf-8-sig') if detail_path.is_file() else '{}\n').replace('\r\n', '\n')
     new_detail, _ = normalize_detail_data(new_detail)
     new_detail_text = json.dumps(new_detail, ensure_ascii=False, indent=2) + '\n'
 
@@ -546,9 +546,16 @@ def compute_item_diff(rel_path: str, new_detail: dict, new_md: str | None) -> di
         if old_detail.get(k) != new_detail.get(k)
     ]
     detail_diff = build_unified_diff(old_detail_text, new_detail_text, f'{rel_norm}/detail.json')
+    detail_added, detail_removed = 0, 0
+    for line in detail_diff.splitlines():
+        if line.startswith('+') and not line.startswith('+++'):
+            detail_added += 1
+        elif line.startswith('-') and not line.startswith('---'):
+            detail_removed += 1
 
     md_path = _find_md_file(folder)
     md_diff, md_changed, md_added, md_removed = '', False, 0, 0
+    old_md, norm_new_md = '', ''
     if new_md is not None and md_path is not None:
         old_md = md_path.read_text(encoding='utf-8-sig').replace('\r\n', '\n')
         norm_new_md = str(new_md).replace('\r\n', '\n')
@@ -572,9 +579,16 @@ def compute_item_diff(rel_path: str, new_detail: dict, new_md: str | None) -> di
         'changed_files': changed_files,
         'field_changes': field_changes,
         'detail_diff': detail_diff,
+        'detail_added': detail_added,
+        'detail_removed': detail_removed,
+        'old_detail_text': old_detail_text,
+        'new_detail_text': new_detail_text,
         'md_diff': md_diff,
         'md_added': md_added,
         'md_removed': md_removed,
+        'old_md': old_md,
+        'new_md': norm_new_md,
+        'md_name': md_path.name if md_path is not None else 'index.md',
     }
 
 
@@ -740,7 +754,6 @@ def create_content_item(
         f_ord = float(order)
         detail['order'] = int(f_ord) if f_ord.is_integer() else f_ord
     if kind_clean == 'article':
-        detail['date'] = datetime.now().strftime('%Y-%m-%d')
         if str(group or '').strip():
             detail['group'] = str(group).strip()
 
@@ -870,7 +883,7 @@ def duplicate_content_item(
         old_title = str(src_detail.get('title') or base_slug).strip()
         new_detail['title'] = f'{old_title} (複製)'
         if kind == 'article':
-            new_detail['date'] = datetime.now().strftime('%Y-%m-%d')
+            new_detail.pop('date', None)
         if order is not None and not isinstance(order, bool):
             f_val = float(order)
             new_detail['order'] = int(f_val) if f_val.is_integer() else f_val

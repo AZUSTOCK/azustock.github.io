@@ -56,8 +56,8 @@ function boot(storage = makeStorage(), extraWindow = {}) {
     assert.deepEqual(info(100), { strokes: 3, label: 'LV3' });
     assert.deepEqual(info(999), { strokes: 3, label: 'LV3' });
     assert.deepEqual(info(1000), { strokes: 5, label: 'LV4' });
-    assert.deepEqual(info(1999), { strokes: 5, label: 'LV4' });
-    assert.deepEqual(info(2000), { strokes: 6, label: 'LV5' });
+    assert.deepEqual(info(1499), { strokes: 5, label: 'LV4' });
+    assert.deepEqual(info(1500), { strokes: 6, label: 'LV5' });
 }
 
 // 2. Eligibility checks (hidden, lock_mode, required_key, pending sensitive)
