@@ -18,7 +18,7 @@
 
 ### change / update
 1. Split the Content Studio editor into dual tabs (`detail.json` / `index.md` & `groups`) linked one-way with the left block palette.
-2. Extracted a shared `azuInitTopbarMoreMenu()` drawer and adaptive dark/light styles into `tools/common/assets/tool_core.js`, unifying non-scrolling topbars with grouped `⋯ 更多` drawers across `Content Studio`, `UI Live Studio`, `Site Config Editor`, and `Tracker`.
+2. Extracted a shared `azuInitTopbarMoreMenu()` drawer and adaptive dark/light styles into `tools/common/assets/tool_core.js`, unifying non-scrolling topbars with grouped `topbarMoreBtn` drawers across `Content Studio`, `UI Live Studio`, `Site Config Editor`, and `Tracker`.
 3. Migrated Content Studio's staged-change review modal to `AzuDiffUI.openReviewModal()` (`tools/common/diff_ui.js`, `studio_ops.py`, `app.js`), enabling Unified/Split diff toggle, per-hunk block revert, per-item Accept/Keep Original, Before/After iframe previews, and pre-save warning banners.
 
 ### adjust
