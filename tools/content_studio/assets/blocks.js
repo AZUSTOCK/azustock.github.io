@@ -42,7 +42,13 @@ function syncVisualTextSyntax(ta) {
   const bi = Number(ta.dataset.vbI);
   const card = ta.closest("[data-block-card]");
   const chipsEl = card ? card.querySelector(`[data-syn-chips="${bi}"]`) : null;
-  if (chipsEl) chipsEl.innerHTML = renderInlineSyntaxChipsHtml(bi, ta.value);
+  if (chipsEl) {
+    const nextHtml = renderInlineSyntaxChipsHtml(bi, ta.value);
+    if (chipsEl._lastChipsHtml !== nextHtml) {
+      chipsEl._lastChipsHtml = nextHtml;
+      chipsEl.innerHTML = nextHtml;
+    }
+  }
 }
 
 function renderVisualBlocks() {
@@ -1417,7 +1423,7 @@ function selectProjectGroupBlock(gid, scrollEditor = false, scrollPreview = true
 function renderProjectGroupsEditor() {
   const sec = $("projectGroupsSection");
   if (!currentItem || currentItem.kind !== "project") { sec.style.display = "none"; return; }
-  sec.style.display = "block";
+  sec.style.display = (typeof editorTab === "undefined" || editorTab === "content") ? "block" : "none";
   const groupsObj = (draftDetail && typeof draftDetail.groups === "object" && !Array.isArray(draftDetail.groups)) ? draftDetail.groups : {};
   const entries = Object.entries(groupsObj);
   const gColors = (treeData && treeData.group_colors) || {};

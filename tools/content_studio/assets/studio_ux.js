@@ -387,9 +387,6 @@
       if (typeof window.csNavigateSibling === "function") window.csNavigateSibling(1);
     });
 
-    function _escHtml(s) {
-      return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-    }
     function openQuickOpenModal() {
       const existing = document.getElementById("csQuickOpenBg");
       if (existing) { existing.remove(); return; }
@@ -439,10 +436,10 @@
         }
         listEl.innerHTML = filtered.map((it, i) => `
           <button type="button" class="cs-qo-item${i === activeIdx ? " active" : ""}" data-qo-idx="${i}">
-            <span class="cs-qo-kind">${_escHtml(it.kind)}</span>
+            <span class="cs-qo-kind">${esc(it.kind)}</span>
             <span class="cs-qo-main">
-              <span class="cs-qo-title">${_escHtml(it.title)}</span>
-              <span class="cs-qo-crumb">${_escHtml(it.crumb)}</span>
+              <span class="cs-qo-title">${esc(it.title)}</span>
+              <span class="cs-qo-crumb">${esc(it.crumb)}</span>
             </span>
           </button>`).join("");
         const act = listEl.querySelector(".cs-qo-item.active");
@@ -489,6 +486,7 @@
       if (k === "h") {
         if ($("editorBody") && $("editorBody").style.display !== "none") {
           e.preventDefault();
+          if (typeof window.csSetEditorTab === "function") window.csSetEditorTab("content");
           openFindBar(true);
         }
       }

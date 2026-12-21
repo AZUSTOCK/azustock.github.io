@@ -512,14 +512,8 @@
       target = _lastMdInput;
     }
     if (target) {
-      const start = target.selectionStart ?? target.value.length;
-      const end = target.selectionEnd ?? target.value.length;
-      target.value = target.value.slice(0, start) + mdSnippet + target.value.slice(end);
-      target.selectionStart = target.selectionEnd = start + mdSnippet.length;
-      target.dispatchEvent(new Event('input', { bubbles: true }));
-      target.focus();
+      window.azuSpliceTextareaKeepScroll(target, mdSnippet, { before: closeModal });
       notify(`已插入${label}至游標位置`);
-      closeModal();
       return;
     }
     const copyPromise = (typeof window.azuCopyText === 'function')
@@ -609,13 +603,7 @@
     const doInsert = () => {
       const snip = buildSnippet();
       if (explicitTarget && typeof explicitTarget.value === 'string') {
-        const s = explicitTarget.selectionStart ?? explicitTarget.value.length;
-        const e = explicitTarget.selectionEnd ?? s;
-        explicitTarget.value = explicitTarget.value.slice(0, s) + snip + explicitTarget.value.slice(e);
-        explicitTarget.dispatchEvent(new Event('input', { bubbles: true }));
-        explicitTarget.focus();
-        try { explicitTarget.setSelectionRange(s + snip.length, s + snip.length); } catch {}
-        closeModal();
+        window.azuSpliceTextareaKeepScroll(explicitTarget, snip, { before: closeModal });
         return;
       }
       insertMarkdownSnippet(snip, 'SVG 圖示');
@@ -703,6 +691,7 @@
       return Array.isArray(arr) ? arr : DEFAULT_SNIPPETS.slice();
     } catch { return DEFAULT_SNIPPETS.slice(); }
   }
+  window.csLoadSnippets = loadSnippets;
   function saveSnippets(list) {
     try { localStorage.setItem(SNIPPETS_STORAGE_KEY, JSON.stringify(list)); } catch {}
   }

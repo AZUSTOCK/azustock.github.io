@@ -1,6 +1,7 @@
 {
   "version": "U1.8.1",
   "status": "FEATURE",
-  "date": "2026-12-20",
-  "description": "Markdown 行內 SVG 圖示（完整原生 CSS 色彩）、直書排版優化、LV5 字數調整與 Content Studio 全面升級"
+  "date": "2026-12-21",
+  "description": "行內 SVG 語法、直書優化與編輯器全面升級",
+  "discord_description": "Inline SVG Syntax, Vertical Layout Polish & Content Studio Upgrade"
 }

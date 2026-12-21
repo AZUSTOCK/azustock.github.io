@@ -6305,9 +6305,9 @@ html.is-debug-pwa #pwa-status-bar-shield {
     color: inherit;
     flex-shrink: 0;
 }
-/* 直書模式下的行內 SVG：維持正向直立並對齊垂直文字中軸 */
+/* 直書模式下的行內 SVG：維持直書基線中軸對齊（全形漢字中心線）並保持正向直立 */
 .vertical-wrapper .md-inline-svg {
-    writing-mode: horizontal-tb;
-    vertical-align: middle;
-    margin: 0.1em 0;
+    text-orientation: upright;
+    vertical-align: baseline;
+    margin: 0.12em 0;
 }

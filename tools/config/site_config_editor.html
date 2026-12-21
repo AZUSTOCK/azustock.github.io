@@ -186,11 +186,28 @@ h2,h3,p{margin:0}
   </div>
   <div class="actions">
     <span id="dirty-status" class="status">連線中…</span>
-    <button id="btn-guide" type="button">使用說明</button>
-    <button id="theme-toggle" type="button">☾ 深色</button>
-    <button id="btn-reload" type="button">↻ 重新讀取</button>
-    <button id="btn-backups" type="button">備份還原</button>
-    <button id="btn-inject" type="button">僅執行注入</button>
+    <div class="topbar-more-wrap" id="topbarMoreWrap" data-azu-more-wrap>
+      <button id="topbarMoreBtn" data-azu-more-btn type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="topbarMorePanel" title="更多設定、備份與外觀選項">⋯ 更多</button>
+      <div class="topbar-more-panel" id="topbarMorePanel" data-azu-more-panel role="menu">
+        <div class="tb-more-sec">
+          <div class="tb-more-lbl">設定與備份</div>
+          <div class="tb-more-grid">
+            <button id="btn-reload" type="button">↻ 重新讀取</button>
+            <button id="btn-backups" type="button">備份還原</button>
+          </div>
+          <div class="tb-more-row">
+            <button id="btn-inject" type="button">僅執行注入</button>
+          </div>
+        </div>
+        <div class="tb-more-sec">
+          <div class="tb-more-lbl">外觀與說明</div>
+          <div class="tb-more-grid">
+            <button id="theme-toggle" type="button" data-keep-open>☾ 深色</button>
+            <button id="btn-guide" type="button">使用說明</button>
+          </div>
+        </div>
+      </div>
+    </div>
     <button id="btn-preview" class="primary" type="button" title="驗證並預覽變更 (Ctrl+S)">驗證並預覽變更 →</button>
   </div>
 </header>

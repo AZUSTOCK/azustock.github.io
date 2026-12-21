@@ -19,17 +19,32 @@
         <button data-w="390px">手機</button>
       </div>
       <div class="seg" id="theme-seg" title="切換右側預覽主站主題"></div>
+    </div>
+    <div class="topbar-group">
       <button id="undo-btn" class="btn" title="復原 (Ctrl+Z)" disabled>↩ 復原</button>
       <button id="redo-btn" class="btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪ 重做</button>
       <button id="inspect-btn" class="btn">選取元件 / SVG</button>
-      <button id="reload-iframe-btn" class="btn">↻ 重載預覽</button>
-      <label class="check-label"><input type="checkbox" id="live-reload-chk" checked /> 熱重載</label>
-    </div>
-    <div class="topbar-group">
-      <label class="check-label"><input type="checkbox" id="minify-chk" checked /> 同步壓縮 .min</label>
-      <button id="ui-theme-btn" class="btn" title="切換工具介面深／淺色（同步所有本機工具，不影響右側主站預覽主題）">深／淺色</button>
-      <button id="guide-btn" class="btn" title="開啟 UI Live Studio 使用說明書">說明書</button>
-      <button id="reset-btn" class="btn danger">還原預覽</button>
+      <div class="topbar-more-wrap" id="topbarMoreWrap" data-azu-more-wrap>
+        <button id="topbarMoreBtn" data-azu-more-btn class="btn" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="topbarMorePanel" title="更多預覽、建置與介面選項">⋯ 更多</button>
+        <div class="topbar-more-panel" id="topbarMorePanel" data-azu-more-panel role="menu">
+          <div class="tb-more-sec">
+            <div class="tb-more-lbl">預覽與重載</div>
+            <div class="tb-more-grid">
+              <button id="reload-iframe-btn" class="btn" type="button">↻ 重載預覽</button>
+              <button id="reset-btn" class="btn danger" type="button">還原預覽</button>
+            </div>
+            <label class="check-label tb-more-check"><input type="checkbox" id="live-reload-chk" checked /> 熱重載</label>
+          </div>
+          <div class="tb-more-sec">
+            <div class="tb-more-lbl">建置與外觀</div>
+            <label class="check-label tb-more-check"><input type="checkbox" id="minify-chk" checked /> 同步壓縮 .min</label>
+            <div class="tb-more-grid">
+              <button id="ui-theme-btn" class="btn" type="button" data-keep-open title="切換工具介面深／淺色（同步所有本機工具，不影響右側主站預覽主題）">深／淺色</button>
+              <button id="guide-btn" class="btn" type="button" title="開啟 UI Live Studio 使用說明書">說明書</button>
+            </div>
+          </div>
+        </div>
+      </div>
       <button id="save-btn" class="btn primary" title="檢視差異並寫入硬碟 (Ctrl+S)">採用並寫入</button>
     </div>
   </header>

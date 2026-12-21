@@ -12,7 +12,7 @@
     <button class="btn small icon-btn" id="toggleSidebarBtn" title="收合／展開左側欄" aria-expanded="true">
       <span class="ico-svg" data-svg="chevronLeft"></span><span id="toggleSidebarLabel" class="sr-only">收合側欄</span>
     </button>
-    <h1>Azustock Content Studio</h1>
+    <h1><span class="brand-prefix">Azustock </span>Content Studio</h1>
     <span class="pill" id="siteVersionPill" title="動態工具版本">v--</span>
     <span class="pill" id="activePathPill" title="目前編輯項目路徑">請從左側選擇項目</span>
     <span class="pill saved" id="dirtyPill">已同步</span>
@@ -20,29 +20,44 @@
   <div class="actions">
     <button class="btn icon-btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled><span class="ico-svg" data-svg="historyBack"></span></button>
     <button class="btn icon-btn" id="redoBtn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled><span class="ico-svg" data-svg="historyBack" style="transform:scaleX(-1);"></span></button>
-    <span class="ctrl-divider" aria-hidden="true"></span>
-    <span class="topbar-group-bk">
-      <select class="sel" id="backupSelect" title="選擇歷史備份"><option value="">備份 (0)</option></select>
-      <button class="btn icon-btn" id="restoreBtn" title="還原選取的備份" disabled><span class="ico-svg" data-svg="retrySm"></span></button>
-      <button class="btn icon-btn danger" id="delBackupBtn" title="移除選取的備份（Windows 預設移至資源回收筒）" disabled>×</button>
-    </span>
-    <span class="ctrl-divider" aria-hidden="true"></span>
-    <button class="btn icon-btn" id="refreshBtn" title="重新整理目錄"><span class="ico-svg" data-svg="refreshLg"></span></button>
-    <button class="btn icon-btn" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="wrench"></span></button>
-    <div class="cs-batch-menu-wrap" id="csBatchMenuWrap">
-      <button type="button" class="btn small" id="csBatchMenuBtn" aria-expanded="false" aria-haspopup="menu" title="批次整理與檢查工具">批次工具 ▾</button>
-      <div class="cs-batch-dropdown" id="csBatchDropdown" role="menu">
-        <button type="button" class="cs-batch-item" id="normalizeAllBtn" role="menuitem" title="批次整理所有 detail.json 鍵值順序並移除重複狀態標籤（寫入前自動備份）">整理 JSON</button>
-        <button type="button" class="cs-batch-item" id="searchReplaceBtn" role="menuitem" title="跨文章搜尋取代、跨專案標籤批次改名與整批備份還原">搜尋取代</button>
-        <button type="button" class="cs-batch-item" id="auditHealthBtn" role="menuitem" title="檢查缺封面、缺簡介、空標籤、異常日期與過期狀態標籤">健康檢查</button>
+    <div class="topbar-more-wrap" id="topbarMoreWrap">
+      <button type="button" class="btn small" id="topbarMoreBtn" aria-expanded="false" aria-haspopup="menu" title="更多工具（備份、重建、批次工具、檢視與外觀）">⋯ 更多</button>
+      <div class="topbar-more-panel" id="topbarMorePanel" role="menu">
+        <div class="tb-more-sec">
+          <div class="tb-more-lbl">歷史備份</div>
+          <div class="tb-more-row">
+            <select class="sel" id="backupSelect" title="選擇歷史備份" style="flex:1;min-width:0;"><option value="">備份 (0)</option></select>
+            <button class="btn icon-btn" id="restoreBtn" title="還原選取的備份" disabled><span class="ico-svg" data-svg="retrySm"></span></button>
+            <button class="btn icon-btn danger" id="delBackupBtn" title="移除選取的備份（Windows 預設移至資源回收筒）" disabled>×</button>
+          </div>
+        </div>
+        <div class="tb-more-sec">
+          <div class="tb-more-lbl">目錄與建置</div>
+          <div class="tb-more-grid">
+            <button type="button" class="btn small" id="refreshBtn" title="重新整理目錄"><span class="ico-svg" data-svg="refreshLg"></span>重新整理</button>
+            <button type="button" class="btn small" id="rebuildBtn" title="重建全站快取 (generate_projects.py --skip-github)"><span class="ico-svg" data-svg="wrench"></span>重建快取</button>
+          </div>
+        </div>
+        <div class="tb-more-sec">
+          <div class="tb-more-lbl">批次工具</div>
+          <div class="tb-more-grid tb-more-grid-3">
+            <button type="button" class="btn small" id="normalizeAllBtn" role="menuitem" title="批次整理所有 detail.json 鍵值順序並移除重複狀態標籤（寫入前自動備份）">整理 JSON</button>
+            <button type="button" class="btn small" id="searchReplaceBtn" role="menuitem" title="跨文章搜尋取代、跨專案標籤批次改名與整批備份還原">搜尋取代</button>
+            <button type="button" class="btn small" id="auditHealthBtn" role="menuitem" title="檢查缺封面、缺簡介、空標籤、異常日期與過期狀態標籤">健康檢查</button>
+          </div>
+        </div>
+        <div class="tb-more-sec">
+          <div class="tb-more-lbl">檢視與外觀</div>
+          <div class="tb-more-grid">
+            <button type="button" class="btn small" id="focusModeBtn" title="專注寫作模式：同時收合／還原左右兩側欄">專注模式</button>
+            <button type="button" class="btn small" id="togglePreviewBtn" aria-expanded="true" title="收合／展開右側預覽區">隱藏預覽</button>
+            <button type="button" class="btn small" id="uiThemeBtn" title="切換編輯器介面深／淺色（同步所有本機工具，不影響右側主站預覽）">深／淺色</button>
+            <button type="button" class="btn small" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span>使用說明</button>
+          </div>
+          <label class="check-label tb-more-check"><input type="checkbox" id="intellisenseChk" checked /> 打字語法提示（自動補全與 / 指令）</label>
+        </div>
       </div>
     </div>
-    <span class="ctrl-divider" aria-hidden="true"></span>
-    <button class="btn small" id="focusModeBtn" title="專注寫作模式：同時收合／還原左右兩側欄">專注</button>
-    <button class="btn small" id="togglePreviewBtn" aria-expanded="true" title="收合／展開右側預覽區">隱藏預覽</button>
-    <button class="btn small" id="uiThemeBtn" title="切換編輯器介面深／淺色（同步所有本機工具，不影響右側主站預覽）">深／淺色</button>
-    <button class="btn icon-btn" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span></button>
-    <span class="ctrl-divider" aria-hidden="true"></span>
     <span class="topbar-group-save">
       <button class="btn danger small" id="discardStageBtn" disabled title="放棄目前項目的暫存變更">放棄</button>
       <button class="btn primary" id="saveBtn" disabled title="檢視差異並寫入硬碟 (Ctrl+S)"><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查並套用</span></button>
@@ -117,6 +132,11 @@
           <button type="button" class="btn small primary" id="draftRestoreBtn">還原草稿</button>
           <button type="button" class="btn small" id="draftDismissBtn">忽略並清除</button>
         </div>
+      </div>
+
+      <div class="cs-editor-tabs" id="editorZoneTabs" role="tablist" aria-label="編輯區分頁">
+        <button type="button" class="cs-ed-tab active" id="edTabMetaBtn" data-ed-tab="meta" role="tab" aria-selected="true"><span class="ico-svg" data-svg="sysControl"></span>基本資料 (detail.json)</button>
+        <button type="button" class="cs-ed-tab" id="edTabContentBtn" data-ed-tab="content" role="tab" aria-selected="false"><span class="ico-svg" data-svg="docIcon"></span><span id="edTabContentLabel">內文編輯 (index.md)</span></button>
       </div>
 
       <!-- TOP ZONE: Common Settings (Indigo Theme, Collapsible as a Whole + Per Sub-Section) -->
@@ -411,49 +431,6 @@
   </section>
 </div>
 
-<!-- Confirmation Diff & Visual Before/After Preview Modal -->
-<div class="modal-bg" id="confirmModal">
-  <div class="modal-box" style="max-width:1160px;height:86vh;display:flex;flex-direction:column;">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;flex-shrink:0;">
-      <h3 style="margin:0;font-size:15px;">確認套用暫存修改（系統將自動為每個項目建立備份）</h3>
-      <div class="diff-tabs" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0;">
-        <button type="button" class="btn small active-mode" id="diffTabCodeBtn">程式碼差異 (連續 Diff)</button>
-        <button type="button" class="btn small" id="diffTabPreviewBtn">前後預覽對比 (Before / After)</button>
-        <button type="button" class="btn small" id="diffToggleDecisionBtn" title="切換目前焦點項目要採用修改或保留原版">目前：採用修改</button>
-        <button type="button" class="btn small" id="diffAcceptAllBtn">全部採用</button>
-        <button type="button" class="btn small" id="diffKeepAllBtn">全部保留原版</button>
-      </div>
-    </div>
-    <div id="diffSummary" style="font-size:12px;color:var(--muted);margin:6px 0 0;flex-shrink:0;"></div>
-    <div class="diff-review-shell">
-      <aside id="diffItemTabs" class="diff-sidebar" aria-label="暫存異動清單"></aside>
-      <div class="diff-main-col" id="diffMainScroll">
-        <div id="diffPreCheckBanner" class="cs-precheck-banner" style="display:none;"></div>
-        <div id="diffCodePane">
-          <div id="diffFieldsMount"></div>
-          <div id="diffRawMount"></div>
-        </div>
-        <div id="diffPreviewPane" style="display:none;flex:1;">
-          <div class="diff-preview-grid">
-            <div class="diff-preview-pane">
-              <div class="pill" style="align-self:flex-start;">修改前（磁碟原版）</div>
-              <iframe id="diffBeforeFrame" src="about:blank" aria-label="Before Preview"></iframe>
-            </div>
-            <div class="diff-preview-pane">
-              <div class="pill dirty" style="align-self:flex-start;">修改後（暫存新版）</div>
-              <iframe id="diffAfterFrame" src="about:blank" aria-label="After Preview"></iframe>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px;flex-shrink:0;">
-      <button class="btn" id="cancelConfirmBtn">取消</button>
-      <button class="btn primary" id="applyConfirmBtn">確認套用全部暫存修改</button>
-    </div>
-  </div>
-</div>
-
 <!-- Delete Confirmation Modal -->
 <div class="modal-bg" id="deleteItemModal">
   <div class="modal-box" style="max-width:480px;">
@@ -635,5 +612,6 @@
 <script src="/assets/media_crop.js"></script>
 <script src="/assets/studio_tools.js"></script>
 <script src="/assets/studio_ux.js"></script>
+<script src="/assets/studio_intellisense.js"></script>
 </body>
 </html>

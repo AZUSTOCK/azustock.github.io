@@ -33,8 +33,6 @@ function saveCollapsedPaletteCats() { _saveStoredSet(COLLAPSED_PALETTE_KEY, coll
 const stagedDrafts = new Map(); // rel_path -> { detail, md, origDetail, origMd, title, autoCoverName }
 const stagedOps = new Map(); // opId -> { id, op: 'create'|'duplicate'|'delete', rel_path, title, kind, payload, summary }
 let pendingDeleteNode = null;
-let confirmDiffList = [];
-let activeConfirmIdx = 0;
 let activeFilter = "all";
 let isDirty = false;
 let previewReady = false;
@@ -193,6 +191,8 @@ function updateStageButtons() {
 }
 
 function setDirty(flag) {
+  const wasDirty = isDirty;
+  const prevSize = stagedDrafts.size;
   isDirty = flag;
   if (currentItem) {
     if (flag) {
@@ -210,7 +210,7 @@ function setDirty(flag) {
     }
   }
   updateStageButtons();
-  renderTree();
+  if (wasDirty !== flag || stagedDrafts.size !== prevSize) renderTree();
 }
 
 function markChanged(activeIdx = -1, actionLabel = "") {
@@ -228,10 +228,64 @@ function resolveMediaPreviewSrc(rawSrc) {
 }
 
 
+/* ---- Editor Zone Tabs (detail.json vs index.md / groups) ---- */
+let editorTab = "meta";
+try {
+  const savedTab = localStorage.getItem("azu_cs_editor_tab_v1");
+  if (savedTab === "meta" || savedTab === "content") editorTab = savedTab;
+} catch {}
+function setEditorTab(tab, persist = true) {
+  const hasMd = Boolean(currentItem && currentItem.md_text !== null);
+  const isProj = Boolean(currentItem && currentItem.kind === "project");
+  const hasContent = hasMd || isProj;
+  const next = (tab === "content" && hasContent) ? "content" : "meta";
+  editorTab = next;
+  if (persist && hasContent) {
+    try { localStorage.setItem("azu_cs_editor_tab_v1", next); } catch {}
+  }
+  const metaBtn = $("edTabMetaBtn");
+  const contentBtn = $("edTabContentBtn");
+  const contentLbl = $("edTabContentLabel");
+  if (contentBtn) contentBtn.style.display = hasContent ? "" : "none";
+  if (contentLbl) {
+    contentLbl.textContent = isProj ? "專案群組 (groups)" : `內文編輯 (${(currentItem && currentItem.md_name) || "index.md"})`;
+  }
+  if (metaBtn) {
+    metaBtn.classList.toggle("active", next === "meta");
+    metaBtn.setAttribute("aria-selected", String(next === "meta"));
+  }
+  if (contentBtn) {
+    contentBtn.classList.toggle("active", next === "content");
+    contentBtn.setAttribute("aria-selected", String(next === "content"));
+  }
+  const zCommon = $("zoneCommon");
+  const zMd = $("mdSection");
+  const zProj = $("projectGroupsSection");
+  if (zCommon) zCommon.style.display = next === "meta" ? "block" : "none";
+  if (zMd) {
+    zMd.style.display = (next === "content" && hasMd) ? "block" : "none";
+    if (next === "content" && hasMd) {
+      zMd.classList.remove("collapsed");
+      if ($("f_md") && $("f_md")._csMdHl) $("f_md")._csMdHl.sync();
+    }
+  }
+  if (zProj) {
+    zProj.style.display = (next === "content" && isProj) ? "block" : "none";
+    if (next === "content" && isProj) zProj.classList.remove("collapsed");
+  }
+}
+if ($("edTabMetaBtn")) $("edTabMetaBtn").addEventListener("click", () => setEditorTab("meta"));
+if ($("edTabContentBtn")) $("edTabContentBtn").addEventListener("click", () => setEditorTab("content"));
+
 /* ---- Sidebar Collapse & Mode Switch ---- */
 function setSidebarMode(mode) {
   sidebarMode = mode === "palette" ? "palette" : "tree";
-  if (sidebarMode === "palette") renderPalette();
+  if (sidebarMode === "palette") {
+    renderPalette();
+    if (currentItem && (currentItem.md_text !== null || currentItem.kind === "project")) {
+      setEditorTab("content");
+    }
+  }
   const isTree = sidebarMode === "tree";
   $("tabTreeBtn").classList.toggle("active-mode", isTree);
   $("tabPaletteBtn").classList.toggle("active-mode", !isTree);
@@ -1846,6 +1900,24 @@ function populateEditor() {
 
   renderBackupSelect(currentItem.backups || []);
   updateSiblingNavButtons();
+  setEditorTab(editorTab, false);
+}
+
+function buildPreviewFramePayload(relPath, detail, md, autoCoverName, extra = {}) {
+  return Object.assign({
+    type: "render-preview",
+    theme: previewTheme,
+    keyMode: $("pvKeyMode").value,
+    unlockedKeys: Array.from(unlockedCustomKeys),
+    relPath,
+    folder: String(relPath || "").split("/").pop() || "",
+    detail,
+    autoCoverName: autoCoverName || "",
+    mdText: md,
+    previewMdText: md,
+    statusTags: (treeData && treeData.status_tags) || {},
+    metadataFlagTags: (treeData && treeData.metadata_flag_tags) || ["new", "updated", "wip", "archived"],
+  }, extra);
 }
 
 function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
@@ -1859,23 +1931,16 @@ function pushPreview(activeBlockIdx = -1, activeActionLabel = "") {
   const previewMdText = (typeof draftMd === "string" && mdEditorMode === "blocks")
     ? serializeBlocksToMd(parsedBlocks, true)
     : draftMd;
-  frame.contentWindow.postMessage({
-    type: "render-preview",
-    theme: previewTheme,
-    pwaMode: previewPwaMode,
-    restoreScrollY: pendingRestoreScrollY,
-    keyMode: $("pvKeyMode").value,
-    unlockedKeys: Array.from(unlockedCustomKeys),
-    relPath: currentItem.rel_path,
-    folder: currentItem.folder,
-    detail: draftDetail,
-    autoCoverName: currentItem.auto_cover_name || "",
-    mdText: draftMd,
-    previewMdText,
-    activeBlockIdx,
-    activeActionLabel,
-    statusTags: (treeData && treeData.status_tags) || {}, metadataFlagTags: (treeData && treeData.metadata_flag_tags) || ["new", "updated", "wip", "archived"],
-  }, window.location.origin);
+  frame.contentWindow.postMessage(buildPreviewFramePayload(
+    currentItem.rel_path, draftDetail, draftMd, currentItem.auto_cover_name || "", {
+      pwaMode: previewPwaMode,
+      restoreScrollY: pendingRestoreScrollY,
+      folder: currentItem.folder,
+      previewMdText,
+      activeBlockIdx,
+      activeActionLabel,
+    }
+  ), window.location.origin);
   pendingRestoreScrollY = 0;
 }
 
@@ -1889,6 +1954,7 @@ window.addEventListener("message", async (ev) => {
   } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "select-block") {
     const idx = Number(ev.data.blockIdx);
     if (!Number.isNaN(idx) && idx >= 0) {
+      setEditorTab("content");
       if (mdEditorMode !== "blocks") setMdMode("blocks");
       $("mdSection").classList.remove("collapsed");
       selectVisualBlock(idx, true, false, false, true);
@@ -1897,6 +1963,7 @@ window.addEventListener("message", async (ev) => {
   } else if (ev.origin === window.location.origin && ev.data && ev.data.type === "select-group") {
     const gid = String(ev.data.groupId || "");
     if (gid && currentItem && currentItem.kind === "project") {
+      setEditorTab("content");
       $("projectGroupsSection").classList.remove("collapsed");
       collapsedProjGroups.delete(gid);
       selectProjectGroupBlock(gid, true, false);
@@ -3030,200 +3097,8 @@ function navigateSiblingArticle(delta) {
   selectItem(target.rel_path);
 }
 window.csGetTreeData = () => treeData;
-window.csGetStagedOps = () => stagedOps;
 window.csNavigateSibling = navigateSiblingArticle;
 window.csUpdateSiblingNav = updateSiblingNavButtons;
-
-function updateConfirmFooter() {
-  const acc = confirmDiffList.filter((d) => d.accept !== false).length;
-  const kept = confirmDiffList.length - acc;
-  const applyBtn = $("applyConfirmBtn");
-  if (applyBtn) {
-    applyBtn.textContent = kept > 0
-      ? `確認套用 (${acc} 項採用 / ${kept} 項保留原版)`
-      : `確認套用全部暫存修改 (${acc})`;
-  }
-  const entry = confirmDiffList[activeConfirmIdx];
-  const tog = $("diffToggleDecisionBtn");
-  if (tog && entry) {
-    const isAcc = entry.accept !== false;
-    tog.textContent = isAcc ? "目前：採用修改（點此保留原版）" : "目前：保留原版（點此改為採用）";
-    tog.style.borderColor = isAcc ? "rgba(34,197,94,0.6)" : "rgba(245,158,11,0.6)";
-    tog.style.color = isAcc ? "#86efac" : "#fbbf24";
-  }
-}
-
-let _diffSpyRaf = 0;
-
-function syncDiffSidebarHighlight(idx) {
-  if (idx < 0 || idx >= confirmDiffList.length) return;
-  activeConfirmIdx = idx;
-  const tabsEl = $("diffItemTabs");
-  if (!tabsEl) return;
-  tabsEl.querySelectorAll("[data-diff-idx]").forEach((el) => {
-    const isAct = Number(el.dataset.diffIdx) === activeConfirmIdx;
-    el.classList.toggle("active-mode", isAct);
-    if (isAct && el.scrollIntoView) el.scrollIntoView({ block: "nearest" });
-  });
-  const entry = confirmDiffList[activeConfirmIdx];
-  if (entry) {
-    $("diffTabPreviewBtn").disabled = entry.op !== "edit";
-    const opBadge = (op) => ({ create: "[新增]", duplicate: "[複製]", rename: "[改名]", delete: "[刪除]", edit: "[修改]" }[op] || "[修改]");
-    $("diffSummary").innerHTML = `目前焦點：<strong>${esc(opBadge(entry.op))} ${esc(entry.title || entry.rel_path)}</strong> — 共 ${confirmDiffList.length} 項暫存變更，可上下連續捲動審查。`;
-  }
-  updateConfirmFooter();
-}
-
-function renderConfirmActiveItem() {
-  if (!confirmDiffList.length) return;
-  if (activeConfirmIdx < 0 || activeConfirmIdx >= confirmDiffList.length) activeConfirmIdx = 0;
-  const opBadge = (op) => ({ create: "[新增]", duplicate: "[複製]", rename: "[改名]", delete: "[刪除]", edit: "[修改]" }[op] || "[修改]");
-
-  // 1. Render left sidebar list
-  $("diffItemTabs").innerHTML = confirmDiffList.map((d, idx) => {
-    const isAcc = d.accept !== false;
-    return `<div class="diff-side-item${idx === activeConfirmIdx ? " active-mode" : ""}${isAcc ? "" : " diff-tab-keep"}" data-diff-idx="${idx}" role="button" tabindex="0">
-      <div class="diff-side-top">
-        <span class="mini ${d.op === "delete" ? "del-tag" : (d.op === "create" ? "new-tag" : (d.op === "duplicate" ? "copy-tag" : "staged"))}">${esc(opBadge(d.op))}</span>
-        <span style="font-size:10.5px;color:${isAcc ? "#86efac" : "#fbbf24"};">${isAcc ? "採用 ✓" : "保留原版 ↩"}</span>
-      </div>
-      <div class="diff-side-title">${esc(d.title || d.rel_path)}</div>
-      <div class="diff-side-path">${esc(d.rel_path)}</div>
-    </div>`;
-  }).join("");
-
-  // 2. Render ALL staged items continuously in right scroll pane (Git diff style)
-  $("diffFieldsMount").innerHTML = "";
-  const cardsHtml = confirmDiffList.map((entry, idx) => {
-    const isAcc = entry.accept !== false;
-    let bodyHtml = "";
-    if (entry.op === "edit") {
-      const diff = entry.diff;
-      const summary = `<div style="font-size:12px;color:var(--muted);margin-bottom:8px;">將修改 <strong>${diff.changed_files.length}</strong> 個檔案：<code>${esc(diff.changed_files.join(", "))}</code>` +
-        (diff.md_diff ? `（Markdown +${diff.md_added} / -${diff.md_removed} 行）` : "") + `</div>`;
-      const fieldsTbl = (diff.field_changes && diff.field_changes.length)
-        ? `<table class="diff-table" style="margin-bottom:8px;"><thead><tr><th>欄位</th><th>修改前</th><th>修改後</th></tr></thead><tbody>` +
-          diff.field_changes.map((c) => `<tr><td><strong>${esc(c.field)}</strong></td><td>${esc(JSON.stringify(c.before))}</td><td>${esc(JSON.stringify(c.after))}</td></tr>`).join("") + `</tbody></table>`
-        : "";
-      bodyHtml = summary + fieldsTbl + renderColorDiff(diff.detail_diff) + renderColorDiff(diff.md_diff);
-    } else {
-      bodyHtml = `<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">${esc(entry.summary || entry.rel_path)}</div>` +
-        `<table class="diff-table"><thead><tr><th>屬性</th><th>內容</th></tr></thead><tbody>` +
-        `<tr><td>操作類型</td><td><code>${esc(entry.op)}</code></td></tr>` +
-        `<tr><td>目標路徑</td><td><code>${esc(entry.rel_path)}</code></td></tr>` +
-        `<tr><td>詳細參數</td><td><code>${esc(JSON.stringify(entry.payload || {}, null, 2))}</code></td></tr>` +
-        `</tbody></table>`;
-    }
-    return `<section class="diff-sec-card${isAcc ? "" : " kept"}" data-diff-sec="${idx}">
-      <div class="diff-sec-head">
-        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <span class="mini ${entry.op === "delete" ? "del-tag" : (entry.op === "create" ? "new-tag" : (entry.op === "duplicate" ? "copy-tag" : "staged"))}">${esc(opBadge(entry.op))}</span>
-          <strong style="font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(entry.title || entry.rel_path)}</strong>
-          <code style="font-size:11px;color:var(--muted);">${esc(entry.rel_path)}</code>
-        </div>
-        <button type="button" class="btn small" data-sec-toggle-idx="${idx}" style="border-color:${isAcc ? "rgba(34,197,94,0.55)" : "rgba(245,158,11,0.55)"};color:${isAcc ? "#86efac" : "#fbbf24"};">${isAcc ? "採用修改 ✓" : "保留原版 ↩"}</button>
-      </div>
-      <div class="diff-sec-body">${bodyHtml}</div>
-    </section>`;
-  }).join("");
-  $("diffRawMount").innerHTML = cardsHtml;
-
-  // Bind per-card toggle buttons
-  $("diffRawMount").querySelectorAll("[data-sec-toggle-idx]").forEach((btn) => {
-    btn.onclick = () => {
-      const i = Number(btn.dataset.secToggleIdx);
-      if (!confirmDiffList[i]) return;
-      confirmDiffList[i].accept = confirmDiffList[i].accept === false ? true : false;
-      activeConfirmIdx = i;
-      renderConfirmActiveItem();
-    };
-  });
-
-  // Bind ScrollSpy on #diffMainScroll
-  const scroller = $("diffMainScroll");
-  if (scroller) {
-    scroller.onscroll = () => {
-      if ($("diffPreviewPane").style.display !== "none") return;
-      if (_diffSpyRaf) return;
-      _diffSpyRaf = requestAnimationFrame(() => {
-        _diffSpyRaf = 0;
-        const cards = Array.from(scroller.querySelectorAll("[data-diff-sec]"));
-        if (!cards.length) return;
-        const atBottom = (scroller.scrollTop + scroller.clientHeight) >= (scroller.scrollHeight - 16);
-        if (atBottom) {
-          syncDiffSidebarHighlight(Number(cards[cards.length - 1].dataset.diffSec));
-          return;
-        }
-        const baseTop = scroller.getBoundingClientRect().top;
-        let hit = cards[0];
-        for (const c of cards) {
-          if (c.getBoundingClientRect().top - baseTop <= 48) hit = c;
-          else break;
-        }
-        syncDiffSidebarHighlight(Number(hit.dataset.diffSec));
-      });
-    };
-  }
-  syncDiffSidebarHighlight(activeConfirmIdx);
-}
-
-function pushDiffSideBySidePreviews() {
-  const entry = confirmDiffList[activeConfirmIdx];
-  if (!entry || entry.op !== "edit") return;
-  const st = entry.staged;
-  const sendTo = (frameEl, det, md) => {
-    const payload = {
-      type: "render-preview", theme: previewTheme, keyMode: $("pvKeyMode").value,
-      unlockedKeys: Array.from(unlockedCustomKeys), relPath: entry.rel_path,
-      folder: entry.rel_path.split("/").pop() || "", detail: det, autoCoverName: st.autoCoverName || "",
-      mdText: md, previewMdText: md, statusTags: (treeData && treeData.status_tags) || {}, metadataFlagTags: (treeData && treeData.metadata_flag_tags) || ["new", "updated", "wip", "archived"],
-    };
-    const push = () => { try { frameEl.contentWindow.postMessage(payload, window.location.origin); } catch {} };
-    frameEl.onload = () => setTimeout(push, 180);
-    frameEl.src = "/preview-frame?cmp=" + Date.now();
-  };
-  sendTo($("diffBeforeFrame"), st.origDetail || {}, st.origMd);
-  sendTo($("diffAfterFrame"), st.detail || {}, st.md);
-}
-
-function setDiffModalTab(mode) {
-  const isCode = mode === "code";
-  $("diffTabCodeBtn").classList.toggle("active-mode", isCode);
-  $("diffTabPreviewBtn").classList.toggle("active-mode", !isCode);
-  $("diffCodePane").style.display = isCode ? "block" : "none";
-  $("diffPreviewPane").style.display = isCode ? "none" : "block";
-  if (!isCode) pushDiffSideBySidePreviews();
-}
-
-$("diffTabCodeBtn").addEventListener("click", () => setDiffModalTab("code"));
-$("diffTabPreviewBtn").addEventListener("click", () => setDiffModalTab("preview"));
-$("diffToggleDecisionBtn").addEventListener("click", () => {
-  const entry = confirmDiffList[activeConfirmIdx];
-  if (!entry) return;
-  entry.accept = entry.accept === false ? true : false;
-  renderConfirmActiveItem();
-});
-$("diffAcceptAllBtn").addEventListener("click", () => {
-  confirmDiffList.forEach((d) => { d.accept = true; });
-  renderConfirmActiveItem();
-});
-$("diffKeepAllBtn").addEventListener("click", () => {
-  confirmDiffList.forEach((d) => { d.accept = false; });
-  renderConfirmActiveItem();
-});
-$("diffItemTabs").addEventListener("click", (e) => {
-  const b = e.target.closest("[data-diff-idx]");
-  if (!b) return;
-  const idx = Number(b.dataset.diffIdx);
-  syncDiffSidebarHighlight(idx);
-  if ($("diffPreviewPane").style.display !== "none") {
-    if (confirmDiffList[idx].op === "edit") pushDiffSideBySidePreviews();
-    else setDiffModalTab("code");
-  } else {
-    const sec = $("diffMainScroll") && $("diffMainScroll").querySelector(`[data-diff-sec="${idx}"]`);
-    if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-});
 
 $("discardStageBtn").addEventListener("click", async () => {
   const hasCur = Boolean(currentItem && stagedDrafts.has(currentItem.rel_path));
@@ -3244,66 +3119,51 @@ $("discardStageBtn").addEventListener("click", async () => {
   }
 });
 
-$("saveBtn").addEventListener("click", async () => {
-  commitHistory();
-  if (!stagedDrafts.size && !stagedOps.size) { toast("目前沒有任何暫存變更"); return; }
-  try {
-    confirmDiffList = [];
-    for (const [relPath, st] of stagedDrafts.entries()) {
-      if (stagedOps.has(relPath)) continue;
-      const diff = await apiPost("/api/diff", { rel_path: relPath, detail: st.detail, md_text: st.md });
-      if (diff.has_changes) {
-        confirmDiffList.push({ op: "edit", accept: true, rel_path: relPath, title: st.title, staged: st, diff });
-      }
-    }
-    for (const opEntry of stagedOps.values()) {
-      const opDraft = stagedDrafts.get(opEntry.id) || null;
-      const effTitle = (opDraft && opDraft.detail && opDraft.detail.title) || opEntry.title;
-      const effOrder = (opDraft && opDraft.detail && opDraft.detail.order !== undefined && opDraft.detail.order !== "")
-        ? opDraft.detail.order
-        : (opEntry.defaultOrder ?? opEntry.payload?.order);
-      const effSummary = opDraft
-        ? `${opEntry.summary}（已包含暫存編輯內容${effOrder !== undefined ? `，序號 #${effOrder}` : ""}）`
-        : opEntry.summary;
-      confirmDiffList.push({
-        op: opEntry.op,
-        opId: opEntry.id,
-        accept: true,
-        rel_path: opEntry.rel_path,
-        title: effTitle,
-        payload: opEntry.payload,
-        stagedDraft: opDraft,
-        summary: effSummary,
-      });
-    }
-    if (!confirmDiffList.length) {
-      stagedDrafts.clear(); stagedOps.clear(); updateStageButtons(); renderTree();
-      toast("所有暫存項目皆與磁碟內容相同");
-      return;
-    }
-    const preEl = $("diffPreCheckBanner");
-    if (preEl) {
-      const warns = (window.StudioUX && typeof window.StudioUX.runPreSaveChecks === "function")
-        ? window.StudioUX.runPreSaveChecks(stagedDrafts, treeData, currentItem)
-        : [];
-      if (warns.length) {
-        preEl.innerHTML = `<strong>⚠ 儲存前防呆提醒（${warns.length} 項，不阻擋儲存）</strong><ul>${warns.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`;
-        preEl.style.display = "block";
-      } else {
-        preEl.style.display = "none";
-        preEl.innerHTML = "";
-      }
-    }
-    activeConfirmIdx = 0;
-    setDiffModalTab("code");
-    renderConfirmActiveItem();
-    $("confirmModal").classList.add("open");
-  } catch (err) { toast(err.message, true); }
-});
+let _saveDiffLoading = false;
 
-$("cancelConfirmBtn").addEventListener("click", () => $("confirmModal").classList.remove("open"));
-$("applyConfirmBtn").addEventListener("click", async () => {
-  $("confirmModal").classList.remove("open");
+function buildAzuReviewPreviewNode(it) {
+  const entry = it && it._entry;
+  if (!entry || entry.op !== "edit") {
+    const box = document.createElement("div");
+    box.style.cssText = "padding:16px;color:var(--muted,#94a3b8);font-size:13px;";
+    box.textContent = (entry && entry.summary) || "此操作不支援前後頁面預覽，請切換回程式碼差異檢視。";
+    return box;
+  }
+  const st = entry.staged;
+  let effDetail = st.detail || {};
+  let effMd = st.md;
+  const fds = Array.isArray(it.fileDiffs) ? it.fileDiffs : [];
+  for (const fd of fds) {
+    if (fd._kind === "detail" && typeof fd.new_text === "string") {
+      try { effDetail = JSON.parse(fd.new_text); } catch {}
+    } else if (fd._kind === "md" && typeof fd.new_text === "string") {
+      effMd = fd.new_text;
+    }
+  }
+  const wrap = document.createElement("div");
+  wrap.style.cssText = "display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:10px;height:100%;min-height:460px;padding:0;";
+  const makeCol = (label, det, md) => {
+    const col = document.createElement("div");
+    col.style.cssText = "display:flex;flex-direction:column;min-height:0;border:1px solid var(--border,rgba(148,163,184,0.22));border-radius:8px;overflow:hidden;background:var(--panel,#0b1220);";
+    const hdr = document.createElement("div");
+    hdr.style.cssText = "padding:6px 10px;font-size:11.5px;font-weight:700;color:var(--muted,#94a3b8);border-bottom:1px solid var(--border,rgba(148,163,184,0.2));";
+    hdr.textContent = label;
+    const frame = document.createElement("iframe");
+    frame.style.cssText = "flex:1;width:100%;min-height:420px;border:0;background:var(--bg,#0f172a);";
+    const payload = buildPreviewFramePayload(entry.rel_path, det, md, st.autoCoverName || "");
+    const push = () => { try { frame.contentWindow.postMessage(payload, window.location.origin); } catch {} };
+    frame.onload = () => setTimeout(push, 180);
+    frame.src = "/preview-frame?cmp=" + Date.now();
+    col.appendChild(hdr);
+    col.appendChild(frame);
+    return col;
+  };
+  wrap.appendChild(makeCol("修改前（磁碟原版）", st.origDetail || {}, st.origMd));
+  wrap.appendChild(makeCol("修改後（目前審查內容）", effDetail, effMd));
+  return wrap;
+}
+
+async function applyConfirmDiffDecisions(entries) {
   let lastTree = null;
   let updatedCurrent = null;
   let appliedCount = 0;
@@ -3311,11 +3171,10 @@ $("applyConfirmBtn").addEventListener("click", async () => {
   let curDeleted = false;
   try {
     const execOrder = (op) => ({ edit: 1, rename: 2, create: 3, duplicate: 4, delete: 5 }[op] || 9);
-    const orderedDiffList = [...confirmDiffList].sort((a, b) => execOrder(a.op) - execOrder(b.op));
+    const orderedDiffList = [...entries].sort((a, b) => execOrder(a.op) - execOrder(b.op));
     let anyRenamed = false;
     for (const entry of orderedDiffList) {
       if (entry.accept === false) {
-        // Keep original: discard staged change
         if (entry.op === "edit") {
           stagedDrafts.delete(entry.rel_path);
           clearLocalDraft(entry.rel_path);
@@ -3329,7 +3188,9 @@ $("applyConfirmBtn").addEventListener("click", async () => {
         continue;
       }
       if (entry.op === "edit") {
-        const data = await apiPost("/api/save", { rel_path: entry.rel_path, detail: entry.staged.detail, md_text: entry.staged.md });
+        const effDetail = entry.overrideDetail !== undefined ? entry.overrideDetail : entry.staged.detail;
+        const effMd = entry.overrideMd !== undefined ? entry.overrideMd : entry.staged.md;
+        const data = await apiPost("/api/save", { rel_path: entry.rel_path, detail: effDetail, md_text: effMd });
         stagedDrafts.delete(entry.rel_path);
         clearLocalDraft(entry.rel_path);
         lastTree = data.tree;
@@ -3413,6 +3274,153 @@ $("applyConfirmBtn").addEventListener("click", async () => {
     if (revertedCount) parts.push(`保留原版 ${revertedCount} 項`);
     toast((parts.join("、") || "完成") + (anyRenamed ? "（資料夾已改名，請記得重新建置以更新索引）" : ""));
   } catch (err) { toast(err.message, true); }
+}
+
+$("saveBtn").addEventListener("click", async () => {
+  if (_saveDiffLoading) return;
+  commitHistory();
+  if (!stagedDrafts.size && !stagedOps.size) { toast("目前沒有任何暫存變更"); return; }
+  _saveDiffLoading = true;
+  try {
+    const nextDiffList = [];
+    for (const [relPath, st] of stagedDrafts.entries()) {
+      if (stagedOps.has(relPath)) continue;
+      const diff = await apiPost("/api/diff", { rel_path: relPath, detail: st.detail, md_text: st.md });
+      if (diff.has_changes) {
+        nextDiffList.push({ op: "edit", accept: true, rel_path: relPath, title: st.title, staged: st, diff });
+      }
+    }
+    for (const opEntry of stagedOps.values()) {
+      const opDraft = stagedDrafts.get(opEntry.id) || null;
+      const effTitle = (opDraft && opDraft.detail && opDraft.detail.title) || opEntry.title;
+      const effOrder = (opDraft && opDraft.detail && opDraft.detail.order !== undefined && opDraft.detail.order !== "")
+        ? opDraft.detail.order
+        : (opEntry.defaultOrder ?? opEntry.payload?.order);
+      const effSummary = opDraft
+        ? `${opEntry.summary}（已包含暫存編輯內容${effOrder !== undefined ? `，序號 #${effOrder}` : ""}）`
+        : opEntry.summary;
+      nextDiffList.push({
+        op: opEntry.op,
+        opId: opEntry.id,
+        accept: true,
+        rel_path: opEntry.rel_path,
+        title: effTitle,
+        payload: opEntry.payload,
+        stagedDraft: opDraft,
+        summary: effSummary,
+      });
+    }
+    if (!nextDiffList.length) {
+      stagedDrafts.clear(); stagedOps.clear(); updateStageButtons(); renderTree();
+      toast("所有暫存項目皆與磁碟內容相同");
+      return;
+    }
+    const warns = (window.StudioUX && typeof window.StudioUX.runPreSaveChecks === "function")
+      ? window.StudioUX.runPreSaveChecks(stagedDrafts, treeData, currentItem)
+      : [];
+
+    // Plan B: Use unified AzuDiffUI.openReviewModal (Unified/Split + per-hunk revert + Accept/Keep + Before/After preview)
+    if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === "function") {
+      const reviewItems = nextDiffList.map((entry, idx) => {
+        const fileDiffs = [];
+        if (entry.op === "edit" && entry.diff) {
+          const d = entry.diff;
+          if (d.detail_diff) {
+            fileDiffs.push({
+              rel_path: `${entry.rel_path}/detail.json`,
+              path: `${entry.rel_path}/detail.json`,
+              status: "modified",
+              diff_text: d.detail_diff,
+              diff: d.detail_diff,
+              added: Number(d.detail_added || 0),
+              removed: Number(d.detail_removed || 0),
+              has_changes: true,
+              old_text: d.old_detail_text,
+              new_text: d.new_detail_text,
+              _kind: "detail",
+            });
+          }
+          if (d.md_diff) {
+            const mdName = d.md_name || "index.md";
+            fileDiffs.push({
+              rel_path: `${entry.rel_path}/${mdName}`,
+              path: `${entry.rel_path}/${mdName}`,
+              status: "modified",
+              diff_text: d.md_diff,
+              diff: d.md_diff,
+              added: Number(d.md_added || 0),
+              removed: Number(d.md_removed || 0),
+              has_changes: true,
+              old_text: d.old_md,
+              new_text: d.new_md,
+              _kind: "md",
+            });
+          }
+        }
+        return {
+          id: entry.opId || `${entry.op}:${entry.rel_path}:${idx}`,
+          op: entry.op,
+          title: entry.title || entry.rel_path,
+          relPath: entry.rel_path,
+          fileDiffs,
+          _entry: entry,
+        };
+      });
+
+      const reviewPromise = window.AzuDiffUI.openReviewModal({
+        title: "確認套用暫存修改（自動建立備份）",
+        items: reviewItems,
+        renderPreview: buildAzuReviewPreviewNode,
+        confirmText: "確認套用所選變更",
+        cancelText: "取消",
+      });
+
+      // Inject non-blocking pre-save sanity warning banner if any
+      if (warns.length) {
+        const dlg = document.querySelector(".azu-diff-backdrop:last-of-type .azu-diff-dialog");
+        const head = dlg && dlg.querySelector(".azu-diff-head");
+        if (dlg && head) {
+          const banner = document.createElement("div");
+          banner.className = "azu-diff-banner is-discarded";
+          banner.style.cssText = "margin:8px 14px 0;font-weight:500;max-height:110px;overflow-y:auto;flex-shrink:0;";
+          banner.innerHTML = `<strong>⚠ 儲存前防呆提醒（${warns.length} 項，不阻擋儲存）</strong><ul style="margin:4px 0 0 18px;padding:0;">${warns.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`;
+          head.insertAdjacentElement("afterend", banner);
+        }
+      }
+
+      const res = await reviewPromise;
+      if (!res) return;
+
+      const finalEntries = [];
+      for (const it of (res.accepted || [])) {
+        const entry = { ...it._entry, accept: true };
+        if (entry.op === "edit" && Array.isArray(it.fileDiffs) && it.fileDiffs.length) {
+          let anyRemaining = false;
+          for (const fd of it.fileDiffs) {
+            if (fd.has_changes !== false) anyRemaining = true;
+            if (fd._kind === "detail" && typeof fd.new_text === "string") {
+              try { entry.overrideDetail = JSON.parse(fd.new_text); } catch {}
+            } else if (fd._kind === "md" && typeof fd.new_text === "string") {
+              entry.overrideMd = fd.new_text;
+            }
+          }
+          if (!anyRemaining) entry.accept = false;
+        }
+        finalEntries.push(entry);
+      }
+      for (const it of (res.kept || [])) {
+        finalEntries.push({ ...it._entry, accept: false });
+      }
+      await applyConfirmDiffDecisions(finalEntries);
+      return;
+    }
+
+    toast("審查元件尚未載入，請重新整理頁面後再試", true);
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    _saveDiffLoading = false;
+  }
 });
 
 /* ---- Expand All / Collapse All Visual Blocks ---- */
@@ -3616,11 +3624,6 @@ $("redoBtn").addEventListener("click", performRedo);
 document.addEventListener("keydown", (e) => {
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
   const k = e.key.toLowerCase();
-  if (k === "s" && !e.shiftKey) {
-    e.preventDefault();
-    if ($("saveBtn")) $("saveBtn").click();
-    return;
-  }
   if (k !== "z" && k !== "y") return;
   const active = document.activeElement;
   const tag = (active && active.tagName || "").toLowerCase();
@@ -3837,6 +3840,9 @@ function attachContentStudioMdHighlighter() {
 
   ta.addEventListener("input", sync);
   ta.addEventListener("scroll", syncScroll);
+  if (typeof ResizeObserver === "function") {
+    new ResizeObserver(() => { syncStyle(); syncScroll(); }).observe(ta);
+  }
   ta.addEventListener("keydown", (e) => {
     const s = ta.selectionStart, en = ta.selectionEnd, val = ta.value;
     if (e.key === "Tab") {
@@ -3921,7 +3927,7 @@ if (window.azuBindThemeBtn) window.azuBindThemeBtn("uiThemeBtn");
 if (window.azuBindSaveGuard) {
   window.azuBindSaveGuard({
     isDirty: () => isDirty || stagedDrafts.size > 0 || stagedOps.size > 0,
-    isBlocked: () => Boolean(($("confirmModal") && $("confirmModal").classList.contains("open")) || document.querySelector(".azu-diff-backdrop")),
+    isBlocked: () => Boolean(document.querySelector(".azu-diff-backdrop")),
     onSave: () => {
       const sb = $("saveBtn");
       if (sb && !sb.disabled) sb.click();
@@ -3949,31 +3955,17 @@ if ($("delBackupBtn")) {
 }
 
 
-(function initBatchToolsMenu() {
-  const wrap = document.getElementById('csBatchMenuWrap');
-  const btn = document.getElementById('csBatchMenuBtn');
-  const dd = document.getElementById('csBatchDropdown');
-  if (!wrap || !btn || !dd) return;
-  const place = () => {
-    const r = btn.getBoundingClientRect();
-    dd.style.top = `${Math.round(r.bottom + 6)}px`;
-    dd.style.right = `${Math.max(8, Math.round(window.innerWidth - r.right))}px`;
-  };
-  const close = () => { wrap.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); };
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const next = !wrap.classList.contains('open');
-    if (next) place();
-    wrap.classList.toggle('open', next);
-    btn.setAttribute('aria-expanded', String(next));
-  });
-  const topbar = wrap.closest('.topbar');
-  if (topbar) topbar.addEventListener('scroll', () => { if (wrap.classList.contains('open')) place(); }, { passive: true });
-  window.addEventListener('resize', () => { if (wrap.classList.contains('open')) place(); });
-  dd.addEventListener('click', (e) => { if (e.target.closest('.cs-batch-item')) close(); });
-  document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(); });
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && wrap.classList.contains('open')) close(); });
+(function initTopbarMoreMenu() {
+  if (typeof window.azuInitTopbarMoreMenu === "function") {
+    window.azuInitTopbarMoreMenu({
+      wrap: "topbarMoreWrap",
+      btn: "topbarMoreBtn",
+      panel: "topbarMorePanel",
+      closeOnSelector: "#normalizeAllBtn, #searchReplaceBtn, #auditHealthBtn, #helpBtn, #refreshBtn, #rebuildBtn",
+    });
+  }
 })();
+
 
 
 (function initCustomPickers() {
@@ -4197,22 +4189,47 @@ window.csApplyDraftMd = (nextMd, label) => {
   if (mdEditorMode === "blocks") renderVisualBlocks();
   markChanged(-1, label || "已更新文章內容");
 };
+window.azuSpliceTextareaKeepScroll = function azuSpliceTextareaKeepScroll(el, snippet, { focus = true, before = null, replaceStart = null, replaceEnd = null, caretStart = null, caretEnd = null } = {}) {
+  if (!el || typeof el.value !== "string") return false;
+  const mainCol = document.querySelector(".col-main");
+  const prevMainScroll = mainCol ? mainCol.scrollTop : 0;
+  const prevTaScroll = el.scrollTop || 0;
+  const s = typeof replaceStart === "number" ? replaceStart : (el.selectionStart ?? el.value.length);
+  const e = typeof replaceEnd === "number" ? replaceEnd : (el.selectionEnd ?? s);
+  const cs = typeof caretStart === "number" ? caretStart : (s + snippet.length);
+  const ce = typeof caretEnd === "number" ? caretEnd : cs;
+  if (typeof before === "function") before();
+  el.value = el.value.slice(0, s) + snippet + el.value.slice(e);
+  try { el.setSelectionRange(cs, ce); } catch {}
+  el.dispatchEvent(new Event("input", { bubbles: true }));
+  if (focus) { try { el.focus({ preventScroll: true }); } catch { el.focus(); } }
+  el.scrollTop = prevTaScroll;
+  if (mainCol) mainCol.scrollTop = prevMainScroll;
+  requestAnimationFrame(() => {
+    el.scrollTop = prevTaScroll;
+    if (mainCol) mainCol.scrollTop = prevMainScroll;
+  });
+  return true;
+};
 window.csRevealMdRange = (start, end) => {
+  setEditorTab("content");
   if (mdEditorMode !== "raw" && $("modeRawBtn")) $("modeRawBtn").click();
   const ta = $("f_md");
   if (!ta) return;
-  ta.focus();
+  try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }
   ta.setSelectionRange(start, end);
   const linesBefore = ta.value.slice(0, start).split(/\r?\n/).length - 1;
   ta.scrollTop = Math.max(0, linesBefore * 21 - ta.clientHeight / 3);
 };
+window.csSetEditorTab = setEditorTab;
 window.csJumpToHeading = (headingIdx, lineIdx) => {
+  setEditorTab("content");
   if (mdEditorMode === "raw" && $("f_md")) {
     const ta = $("f_md");
     const lines = ta.value.split(/\r?\n/);
     let pos = 0;
     for (let i = 0; i < Math.min(lineIdx, lines.length); i++) pos += lines[i].length + 1;
-    ta.focus();
+    try { ta.focus({ preventScroll: true }); } catch { ta.focus(); }
     ta.setSelectionRange(pos, pos + (lines[lineIdx] || "").length);
     ta.scrollTop = Math.max(0, lineIdx * 21 - 60);
   } else {
@@ -4232,11 +4249,7 @@ window.csUploadAndInsertImages = async (files, targetTa) => {
   const uploaded = await uploadMediaFiles(files, "已貼上並上傳圖片：");
   if (uploaded.length && targetTa) {
     const snippet = uploaded.map((fn) => `![](${fn})`).join("\n");
-    const s = targetTa.selectionStart ?? targetTa.value.length;
-    const e = targetTa.selectionEnd ?? s;
-    targetTa.value = targetTa.value.slice(0, s) + snippet + targetTa.value.slice(e);
-    targetTa.setSelectionRange(s + snippet.length, s + snippet.length);
-    targetTa.dispatchEvent(new Event("input", { bubbles: true }));
+    window.azuSpliceTextareaKeepScroll(targetTa, snippet, { focus: true });
   }
   renderMediaGrid();
   renderTree();
