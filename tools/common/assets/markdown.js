@@ -253,15 +253,31 @@
         continue;
       }
 
-      const olMatch = raw.match(/^\s*\d+\.\s+(.+)$/);
+      const olMatch = raw.match(/^\s*(\d+)\.\s+(.+)$/);
       if (olMatch) {
-        if (listType !== 'ol') { flushList(); html.push('<ol>'); listType = 'ol'; }
-        html.push('<li' + lineAttr(lineNo) + '>' + renderInline(olMatch[1], opts) + '</li>');
+        if (listType !== 'ol') {
+          flushList();
+          const startNum = parseInt(olMatch[1], 10);
+          html.push(startNum > 1 ? ('<ol start="' + startNum + '">') : '<ol>');
+          listType = 'ol';
+        }
+        html.push('<li' + lineAttr(lineNo) + '>' + renderInline(olMatch[2], opts) + '</li>');
         continue;
       }
 
+      if (!trimmed) {
+        if (listType) {
+          let nextLine = '';
+          for (let k = idx + 1; k < lines.length; k++) {
+            if (lines[k].trim()) { nextLine = lines[k]; break; }
+          }
+          const continuesList = (listType === 'ol' && /^\s*\d+\.\s+/.test(nextLine))
+            || (listType === 'ul' && /^\s*[-*+]\s+/.test(nextLine));
+          if (!continuesList) flushList();
+        }
+        continue;
+      }
       flushList();
-      if (!trimmed) continue;
       html.push('<p' + lineAttr(lineNo) + '>' + renderInline(trimmed, opts) + '</p>');
     }
 

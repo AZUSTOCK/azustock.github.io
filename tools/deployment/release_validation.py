@@ -9,6 +9,12 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 import xml.etree.ElementTree as ET
 
+import sys
+from pathlib import Path as _BootstrapPath
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 from tools.config.site_config import SITE_URL as SITE_ORIGIN, RESOURCE_PATHS, legacy_resource_locations
 from tools.common.json_utils import read_strict_json
 from tools.common.markdown_code import strip_markdown_code

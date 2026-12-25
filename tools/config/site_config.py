@@ -300,12 +300,6 @@ def _validate_seo(seo):
     validate_seo_config(seo)
 
 
-def get_seo_config(config=None):
-    from tools.build.seo_feeds import normalize_seo_config
-    src = config if isinstance(config, dict) else load_config()
-    return normalize_seo_config(src.get('seo'))
-
-
 def validate_config(config, svgs=None):
     site, frontend, status = config['site'], config['frontend'], config['status']
     _validate_site(site)

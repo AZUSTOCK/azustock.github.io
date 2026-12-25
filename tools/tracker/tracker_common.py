@@ -549,25 +549,24 @@ class TrackerApp:
                 print(f'  [{number}] {label}')
             choice = input('\n操作 [0/1/2/3/4/5/6] > ').strip().lower()
             try:
-                match choice:
-                    case '0' | 'q':
-                        return 0
-                    case '' | '1':
-                        self.scan(not self.no_html)
-                    case '2':
-                        if not self.ns.get('scanned'):
-                            self.scan(False)
-                        self.query(self.parser().parse_args(['--list']))
-                    case '3':
-                        self.interactive_mutate()
-                    case '4':
-                        self.interactive_query()
-                    case '5':
-                        self.open_dashboard()
-                    case '6':
-                        self.interactive_manage()
-                    case _:
-                        print('請輸入 0～6，或 q 離開。')
+                if choice in ('0', 'q'):
+                    return 0
+                elif choice in ('', '1'):
+                    self.scan(not self.no_html)
+                elif choice == '2':
+                    if not self.ns.get('scanned'):
+                        self.scan(False)
+                    self.query(self.parser().parse_args(['--list']))
+                elif choice == '3':
+                    self.interactive_mutate()
+                elif choice == '4':
+                    self.interactive_query()
+                elif choice == '5':
+                    self.open_dashboard()
+                elif choice == '6':
+                    self.interactive_manage()
+                else:
+                    print('請輸入 0～6，或 q 離開。')
             except (OSError, UnicodeError, ValueError) as error:
                 print(styled('操作失敗：' + str(error), 'red'))
 

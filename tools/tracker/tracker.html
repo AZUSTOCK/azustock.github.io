@@ -6,73 +6,33 @@
     <title>AZUSTOCK Tracker 管理員
     </title>
 <style>
+/* Semantic aliases built on top of shared base_ui.css */
 :root {
-  color-scheme: light;
-  --bg: #f1f3ed;
-  --paper: #fffefa;
-  --ink: #26352c;
-  --muted: #748076;
-  --line: #dce3d6;
-  --accent: #30694e;
-  --accent-hover: #24523b;
-  --accent-ink: #ffffff;
-  --soft: #e7efdf;
-  --soft-border: #90aa8a;
-  --surface-alt: #f1f4ec;
-  --surface-code: #f7f8f3;
-  --line-hl: #e1edd4;
-  --meta-bg: #f0f5e9;
-  --meta-border: #d7e3ce;
-  --badge-hover-bg: #d4e4c7;
-  --badge-hover-ink: #1b4332;
-  --badge-shadow: rgba(48,105,78,.16);
-  --focus-ring: #9fb895;
-  --warn: #a56a37;
-  --danger: #ab4c45;
-  --danger-border: #d5aaa1;
-  --alert-bg: #fff5e5;
-  --alert-border: #dcc7ad;
-  --alert-ink: #865a30;
-  --and-accent: #b45309;
-  --and-hover: #92400e;
-  --and-ink: #ffffff;
-  --and-soft: #fef3c7;
-  --and-border: #d97706;
-  --backdrop: #17261ec4;
-}
-:root[data-theme='dark'] {
-  color-scheme: dark;
-  --bg: #020617;
-  --paper: #0b1220;
-  --ink: #e5e7eb;
-  --muted: #9ca3af;
-  --line: rgba(255,255,255,.14);
-  --accent: #38bdf8;
-  --accent-hover: #f5d547;
-  --accent-ink: #020617;
-  --soft: rgba(34,211,238,.14);
-  --soft-border: rgba(56,189,248,.45);
-  --surface-alt: rgba(23,35,59,.65);
-  --surface-code: #070d19;
-  --line-hl: rgba(56,189,248,.22);
-  --meta-bg: rgba(23,35,59,.6);
-  --meta-border: rgba(71,198,253,.2);
-  --badge-hover-bg: rgba(245,213,71,.18);
-  --badge-hover-ink: #f5d547;
-  --badge-shadow: rgba(56,189,248,.25);
-  --focus-ring: rgba(56,189,248,.55);
-  --warn: #f5d547;
-  --danger: #ef4444;
-  --danger-border: rgba(239,68,68,.45);
-  --alert-bg: rgba(245,213,71,.12);
-  --alert-border: rgba(245,213,71,.35);
-  --alert-ink: #fde68a;
-  --and-accent: #f5d547;
-  --and-hover: #fde047;
-  --and-ink: #020617;
-  --and-soft: rgba(245,213,71,.16);
-  --and-border: rgba(245,213,71,.55);
-  --backdrop: rgba(2,6,23,.78);
+  --paper: var(--panel);
+  --ink: var(--text);
+  --line: var(--border);
+  --accent-ink: var(--accent-fg);
+  --soft: var(--accent-soft);
+  --soft-border: var(--border-accent);
+  --surface-alt: var(--panel-2);
+  --surface-code: var(--code-bg);
+  --line-hl: color-mix(in srgb, var(--accent) 22%, transparent);
+  --meta-bg: var(--panel-2);
+  --meta-border: var(--border);
+  --badge-hover-bg: color-mix(in srgb, var(--accent-2) 18%, transparent);
+  --badge-hover-ink: var(--accent-2);
+  --badge-shadow: color-mix(in srgb, var(--accent) 24%, transparent);
+  --danger: var(--err);
+  --danger-border: var(--err-border);
+  --alert-bg: var(--warn-soft);
+  --alert-border: var(--warn-border);
+  --alert-ink: var(--warn);
+  --and-accent: var(--warn);
+  --and-hover: color-mix(in srgb, var(--warn) 85%, white);
+  --and-ink: var(--accent-fg);
+  --and-soft: var(--warn-soft);
+  --and-border: var(--warn-border);
+  --backdrop: var(--overlay-bg);
 }
 * {
   box-sizing: border-box;
@@ -120,8 +80,8 @@ input, select {
   min-width: 0;
 }
 button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
-  outline: 3px solid var(--focus-ring);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 .primary {
   background: var(--accent);
@@ -351,11 +311,11 @@ h2, h3, p {
 .sidebar-tool-btn.active {
   background: var(--accent);
   border-color: var(--accent);
-  color: #020617;
+  color: var(--accent-ink);
   font-weight: 700;
 }
 .sidebar-tool-btn.active small {
-  color: rgba(2, 6, 23, 0.78);
+  color: color-mix(in srgb, var(--accent-ink) 80%, transparent);
 }
 .p3-focus-pill {
   display: inline-flex;
@@ -906,7 +866,7 @@ h2, h3, p {
 .p3-notice { padding: 8px 12px; border-radius: 8px; border: 1px solid var(--alert-border, var(--line)); background: var(--alert-bg, var(--surface-alt)); color: var(--alert-ink, var(--ink)); font-size: 0.8rem; }
   [data-theme="light"] { --backdrop: rgba(15,23,42,.38); }
   [data-theme="light"] .card, [data-theme="light"] .modal { box-shadow: 0 8px 24px rgba(15,23,42,.08); }
-  [data-theme="light"] .btn:hover:not(:disabled) { background: #e2e8f0; }
+  [data-theme="light"] .btn:hover:not(:disabled) { background: var(--surface-hover); }
 
 details {
   border: 1px solid var(--line);
@@ -969,7 +929,7 @@ details[open] > summary::after { content: "收合 ▴"; }
             <div class="tb-more-sec">
               <div class="tb-more-lbl">外觀與說明</div>
               <div class="tb-more-grid">
-                <button id="theme-toggle" type="button" data-keep-open aria-label="切換深淺主題">☾ 深色</button>
+                <button id="theme-toggle" type="button" data-keep-open aria-label="切換深淺主題">深色</button>
                 <button id="btn-guide" type="button">使用說明</button>
               </div>
             </div>

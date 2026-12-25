@@ -29,7 +29,7 @@ HERE = Path(__file__).resolve().parent
 MAX_BODY_BYTES = 2 * 1024 * 1024
 
 
-def _digest(text: str) -> str:
+def _short_digest(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
 
@@ -101,13 +101,6 @@ def scan_site_media(root: Path) -> tuple[list[dict[str, str]], list[str]]:
             "folder": parent,
         })
     return items, _collect_parent_folders(sorted_paths)
-
-
-def scan_site_pdfs(root: Path) -> tuple[list[str], list[str]]:
-    """Backward-compatible wrapper returning only PDF paths and their parent folders."""
-    media_items, _ = scan_site_media(root)
-    pdfs = [it["rel"] for it in media_items if it["type"] == "pdf"]
-    return pdfs, _collect_parent_folders(pdfs)
 
 
 _DYN_TAG_RE = re.compile(r"\?\?\[[^\]]*\]")
@@ -448,7 +441,7 @@ class SeoStudioEngine:
         )
         return {
             "token": self.token,
-            "digest": _digest(raw),
+            "digest": _short_digest(raw),
             "site_url": site_url,
             "config_path": self.config_path.relative_to(self.root).as_posix()
             if self.config_path.is_relative_to(self.root)
@@ -485,7 +478,7 @@ class SeoStudioEngine:
 
         with file_lock(str(self.lock_path)):
             raw, cfg = self._read_config_raw()
-            current_digest = _digest(raw)
+            current_digest = _short_digest(raw)
             if expected_digest and expected_digest != current_digest:
                 raise RuntimeError("site_config.json 已被外部修改，請重新載入後再儲存。")
 
@@ -533,6 +526,7 @@ def create_handler(engine: SeoStudioEngine, html_path: Path):
     assets_dir = html_path.parent / "assets"
 
     class SeoStudioHandler(LocalToolHandler):
+        include_base_css = True
         def _read_json_body(self):
             return super()._read_json_body(
                 max_bytes=MAX_BODY_BYTES,

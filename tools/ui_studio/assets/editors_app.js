@@ -700,12 +700,8 @@ document.getElementById('guide-overlay').addEventListener('click', (e) => {
 });
 document.getElementById('copy-guide-btn').onclick = async () => {
   if (!cachedGuideMarkdown) return;
-  try {
-    await navigator.clipboard.writeText(cachedGuideMarkdown);
-    showToast('已複製說明書 Markdown 原文');
-  } catch {
-    showToast('無法寫入剪貼簿', true);
-  }
+  const ok = typeof window.azuCopyText === 'function' ? await window.azuCopyText(cachedGuideMarkdown) : false;
+  showToast(ok ? '已複製說明書 Markdown 原文' : '無法寫入剪貼簿', !ok);
 };
 
 // Global Keyboard Shortcuts (Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y / Esc; Ctrl+S via azuBindSaveGuard)
@@ -814,16 +810,16 @@ document.getElementById('svg-lib-del-btn').onclick = async () => {
 };
 document.getElementById('svg-lib-copy-key-btn').onclick = async () => {
   if (!state.activeSvgKey) return;
-  try { await navigator.clipboard.writeText(state.activeSvgKey); showToast(`已複製鍵名：${state.activeSvgKey}`); } catch {}
+  if (typeof window.azuCopyText === 'function' && await window.azuCopyText(state.activeSvgKey)) showToast(`已複製鍵名：${state.activeSvgKey}`);
 };
 document.getElementById('svg-lib-copy-code-btn').onclick = async () => {
   const val = document.getElementById('svg-lib-code').value;
   if (!val) return;
-  try { await navigator.clipboard.writeText(val); showToast('已複製 SVG 原始碼'); } catch {}
+  if (typeof window.azuCopyText === 'function' && await window.azuCopyText(val)) showToast('已複製 SVG 原始碼');
 };
 document.getElementById('svg-lib-azusvg-btn').onclick = async () => {
   const val = document.getElementById('svg-lib-code').value;
-  if (val) { try { await navigator.clipboard.writeText(val); } catch {} }
+  if (val && typeof window.azuCopyText === 'function') { await window.azuCopyText(val); }
   const url = (document.getElementById('azusvg-url')?.value || 'https://svg.azustock.com/').trim();
   window.open(url, '_blank');
   showToast('已複製 SVG 並開啟 azusvg');

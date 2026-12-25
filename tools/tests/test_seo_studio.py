@@ -232,6 +232,7 @@ class SeoStudioHttpTests(unittest.TestCase):
                     html = r.read().decode("utf-8")
                     self.assertEqual(r.status, 200)
                     self.assertIn("SEO &amp; Sitemap Studio", html)
+                    self.assertIn('data-azu-shared="base-ui"', html)
                 with urllib.request.urlopen(f"{base}/assets/app.js") as r:
                     self.assertEqual(r.status, 200)
                 with self.assertRaises(urllib.error.HTTPError) as ctx:

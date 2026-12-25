@@ -1,4 +1,5 @@
 """本機管理工具共用的 HTTP Server、安全標頭、SVG 圖示注入與斷線重連心跳基礎設施。"""
+from __future__ import annotations
 from http.server import BaseHTTPRequestHandler
 import json
 import mimetypes
@@ -527,15 +528,60 @@ def _build_cached_script_tag(tag_name: str, path: Path | None, *, prefix: bytes 
         return b''
 
 
+_SHARED_UI_JS_PARTS = ('shared_ui.js', 'shared_ui_widgets.js', 'shared_ui_layout.js')
+
+
 def _build_shared_ui_script_bytes() -> bytes:
-    """優先即時讀取鄰近 azu-workflows 的 shared_ui.js，找不到時回退至本地備份。"""
-    local_ui = Path(__file__).resolve().parent / 'assets' / 'shared_ui.js'
-    return _build_cached_script_tag('shared-ui', _resolve_shared_asset('shared_ui.js', local_ui), prefix=_SHARED_UI_OPTS_SNIPPET)
+    """優先即時讀取鄰近 azu-workflows 拆分後的 shared_ui*.js 並依序拼接，找不到時回退至本地備份。"""
+    local_dir = Path(__file__).resolve().parent / 'assets'
+    local_ui = local_dir / 'shared_ui.js'
+    resolved_first = _resolve_shared_asset('shared_ui.js', local_ui)
+    if resolved_first is None:
+        return b''
+
+    # 若指向鄰近 azu-workflows（或同目錄已拆分），依序拼接 shared_ui + widgets + layout
+    parent = resolved_first.parent
+    parts = [parent / name for name in _SHARED_UI_JS_PARTS if (parent / name).is_file()]
+    if not parts:
+        return b''
+    try:
+        sig = tuple((str(p), p.stat().st_mtime) for p in parts)
+        cached = _SHARED_SCRIPT_CACHE.get('shared-ui')
+        if cached and cached[0] == sig:
+            return cached[2]
+        js_src = '\n'.join(
+            p.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+            for p in parts
+        )
+        script = _SHARED_UI_OPTS_SNIPPET + f'<script data-azu-shared="shared-ui">{js_src}</script>'.encode('utf-8')
+        _SHARED_SCRIPT_CACHE['shared-ui'] = (sig, 0.0, script)
+        return script
+    except OSError:
+        return b''
 
 
 def _build_shared_core_script_bytes() -> bytes:
     core_path = Path(__file__).resolve().parent / 'assets' / 'tool_core.js'
     return _build_cached_script_tag('core', core_path)
+
+
+def _build_base_ui_css_bytes() -> bytes:
+    """優先即時讀取鄰近 azu-workflows 的 base_ui.css，找不到時回退至本地備份。"""
+    local_css = Path(__file__).resolve().parent / 'assets' / 'base_ui.css'
+    path = _resolve_shared_asset('base_ui.css', local_css)
+    if path is None:
+        return b''
+    try:
+        mtime = path.stat().st_mtime
+        cached = _SHARED_SCRIPT_CACHE.get('base-ui')
+        if cached and cached[0] == str(path) and cached[1] == mtime:
+            return cached[2]
+        css_src = path.read_text(encoding='utf-8').replace('</style>', r'<\/style>')
+        tag = f'<style data-azu-shared="base-ui">{css_src}</style>'.encode('utf-8')
+        _SHARED_SCRIPT_CACHE['base-ui'] = (str(path), mtime, tag)
+        return tag
+    except OSError:
+        return b
 
 
 def list_guide_docs(root_dir: Path | str | None = None, *, include_versions: bool = True) -> list[dict]:
@@ -648,6 +694,7 @@ def build_local_csp(*, allow_local_frame: bool = True, svg_sandbox: bool = False
 
 
 class LocalToolHandler(BaseHTTPRequestHandler):
+    include_base_css: bool = False
     """本機 Web 工具共用的 RequestHandler 基底類別。"""
 
     def log_message(self, format, *args):
@@ -739,10 +786,22 @@ class LocalToolHandler(BaseHTTPRequestHandler):
         core_script = b'' if b'data-azu-shared="core"' in html_bytes else _build_shared_core_script_bytes()
         md_script = b'' if b'data-azu-shared="markdown"' in html_bytes else _build_shared_md_script_bytes()
         diff_script = b'' if b'data-azu-shared="diff-ui"' in html_bytes else _build_shared_diff_script_bytes()
-        bundle = snippet + shared_ui_script + core_script + md_script + diff_script
-        if b'</head>' in html_bytes:
-            return html_bytes.replace(b'</head>', bundle + b'</head>', 1)
-        return bundle + html_bytes
+        base_css = (
+            _build_base_ui_css_bytes()
+            if (getattr(self, 'include_base_css', False) and b'data-azu-shared="base-ui"' not in html_bytes)
+            else b''
+        )
+        script_bundle = snippet + shared_ui_script + core_script + md_script + diff_script
+        out = html_bytes
+        if base_css:
+            head_m = re.search(rb'<head\b[^>]*>', out, re.I)
+            if head_m:
+                out = out[:head_m.end()] + b'\n' + base_css + out[head_m.end():]
+            else:
+                script_bundle = base_css + script_bundle
+        if b'</head>' in out:
+            return out.replace(b'</head>', script_bundle + b'</head>', 1)
+        return script_bundle + out
 
     def _send_html(self, html_bytes: bytes, *, code: int = 200, extra_headers: dict | None = None):
         if b'window.AZU_SVGS=' not in html_bytes:

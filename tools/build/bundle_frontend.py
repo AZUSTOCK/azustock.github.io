@@ -2,6 +2,12 @@
 import argparse
 from pathlib import Path
 
+import sys
+from pathlib import Path as _BootstrapPath
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 from tools.common.build_cache import atomic_write
 from tools.common.cout import cout
 from tools.common.paths import ROOT_DIR

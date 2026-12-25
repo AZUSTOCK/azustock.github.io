@@ -53,10 +53,7 @@ let histTimer = null;
 const MAX_HISTORY = 50;
 
 /* ---- Unified Helpers ---- */
-function esc(s) {
-  if (typeof window.azuEscapeHtml === "function") return window.azuEscapeHtml(s);
-  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-}
+function esc(s) { return window.azuEsc(s); }
 function svgIcon(key, fallback = "") {
   const raw = window.AZU_SVGS && window.AZU_SVGS[key];
   if (typeof raw === "string" && raw.trim().startsWith("<svg")) return `<span class="ico-svg">${raw.replace(/\s(?:id|style)="[^"]*"/g, "")}</span>`;
@@ -1709,12 +1706,8 @@ function openMediaActionSheet(m) {
     const m = _activeMediaActionItem;
     if (!m) return;
     const refPath = "./" + (m.is_ori ? m.name : m.webp_name);
-    try {
-      await navigator.clipboard.writeText(refPath);
-      toast(`已複製 ${refPath}`);
-    } catch {
-      toast(`引用路徑：${refPath}`);
-    }
+    const ok = typeof window.azuCopyText === 'function' ? await window.azuCopyText(refPath) : false;
+    toast(ok ? `已複製 ${refPath}` : `引用路徑：${refPath}`);
   });
 
   $("maDeleteBtn")?.addEventListener("click", async () => {
@@ -3383,7 +3376,7 @@ $("saveBtn").addEventListener("click", async () => {
           const banner = document.createElement("div");
           banner.className = "azu-diff-banner is-discarded";
           banner.style.cssText = "margin:8px 14px 0;font-weight:500;max-height:110px;overflow-y:auto;flex-shrink:0;";
-          banner.innerHTML = `<strong>⚠ 儲存前防呆提醒（${warns.length} 項，不阻擋儲存）</strong><ul style="margin:4px 0 0 18px;padding:0;">${warns.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`;
+          banner.innerHTML = `<strong>儲存前防呆提醒（${warns.length} 項，不阻擋儲存）</strong><ul style="margin:4px 0 0 18px;padding:0;">${warns.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`;
           head.insertAdjacentElement("afterend", banner);
         }
       }
@@ -4051,7 +4044,7 @@ if ($("treeBatchApplyBtn")) {
       <div class="modal-card" style="max-width:520px;width:92vw;">
         <div class="modal-head">
           <h3>批次屬性調整（已選 ${batchSelectedPaths.size} 篇，加入暫存）</h3>
-          <button type="button" class="btn small" data-bm-close>✕</button>
+          <button type="button" class="btn small" data-bm-close aria-label="關閉">關閉</button>
         </div>
         <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;">
           <div class="field">

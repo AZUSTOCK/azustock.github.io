@@ -63,15 +63,7 @@
   let popupEl = null;
   let mirrorEl = null;
 
-  function escHtml(s) {
-    if (typeof window.azuEscapeHtml === "function") return window.azuEscapeHtml(s);
-    return String(s == null ? "" : s)
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;")
-      .replace(/'/g, "&#39;");
-  }
+  function escHtml(s) { return window.azuEsc(s); }
 
   function isMarkdownEditor(el) {
     if (!el || el.readOnly || el.disabled) return false;

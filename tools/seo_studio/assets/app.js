@@ -36,14 +36,7 @@
     saving: false,
   };
 
-  function esc(str) {
-    if (typeof window.azuEscapeHtml === 'function') return window.azuEscapeHtml(str);
-    return String(str ?? '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
+  function esc(str) { return window.azuEsc(str); }
 
   function mediaLabel(type) {
     const found = state.mediaTypes.find((t) => t.id === type);
@@ -844,8 +837,6 @@
       if (typeof window.azuCopyText === 'function') {
         window.azuCopyText(text);
         toast('已複製到剪貼簿');
-      } else if (navigator.clipboard) {
-        navigator.clipboard.writeText(text).then(() => toast('已複製到剪貼簿'));
       }
     });
 

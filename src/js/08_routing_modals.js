@@ -189,14 +189,16 @@ window.updatePageSeoMeta = function(projectId = null, articleId = null) {
 window.updateRouteState = function(projectId, articleId = null, targetHash = null) {
     const cleanPath = window.getCleanBasePath();
     
-    // ✨ 修改：加入 !== null 的嚴格判斷，防止 articleId 為 0 時失效
-    const spaUrl = articleId !== null 
-        ? `${window.location.origin}${cleanPath}?p=${projectId}&a=${articleId}${targetHash || ''}`
-        : `${window.location.origin}${cleanPath}?p=${projectId}`;
-        
-    const shareUrl = articleId !== null
-        ? `${window.location.origin}${cleanPath}api/${projectId}/${articleId}/index.html`
-        : `${window.location.origin}${cleanPath}api/${projectId}/index.html`;
+    // ✨ 修改：加入 !== null 的嚴格判斷，防止 articleId 為 0 時失效，並統一對路由參數編碼
+    const encProj = encodeURIComponent(projectId);
+    const encArt = articleId !== null ? encodeURIComponent(articleId) : null;
+    const spaUrl = encArt !== null
+        ? `${window.location.origin}${cleanPath}?p=${encProj}&a=${encArt}${targetHash || ''}`
+        : `${window.location.origin}${cleanPath}?p=${encProj}`;
+
+    const shareUrl = encArt !== null
+        ? `${window.location.origin}${cleanPath}api/${encProj}/${encArt}/index.html`
+        : `${window.location.origin}${cleanPath}api/${encProj}/index.html`;
 
     window.history.replaceState({ path: spaUrl }, '', spaUrl);
     window.updatePageSeoMeta?.(projectId, articleId);

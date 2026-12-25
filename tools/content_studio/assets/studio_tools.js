@@ -518,9 +518,7 @@
     }
     const copyPromise = (typeof window.azuCopyText === 'function')
       ? window.azuCopyText(mdSnippet)
-      : (navigator.clipboard && navigator.clipboard.writeText
-        ? navigator.clipboard.writeText(mdSnippet).then(() => true, () => false)
-        : Promise.resolve(false));
+      : Promise.resolve(false);
     copyPromise.then((ok) => {
       if (ok) {
         notify(`已複製${label}至剪貼簿（請貼至目標段落）`);

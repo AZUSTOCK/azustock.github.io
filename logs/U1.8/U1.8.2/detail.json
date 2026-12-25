@@ -1,8 +1,8 @@
 {
-  "version": "U1.8.1.1",
-  "status": "",
-  "date": "",
-  "description": "",
-  "discord_description": "",
+  "version": "U1.8.2",
+  "status": "REFACTOR",
+  "date": "2026-12-24",
+  "description": "站內工具 UI 統一、Content Studio 色碼清理與共用元件同步",
+  "discord_description": "Local Web Tools UI Unification, Content Studio CSS Cleanup & Shared Widget Sync",
   "hidden": true
 }

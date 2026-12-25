@@ -201,6 +201,7 @@ class ConfigEditorEngine:
 
 def create_handler(engine: ConfigEditorEngine, html_path: Path):
     class ConfigEditorHandler(LocalToolHandler):
+        include_base_css = True
         def _read_json_body(self):
             return super()._read_json_body(
                 max_bytes=MAX_BODY_BYTES,

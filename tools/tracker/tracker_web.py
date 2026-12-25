@@ -630,6 +630,7 @@ class TrackerServer(ThreadingHTTPServer):
 
 
 class TrackerHandler(LocalToolHandler):
+    include_base_css = True
     def reply(self, value, status=200, html=False):
         headers = {'Content-Security-Policy': build_local_csp(allow_local_frame=True)}
         if html:

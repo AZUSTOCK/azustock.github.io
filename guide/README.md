@@ -15,3 +15,4 @@
 > 以上所有文件皆可在 **Azustock Project Hub**（`azu_project_hub.bat`）首頁的 **「開發與維護指南」** 區塊，或 **UI Live Studio** 頂部列 **「📖 說明書」** 直接以彈窗閱讀並支援目錄跳轉。
 - [Site Config Editor 使用說明](site_config_editor_guide.md)
 - [Tracker Manager 使用說明](tracker_guide.md)
+- [SEO & Sitemap Studio 使用說明](seo_studio_guide.md)（全站 5 個本機工具皆已統一採用 `base_ui.css` 主題系統）

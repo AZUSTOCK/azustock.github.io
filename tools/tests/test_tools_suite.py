@@ -353,6 +353,7 @@ class AllToolsE2ETests(unittest.TestCase):
                 self.assertIn('data-azu-shared="markdown"', html)
                 self.assertIn('data-azu-shared="theme"', html)
                 self.assertIn('window.AZU_VERSION=', html)
+                self.assertIn('data-azu-shared="base-ui"', html)
 
 
 

@@ -656,7 +656,8 @@ const highlightExtension = {
         const isKey = rawBadge.startsWith('KEY:');
         const isSilent = /\|SILENT/i.test(rawBadge); 
         const secretId = isKey ? rawBadge.replace('KEY:', '').replace(/\|SILENT/i, '').trim() : '';
-        const keyAttr = isKey ? ` data-secret-key="${secretId}" data-silent="${isSilent}"` : '';
+        const safeSecretId = isKey ? window.escapeHtml(secretId) : '';
+        const keyAttr = isKey ? ` data-secret-key="${safeSecretId}" data-silent="${isSilent}"` : '';
         
         if (isKey && isSilent && (!token.content || token.content.trim() === '')) {
             // 輸出一個沒有體積的隱形節點，完全不佔用任何版面，但依然能觸發滾動解鎖！
