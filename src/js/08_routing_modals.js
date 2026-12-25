@@ -1368,13 +1368,14 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 });
             }
 
-            // ✨ Step 3：分頁狀態確定後，統一執行高度同步與防雷貼紙自動降級偵測
+            // ✨ Step 3：分頁狀態確定後，統一執行高度同步與防雷貼紙自動降級偵測（延後補測避開 200ms 過場動畫中途重排）
             window.syncTabPanelsHeight(activeView);
             window.syncSpoilerLayout(activeView);
             setTimeout(() => {
+                if (navigation !== window._modalNavigation) return;
                 window.syncTabPanelsHeight(activeView);
                 window.syncSpoilerLayout(activeView);
-            }, 60);
+            }, 240);
             activeView.querySelectorAll('details.md-details').forEach(detailsEl => {
                 detailsEl.addEventListener('toggle', () => {
                     if (detailsEl.open) window.requestAnimationFrame(() => window.syncSpoilerLayout(detailsEl));

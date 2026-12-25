@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from typing import Optional
 from urllib.parse import urlsplit, urlunsplit, parse_qsl, urlencode, unquote, quote
 
-from tools.common.build_cache import stat_key, atomic_write, signature, file_lock, file_hash
+from tools.common.build_cache import stat_key, atomic_write, signature, file_lock, file_hash, configure_hash_cache, flush_hash_cache
 from tools.media.convert_webp import generate_cover_thumbnail
 from tools.build.update_paths import update_extensions_to_webp
 from tools.build.seo_feeds import generate_seo_files, is_public_indexable
@@ -61,7 +61,7 @@ try:
 except Exception as _cfg_err:
     cout.error(f"讀取或驗證 tools/config/site_config.json 失敗：{_cfg_err}")
     raise
-from tools.common.paths import BUILD_LOCK_REL, CACHE_REL, RE_FOLDER_META, ROOT_DIR, SKIP_SCAN_DIRS, parse_folder_meta
+from tools.common.paths import BUILD_LOCK_REL, CACHE_DIR, CACHE_REL, RE_FOLDER_META, ROOT_DIR, SKIP_SCAN_DIRS, parse_folder_meta
 from tools.common.web_server import sync_version_snapshot_for_build
 from tools.deployment.release_validation import (
     HASH_HEX_LENGTH, DATA_VERSION_FILES, collect_log_entries,
@@ -1663,6 +1663,7 @@ if __name__ == "__main__":
         if debug_opts['skip_github']:
             cout.skip("已啟用 --skip-github，本次建置將略過所有 GitHub API 同步與私人儲存庫檢查。", indent=0)
 
+        configure_hash_cache(CACHE_DIR / 'asset_hash_cache.json')
         build_start_time = time.perf_counter()
 
         webp_report = convert_project_images(is_github_actions, overwrite_webp, target_folders)
@@ -1733,6 +1734,7 @@ if __name__ == "__main__":
 
         cout.flush_reminders("過期 tag / highlight 提示")
 
+        flush_hash_cache()
         total_elapsed = time.perf_counter() - build_start_time
         cout.success(f"全站建置流程執行完畢！總耗時: {total_elapsed:.2f} 秒。", icon_key='party')
     except Exception as _build_err:

@@ -11,6 +11,6 @@ _vb.bind_azu_module(
     "build_cache",
     globals(),
     repo_root=Path(__file__).resolve().parents[2],
-    required=('atomic_write', 'file_hash', 'file_lock', 'stat_key', 'signature', 'invalidate'),
+    required=('atomic_write', 'file_hash', 'file_lock', 'stat_key', 'signature', 'invalidate', 'configure_hash_cache', 'flush_hash_cache'),
     fallback_loader=lambda: importlib.import_module("._fallback.build_cache", __package__),
 )

@@ -6,7 +6,8 @@
 3. Simplified project and article browser tab titles by omitting the repeated site-name suffix (`08_routing_modals.js`, `main.js`).
 
 ### fix
-1. Added defensive `.tab-panel` guards in `06_markdown_tabs.js` and `08_routing_modals.js` (`main.js`) to prevent edge-case tab state mismatches.
+1. Added defensive `.tab-panel` guards and fixed vertical jitter on tabbed article pages by measuring unscaled `offsetHeight` and deferring post-transition height sync (`06_markdown_tabs.js`, `08_routing_modals.js`, `main.js`).
+2. Switched `.sys-progress-bar` progress rendering from `scaleX(...)` to `clip-path: inset(...)` to eliminate horizontal glow-shadow distortion at low scroll progress (`04_ui_controls.js`, `style.css`, `main.js`).
 
 ## SEO & Build Pipeline
 
@@ -16,6 +17,7 @@
 ### change / update
 1. Applied Option A SEO strategy and explicit `seo.sitemap.lock_rules` in `tools/config/site_config.json`, regenerating `sitemap.xml` and `robots.txt`.
 2. Batched `git log` tool-version snapshot scanning in `tools/common/web_server.py`, cutting `generate_projects.py` snapshot scan time from >10s to sub-second.
+3. Wired `configure_hash_cache()` / `flush_hash_cache()` in `generate_projects.py` and `tools/common/build_cache.py` so `tools/.cache/asset_hash_cache.json` is actively reused across local builds.
 
 ### remove
 1. Migrated legacy SEO & Sitemap Studio UI/server to AzuWorkflows (`/seo-studio`), removing the `seo_studio` watch entry from `tools/common/web_server.py`.

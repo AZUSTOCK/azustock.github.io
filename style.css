@@ -5109,15 +5109,15 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 /* ✨ 閱讀進度條系統 (Reading Progress Bar Engine)                             */
 /* ========================================================================== */
 
-/* 共用基底樣式 */
+/* 共用基底樣式（改採 clip-path inset 裁切進度，避免 scaleX 單軸壓扁陰影造成邊緣光塊破圖） */
 .sys-progress-bar {
     position: absolute;
     width: 100%;
-    transform: scaleX(0);
-    will-change: transform;
+    clip-path: inset(-4px 100% -4px 0);
+    will-change: clip-path;
     pointer-events: none;
     z-index: 1;
-    transition: transform 0.15s ease-out, background-color 0.3s ease, box-shadow 0.3s ease, border-radius 0.3s ease;
+    transition: clip-path 0.15s ease-out, background-color 0.3s ease, box-shadow 0.3s ease;
     background: var(--accent);
 }
 
@@ -5129,27 +5129,26 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 
 /* 當掛上 is-start 時，觸發平滑呼吸（純合成層動畫，避免每幀重排/重繪影響標題列 SVG） */
 .sys-progress-bar.is-start {
-    box-shadow: 0 0 10px var(--accent), 0 0 4px rgba(255, 255, 255, 0.35);
-    will-change: transform, opacity;
+    box-shadow: 0 0 6px var(--accent);
+    will-change: clip-path, opacity;
     animation: progress-standby-breathe 2.5s infinite ease-in-out;
 }
 
 /* 1. 頂部主進度條 */
 .sys-progress-bar.is-top-bar {
-    bottom: -2px;
+    bottom: 0;
     left: 0;
     right: 0;
     height: 2px;
-    transform-origin: left center;
     border-top-right-radius: 4px;
     border-bottom-right-radius: 4px;
-    box-shadow: 0 0 8px var(--accent);
+    box-shadow: 0 0 5px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
 /* 頂部主進度條：100% 滿版狀態 */
 .sys-progress-bar.is-top-bar.is-complete {
     background: var(--accent-2);
-    box-shadow: 0 0 15px var(--accent-2);
+    box-shadow: 0 0 8px var(--accent-2);
 }
 
 /* 2. 直書專屬進度條 */
@@ -5158,18 +5157,18 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
     left: 0;
     right: 0;
     height: 3px;
-    transform-origin: right center;
+    clip-path: inset(-4px 0 -4px 100%);
     border-bottom-right-radius: 12px;
     border-bottom-left-radius: 12px;
     border-top-right-radius: 12px;
     border-top-left-radius: 2px;
-    box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 50%, transparent);
+    box-shadow: 0 1px 6px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 /* 直書專屬進度條：100% 滿版狀態 */
 .sys-progress-bar.is-vertical-bar.is-complete {
     background: var(--accent-2);
-    box-shadow: 0 2px 15px var(--accent-2);
+    box-shadow: 0 1px 8px var(--accent-2);
     border-top-left-radius: 12px;
 }
 
