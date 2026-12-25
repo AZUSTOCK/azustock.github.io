@@ -2,7 +2,7 @@
   "schema_version": 1,
   "brand": "AZUSTOCK SITE HUB",
   "title": "Azustock 主站工具中心",
-  "subtitle": "由 AzuWorkflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。",
+  "subtitle": "由 AzuWorkflows 通用 Project Hub 驅動，統一管理主站 6 支本機工具（搭配共用工具）、建置測試指令與技術指南。",
   "tools": [
     {
       "id": "content_studio",
@@ -64,6 +64,21 @@
       "paths": [
         "tools/config/site_config_editor.py",
         "tools/config/site_config_editor.html"
+      ],
+      "category": "project"
+    },
+    {
+      "id": "seo_studio",
+      "num": "5",
+      "name": "SEO & Sitemap Studio",
+      "tag": "SEO",
+      "mode": "subprocess",
+      "module": "tools.seo_studio.seo_studio",
+      "base_args": [],
+      "port": 8786,
+      "desc": "視覺化管理 sitemap.xml、robots.txt、PDF 索引封鎖與單篇 SEO 覆寫。",
+      "paths": [
+        "tools/seo_studio"
       ],
       "category": "project"
     }
@@ -308,7 +323,6 @@
       "實際連線檢查": "Live HTTP Check",
       "站點健康與體積檢查 (site_health_check)": "Site Health & Size Check (site_health_check)",
       "檢查 .gh-pages-temp 核心站點檔案、體積與 WebP 大小門檻。": "Verify .gh-pages-temp core site files, bundle sizes, and WebP size thresholds.",
-      "由 AzuWorkflows 通用 Project Hub 驅動，統一管理主站 5 支本機工具（搭配共用工具）、建置測試指令與技術指南。": "Powered by AzuWorkflows Project Hub — manages 5 site-local tools (with shared tools), build/test commands, and technical guides.",
       "整站本機預覽 (Site Preview)": "Site Live Preview",
       "啟動本機靜態伺服器即時預覽完整主站（無快取、支援 404.html 頁面測試）。": "Run a local no-cache static server to preview the full built site (including 404.html).",
       "發版前一站式總檢 (Pre-Release Check)": "One-Click Pre-Release Check",
@@ -334,7 +348,9 @@
       "Site Config Editor 使用說明": "Site Config Editor Guide",
       "視覺化編輯 site_config.json、本機除錯覆寫與備份還原操作指南。": "How to visually edit site_config.json, debug overrides, and restore backups.",
       "Tracker Manager 使用說明": "Tracker Manager Guide",
-      "作品標籤、解鎖鍵值依賴圖、隱藏／置頂與孤兒媒體清理指南。": "How to audit tags, key dependency graphs, hidden/pinned items, and orphan media."
+      "作品標籤、解鎖鍵值依賴圖、隱藏／置頂與孤兒媒體清理指南。": "How to audit tags, key dependency graphs, hidden/pinned items, and orphan media.",
+      "由 AzuWorkflows 通用 Project Hub 驅動，統一管理主站 6 支本機工具（搭配共用工具）、建置測試指令與技術指南。": "Powered by AzuWorkflows Project Hub — manages 6 site-local tools (with shared tools), build/test commands, and technical guides.",
+      "視覺化管理 sitemap.xml、robots.txt、PDF 索引封鎖與單篇 SEO 覆寫。": "Visually manage sitemap.xml, robots.txt, PDF crawl policies, and per-item SEO overrides."
     }
   },
   "category_order": [

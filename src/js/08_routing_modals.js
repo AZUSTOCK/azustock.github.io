@@ -106,6 +106,86 @@ window.handleAppRouting = function(pParam, aParam, hashParam = null) {
 };
 
 // ✅ 1. 新增此共用函式到全域區 (Global Helpers)
+
+const _SITE_DEFAULT_SEO = {
+    title: document.title || '風川梓 | Azustock',
+    description: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    origin: (document.getElementById('dynamic-canonical')?.getAttribute('href') || 'https://azustock.com/').split('?')[0].replace(/\/+$/, '') + '/'
+};
+
+window.updatePageSeoMeta = function(projectId = null, articleId = null) {
+    const canonEl = document.getElementById('dynamic-canonical') || document.querySelector('link[rel="canonical"]');
+    const descEl = document.querySelector('meta[name="description"]');
+    let robotsEl = document.getElementById('dynamic-robots');
+
+    const setNoindex = (shouldNoindex) => {
+        if (shouldNoindex) {
+            if (!robotsEl) {
+                robotsEl = document.createElement('meta');
+                robotsEl.id = 'dynamic-robots';
+                robotsEl.name = 'robots';
+                document.head.appendChild(robotsEl);
+            }
+            robotsEl.setAttribute('content', 'noindex, nofollow');
+        } else if (robotsEl) {
+            robotsEl.remove();
+        }
+    };
+
+    if (!projectId) {
+        document.title = _SITE_DEFAULT_SEO.title;
+        if (descEl && _SITE_DEFAULT_SEO.description) descEl.setAttribute('content', _SITE_DEFAULT_SEO.description);
+        if (canonEl) canonEl.setAttribute('href', _SITE_DEFAULT_SEO.origin);
+        setNoindex(false);
+        return;
+    }
+
+    const proj = Array.isArray(window.siteProjects) ? window.siteProjects.find(p => p.id === projectId) : null;
+    const art = (proj && articleId !== null && Array.isArray(proj.articles))
+        ? proj.articles.find((item, idx) => String(item.id) === String(articleId) || String(idx) === String(articleId))
+        : null;
+
+    const cleanText = (val) => {
+        const raw = typeof window.parseDynamicText === 'function' ? window.parseDynamicText(String(val || ''), 'TOOLTIP') : String(val || '');
+        const plain = typeof window.stripHtml === 'function' ? window.stripHtml(raw) : raw.replace(/<[^>]*>/g, '');
+        return plain.replace(/\s+/g, ' ').trim();
+    };
+    const isRestricted = (entry) => Boolean(
+        entry && (
+            entry.is_hidden
+            || String(entry.lock_mode || '').trim().toLowerCase() === 'hidden'
+            || entry.required_key
+            || entry.is_sensitive
+        )
+    );
+
+    const base = _SITE_DEFAULT_SEO.origin;
+    const canonUrl = articleId !== null
+        ? `${base}?p=${encodeURIComponent(projectId)}&a=${encodeURIComponent(articleId)}`
+        : `${base}?p=${encodeURIComponent(projectId)}`;
+
+    if (canonEl) canonEl.setAttribute('href', canonUrl);
+
+    if (art && proj) {
+        const artTitle = cleanText(art.title || art.id || '');
+        const projTitle = cleanText(proj.title || proj.id || '');
+        document.title = artTitle && projTitle && artTitle !== projTitle
+            ? `${artTitle} — ${projTitle} | ${_SITE_DEFAULT_SEO.title}`
+            : `${artTitle || projTitle} | ${_SITE_DEFAULT_SEO.title}`;
+        const artDesc = cleanText(art.description || proj.description || _SITE_DEFAULT_SEO.description);
+        if (descEl && artDesc) descEl.setAttribute('content', artDesc);
+        setNoindex(isRestricted(proj) || isRestricted(art));
+    } else if (proj) {
+        const projTitle = cleanText(proj.title || proj.id || '');
+        document.title = projTitle ? `${projTitle} | ${_SITE_DEFAULT_SEO.title}` : _SITE_DEFAULT_SEO.title;
+        const projDesc = cleanText(proj.description || _SITE_DEFAULT_SEO.description);
+        if (descEl && projDesc) descEl.setAttribute('content', projDesc);
+        setNoindex(isRestricted(proj));
+    } else {
+        setNoindex(true);
+    }
+};
+
 window.updateRouteState = function(projectId, articleId = null, targetHash = null) {
     const cleanPath = window.getCleanBasePath();
     
@@ -119,6 +199,7 @@ window.updateRouteState = function(projectId, articleId = null, targetHash = nul
         : `${window.location.origin}${cleanPath}api/${projectId}/index.html`;
 
     window.history.replaceState({ path: spaUrl }, '', spaUrl);
+    window.updatePageSeoMeta?.(projectId, articleId);
     return shareUrl; 
 };
 
@@ -1688,6 +1769,7 @@ function closeModal() {
     }, 300);
 
     window.history.replaceState(null, '', window.location.pathname);
+    window.updatePageSeoMeta?.(null, null);
 }
 
 closeModalBtn.addEventListener('click', closeModal);

@@ -97,7 +97,7 @@ SHARE_HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-{robots_meta}    <title>{title}</title>
+{robots_meta}{canonical_meta}    <title>{title}</title>
     <meta name="description" content="{description}">
     <meta property="og:type" content="article">
     <meta property="og:url" content="{share_url}">
@@ -187,7 +187,13 @@ class ShareHtmlTask:
         title = clean_dynamic_text(self.title)
         if self.project_title is not _UNSET:
             title = f"{title} | {clean_dynamic_text(self.project_title)}"
-        robots_meta = '    <meta name="robots" content="noindex, nofollow">\n' if self.noindex else ''
+        if self.noindex:
+            robots_meta = '    <meta name="robots" content="noindex, nofollow">\n'
+            canonical_meta = ''
+        else:
+            robots_meta = '    <meta name="robots" content="noindex, follow">\n'
+            canonical_href = self.target_url if str(self.target_url).startswith(('http://', 'https://')) else f"{BASE_URL.rstrip('/')}{self.target_url}"
+            canonical_meta = f'    <link rel="canonical" href="{html_lib.escape(canonical_href, quote=True)}">\n'
         img_path = urlsplit(str(image_url)).path.lower()
         if img_path.endswith(('.jpg', '.jpeg')):
             image_type = 'image/jpeg'
@@ -199,6 +205,7 @@ class ShareHtmlTask:
             image_type = 'image/webp'
         return SHARE_HTML_TEMPLATE.format(
             robots_meta=robots_meta,
+            canonical_meta=canonical_meta,
             title=html_lib.escape(str(title or ''), quote=True),
             description=html_lib.escape(str(clean_dynamic_text(self.description) or ''), quote=True),
             image=html_lib.escape(str(image_url), quote=True),
@@ -773,11 +780,15 @@ def generate_seo_outputs(projects_doc=None, logs_doc=None, root_dir='.'):
         projects_doc = load_cache_json(os.path.join(root_path, 'all_projects.json'))
     if logs_doc is None:
         logs_doc = load_cache_json(os.path.join(root_path, 'changelogs.json'))
+    from tools.config.site_config import load_config as _load_site_config
+    cfg_file = os.path.join(root_path, 'tools', 'config', 'site_config.json')
+    seo_cfg = _load_site_config(cfg_file).get('seo') if os.path.isfile(cfg_file) else None
     report = generate_seo_files(
         root_path,
         projects_doc,
         logs_doc,
         BASE_URL,
+        seo_config=seo_cfg,
         write_fn=lambda path, text: atomic_write(path, text, _FILE_HASH_MEMO),
     )
     sm = report['sitemap']
