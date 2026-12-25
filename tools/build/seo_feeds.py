@@ -1,6 +1,6 @@
 """Build-time generators and shared visibility rules for SEO & Atom feed files.
 
-Python 3.9+, stdlib only. Used by generate_projects.py, release_validation.py, and seo_studio.
+Python 3.9+, stdlib only. Used by generate_projects.py and release_validation.py (UI managed by AzuWorkflows /seo-studio).
 """
 from __future__ import annotations
 
@@ -52,12 +52,14 @@ DEFAULT_SEO_CONFIG: dict[str, Any] = {
         "url_mode": "spa",
         "include_wip": False,
         "include_projects": True,
+        "include_articles": True,
         "exclude_categories": [],
         "overrides": {},
     },
     "robots": {
         "block_ai_crawlers": True,
         "block_api_share_pages": False,
+        "block_source_files": False,
         "pdf_policy": "allow",
         "blocked_pdf_paths": [],
         "media_policies": {
@@ -147,7 +149,7 @@ def validate_seo_config(seo: Any) -> None:
             raise ValueError("seo.sitemap must be an object")
         if "url_mode" in sitemap and str(sitemap["url_mode"]).strip().lower() not in VALID_URL_MODES:
             raise ValueError(f"Invalid seo.sitemap.url_mode: {sitemap['url_mode']!r}")
-        for bkey in ("include_wip", "include_projects"):
+        for bkey in ("include_wip", "include_projects", "include_articles"):
             if bkey in sitemap and not isinstance(sitemap[bkey], bool):
                 raise ValueError(f"seo.sitemap.{bkey} must be a boolean")
         if "exclude_categories" in sitemap:
@@ -169,7 +171,7 @@ def validate_seo_config(seo: Any) -> None:
     if robots is not None:
         if not isinstance(robots, Mapping):
             raise ValueError("seo.robots must be an object")
-        for bkey in ("block_ai_crawlers", "block_api_share_pages"):
+        for bkey in ("block_ai_crawlers", "block_api_share_pages", "block_source_files"):
             if bkey in robots and not isinstance(robots[bkey], bool):
                 raise ValueError(f"seo.robots.{bkey} must be a boolean")
         if "pdf_policy" in robots and str(robots["pdf_policy"]).strip().lower() not in VALID_PDF_POLICIES:
@@ -217,6 +219,11 @@ def normalize_seo_config(seo_config: Mapping[str, Any] | None = None) -> dict[st
         if "include_projects" in raw_sm
         else DEFAULT_SEO_CONFIG["sitemap"]["include_projects"]
     )
+    include_articles = (
+        bool(raw_sm["include_articles"])
+        if "include_articles" in raw_sm
+        else DEFAULT_SEO_CONFIG["sitemap"]["include_articles"]
+    )
 
     exclude_categories: list[str] = []
     seen_cats: set[str] = set()
@@ -251,6 +258,11 @@ def normalize_seo_config(seo_config: Mapping[str, Any] | None = None) -> dict[st
         bool(raw_rb["block_api_share_pages"])
         if "block_api_share_pages" in raw_rb
         else DEFAULT_SEO_CONFIG["robots"]["block_api_share_pages"]
+    )
+    block_source = (
+        bool(raw_rb["block_source_files"])
+        if "block_source_files" in raw_rb
+        else DEFAULT_SEO_CONFIG["robots"]["block_source_files"]
     )
 
     raw_mp = raw_rb.get("media_policies") if isinstance(raw_rb.get("media_policies"), Mapping) else {}
@@ -289,12 +301,14 @@ def normalize_seo_config(seo_config: Mapping[str, Any] | None = None) -> dict[st
             "url_mode": url_mode,
             "include_wip": include_wip,
             "include_projects": include_projects,
+            "include_articles": include_articles,
             "exclude_categories": exclude_categories,
             "overrides": clean_overrides,
         },
         "robots": {
             "block_ai_crawlers": block_ai,
             "block_api_share_pages": block_api,
+            "block_source_files": block_source,
             "pdf_policy": pdf_policy,
             "blocked_pdf_paths": blocked_pdf_paths,
             "media_policies": media_policies,
@@ -474,6 +488,9 @@ def evaluate_sitemap_entry(
     if article is None and not cfg["include_projects"]:
         default_included = False
         reasons.append("projects_disabled")
+    if article is not None and not cfg["include_articles"]:
+        default_included = False
+        reasons.append("articles_disabled")
     if is_wip and not cfg["include_wip"]:
         default_included = False
         reasons.append("wip")
@@ -601,6 +618,9 @@ def compute_robots_disallow_rules(seo_config: Mapping[str, Any] | None = None) -
 
     if rb["block_api_share_pages"]:
         _add("/api/")
+    if rb["block_source_files"]:
+        for rule in ("/*.md$", "/tools/", "/src/", "/locales/", "/logs/"):
+            _add(rule)
 
     media_policies = rb["media_policies"]
     media_folders = rb["blocked_media_paths"]

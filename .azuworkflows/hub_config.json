@@ -66,21 +66,6 @@
         "tools/config/site_config_editor.html"
       ],
       "category": "project"
-    },
-    {
-      "id": "seo_studio",
-      "num": "5",
-      "name": "SEO & Sitemap Studio",
-      "tag": "SEO",
-      "mode": "subprocess",
-      "module": "tools.seo_studio.seo_studio",
-      "base_args": [],
-      "port": 8786,
-      "desc": "視覺化管理 sitemap.xml、robots.txt、PDF 索引封鎖與單篇 SEO 覆寫。",
-      "paths": [
-        "tools/seo_studio"
-      ],
-      "category": "project"
     }
   ],
   "tasks": [

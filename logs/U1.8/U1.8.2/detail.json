@@ -1,8 +1,7 @@
 {
   "version": "U1.8.2",
-  "status": "REFACTOR",
-  "date": "2026-12-24",
-  "description": "站內工具 UI 統一、Content Studio 色碼清理與共用元件同步",
-  "discord_description": "Local Web Tools UI Unification, Content Studio CSS Cleanup & Shared Widget Sync",
-  "hidden": true
+  "status": "FEATURE",
+  "date": "2026-12-25",
+  "description": "Content Studio 抽屜化工具列、Site Config 增強與 SEO 白名單／SPA 索引升級",
+  "discord_description": "Content Studio 3-Drawer Toolbar, Site Config Enhancements & SEO Whitelist / SPA Indexing"
 }
