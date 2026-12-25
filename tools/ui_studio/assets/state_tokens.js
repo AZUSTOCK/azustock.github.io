@@ -54,13 +54,9 @@ function isDirty() {
 
 function updateDirtyBadge() {
   if (typeof captureHistoryIfChanged === 'function') captureHistoryIfChanged();
-  const b = document.getElementById('dirty-badge');
-  if (isDirty()) {
-    b.textContent = '有未寫入變更';
-    b.classList.add('dirty');
-  } else {
-    b.textContent = '與檔案同步';
-    b.classList.remove('dirty');
+  const dirty = isDirty();
+  if (typeof window.azuSyncDirtyUI === 'function') {
+    window.azuSyncDirtyUI({ badge: 'dirty-badge', discardBtn: 'reset-btn', dirty });
   }
 }
 

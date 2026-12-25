@@ -51,9 +51,9 @@
     }
   }
 
-  async function confirmDialog(title, message) {
-    if (typeof window.azuConfirm === 'function') {
-      return Boolean(await window.azuConfirm(message, { title }));
+  async function confirmDialog(title, message, extraOpts) {
+    if (typeof window.azuConfirmSafe === 'function') {
+      return window.azuConfirmSafe(message, Object.assign({ title }, extraOpts || {}));
     }
     return window.confirm(`${title}\n\n${message}`);
   }
@@ -77,14 +77,36 @@
     return canonicalSeoJson(state.seo) !== state.savedSeoJson;
   }
 
+  let _applyingSeoHistory = false;
+  let _seoHistoryCtrl = null;
+  const seoHistory = (window.AzuHistory && typeof window.AzuHistory.create === 'function')
+    ? window.AzuHistory.create({
+        limit: 50,
+        debounceMs: 250,
+        onApply(snap) {
+          if (!snap) return;
+          _applyingSeoHistory = true;
+          state.seo = JSON.parse(JSON.stringify(snap));
+          renderAll();
+          if (state.previewTimer) clearTimeout(state.previewTimer);
+          state.previewTimer = setTimeout(runPreview, 120);
+          _applyingSeoHistory = false;
+        },
+        onChange(info) {
+          if (_seoHistoryCtrl) _seoHistoryCtrl.sync(info);
+        },
+      })
+    : null;
+
   function updateDirtyUI() {
     const dirty = isDirty();
-    const badge = $('dirty-badge');
-    badge.textContent = dirty ? '有未儲存變更' : '與檔案同步';
-    badge.classList.toggle('is-dirty', dirty);
-    badge.classList.toggle('is-synced', !dirty);
-    $('btn-save-only').disabled = !dirty || state.saving;
-    $('btn-save-gen').disabled = state.saving;
+    if (typeof window.azuSyncDirtyUI === 'function') {
+      window.azuSyncDirtyUI({ badge: 'dirty-badge', discardBtn: 'btn-discard', dirty, disabled: state.saving });
+    }
+    const saveOnly = $('btn-save-only');
+    if (saveOnly) saveOnly.disabled = !dirty || state.saving;
+    const saveGen = $('btn-save-gen');
+    if (saveGen) saveGen.disabled = state.saving;
   }
 
   function applyEvaluationPayload(data) {
@@ -100,6 +122,9 @@
 
   function schedulePreview() {
     updateDirtyUI();
+    if (!_applyingSeoHistory && seoHistory) {
+      seoHistory.schedulePush(() => state.seo, '編輯 SEO 設定');
+    }
     if (state.previewTimer) clearTimeout(state.previewTimer);
     state.previewTimer = setTimeout(runPreview, 180);
   }
@@ -130,6 +155,7 @@
     if (data.site_url) state.siteUrl = data.site_url;
     applyEvaluationPayload(data);
     state.savedSeoJson = canonicalSeoJson(data.seo);
+    if (seoHistory) seoHistory.reset(state.seo, '已同步');
     state.backups = data.backups || [];
     if (!preserveOpen && state.openProjects.size === 0) {
       state.tree.slice(0, 2).forEach((p) => state.openProjects.add(p.id));
@@ -845,7 +871,51 @@
       if (state.previewTimer) {
         clearTimeout(state.previewTimer);
         state.previewTimer = null;
+        await runPreview();
       }
+      // 儲存前一律開啟 Diff 檢視確認視窗
+      if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
+        const fileDiffs = [];
+        const beforeSeoStr = state.savedSeoJson
+          ? JSON.stringify(JSON.parse(state.savedSeoJson), null, 2)
+          : '{}';
+        const afterSeoStr = JSON.stringify(state.seo || {}, null, 2);
+        if (beforeSeoStr !== afterSeoStr && typeof window.AzuDiffUI.buildLocalDiff === 'function') {
+          const cfgDiff = window.AzuDiffUI.buildLocalDiff(beforeSeoStr, afterSeoStr, 'tools/config/site_config.json (seo)');
+          if (cfgDiff && cfgDiff.has_changes) fileDiffs.push(cfgDiff);
+        }
+        if (generate) {
+          [
+            { title: 'sitemap.xml', text: (state.preview && state.preview.sitemap_diff) || '' },
+            { title: 'robots.txt', text: (state.preview && state.preview.robots_diff) || '' },
+          ].forEach((d) => {
+            if (d.text) {
+              fileDiffs.push({
+                path: d.title,
+                status: 'modified',
+                has_changes: true,
+                diff_text: d.text,
+                ...countDiffStats(d.text),
+              });
+            }
+          });
+        }
+        if (!fileDiffs.length && !generate) {
+          toast('目前沒有設定變更可儲存');
+          return;
+        }
+        const review = await window.AzuDiffUI.openReviewModal({
+          title: generate ? '確認儲存 SEO 設定並重產檔案' : '確認僅儲存 SEO 設定',
+          subtitle: fileDiffs.length
+            ? `共 ${fileDiffs.length} 個檔案將更新（儲存前會自動備份 site_config.json）`
+            : '設定與磁碟一致，將直接重新產生 sitemap.xml、robots.txt 與 feed.xml。',
+          files: fileDiffs,
+          confirmLabel: generate ? '確認儲存並重產' : '確認僅存設定',
+          cancelLabel: '返回編輯',
+        });
+        if (!review || !review.confirmed) return;
+      }
+
       state.previewSeq += 1;
       state.saving = true;
       updateDirtyUI();
@@ -872,6 +942,28 @@
     $('btn-save-gen').addEventListener('click', async () => {
       try { await doSave(true); } catch (err) { toast(`儲存與產檔失敗：${err.message}`, true); }
     });
+    if (window.azuBindHistoryControls && seoHistory) {
+      _seoHistoryCtrl = window.azuBindHistoryControls({ history: seoHistory, undoBtn: 'btn-undo', redoBtn: 'btn-redo' });
+    }
+    if ($('btn-discard')) $('btn-discard').addEventListener('click', async () => {
+      if (!isDirty()) return;
+      if (!(await confirmDialog('捨棄未儲存變更', '確定要捨棄目前所有未儲存的 SEO 設定並還原至磁碟狀態？', { confirmText: '捨棄變更', cancelText: '取消', danger: true }))) return;
+      state.seo = JSON.parse(state.savedSeoJson || '{}');
+      if (seoHistory) seoHistory.reset(state.seo, '捨棄變更');
+      renderAll();
+      runPreview();
+      toast('已捨棄未儲存變更');
+    });
+    if (window.azuInitUnifiedBackBtn) {
+      window.azuInitUnifiedBackBtn('btn-back-hub', { isDirty });
+    }
+    if (window.azuBindSaveGuard) {
+      window.azuBindSaveGuard({
+        isDirty,
+        isBlocked: () => Boolean(document.querySelector('.azu-diff-backdrop, dialog[open], #backup-modal:not([hidden])')),
+        onSave: () => { doSave(true).catch((err) => toast(`儲存失敗：${err.message}`, true)); },
+      });
+    }
 
     const btnTheme = $('btn-theme');
     if (btnTheme) {
@@ -937,9 +1029,7 @@
       });
     }
 
-    window.addEventListener('beforeunload', (e) => {
-      if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
-    });
+
   }
 
   async function loadInitial(opts = {}) {

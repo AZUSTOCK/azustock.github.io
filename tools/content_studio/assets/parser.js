@@ -325,16 +325,22 @@ function _splitTextAtRange(raw, start, end = start) {
   };
 }
 
-function _shiftFoldedIndices(spliceIdx, deleteCount, insertCount) {
+function _shiftIndexSet(setObj, spliceIdx, deleteCount, insertCount) {
+  if (!setObj || typeof setObj.forEach !== "function") return;
   const delta = insertCount - deleteCount;
   const endDel = spliceIdx + deleteCount;
   const next = new Set();
-  foldedBlockIndices.forEach((fi) => {
+  setObj.forEach((fi) => {
     if (fi < spliceIdx) next.add(fi);
     else if (fi >= endDel) next.add(fi + delta);
   });
-  foldedBlockIndices.clear();
-  next.forEach((fi) => foldedBlockIndices.add(fi));
+  setObj.clear();
+  next.forEach((fi) => setObj.add(fi));
+}
+function _shiftFoldedIndices(spliceIdx, deleteCount, insertCount) {
+  _shiftIndexSet(foldedBlockIndices, spliceIdx, deleteCount, insertCount);
+  if (typeof collapsedToolbarIndices !== "undefined") _shiftIndexSet(collapsedToolbarIndices, spliceIdx, deleteCount, insertCount);
+  if (typeof collapsedWrapGroups !== "undefined") _shiftIndexSet(collapsedWrapGroups, spliceIdx, deleteCount, insertCount);
 }
 
 function createWrappedBlocksAroundBlocks(type, innerBlocks) {
@@ -457,6 +463,7 @@ function applyTwoStepWrap(type, rawA, rawB, fallbackPara = null) {
   const insertedIdx = prefixHead.length + prefixTail.length;
 
   foldedBlockIndices.clear();
+  if (typeof collapsedWrapGroups !== "undefined") collapsedWrapGroups.clear();
   textBlockUiState.clear();
   if (typeof commitHistory === "function") commitHistory();
   parsedBlocks = nextBlocks;
@@ -1111,16 +1118,13 @@ const INLINE_TOOLS = [
 const INLINE_CAT_ORDER = ["文字樣式", "排版結構", "主站互動"];
 const textBlockUiState = new Map();
 function renderInlineToolbarHtml(blockIdx) {
-  return `<div class="inline-bar-grouped">${INLINE_CAT_ORDER.map((cat) => {
-    const clsMap = {
-      "粗體": "syn-style", "斜體": "syn-style", "刪除線": "syn-style", "行內碼": "syn-code", "連結": "syn-link",
-      "<br />": "syn-layout", "分割線": "syn-layout", "引言": "syn-layout", "{#錨點}": "syn-anchor", "游標處切割": "syn-layout", "游標處插圖": "syn-link", "插 MD 圖": "syn-link",
-      "||防雷||": "syn-spoiler", "^^注音^^": "syn-ruby", "++高光++": "syn-hl",
-      "++KEY++": "syn-key", "!!機密!!": "syn-secret", "??偽裝??": "syn-stealth", ":svg圖示:": "syn-svg",
-    };
+  return `<div class="inline-bar-grouped">${INLINE_CAT_ORDER.map((cat, ci) => {
     const btns = INLINE_TOOLS.map((t, ti) => t.cat === cat
-      ? `<button type="button" class="${clsMap[t.label] || ""}" data-inline-i="${blockIdx}" data-inline-ti="${ti}">${esc(t.label)}</button>`
+      ? `<button type="button" data-inline-i="${blockIdx}" data-inline-ti="${ti}" role="menuitem">${esc(t.label)}</button>`
       : "").join("");
-    return `<div class="inline-group"><span class="inline-cat">${esc(cat)}</span>${btns}</div>`;
+    return `<div class="inline-drawer-wrap" data-inline-drawer="${blockIdx}:${ci}">` +
+      `<button type="button" class="inline-drawer-btn" data-inline-drawer-btn aria-expanded="false" aria-haspopup="menu">${esc(cat)}<span class="inline-drawer-chev" aria-hidden="true">▾</span></button>` +
+      `<div class="inline-drawer-panel" data-inline-drawer-panel role="menu">${btns}</div>` +
+    `</div>`;
   }).join("")}</div>`;
 }

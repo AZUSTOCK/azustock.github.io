@@ -8,11 +8,15 @@
 </head>
 <body>
 <div class="studio-shell">
-  <header class="topbar">
-    <div class="topbar-group">
-      <button id="toggle-sidebar-btn" class="btn small" title="收合／展開左側控制面板" aria-expanded="true">◀ 側欄</button>
-      <span class="brand">UI Live Studio</span>
-      <span id="dirty-badge" class="badge">與檔案同步</span>
+  <header class="topbar azu-unified-topbar">
+    <div class="topbar-group azu-tb-zone azu-tb-left">
+      <button id="back-to-hub-btn" class="btn small azu-tb-back" type="button" data-azu-back-btn title="返回主頁 / Hub (Shift+Esc)"><span aria-hidden="true">←</span><span class="azu-tb-back-txt">返回</span></button>
+      <button id="toggle-sidebar-btn" class="btn small azu-tb-icon-btn" type="button" title="收合／展開左側控制面板" aria-expanded="true">◀</button>
+      <span class="azu-tb-divider" aria-hidden="true"></span>
+      <span class="brand azu-tb-brand"><span class="azu-tb-brand-sub">Azustock</span>UI Live Studio</span>
+      <span id="dirty-badge" class="badge azu-tb-status is-synced">已同步</span>
+    </div>
+    <div class="topbar-group azu-tb-zone azu-tb-mid">
       <div class="seg" id="viewport-seg">
         <button data-w="100%" class="active">桌機</button>
         <button data-w="768px">平板</button>
@@ -20,18 +24,17 @@
       </div>
       <div class="seg" id="theme-seg" title="切換右側預覽主站主題"></div>
     </div>
-    <div class="topbar-group">
-      <button id="undo-btn" class="btn" title="復原 (Ctrl+Z)" disabled>↩ 復原</button>
-      <button id="redo-btn" class="btn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪ 重做</button>
-      <button id="inspect-btn" class="btn">選取元件 / SVG</button>
+    <div class="topbar-group azu-tb-zone azu-tb-right">
+      <button id="undo-btn" class="btn azu-tb-icon-btn" type="button" title="復原 (Ctrl+Z)" disabled>↩</button>
+      <button id="redo-btn" class="btn azu-tb-icon-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪</button>
+      <button id="inspect-btn" class="btn" type="button" title="選取預覽中的元件或 SVG">選取元件</button>
       <div class="topbar-more-wrap" id="topbarMoreWrap" data-azu-more-wrap>
         <button id="topbarMoreBtn" data-azu-more-btn class="btn" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="topbarMorePanel" title="更多預覽、建置與介面選項">⋯ 更多</button>
         <div class="topbar-more-panel" id="topbarMorePanel" data-azu-more-panel role="menu">
           <div class="tb-more-sec">
             <div class="tb-more-lbl">預覽與重載</div>
-            <div class="tb-more-grid">
+            <div class="tb-more-row">
               <button id="reload-iframe-btn" class="btn" type="button">↻ 重載預覽</button>
-              <button id="reset-btn" class="btn danger" type="button">還原預覽</button>
             </div>
             <label class="check-label tb-more-check"><input type="checkbox" id="live-reload-chk" checked /> 熱重載</label>
           </div>
@@ -45,7 +48,10 @@
           </div>
         </div>
       </div>
-      <button id="save-btn" class="btn primary" title="檢視差異並寫入硬碟 (Ctrl+S)">採用並寫入</button>
+      <span class="azu-tb-save-group">
+        <button id="reset-btn" class="btn danger" type="button" disabled title="捨棄未寫入變更並還原預覽">捨棄</button>
+        <button id="save-btn" class="btn primary" type="button" title="檢視差異並寫入硬碟 (Ctrl+S)">✓ 儲存</button>
+      </span>
     </div>
   </header>
 

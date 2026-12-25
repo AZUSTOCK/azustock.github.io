@@ -7,28 +7,32 @@
 <link rel="stylesheet" href="/assets/studio.css" />
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
+<header class="topbar azu-unified-topbar">
+  <div class="brand azu-tb-zone azu-tb-left">
+    <button type="button" class="btn small azu-tb-back" id="backToHubBtn" data-azu-back-btn title="返回主頁 / Hub (Shift+Esc)"><span aria-hidden="true">←</span><span class="azu-tb-back-txt">返回</span></button>
     <button class="btn small icon-btn" id="toggleSidebarBtn" title="收合／展開左側欄" aria-expanded="true">
       <span class="ico-svg" data-svg="chevronLeft"></span><span id="toggleSidebarLabel" class="sr-only">收合側欄</span>
     </button>
-    <h1><span class="brand-prefix">Azustock </span>Content Studio</h1>
+    <span class="azu-tb-divider" aria-hidden="true"></span>
+    <h1 class="azu-tb-brand"><span class="azu-tb-brand-sub">Azustock</span>Content Studio</h1>
     <span class="pill" id="siteVersionPill" title="動態工具版本">v--</span>
-    <span class="pill" id="activePathPill" title="目前編輯項目路徑">請從左側選擇項目</span>
-    <span class="pill saved" id="dirtyPill">已同步</span>
+    <span class="pill saved azu-tb-status" id="dirtyPill">已同步</span>
   </div>
-  <div class="actions">
-    <button class="btn icon-btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled><span class="ico-svg" data-svg="historyBack"></span></button>
-    <button class="btn icon-btn" id="redoBtn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled><span class="ico-svg" data-svg="historyBack" style="transform:scaleX(-1);"></span></button>
-    <div class="topbar-more-wrap" id="topbarMoreWrap">
-      <button type="button" class="btn small" id="topbarMoreBtn" aria-expanded="false" aria-haspopup="menu" title="更多工具（備份、重建、批次工具、檢視與外觀）">⋯ 更多</button>
-      <div class="topbar-more-panel" id="topbarMorePanel" role="menu">
+  <div class="azu-tb-zone azu-tb-mid">
+    <span class="pill azu-tb-path" id="activePathPill" title="目前編輯項目路徑">請從左側選擇項目</span>
+  </div>
+  <div class="actions azu-tb-zone azu-tb-right">
+    <button class="btn icon-btn azu-tb-icon-btn" id="undoBtn" title="復原 (Ctrl+Z)" disabled><span class="ico-svg" data-svg="historyBack"></span></button>
+    <button class="btn icon-btn azu-tb-icon-btn" id="redoBtn" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled><span class="ico-svg" data-svg="historyBack" style="transform:scaleX(-1);"></span></button>
+    <div class="topbar-more-wrap" id="topbarMoreWrap" data-azu-more-wrap>
+      <button type="button" class="btn small" id="topbarMoreBtn" data-azu-more-btn aria-expanded="false" aria-haspopup="menu" aria-controls="topbarMorePanel" title="更多工具（備份、重建、批次工具、檢視與外觀）">⋯ 更多</button>
+      <div class="topbar-more-panel" id="topbarMorePanel" data-azu-more-panel role="menu">
         <div class="tb-more-sec">
           <div class="tb-more-lbl">歷史備份</div>
           <div class="tb-more-row">
             <select class="sel" id="backupSelect" title="選擇歷史備份" style="flex:1;min-width:0;"><option value="">備份 (0)</option></select>
-            <button class="btn icon-btn" id="restoreBtn" title="還原選取的備份" disabled><span class="ico-svg" data-svg="retrySm"></span></button>
-            <button class="btn icon-btn danger" id="delBackupBtn" title="移除選取的備份（Windows 預設移至資源回收筒）" disabled>×</button>
+            <button class="btn icon-btn" id="restoreBtn" data-keep-open title="還原選取的備份" disabled><span class="ico-svg" data-svg="retrySm"></span></button>
+            <button class="btn icon-btn danger" id="delBackupBtn" data-keep-open title="移除選取的備份（Windows 預設移至資源回收筒）" disabled>×</button>
           </div>
         </div>
         <div class="tb-more-sec">
@@ -49,18 +53,18 @@
         <div class="tb-more-sec">
           <div class="tb-more-lbl">檢視與外觀</div>
           <div class="tb-more-grid">
-            <button type="button" class="btn small" id="focusModeBtn" title="專注寫作模式：同時收合／還原左右兩側欄">專注模式</button>
-            <button type="button" class="btn small" id="togglePreviewBtn" aria-expanded="true" title="收合／展開右側預覽區">隱藏預覽</button>
-            <button type="button" class="btn small" id="uiThemeBtn" title="切換編輯器介面深／淺色（同步所有本機工具，不影響右側主站預覽）">深／淺色</button>
+            <button type="button" class="btn small" id="focusModeBtn" data-keep-open title="專注寫作模式：同時收合／還原左右兩側欄">專注模式</button>
+            <button type="button" class="btn small" id="togglePreviewBtn" data-keep-open aria-expanded="true" title="收合／展開右側預覽區">隱藏預覽</button>
+            <button type="button" class="btn small" id="uiThemeBtn" data-keep-open title="切換編輯器介面深／淺色（同步所有本機工具，不影響右側主站預覽）">深／淺色</button>
             <button type="button" class="btn small" id="helpBtn" title="使用說明與版本紀錄"><span class="ico-svg" data-svg="docIcon"></span>使用說明</button>
           </div>
           <label class="check-label tb-more-check"><input type="checkbox" id="intellisenseChk" checked /> 打字語法提示（自動補全與 / 指令）</label>
         </div>
       </div>
     </div>
-    <span class="topbar-group-save">
-      <button class="btn danger small" id="discardStageBtn" disabled title="放棄目前項目的暫存變更">放棄</button>
-      <button class="btn primary" id="saveBtn" disabled title="檢視差異並寫入硬碟 (Ctrl+S)"><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">檢查並套用</span></button>
+    <span class="azu-tb-save-group">
+      <button class="btn danger small" id="discardStageBtn" disabled title="捨棄目前項目的暫存變更">捨棄</button>
+      <button class="btn primary" id="saveBtn" disabled title="檢視差異並寫入硬碟 (Ctrl+S)"><span class="ico-svg" data-svg="checkBold14"></span><span id="saveBtnLabel">儲存</span></button>
     </span>
   </div>
 </header>
@@ -80,7 +84,10 @@
 
     <div id="sidebarTreeView" class="sidebar-tree-wrap">
       <div class="tree-sticky-header">
-        <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤… (Ctrl+K 快跳)" />
+        <div class="tree-top-cta-row">
+          <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤… (Ctrl+K 快跳)" />
+          <button class="btn small primary tree-new-cta" id="newItemBtn" title="新增分類／專案／文章">+ 新增</button>
+        </div>
         <div class="filter-bar" id="filterBar">
           <button class="chip active" data-filter="all">全部</button>
           <button class="chip" data-filter="dirty" id="filterDirtyChip" title="僅顯示目前有暫存異動的項目">暫存</button>
@@ -88,12 +95,15 @@
           <button class="chip" data-filter="hidden">隱藏</button>
           <button class="chip" data-filter="locked">金鑰</button>
           <button class="chip" data-filter="sensitive">敏感</button>
-          <span style="flex:1"></span>
+        </div>
+        <div class="tree-tools-bar">
           <button class="btn small" id="treeBatchSelectBtn" title="開啟多選模式批次套用標籤、金鑰或敏感規則">多選</button>
-          <button class="btn small primary" id="newItemBtn" title="新增分類／專案／文章">+ 新增</button>
-          <button class="btn small" id="locateTreeBtn" title="展開並定位目前編輯中的項目">定位</button>
-          <button class="btn small" id="expandTreeBtn" title="全部展開目錄">全展</button>
-          <button class="btn small" id="collapseTreeBtn" title="全部收合目錄">全收</button>
+          <span style="flex:1"></span>
+          <div class="tree-tools-group">
+            <button class="btn small" id="locateTreeBtn" title="展開並定位目前編輯中的項目">定位</button>
+            <button class="btn small" id="expandTreeBtn" title="全部展開目錄">全展</button>
+            <button class="btn small" id="collapseTreeBtn" title="全部收合目錄">全收</button>
+          </div>
         </div>
         <div id="treeBatchBar" class="tree-batch-bar" style="display:none;">
           <span id="treeBatchCount" class="st-mono">已選 0 項</span>
@@ -279,8 +289,8 @@
                   </div>
                 </div>
               </div>
-              <div class="tracker-subbox sub-key">
-                <div class="tracker-sub-title"><span class="ico-svg" data-svg="lockSm"></span>金鑰鎖定與授予 (required_key / lock_mode / key)</div>
+              <div class="tracker-subbox sub-key" id="subKeyBox">
+                <div class="tracker-sub-title"><span class="tracker-sub-title-main"><span class="ico-svg" data-svg="lockSm"></span>金鑰鎖定與授予 (required_key / lock_mode / key)</span><span class="sub-status-pill" id="keyStatusPill">公開・未鎖定</span></div>
                 <div class="grid-2">
                   <div class="field" style="grid-column:span 2;">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
@@ -308,14 +318,17 @@
                   </div>
                 </div>
               </div>
-              <div class="tracker-subbox sub-sens">
-                <div class="tracker-sub-title"><span class="ico-svg" data-svg="warning"></span>多重敏感頁面警告 (sensitive，對齊 site_config.json)</div>
+              <div class="tracker-subbox sub-sens" id="subSensBox">
+                <div class="tracker-sub-title"><span class="tracker-sub-title-main"><span class="ico-svg" data-svg="warning"></span>多重敏感頁面警告 (sensitive，對齊 site_config.json)</span><span class="sub-status-pill" id="sensStatusPill">未設定</span></div>
                 <div class="sens-list" id="sensList"></div>
-                <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
-                  <select class="sel" id="sensSelect"></select>
-                  <select class="sel" id="sensBypassSelect" style="flex:1;min-width:150px;"></select>
-                  <input class="inp" id="sensBypassInput" style="flex:1;min-width:160px;display:none;" placeholder="自訂金鑰（逗號=OR 陣列，或 KEY_A && KEY_B）" />
-                  <button class="btn small primary" id="addSensBtn">+ 新增敏感規則</button>
+                <div class="sens-add-bar">
+                  <span class="sens-add-label">新增規則</span>
+                  <div class="sens-add-controls">
+                    <select class="sel" id="sensSelect"></select>
+                    <select class="sel" id="sensBypassSelect" style="flex:1;min-width:150px;"></select>
+                    <input class="inp" id="sensBypassInput" style="flex:1;min-width:160px;display:none;" placeholder="自訂金鑰（逗號=OR 陣列，或 KEY_A && KEY_B）" />
+                    <button class="btn small" id="addSensBtn">+ 新增敏感規則</button>
+                  </div>
                 </div>
               </div>
             </div>
@@ -359,24 +372,38 @@
       <!-- BOTTOM ZONE: Article Visual Blocks (Cyan Theme, Collapsible) -->
       <div class="zone-card zone-blocks" id="mdSection" style="display:none;">
         <div class="zone-head">
-          <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="docIcon"></span><span id="mdFileTitle">文章積木編輯區（Markdown）</span></span>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;" onclick="event.stopPropagation()">
-            <div id="blockFoldGroup" style="display:inline-flex;gap:4px;">
-              <button type="button" class="btn small" id="expandAllBlocksBtn" title="展開全部積木">全部展開</button>
-              <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
-            </div>
-            <button type="button" class="btn small" id="insertAnchorLinkBtn" title="選擇站內文章與標題錨點並插入連結">站內連結</button>
-            <button type="button" class="btn small" id="insertSvgIconBtn" title="選擇站內 SVG 圖示、顏色與大小並插入文章">插入圖示</button>
-            <button type="button" class="btn small" id="insertSnippetBtn" title="管理並插入常用 Markdown 語法片段 (Snippets)">常用片段</button>
-            <span class="ctrl-divider"></span>
-            <div class="seg-switch" role="tablist" aria-label="編輯模式切換">
-              <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="puzzle"></span>視覺積木</button>
-              <button type="button" class="seg-btn" id="modeRawBtn" role="tab"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
+          <div class="zone-head-main">
+            <span class="sec-head-left"><span class="zone-chev" data-svg="detailsArrow"></span><span class="ico-svg" data-svg="docIcon"></span><span id="mdFileTitle">文章積木編輯區（Markdown）</span></span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:nowrap;" onclick="event.stopPropagation()">
+              <div class="topbar-more-wrap" id="mdToolsMoreWrap" data-azu-more-wrap>
+                <button type="button" class="btn small" id="mdToolsMoreBtn" data-azu-more-btn aria-expanded="false" aria-haspopup="menu" aria-controls="mdToolsMorePanel" title="積木折疊、站內連結、插入圖示與常用片段">⋯ 編輯工具</button>
+                <div class="topbar-more-panel" id="mdToolsMorePanel" data-azu-more-panel role="menu">
+                  <div class="tb-more-sec" id="blockFoldGroup">
+                    <div class="tb-more-lbl">積木折疊</div>
+                    <div class="tb-more-grid">
+                      <button type="button" class="btn small" id="expandAllBlocksBtn" title="展開全部積木">全部展開</button>
+                      <button type="button" class="btn small" id="collapseAllBlocksBtn" title="收合全部積木">全部收合</button>
+                    </div>
+                  </div>
+                  <div class="tb-more-sec">
+                    <div class="tb-more-lbl">快速插入</div>
+                    <div class="tb-more-grid">
+                      <button type="button" class="btn small" id="insertAnchorLinkBtn" title="選擇站內文章與標題錨點並插入連結">站內連結</button>
+                      <button type="button" class="btn small" id="insertSvgIconBtn" title="選擇站內 SVG 圖示、顏色與大小並插入文章">插入圖示</button>
+                    </div>
+                    <div class="tb-more-row">
+                      <button type="button" class="btn small" id="insertSnippetBtn" title="管理並插入常用 Markdown 語法片段 (Snippets)">常用片段</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div class="seg-switch" role="tablist" aria-label="編輯模式切換">
+                <button type="button" class="seg-btn active" id="modeBlocksBtn" role="tab"><span class="ico-svg" data-svg="puzzle"></span>視覺積木</button>
+                <button type="button" class="seg-btn" id="modeRawBtn" role="tab"><span class="ico-svg" data-svg="docIcon"></span>原始碼</button>
+              </div>
             </div>
           </div>
-        </div>
-        <div class="zone-body">
-          <div class="cs-ux-strip">
+          <div class="cs-ux-strip" onclick="event.stopPropagation()">
             <button type="button" class="btn small" id="csPrevArtBtn" title="切換至同專案上一篇文章 (Alt+←)" style="display:none;">← 上篇</button>
             <button type="button" class="btn small" id="csNextArtBtn" title="切換至同專案下一篇文章 (Alt+→)" style="display:none;">下篇 →</button>
             <select class="sel cs-toc-sel" id="csTocJumpSelect" title="快速跳轉至文章標題段落"><option value="">大綱跳轉 (0)</option></select>
@@ -384,6 +411,8 @@
             <span style="flex:1"></span>
             <span id="csWordStats" class="cs-word-stats">0 字 · 0 行 · 約 0 分鐘</span>
           </div>
+        </div>
+        <div class="zone-body">
           <div id="csFindBar" class="cs-find-bar" style="display:none;">
             <input class="inp" id="csFindInput" placeholder="尋找文字…" style="min-width:140px;flex:1;" />
             <input class="inp" id="csReplaceInput" placeholder="取代為…" style="min-width:120px;flex:1;" />
@@ -441,7 +470,7 @@
       <div id="deleteItemImpact" style="margin-top:4px;color:#fbbf24;"></div>
     </div>
     <p style="margin:0 0 14px;font-size:12px;color:var(--muted);">
-      此刪除操作會先加入<strong>暫存變更</strong>（不會立刻刪除磁碟檔案），你可以在最後按「檢查並套用」時決定是否正式刪除，或隨時按「復原」取消。
+      此刪除操作會先加入<strong>暫存變更</strong>（不會立刻刪除磁碟檔案），你可以在最後按「儲存」時決定是否正式刪除，或隨時按「復原」取消。
     </p>
     <div style="display:flex;justify-content:flex-end;gap:8px;">
       <button class="btn" id="cancelDeleteBtn">取消</button>
@@ -486,7 +515,7 @@
       <button type="button" class="btn small" id="closeHelpBtn"><span class="ico-svg" data-svg="closeX"></span>關閉</button>
     </div>
     <div id="helpTocMount" class="help-toc" style="display:none;"></div>
-    <div id="helpModalBody" class="help-body" style="max-height:60vh;overflow-y:auto;padding-right:4px;">載入中...</div>
+    <div id="helpModalBody" class="help-body" style="max-height:60vh;overflow-y:auto;scrollbar-gutter:stable;padding-right:4px;">載入中...</div>
   </div>
 </div>
 
@@ -505,7 +534,7 @@
     <!-- Tab 1: Browse by subfolder -->
     <div id="pickerBrowsePane">
       <input class="search" id="pickerSearch" placeholder="篩選檔名或子資料夾..." style="margin-bottom:8px;" />
-      <div id="pickerFoldersMount" style="max-height:56vh;overflow-y:auto;padding-right:4px;"></div>
+      <div id="pickerFoldersMount" style="max-height:56vh;overflow-y:auto;scrollbar-gutter:stable;padding-right:4px;"></div>
     </div>
 
     <!-- Tab 2: Import + Crop/Resize + convert_webp.py -->

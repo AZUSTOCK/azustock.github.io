@@ -8,21 +8,44 @@
 </head>
 <body>
 <div class="seo-shell">
-  <header class="azu-topbar seo-topbar">
-    <div class="topbar-group">
-      <div class="brand-wrap">
-        <div class="eyebrow">AZUSTOCK SEO &amp; SITEMAP</div>
-        <h1>SEO &amp; Sitemap Studio</h1>
-      </div>
-      <span id="dirty-badge" class="status-pill">與檔案同步</span>
-      <span id="stats-pill" class="stats-pill">載入中...</span>
+  <header class="azu-topbar seo-topbar azu-unified-topbar">
+    <div class="topbar-group azu-tb-zone azu-tb-left">
+      <button id="btn-back-hub" class="azu-btn small azu-tb-back" type="button" data-azu-back-btn title="返回主頁 / Hub (Shift+Esc)"><span aria-hidden="true">←</span><span class="azu-tb-back-txt">返回</span></button>
+      <span class="azu-tb-divider" aria-hidden="true"></span>
+      <h1 class="azu-tb-brand"><span class="azu-tb-brand-sub">Azustock</span>SEO &amp; Sitemap Studio</h1>
+      <span id="dirty-badge" class="status-pill azu-tb-status is-synced">已同步</span>
     </div>
-    <div class="topbar-group">
-      <button id="btn-theme" class="azu-btn small" type="button" title="切換深／淺色主題（同步所有本機工具）">淺色模式</button>
-      <button id="btn-reload" class="azu-btn small" type="button" title="重新從磁碟讀取設定與文章清單">重新載入</button>
-      <button id="btn-backups" class="azu-btn small" type="button" title="檢視與還原歷史備份">備份還原</button>
-      <button id="btn-save-only" class="azu-btn small" type="button" disabled title="僅儲存至 site_config.json，不覆寫 sitemap.xml / robots.txt">僅存設定</button>
-      <button id="btn-save-gen" class="azu-btn small primary" type="button" title="儲存至 site_config.json 並立即重產 sitemap.xml、robots.txt 與 feed.xml">儲存並重產 SEO 檔</button>
+    <div class="topbar-group azu-tb-zone azu-tb-mid">
+      <span id="stats-pill" class="stats-pill azu-tb-path">載入中...</span>
+    </div>
+    <div class="topbar-group azu-tb-zone azu-tb-right">
+      <button id="btn-undo" class="azu-btn small azu-tb-icon-btn" type="button" title="復原 (Ctrl+Z)" disabled>↩</button>
+      <button id="btn-redo" class="azu-btn small azu-tb-icon-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪</button>
+      <div class="topbar-more-wrap" id="topbarMoreWrap" data-azu-more-wrap>
+        <button id="topbarMoreBtn" data-azu-more-btn class="azu-btn small" type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="topbarMorePanel" title="更多設定、備份與外觀選項">⋯ 更多</button>
+        <div class="topbar-more-panel" id="topbarMorePanel" data-azu-more-panel role="menu">
+          <div class="tb-more-sec">
+            <div class="tb-more-lbl">設定與備份</div>
+            <div class="tb-more-grid">
+              <button id="btn-reload" class="azu-btn small" type="button" title="重新從磁碟讀取設定與文章清單">↻ 重新載入</button>
+              <button id="btn-backups" class="azu-btn small" type="button" title="檢視與還原歷史備份">備份還原</button>
+            </div>
+            <div class="tb-more-row">
+              <button id="btn-save-only" class="azu-btn small" type="button" disabled title="檢視差異後僅儲存至 site_config.json，不覆寫 sitemap.xml / robots.txt">僅存設定（不重產 SEO 檔）</button>
+            </div>
+          </div>
+          <div class="tb-more-sec">
+            <div class="tb-more-lbl">外觀</div>
+            <div class="tb-more-row">
+              <button id="btn-theme" class="azu-btn small" type="button" data-keep-open title="切換深／淺色主題（同步所有本機工具）">淺色模式</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <span class="azu-tb-save-group">
+        <button id="btn-discard" class="azu-btn small danger" type="button" disabled title="捨棄目前未儲存的 SEO 設定變更">捨棄</button>
+        <button id="btn-save-gen" class="azu-btn small primary" type="button" title="檢視差異並儲存至 site_config.json 與重產 SEO 檔 (Ctrl+S)">✓ 儲存</button>
+      </span>
     </div>
   </header>
 

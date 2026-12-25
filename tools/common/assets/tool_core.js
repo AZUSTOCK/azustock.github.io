@@ -189,7 +189,7 @@
     if (global.self === global.top) return;
     if (document.getElementById('azuHubCloseToolBtn') || document.querySelector('[data-azu-close-tool]')) return;
     const host =
-      document.querySelector('header.topbar .actions, header.top > div:last-child, .topbar .actions, .topbar-right, .topbar > div:last-child, header:not(.dialog-head) > div:last-child');
+      document.querySelector('.azu-unified-topbar .azu-tb-right, header.topbar .actions, header.top > div:last-child, .topbar .actions, .topbar-right, .topbar > div:last-child, header:not(.dialog-head) > div:last-child');
     if (!host) return;
     const btn = document.createElement('button');
     btn.type = 'button';
@@ -285,8 +285,8 @@
     style.id = 'azu-topbar-more-style';
     style.textContent = [
       '.topbar-more-wrap{position:relative;display:inline-flex;align-items:center;}',
-      '.topbar-more-panel{position:fixed;z-index:920;width:310px;max-width:calc(100vw - 16px);max-height:calc(100vh - 72px);overflow-y:auto;display:none;flex-direction:column;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--border,var(--line,rgba(148,163,184,0.28)));background:color-mix(in srgb,var(--panel,var(--paper,#0b1220)) 96%,transparent);backdrop-filter:blur(12px);box-shadow:0 18px 42px rgba(0,0,0,0.42);color:var(--text,var(--ink,#e2e8f0));}',
-      '.topbar-more-wrap.open .topbar-more-panel{display:flex;}',
+      '.topbar-more-panel{position:fixed;z-index:920;width:310px;max-width:calc(100vw - 16px);max-height:calc(100vh - 72px);overflow-y:auto;scrollbar-gutter:stable;display:none;flex-direction:column;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--border,var(--line,rgba(148,163,184,0.28)));background:color-mix(in srgb,var(--panel,var(--paper,#0b1220)) 96%,transparent);backdrop-filter:blur(12px);box-shadow:0 18px 42px rgba(0,0,0,0.42);color:var(--text,var(--ink,#e2e8f0));}',
+      '.topbar-more-wrap.open .topbar-more-panel,.topbar-more-panel.open{display:flex;}',
       '.topbar-more-wrap.open>[data-azu-more-btn],.topbar-more-wrap.open>#topbarMoreBtn{border-color:var(--accent,#38bdf8);color:var(--accent,#38bdf8);background:color-mix(in srgb,var(--accent,#38bdf8) 14%,transparent);}',
       '.tb-more-sec{display:flex;flex-direction:column;gap:6px;}',
       '.tb-more-sec+.tb-more-sec{padding-top:8px;border-top:1px solid var(--border,var(--line,rgba(148,163,184,0.22)));}',
@@ -334,13 +334,23 @@
       panel.style.left = '';
     };
     const close = function () {
-      if (!wrap.classList.contains('open')) return;
+      if (!wrap.classList.contains('open') && !panel.classList.contains('open')) return;
       wrap.classList.remove('open');
+      panel.classList.remove('open');
       btn.setAttribute('aria-expanded', 'false');
     };
     const open = function () {
+      document.querySelectorAll('.topbar-more-wrap.open').forEach(function (other) {
+        if (other !== wrap && other._azuMoreApi && typeof other._azuMoreApi.close === 'function') {
+          other._azuMoreApi.close();
+        }
+      });
+      if (panel.parentNode !== document.body) {
+        document.body.appendChild(panel);
+      }
       place();
       wrap.classList.add('open');
+      panel.classList.add('open');
       btn.setAttribute('aria-expanded', 'true');
     };
     const toggle = function () {
@@ -357,7 +367,7 @@
       }
     });
     document.addEventListener('click', function (e) {
-      if (!wrap.contains(e.target)) close();
+      if (!wrap.contains(e.target) && !panel.contains(e.target)) close();
     });
     document.addEventListener('keydown', function (e) {
       if (e.key === 'Escape' && wrap.classList.contains('open')) close();
@@ -384,7 +394,153 @@
     }
   }
 
+  async function azuConfirmSafe(message, opts) {
+    const msg = String(message == null ? '' : message);
+    if (typeof global.azuConfirm === 'function') {
+      return Boolean(await global.azuConfirm(msg, opts || {}));
+    }
+    return global.confirm(msg);
+  }
+
+  function azuSyncDirtyUI(opts) {
+    const cfg = opts || {};
+    const dirty = Boolean(cfg.dirty);
+    const badge = typeof cfg.badge === 'string' ? document.getElementById(cfg.badge) : cfg.badge;
+    if (badge) {
+      badge.textContent = dirty ? (cfg.dirtyText || '未儲存') : (cfg.syncedText || '已同步');
+      badge.classList.toggle('dirty', dirty);
+      badge.classList.toggle('is-dirty', dirty);
+      badge.classList.toggle('is-synced', !dirty);
+    }
+    const discardBtn = typeof cfg.discardBtn === 'string' ? document.getElementById(cfg.discardBtn) : cfg.discardBtn;
+    if (discardBtn) discardBtn.disabled = !dirty || Boolean(cfg.disabled);
+    return dirty;
+  }
+
+  function azuBindHistoryControls(opts) {
+    const cfg = opts || {};
+    const history = cfg.history;
+    if (!history) return null;
+    const undoBtn = typeof cfg.undoBtn === 'string' ? document.getElementById(cfg.undoBtn) : cfg.undoBtn;
+    const redoBtn = typeof cfg.redoBtn === 'string' ? document.getElementById(cfg.redoBtn) : cfg.redoBtn;
+    const sync = function (info) {
+      const canUndo = info ? Boolean(info.canUndo) : (typeof history.canUndo === 'function' && history.canUndo());
+      const canRedo = info ? Boolean(info.canRedo) : (typeof history.canRedo === 'function' && history.canRedo());
+      if (undoBtn) undoBtn.disabled = !canUndo;
+      if (redoBtn) redoBtn.disabled = !canRedo;
+    };
+    if (undoBtn) undoBtn.addEventListener('click', function () { history.undo(); });
+    if (redoBtn) redoBtn.addEventListener('click', function () { history.redo(); });
+    const unbindKeys = cfg.bindKeys === false ? null : azuBindUndoRedoKeys({
+      canUndo: function () { return typeof history.canUndo === 'function' && history.canUndo(); },
+      canRedo: function () { return typeof history.canRedo === 'function' && history.canRedo(); },
+      onUndo: function () { history.undo(); },
+      onRedo: function () { history.redo(); },
+    });
+    sync();
+    return { sync: sync, unbindKeys: unbindKeys };
+  }
+
+  async function azuNavigateBack(opts) {
+    const cfg = opts || {};
+    const dirty = typeof cfg.isDirty === 'function' ? Boolean(cfg.isDirty()) : false;
+    if (dirty) {
+      const msg = cfg.confirmMessage || '目前尚有未儲存的變更，確定要返回並放棄變更嗎？';
+      const ok = await azuConfirmSafe(msg, { title: '返回前確認', confirmText: '放棄並返回', cancelText: '留在此頁', danger: true });
+      if (!ok) return false;
+      if (typeof cfg.onConfirmLeave === 'function') {
+        try { await cfg.onConfirmLeave(); } catch (_) {}
+      }
+    }
+    if (global.parent && global.parent !== global) {
+      try { global.parent.postMessage({ type: 'azu-hub-home' }, '*'); return true; } catch (_) {}
+    }
+    if (global.history && global.history.length > 1) {
+      global.history.back();
+      return true;
+    }
+    if (cfg.fallbackUrl) {
+      global.location.href = cfg.fallbackUrl;
+      return true;
+    }
+    if (typeof global.azuToast === 'function') {
+      global.azuToast('目前為獨立分頁模式，可直接切換或關閉分頁。');
+    }
+    return false;
+  }
+
+  function azuInitUnifiedBackBtn(btnOrId, opts) {
+    const btn = typeof btnOrId === 'string'
+      ? (document.getElementById(btnOrId) || document.querySelector(btnOrId))
+      : (btnOrId || document.querySelector('[data-azu-back-btn]'));
+    if (!btn) return null;
+    if (global.self !== global.top) {
+      btn.hidden = true;
+      btn.style.display = 'none';
+      const next = btn.nextElementSibling;
+      if (next && next.classList.contains('azu-tb-divider')) {
+        next.hidden = true;
+        next.style.display = 'none';
+      }
+      return btn;
+    }
+    const cfg = opts || {};
+    btn._azuBackCfg = cfg;
+    if (btn.dataset.azuBackBound === '1') return btn;
+    btn.dataset.azuBackBound = '1';
+    btn.addEventListener('click', function () {
+      azuNavigateBack(btn._azuBackCfg || {});
+    });
+    return btn;
+  }
+
+  function _autoInitUnifiedBackBtns() {
+    document.querySelectorAll('[data-azu-back-btn]').forEach(function (el) {
+      if (el.dataset.azuBackBound !== '1') azuInitUnifiedBackBtn(el, {});
+    });
+  }
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', _autoInitUnifiedBackBtns);
+    } else {
+      setTimeout(_autoInitUnifiedBackBtns, 0);
+    }
+  }
+
+  function azuBindUndoRedoKeys(opts) {
+    const cfg = opts || {};
+    const onKeyDown = function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+      if (document.querySelector('dialog[open], .azu-diff-backdrop, .modal-backdrop.open')) return;
+      const active = document.activeElement;
+      const tag = (active && active.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (active && active.isContentEditable)) return;
+      const key = String(e.key || '').toLowerCase();
+      if (key === 'z' && !e.shiftKey) {
+        if (typeof cfg.canUndo === 'function' && !cfg.canUndo()) return;
+        if (typeof cfg.onUndo === 'function') {
+          e.preventDefault();
+          cfg.onUndo(e);
+        }
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        if (typeof cfg.canRedo === 'function' && !cfg.canRedo()) return;
+        if (typeof cfg.onRedo === 'function') {
+          e.preventDefault();
+          cfg.onRedo(e);
+        }
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return function () { document.removeEventListener('keydown', onKeyDown); };
+  }
+
   global.azuBindThemeBtn = azuBindThemeBtn;
+  global.azuNavigateBack = azuNavigateBack;
+  global.azuInitUnifiedBackBtn = azuInitUnifiedBackBtn;
+  global.azuBindUndoRedoKeys = azuBindUndoRedoKeys;
+  global.azuConfirmSafe = azuConfirmSafe;
+  global.azuSyncDirtyUI = azuSyncDirtyUI;
+  global.azuBindHistoryControls = azuBindHistoryControls;
   global.azuFetchJson = azuFetchJson;
   global.azuPostJson = azuPostJson;
   global.azuBindSaveGuard = azuBindSaveGuard;

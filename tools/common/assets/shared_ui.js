@@ -621,7 +621,7 @@
       b.onclick = function () {
         const el = document.getElementById(h.id);
         if (el) {
-          if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          if (typeof azuScrollIntoViewSticky === 'function') azuScrollIntoViewSticky(el, { container: contentEl, align: 'top', extraGap: 12, behavior: 'smooth' }); else if (el.scrollIntoView) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
           el.classList.remove('azu-heading-flash');
           void el.offsetWidth;
           el.classList.add('azu-heading-flash');
@@ -796,7 +796,7 @@
         }
       }
       if (!targetEl) return;
-      if (targetEl.scrollIntoView) targetEl.scrollIntoView({ behavior: 'auto', block: 'start' });
+      if (typeof azuScrollIntoViewSticky === 'function') azuScrollIntoViewSticky(targetEl, { container: bodyEl, align: 'top', extraGap: 12, behavior: 'auto' }); else if (targetEl.scrollIntoView) targetEl.scrollIntoView({ behavior: 'auto', block: 'start' });
       if (tocList && targetEl.id) {
         tocList.querySelectorAll('.guide-toc-item').forEach(function (b) {
           const on = b.dataset.tocTarget === targetEl.id;
@@ -3397,7 +3397,8 @@
     st.id = 'azu-ta-toggle-style';
     st.textContent = [
       '.azu-ta-wrap{position:relative;width:100%;display:grid;grid-template-columns:minmax(0,1fr);}',
-      '.azu-ta-wrap>textarea' + (_sharedOpts().textareaWrapClass ? ',.azu-ta-wrap>.' + _sharedOpts().textareaWrapClass : '') + '{grid-area:1/1;width:100%;min-width:0;box-sizing:border-box;}',
+      '.azu-ta-wrap>textarea' + (_sharedOpts().textareaWrapClass ? ',.azu-ta-wrap>.' + _sharedOpts().textareaWrapClass : '') + '{grid-area:1/1;width:100%;min-width:0;box-sizing:border-box;scrollbar-gutter:stable;}',
+      '.azu-ta-wrap.is-azu-ta-expanded>textarea,.azu-ta-wrap>textarea.azu-ta-expanded{overflow-y:auto;scrollbar-gutter:stable;resize:none;}',
       '.azu-ta-toggle-btn{grid-area:1/1;align-self:start;justify-self:end;position:sticky;top:var(--azu-ta-sticky-top,4px);z-index:2;margin:3px 6px 0 0;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border-radius:6px;border:1px solid rgba(148,163,184,.30);background:rgba(15,23,42,.78);color:#94a3b8;backdrop-filter:blur(4px);cursor:pointer;opacity:.78;transition:opacity .15s ease,color .15s ease,border-color .15s ease,background .15s ease;}',
       '.azu-ta-toggle-btn:hover,.azu-ta-toggle-btn:focus-visible{opacity:1;color:var(--accent,#38bdf8);border-color:rgba(56,189,248,.58);background:rgba(15,23,42,.94);}',
       '.azu-ta-toggle-btn[aria-expanded="true"]{color:var(--accent,#38bdf8);border-color:rgba(56,189,248,.46);}',
@@ -3464,6 +3465,8 @@
     let savedHeight = '';
     let savedMaxHeight = '';
     let savedWrapHeight = '';
+    let savedOverflowY = '';
+    let savedResize = '';
 
     const syncOverflow = function () {
       if (!overflowOnly) return;
@@ -3479,9 +3482,10 @@
     const fitExpanded = function () {
       if (!expanded) return;
       ta.style.maxHeight = 'none';
+      ta.style.overflowY = 'auto';
       ta.style.height = 'auto';
       if (isMdHl && mdWrap) mdWrap.style.height = 'auto';
-      const targetH = Math.min(6000, Math.max((ta.scrollHeight || 0) + 4, 48));
+      const targetH = Math.max((ta.scrollHeight || 0) + 6, 48);
       ta.style.height = targetH + 'px';
       if (isMdHl && mdWrap) mdWrap.style.height = targetH + 'px';
     };
@@ -3491,14 +3495,23 @@
         savedHeight = ta.style.height;
         savedMaxHeight = ta.style.maxHeight;
         savedWrapHeight = (isMdHl && mdWrap) ? mdWrap.style.height : '';
+        savedOverflowY = ta.style.overflowY;
+        savedResize = ta.style.resize;
         expanded = true;
+        wrap.classList.add('is-azu-ta-expanded');
+        ta.classList.add('azu-ta-expanded');
+        ta.style.resize = 'none';
         fitExpanded();
         ta.addEventListener('input', fitExpanded);
       } else {
         expanded = false;
         ta.removeEventListener('input', fitExpanded);
+        wrap.classList.remove('is-azu-ta-expanded');
+        ta.classList.remove('azu-ta-expanded');
         ta.style.height = savedHeight;
         ta.style.maxHeight = savedMaxHeight;
+        ta.style.overflowY = savedOverflowY;
+        ta.style.resize = savedResize;
         if (isMdHl && mdWrap) mdWrap.style.height = savedWrapHeight;
       }
       ta.dataset.azuTaExpanded = expanded ? '1' : '0';
@@ -3563,13 +3576,16 @@
   global.azuEnhanceTextareas = azuEnhanceTextareas;
 
   /* ── Global Frosted Glass + Keycap Tooltip Controller ── */
-  const _AZU_KBD_RE = /\(((?:Ctrl|Cmd|Alt|Shift|Meta|Esc|Enter|Tab|Space|Backspace|Delete|F\d{1,2})(?:\s*\+\s*[A-Za-z0-9+\-/]+)?)\)/gi;
+  const _AZU_KBD_ATOM = '(?:Ctrl|Cmd|Alt|Shift|Meta|Esc|Enter|Tab|Space|Backspace|Delete|F\\d{1,2})(?:\\s*\\+\\s*(?:[A-Za-z0-9+\\-←→↑↓]+))*';
+  const _AZU_KBD_RE = new RegExp('\\((' + _AZU_KBD_ATOM + '(?:\\s*\\/\\s*' + _AZU_KBD_ATOM + ')*)\\)', 'gi');
 
   function _azuFormatTooltipHtml(text) {
     const safe = global.azuEsc ? global.azuEsc(text) : String(text || '')
       .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    return safe.replace(_AZU_KBD_RE, function (_m, key) {
-      return '<kbd class="azu-tip-kbd">' + key + '</kbd>';
+    return safe.replace(_AZU_KBD_RE, function (_m, keys) {
+      return keys.split(/\s*\/\s*/).map(function (k) {
+        return '<kbd class="azu-tip-kbd">' + k.trim() + '</kbd>';
+      }).join('<span class="azu-tip-sep">/</span>');
     });
   }
 
@@ -3583,6 +3599,7 @@
       '.azu-tip-arrow{position:absolute;width:8px;height:8px;transform:rotate(45deg);bottom:-5px;left:50%;margin-left:-4px;background:rgba(15,23,42,.94);border-right:1px solid rgba(255,255,255,.14);border-bottom:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-pop.is-below .azu-tip-arrow{bottom:auto;top:-5px;border-right:0;border-bottom:0;border-left:1px solid rgba(255,255,255,.14);border-top:1px solid rgba(255,255,255,.14);}',
       '.azu-tip-kbd{display:inline-block;padding:1px 5px;margin:0 1px 0 4px;border-radius:4px;font:700 10.5px/1.3 ui-monospace,Consolas,monospace;background:rgba(148,163,184,.18);border:1px solid rgba(148,163,184,.36);color:#7dd3fc;box-shadow:inset 0 -1px 0 rgba(0,0,0,.35);vertical-align:baseline;}',
+      '.azu-tip-sep{display:inline-block;opacity:.55;margin:0 1px 0 4px;font-size:10.5px;}',
       ':root[data-theme="light"] .azu-tip-pop{background:rgba(255,255,255,.92);color:#0f172a;border-color:rgba(15,23,42,.14);box-shadow:0 10px 24px rgba(15,23,42,.14),inset 0 1px 0 rgba(255,255,255,.92);}',
       ':root[data-theme="light"] .azu-tip-arrow{background:rgba(255,255,255,.96);border-right-color:rgba(15,23,42,.14);border-bottom-color:rgba(15,23,42,.14);}',
       ':root[data-theme="light"] .azu-tip-pop.is-below .azu-tip-arrow{border-left-color:rgba(15,23,42,.14);border-top-color:rgba(15,23,42,.14);}',
@@ -4010,7 +4027,7 @@
       'dialog.azu-dlg-modal::backdrop{background:rgba(2,6,23,.72);backdrop-filter:blur(2px);}',
       '.azu-dlg-box{width:min(480px,94vw);max-height:86vh;display:flex;flex-direction:column;background:var(--panel,#0f172a);color:var(--text,#e2e8f0);border:1px solid var(--border,rgba(148,163,184,.32));border-radius:12px;box-shadow:0 22px 54px rgba(0,0,0,.52);overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;}',
       '.azu-dlg-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:13px 16px;border-bottom:1px solid var(--border,rgba(148,163,184,.24));font-weight:700;font-size:14px;}',
-      '.azu-dlg-body{padding:15px 16px;overflow:auto;display:flex;flex-direction:column;gap:11px;}',
+      '.azu-dlg-body{padding:15px 16px;overflow:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:11px;}',
       '.azu-dlg-msg{margin:0;font-size:13.5px;line-height:1.6;white-space:pre-wrap;word-break:break-word;color:var(--text,#e2e8f0);}',
       '.azu-dlg-input{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--border,rgba(148,163,184,.35));background:var(--surface,#020617);color:var(--text,#f8fafc);font:13.5px/1.4 system-ui,-apple-system,"Segoe UI",sans-serif;outline:none;}',
       '.azu-dlg-input:focus{border-color:var(--accent,#38bdf8);box-shadow:0 0 0 2px rgba(56,189,248,.22);}',
@@ -4723,6 +4740,98 @@
   }
   global.azuBindMoreDrawer = azuBindMoreDrawer;
   global.azuInitMoreDrawers = azuInitMoreDrawers;
+
+
+  /* ---- Sticky-Aware Scroll-Into-View Primitive (shared across all tools) ---- */
+  function _azuFindScrollParent(el) {
+    let cur = el && el.parentElement;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      const cs = getComputedStyle(cur);
+      const oy = cs.overflowY;
+      if ((oy === 'auto' || oy === 'scroll' || oy === 'overlay') && cur.scrollHeight > cur.clientHeight + 2) {
+        return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return document.scrollingElement || document.documentElement;
+  }
+
+  function azuGetStickyOffset(container, targetEl) {
+    let topPx = 0;
+    const readPxVar = (node, name) => {
+      if (!node) return 0;
+      const raw = getComputedStyle(node).getPropertyValue(name).trim();
+      if (!raw) return 0;
+      const n = parseFloat(raw);
+      return Number.isFinite(n) && !raw.includes('calc(') ? n : 0;
+    };
+    const probe = targetEl || container;
+    if (probe) {
+      const v = readPxVar(probe, '--azu-sticky-top');
+      if (v > 0) topPx = v;
+      else if (container) {
+        const vc = readPxVar(container, '--azu-sticky-top');
+        if (vc > 0) topPx = vc;
+      }
+      if (topPx <= 0) {
+        const smt = parseFloat(getComputedStyle(probe).scrollMarginTop);
+        if (Number.isFinite(smt) && smt > 16) topPx = Math.max(0, smt - 12);
+      }
+    }
+    if (targetEl && targetEl.closest) {
+      const grp = targetEl.closest('.azu-sticky-group, .vblock-group');
+      if (grp && !grp.classList.contains('is-group-collapsed')) {
+        const isGroupItself = targetEl === grp || targetEl.hasAttribute('data-wrap-start') || targetEl.classList.contains('vblock-wrap-head') || targetEl.classList.contains('azu-sticky-group-head');
+        if (!isGroupItself) {
+          const head = grp.querySelector(':scope > .vblock-wrap-head, :scope > .azu-sticky-group-head');
+          if (head) {
+            const hh = Math.ceil(head.getBoundingClientRect().height);
+            if (hh > 0) topPx += hh;
+          }
+        }
+      }
+    }
+    return topPx;
+  }
+
+  function azuScrollIntoViewSticky(el, opts) {
+    if (!el || !el.getBoundingClientRect) return;
+    const cfg = opts || {};
+    const sc = cfg.container || _azuFindScrollParent(el);
+    if (!sc) return;
+    const align = cfg.align || 'top';
+    const extraGap = Number.isFinite(Number(cfg.extraGap)) ? Number(cfg.extraGap) : 12;
+    const behavior = cfg.behavior || 'smooth';
+    const stickyTop = azuGetStickyOffset(sc, el);
+    const isWin = (sc === document.documentElement || sc === document.body);
+    const scRect = isWin ? { top: 0, bottom: global.innerHeight, height: global.innerHeight } : sc.getBoundingClientRect();
+    const curScroll = isWin ? (global.scrollY || document.documentElement.scrollTop || 0) : sc.scrollTop;
+    const elRect = el.getBoundingClientRect();
+    const relTop = elRect.top - scRect.top + curScroll;
+    const usableTop = scRect.top + stickyTop + extraGap;
+    const usableH = Math.max(40, scRect.height - stickyTop - extraGap * 2);
+
+    let dest = null;
+    if (align === 'top' || elRect.height > usableH) {
+      dest = Math.max(0, relTop - stickyTop - extraGap);
+    } else if (align === 'center') {
+      const centered = relTop - stickyTop - Math.max(extraGap, (usableH - elRect.height) / 2);
+      dest = Math.max(0, Math.min(centered, relTop - stickyTop - extraGap));
+    } else {
+      if (elRect.top < usableTop) {
+        dest = Math.max(0, relTop - stickyTop - extraGap);
+      } else if (elRect.bottom > scRect.bottom - extraGap) {
+        const bottomAligned = relTop - (scRect.height - elRect.height) + extraGap;
+        dest = Math.max(0, Math.min(bottomAligned, relTop - stickyTop - extraGap));
+      }
+    }
+    if (dest !== null) {
+      if (isWin) global.scrollTo({ top: dest, behavior });
+      else sc.scrollTo({ top: dest, behavior });
+    }
+  }
+  global.azuGetStickyOffset = azuGetStickyOffset;
+  global.azuScrollIntoViewSticky = azuScrollIntoViewSticky;
 
   global.azuClampViewportPos = function azuClampViewportPos(x, y, w, h, pad) {
     const p = Number.isFinite(Number(pad)) ? Number(pad) : 8;

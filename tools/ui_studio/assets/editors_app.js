@@ -63,7 +63,13 @@ document.getElementById('inspect-btn-2').onclick = () => setInspectMode(!state.i
 document.getElementById('reload-iframe-btn').onclick = () => iframe.contentWindow.location.reload();
 document.getElementById('refresh-diff-btn').onclick = refreshDiff;
 
-document.getElementById('reset-btn').onclick = () => {
+document.getElementById('reset-btn').onclick = async () => {
+  if (typeof isDirty === 'function' && isDirty()) {
+    const ok = typeof window.azuConfirmSafe === 'function'
+      ? await window.azuConfirmSafe('確定要捨棄所有未寫入的樣式與元件修改並還原預覽？', { title: '捨棄變更', confirmText: '捨棄變更', cancelText: '取消', danger: true })
+      : window.confirm('確定要捨棄所有未寫入的修改並還原預覽？');
+    if (!ok) return;
+  }
   pushHistorySnapshot('還原預覽');
   state.themes = JSON.parse(JSON.stringify(state.origThemes));
   state.rootVars = JSON.parse(JSON.stringify(state.origRootVars));
@@ -832,6 +838,12 @@ document.getElementById('svg-lib-azusvg-btn').onclick = async () => {
   } catch (e) { showToast('初始化失敗：' + e.message, true); }
 })();
 
+if (window.azuInitUnifiedBackBtn) {
+  window.azuInitUnifiedBackBtn('back-to-hub-btn', {
+    isDirty: () => typeof isDirty === 'function' && isDirty(),
+  });
+}
+
 if (window.azuBindSaveGuard) {
   window.azuBindSaveGuard({
     isDirty: () => typeof isDirty === 'function' && isDirty(),
@@ -853,7 +865,7 @@ if (window.azuBindSaveGuard) {
   if (toggleBtn && sidebar) {
     toggleBtn.addEventListener('click', () => {
       const collapsed = sidebar.classList.toggle('collapsed');
-      toggleBtn.textContent = collapsed ? '▶ 側欄' : '◀ 側欄';
+      toggleBtn.textContent = collapsed ? '▶' : '◀';
       toggleBtn.setAttribute('aria-expanded', String(!collapsed));
     });
   }

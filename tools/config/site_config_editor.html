@@ -39,8 +39,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .primary:hover:enabled{background:var(--accent-hover);border-color:var(--accent-hover);color:var(--accent-ink)}
 .danger{color:var(--danger);border-color:var(--danger-border)}
 .danger:hover:enabled{background:var(--danger);color:white;border-color:var(--danger)}
-.top{padding:8px 18px;background:var(--paper);border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-shrink:0;flex-wrap:wrap}
-.eyebrow{font-size:9.5px;font-weight:700;letter-spacing:2px;line-height:1.15;color:var(--accent)}
+.top{background:var(--paper);border-bottom:1px solid var(--line);flex-shrink:0}
 h1{font-size:16px;line-height:1.25;margin:1px 0 0}
 h2,h3,p{margin:0}
 .actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -55,14 +54,13 @@ h2,h3,p{margin:0}
 .banner.ok{border:1px solid var(--ok-border);background:var(--ok-bg);color:var(--ok-ink)}
 .banner.err{border:1px solid var(--danger-border);background:color-mix(in srgb,var(--danger) 12%,transparent);color:var(--danger)}
 .shell{display:grid;grid-template-columns:240px minmax(0,1fr);flex:1;min-height:0;overflow:hidden}
-.sidebar{padding:18px 14px;border-right:1px solid var(--line);overflow:auto;display:flex;flex-direction:column;gap:6px}
+.sidebar{padding:18px 14px;border-right:1px solid var(--line);overflow:auto;scrollbar-gutter:stable;display:flex;flex-direction:column;gap:6px}
 .nav-btn{border:0;background:transparent;text-align:left;padding:9px 11px;border-radius:8px;display:flex;justify-content:space-between;align-items:center;font-size:13px}
 .nav-btn small{font-size:11px;color:var(--muted)}
 .nav-btn.active{background:var(--accent);color:var(--accent-ink);font-weight:600}
 .nav-btn.active:hover:enabled{background:var(--accent-hover);color:var(--accent-ink)}
 .nav-btn.active small{color:inherit;opacity:.8}
-.side-meta{margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font:11px/1.6 ui-monospace,monospace;color:var(--muted);overflow-wrap:anywhere}
-.main{overflow:auto;padding:0 28px 40px;min-height:0;--azu-ta-sticky-top:56px}
+.main{overflow:auto;scrollbar-gutter:stable;padding:0 28px 40px;min-height:0;--azu-sticky-top:56px;--azu-ta-sticky-top:56px}
 .main > .card,.main > .grid-2,.main > .row-card,.main > .hint,.main > .azu-ta-wrap{max-width:1120px;margin-left:auto;margin-right:auto}
 .main > .card:has(.theme-table),.main > .azu-ta-wrap:has(.raw-editor),.main > .raw-editor{max-width:1440px;margin-left:auto;margin-right:auto}
 .sec-head{position:sticky;top:0;z-index:12;background:var(--bg);margin:0 -28px 16px;padding:12px 28px 10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
@@ -125,7 +123,7 @@ h2,h3,p{margin:0}
 .dialog{width:820px;max-width:95vw;max-height:90vh;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--paper);color:var(--ink)}
 .dialog::backdrop{background:var(--backdrop)}
 .dialog-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid var(--line)}
-.dialog-body{padding:16px 18px;overflow:auto;max-height:calc(90vh - 64px)}
+.dialog-body{padding:16px 18px;overflow:auto;scrollbar-gutter:stable;max-height:calc(90vh - 64px)}
 .diff-box{font:12px/1.7 ui-monospace,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-code);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:64vh;overflow:auto}
 .diff-add{color:var(--ok)}
 .diff-del{color:var(--err)}
@@ -133,7 +131,7 @@ h2,h3,p{margin:0}
 .dialog-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;flex-wrap:wrap}
 .backup-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:9px;margin-bottom:8px;background:var(--surface-alt)}
 [hidden]{display:none!important}
-@media(max-width:860px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.side-meta{display:none}.grid-2{grid-template-columns:minmax(0,1fr)}.main{padding:0 16px 16px}.main::before{height:16px}}
+@media(max-width:860px){.shell{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}.sidebar{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);padding:10px 12px}.grid-2{grid-template-columns:minmax(0,1fr)}.main{padding:0 16px 16px}.main::before{height:16px}}
 
     .row-card .row-head { cursor: grab; }
     .row-card .row-head:active { cursor: grabbing; }
@@ -144,16 +142,46 @@ h2,h3,p{margin:0}
   [data-theme="light"] { --backdrop: rgba(15,23,42,.38); }
   [data-theme="light"] .row-card { box-shadow: 0 4px 14px rgba(15,23,42,.05); }
   [data-theme="light"] .mini-btn:hover:not(:disabled) { background: var(--surface-hover); }
+.input-row{display:flex;align-items:center;gap:6px}
+.input-row > input{flex:1;min-width:0}
+.asset-thumb-box{width:34px;height:34px;border-radius:7px;border:1px solid var(--line);background:var(--surface-code);display:inline-flex;align-items:center;justify-content:center;overflow:hidden;flex-shrink:0}
+.asset-thumb-box.is-banner{width:60px;height:34px}
+.asset-thumb-box img{width:100%;height:100%;object-fit:contain;display:block}
+.asset-thumb-box .thumb-fallback{font-size:10px;color:var(--muted);line-height:1}
+.field input[readonly]{opacity:.72;background:var(--surface-alt);cursor:not-allowed}
+.res-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.res-status{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;border:1px solid var(--line)}
+.res-status.ok{color:var(--ok);border-color:var(--ok-border);background:var(--ok-bg)}
+.res-status.miss{color:var(--danger);border-color:var(--danger-border);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.picker-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;margin-top:10px}
+.picker-card{display:flex;flex-direction:column;gap:6px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-alt);cursor:pointer;text-align:left;transition:border-color .15s ease,background-color .15s ease}
+.picker-card:hover,.picker-card.is-selected{border-color:var(--accent);background:var(--soft)}
+.picker-preview{height:86px;border-radius:6px;background:var(--surface-code);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;overflow:hidden}
+.picker-preview img{max-width:100%;max-height:100%;object-fit:contain}
+.picker-name{font-family:ui-monospace,Consolas,monospace;font-size:11px;overflow-wrap:anywhere;color:var(--ink)}
+.picker-size{font-size:11px;color:var(--muted)}
+.picker-list{display:flex;flex-direction:column;gap:6px;margin-top:10px}
+.picker-list-item{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:var(--surface-alt);cursor:pointer;text-align:left}
+.picker-list-item:hover,.picker-list-item.is-selected{border-color:var(--accent);background:var(--soft)}
+.res-editor-ta{width:100%;min-height:48vh;font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.7;background:var(--surface-code);padding:12px;resize:vertical;tab-size:2}
+.res-editor-ta[readonly]{opacity:.78;cursor:default}
+.rebuild-log{font-family:ui-monospace,Consolas,monospace;font-size:12px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--surface-code);border:1px solid var(--line);border-radius:8px;padding:12px;max-height:55vh;overflow:auto;scrollbar-gutter:stable}
 </style>
 </head>
 <body>
-<header class="top">
-  <div>
-    <div class="eyebrow">AZUSTOCK / SITE CONFIG</div>
-    <h1>網站核心設定編輯器</h1>
+<header class="top azu-unified-topbar">
+  <div class="azu-tb-zone azu-tb-left">
+    <button id="back-to-hub-btn" class="azu-tb-back" type="button" data-azu-back-btn title="返回主頁 / Hub (Shift+Esc)"><span aria-hidden="true">←</span><span class="azu-tb-back-txt">返回</span></button>
+    <span class="azu-tb-divider" aria-hidden="true"></span>
+    <h1 class="azu-tb-brand"><span class="azu-tb-brand-sub">Azustock</span>Site Config Editor</h1>
+    <span id="dirty-status" class="status azu-tb-status">連線中…</span>
   </div>
-  <div class="actions">
-    <span id="dirty-status" class="status">連線中…</span>
+  <div class="azu-tb-zone azu-tb-mid">
+    <span id="topbar-config-path" class="azu-tb-path" title="設定檔路徑">tools/config/site_config.json</span>
+  </div>
+  <div class="actions azu-tb-zone azu-tb-right">
+    <button id="undo-btn" class="azu-tb-icon-btn" type="button" title="復原 (Ctrl+Z)" disabled>↩</button>
+    <button id="redo-btn" class="azu-tb-icon-btn" type="button" title="重做 (Ctrl+Shift+Z / Ctrl+Y)" disabled>↪</button>
     <div class="topbar-more-wrap" id="topbarMoreWrap" data-azu-more-wrap>
       <button id="topbarMoreBtn" data-azu-more-btn type="button" aria-expanded="false" aria-haspopup="menu" aria-controls="topbarMorePanel" title="更多設定、備份與外觀選項">⋯ 更多</button>
       <div class="topbar-more-panel" id="topbarMorePanel" data-azu-more-panel role="menu">
@@ -163,8 +191,9 @@ h2,h3,p{margin:0}
             <button id="btn-reload" type="button">↻ 重新讀取</button>
             <button id="btn-backups" type="button">備份還原</button>
           </div>
-          <div class="tb-more-row">
+          <div class="tb-more-grid" style="margin-top:6px">
             <button id="btn-inject" type="button">僅執行注入</button>
+            <button id="btn-rebuild" type="button" title="執行 generate_projects.py --skip-github 重建全站快取">⚙ 重建快取</button>
           </div>
         </div>
         <div class="tb-more-sec">
@@ -176,7 +205,10 @@ h2,h3,p{margin:0}
         </div>
       </div>
     </div>
-    <button id="btn-preview" class="primary" type="button" title="驗證並預覽變更 (Ctrl+S)">驗證並預覽變更 →</button>
+    <span class="azu-tb-save-group">
+      <button id="btn-discard" class="danger" type="button" disabled title="捨棄未儲存變更">捨棄</button>
+      <button id="btn-preview" class="primary" type="button" title="驗證、檢視差異並寫入 (Ctrl+S)">✓ 儲存</button>
+    </span>
   </div>
 </header>
 <div id="banner" class="banner" hidden></div>
@@ -191,7 +223,6 @@ h2,h3,p{margin:0}
     <button class="nav-btn" data-tab="resources" type="button"><span>共用資源路徑</span><small id="cnt-resources">0</small></button>
     <button class="nav-btn" data-tab="raw" type="button"><span>原始 JSON</span><small>Raw</small></button>
     <button class="nav-btn" data-tab="debug" type="button"><span>本地測試控制台</span><small id="cnt-debug">OFF</small></button>
-    <div id="side-meta" class="side-meta"></div>
   </aside>
   <main id="main" class="main"></main>
 </div>
@@ -227,6 +258,56 @@ h2,h3,p{margin:0}
     <div id="backup-list"></div>
   </div>
 </dialog>
+<dialog id="asset-picker-dialog" class="dialog">
+  <header class="dialog-head">
+    <h2 id="asset-picker-title">瀏覽檔案</h2>
+    <button type="button" data-close="asset-picker-dialog">關閉</button>
+  </header>
+  <div class="dialog-body">
+    <input id="asset-picker-search" type="search" placeholder="篩選檔名或路徑…" style="width:100%">
+    <div id="asset-picker-list"></div>
+  </div>
+</dialog>
+
+<dialog id="resource-editor-dialog" class="dialog">
+  <header class="dialog-head">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+      <h2 id="res-editor-title">編輯資源檔案</h2>
+      <span id="res-editor-badge" class="res-status ok">● 存在</span>
+    </div>
+    <button type="button" data-close="resource-editor-dialog">關閉</button>
+  </header>
+  <div class="dialog-body">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap">
+      <span id="res-editor-path" class="mono hint"></span>
+      <label id="res-unlock-wrap" class="hint" hidden style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+        <input id="res-unlock-chk" type="checkbox" style="width:auto">
+        解鎖編輯（授權條款預設唯讀）
+      </label>
+    </div>
+    <textarea id="res-editor-ta" class="res-editor-ta" spellcheck="false"></textarea>
+    <p id="res-editor-err" class="banner err" hidden style="margin:10px 0 0"></p>
+    <footer class="dialog-foot">
+      <span id="res-editor-meta" class="hint"></span>
+      <div class="actions">
+        <button id="btn-res-reload" type="button">重新載入</button>
+        <button id="btn-res-save" class="primary" type="button">檢視差異並儲存</button>
+      </div>
+    </footer>
+  </div>
+</dialog>
+
+<dialog id="rebuild-dialog" class="dialog">
+  <header class="dialog-head">
+    <h2 id="rebuild-dialog-title">全站快取重建輸出</h2>
+    <button type="button" data-close="rebuild-dialog">關閉</button>
+  </header>
+  <div class="dialog-body">
+    <p id="rebuild-dialog-summary" class="hint" style="margin-bottom:10px"></p>
+    <pre id="rebuild-dialog-log" class="rebuild-log"></pre>
+  </div>
+</dialog>
+
 
 
 <script>
@@ -242,7 +323,10 @@ const state = {
   pendingRestore: null,
   themeSearch: '',
   debug: null,
-  debugMinify: false
+  debugMinify: false,
+  assets: [],
+  resourceFiles: [],
+  resEditor: null
 };
 
 const KNOWN_SOCIAL_ICONS = ['socialGithub','socialYoutube','socialPiapro','socialPixiv','socialX','socialDiscord','socialNiconico','socialShare','linkLg'];
@@ -269,12 +353,35 @@ function isConfigDirty() {
   return JSON.stringify(state.config, null, 2) !== state.originalJson;
 }
 
-function updateDirty() {
-  const el = $('dirty-status');
+let _applyingHistory = false;
+let _configHistoryCtrl = null;
+const configHistory = (window.AzuHistory && typeof window.AzuHistory.create === 'function')
+  ? window.AzuHistory.create({
+      limit: 50,
+      debounceMs: 250,
+      onApply(snap) {
+        if (!snap) return;
+        _applyingHistory = true;
+        state.config = JSON.parse(JSON.stringify(snap));
+        updateDirty({ skipHistory: true });
+        renderTab();
+        _applyingHistory = false;
+      },
+      onChange(info) {
+        if (_configHistoryCtrl) _configHistoryCtrl.sync(info);
+      },
+    })
+  : null;
+
+function updateDirty(opts) {
   if (!state.config) return;
   const dirty = isConfigDirty();
-  el.textContent = dirty ? '● 尚有未儲存變更' : '已與磁碟同步';
-  el.classList.toggle('dirty', dirty);
+  if (typeof window.azuSyncDirtyUI === 'function') {
+    window.azuSyncDirtyUI({ badge: 'dirty-status', discardBtn: 'btn-discard', dirty });
+  }
+  if (!(opts && opts.skipHistory) && !_applyingHistory && configHistory) {
+    configHistory.schedulePush(() => state.config, '編輯設定');
+  }
   $('cnt-social').textContent = String((state.config.social_links || []).length);
   $('cnt-themes').textContent = String(Object.keys(state.config.themes?.dark || {}).length);
   $('cnt-status').textContent = String(Object.keys(state.config.status?.tags || {}).length);
@@ -295,14 +402,227 @@ async function loadConfig() {
     state.originalJson = JSON.stringify(data.config, null, 2);
     state.svgs = data.svgs || {};
   state.backups = data.backups || [];
-    $('side-meta').textContent = data.config_path;
+    const topPath = $('topbar-config-path');
+    if (topPath) { topPath.textContent = data.config_path || 'tools/config/site_config.json'; topPath.title = data.config_path || ''; }
+    if (configHistory) configHistory.reset(state.config, '初始載入');
     if (!data.valid) showBanner('目前設定檔驗證警告：' + data.validation_error, 'warn');
     try { state.debug = await api('/api/debug'); state.debugApplied = state.debug ? { ...state.debug } : null; state.debugNotice = ''; } catch {}
+    await loadAssets();
     updateDebugBadge();
     updateDirty();
     renderTab();
   } catch (e) {
     showBanner('讀取設定檔失敗：' + e.message, 'err');
+  }
+}
+
+async function loadAssets() {
+  try {
+    const res = await api('/api/assets');
+    state.assets = Array.isArray(res.assets) ? res.assets : [];
+    state.resourceFiles = Array.isArray(res.resources) ? res.resources : [];
+  } catch {
+    state.assets = [];
+    state.resourceFiles = [];
+  }
+}
+
+function normalizeRelPath(val) {
+  return String(val || '').trim().replace(/\\/g, '/').replace(/^\.\//, '');
+}
+
+function formatFileSize(bytes) {
+  const n = Number(bytes) || 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function openFilePicker(mode, currentVal, onSelect) {
+  const dlg = $('asset-picker-dialog');
+  const titleEl = $('asset-picker-title');
+  const searchEl = $('asset-picker-search');
+  const listEl = $('asset-picker-list');
+  const isAsset = mode === 'asset';
+  titleEl.textContent = isAsset ? '選擇圖片資源（assets/）' : '選擇共用資源檔案（.md / .txt）';
+  searchEl.value = '';
+  const items = isAsset ? state.assets : state.resourceFiles;
+  const curNorm = normalizeRelPath(currentVal);
+
+  function draw() {
+    const q = searchEl.value.trim().toLowerCase();
+    const filtered = items.filter(it => !q || it.path.toLowerCase().includes(q));
+    listEl.replaceChildren();
+    if (!filtered.length) {
+      listEl.append(h('p', { class: 'hint', style: 'margin-top:12px' },
+        items.length ? '沒有符合篩選條件的檔案。' : (isAsset ? '目前專案的 assets/ 目錄中找不到圖片檔案。' : '目前專案中找不到 .md 或 .txt 資源檔案。')
+      ));
+      return;
+    }
+    if (isAsset) {
+      const grid = h('div', { class: 'picker-grid' });
+      filtered.forEach(it => {
+        const card = h('button', {
+          type: 'button',
+          class: 'picker-card' + (it.path === curNorm ? ' is-selected' : ''),
+          onClick: () => { dlg.close(); onSelect(it.path); }
+        },
+          h('div', { class: 'picker-preview' },
+            h('img', { src: '/api/asset?path=' + encodeURIComponent(it.path), alt: it.path, loading: 'lazy' })
+          ),
+          h('span', { class: 'picker-name' }, it.path),
+          h('span', { class: 'picker-size' }, formatFileSize(it.size))
+        );
+        grid.append(card);
+      });
+      listEl.append(grid);
+    } else {
+      const wrap = h('div', { class: 'picker-list' });
+      filtered.forEach(it => {
+        wrap.append(h('button', {
+          type: 'button',
+          class: 'picker-list-item' + (it.path === curNorm ? ' is-selected' : ''),
+          onClick: () => { dlg.close(); onSelect(it.path); }
+        },
+          h('span', { class: 'mono' }, it.path),
+          h('span', { class: 'picker-size' }, formatFileSize(it.size))
+        ));
+      });
+      listEl.append(wrap);
+    }
+  }
+  searchEl.oninput = draw;
+  draw();
+  dlg.showModal();
+}
+
+async function openResourceEditor(relPath, keyName) {
+  const norm = normalizeRelPath(relPath);
+  if (!norm) { showBanner('請先填寫資源檔案路徑。', 'warn'); return; }
+  const dlg = $('resource-editor-dialog');
+  const titleEl = $('res-editor-title');
+  const badgeEl = $('res-editor-badge');
+  const pathEl = $('res-editor-path');
+  const unlockWrap = $('res-unlock-wrap');
+  const unlockChk = $('res-unlock-chk');
+  const ta = $('res-editor-ta');
+  const errEl = $('res-editor-err');
+  const metaEl = $('res-editor-meta');
+  const saveBtn = $('btn-res-save');
+
+  try {
+    const data = await api('/api/resource?path=' + encodeURIComponent(norm));
+    state.resEditor = { keyName, path: data.path, exists: data.exists, original: data.content, digest: data.digest, readonlyDefault: Boolean(data.readonly_default) };
+    titleEl.textContent = `檢視／編輯：${keyName || data.path}`;
+    badgeEl.className = 'res-status ' + (data.exists ? 'ok' : 'miss');
+    badgeEl.textContent = data.exists ? '● 存在' : '● 尚未建立（儲存後將新建）';
+    pathEl.textContent = data.path;
+    ta.value = data.content || '';
+    errEl.hidden = true;
+    metaEl.textContent = data.exists ? `大小：${formatFileSize(data.size)} · 儲存前會自動備份並開啟差異審查` : '新檔案將於儲存時建立';
+
+    if (data.readonly_default) {
+      unlockWrap.hidden = false;
+      unlockChk.checked = false;
+      ta.readOnly = true;
+      saveBtn.disabled = true;
+    } else {
+      unlockWrap.hidden = true;
+      unlockChk.checked = true;
+      ta.readOnly = false;
+      saveBtn.disabled = false;
+    }
+    if (!dlg.open) dlg.showModal();
+  } catch (e) {
+    showBanner('無法開啟資源檔案：' + e.message, 'err');
+  }
+}
+
+async function saveResourceEditor() {
+  const ctx = state.resEditor;
+  if (!ctx) return;
+  const ta = $('res-editor-ta');
+  const errEl = $('res-editor-err');
+  errEl.hidden = true;
+  if (ta.readOnly) return;
+  const nextText = ta.value;
+  if (ctx.exists && nextText === ctx.original) {
+    showBanner(`${ctx.path} 內容沒有變動。`, 'ok');
+    return;
+  }
+  try {
+    let confirmed = false;
+    if (window.AzuDiffUI && typeof window.AzuDiffUI.openReviewModal === 'function') {
+      const review = await window.AzuDiffUI.openReviewModal({
+        title: `資源檔案變更審查 — ${ctx.path}`,
+        items: [{
+          id: 'resource_file',
+          op: ctx.exists ? 'edit' : 'create',
+          title: ctx.path,
+          relPath: ctx.path,
+          previewType: 'text',
+          beforeText: ctx.original || '',
+          afterText: nextText,
+          fileDiffs: [],
+        }],
+        confirmText: '確認寫入檔案',
+        cancelText: '取消',
+      });
+      if (!review || review.accepted.length === 0) return;
+      confirmed = true;
+    } else {
+      confirmed = typeof window.azuConfirmSafe === 'function'
+        ? await window.azuConfirmSafe(`確定要寫入 ${ctx.path} 嗎？`, { title: '儲存資源檔案', confirmText: '確認寫入', cancelText: '取消' })
+        : window.confirm(`確定要寫入 ${ctx.path} 嗎？`);
+    }
+    if (!confirmed) return;
+    const res = await post('/api/resource/save', { path: ctx.path, content: nextText, digest: ctx.digest });
+    ctx.original = nextText;
+    ctx.digest = res.digest;
+    ctx.exists = true;
+    await loadAssets();
+    $('resource-editor-dialog').close();
+    if (state.tab === 'resources') renderTab();
+    const parts = [`已儲存 ${res.path}`];
+    if (res.backup) parts.push(`已備份 ${res.backup}`);
+    showBanner(parts.join('；'), 'ok');
+  } catch (e) {
+    errEl.textContent = e.message;
+    errEl.hidden = false;
+  }
+}
+
+function openRebuildLog(res) {
+  $('rebuild-dialog-title').textContent = res.ok ? '全站快取重建完成' : '全站快取重建失敗';
+  $('rebuild-dialog-summary').textContent = res.ok
+    ? 'generate_projects.py --skip-github 已順利完成執行。'
+    : `generate_projects.py --skip-github 結束碼：${res.returncode}`;
+  $('rebuild-dialog-log').textContent = res.output || '（無輸出內容）';
+  $('rebuild-dialog').showModal();
+}
+
+async function runRebuild() {
+  const btn = $('btn-rebuild');
+  if (btn) btn.disabled = true;
+  showBanner('正在執行 generate_projects.py --skip-github 重建全站快取，請稍候…', 'warn');
+  try {
+    const res = await post('/api/rebuild', {});
+    if (res.ok) {
+      showBanner('已完成全站快取重建（all_projects.json 與相關快取已更新）。', 'ok', {
+        label: '檢視輸出日誌',
+        onClick: () => openRebuildLog(res),
+      });
+    } else {
+      showBanner(`重建失敗（exit ${res.returncode}），請檢視日誌。`, 'err', {
+        label: '檢視錯誤日誌',
+        onClick: () => openRebuildLog(res),
+      });
+      openRebuildLog(res);
+    }
+  } catch (e) {
+    showBanner('重建失敗：' + e.message, 'err');
+  } finally {
+    if (btn) btn.disabled = false;
   }
 }
 
@@ -374,6 +694,71 @@ function getThemeAccentColor(name) {
   return name === 'light' ? '#0284c7' : '#38bdf8';
 }
 
+function assetFieldInput(label, value, onChange, { isBanner = false, keepDotSlash = false } = {}) {
+  const thumbBox = h('div', { class: 'asset-thumb-box' + (isBanner ? ' is-banner' : ''), title: '圖片預覽' });
+  const input = h('input', { type: 'text', value: value ?? '', class: 'mono' });
+
+  function refreshThumb() {
+    const rel = normalizeRelPath(input.value);
+    thumbBox.replaceChildren();
+    if (!rel || !rel.startsWith('assets/')) {
+      thumbBox.append(h('span', { class: 'thumb-fallback' }, '無圖'));
+      return;
+    }
+    const img = h('img', { src: '/api/asset?path=' + encodeURIComponent(rel), alt: rel });
+    img.addEventListener('error', () => {
+      thumbBox.replaceChildren(h('span', { class: 'thumb-fallback' }, '缺圖'));
+    });
+    thumbBox.append(img);
+  }
+
+  input.addEventListener('input', () => {
+    onChange(input.value);
+    refreshThumb();
+    updateDirty();
+  });
+
+  const browseBtn = h('button', {
+    class: 'mini-btn',
+    type: 'button',
+    title: '從專案 assets/ 選擇圖片',
+    onClick: () => openFilePicker('asset', input.value, picked => {
+      const formatted = keepDotSlash ? ('./' + picked) : picked;
+      input.value = formatted;
+      onChange(formatted);
+      refreshThumb();
+      updateDirty();
+    })
+  }, '瀏覽');
+
+  refreshThumb();
+  return h('div', { class: 'field' },
+    h('label', {}, label),
+    h('div', { class: 'input-row' }, thumbBox, input, browseBtn)
+  );
+}
+
+function linkFieldInput(label, value, onChange, buildHref) {
+  const input = h('input', { type: 'text', value: value ?? '', class: 'mono' });
+  const openBtn = h('button', {
+    class: 'mini-btn',
+    type: 'button',
+    title: '於新分頁開啟連結',
+    onClick: () => {
+      const href = buildHref(input.value);
+      if (href) window.open(href, '_blank', 'noopener,noreferrer');
+    }
+  }, '↗ 開啟');
+
+  function syncBtn() { openBtn.disabled = !buildHref(input.value); }
+  input.addEventListener('input', () => { onChange(input.value); syncBtn(); updateDirty(); });
+  syncBtn();
+  return h('div', { class: 'field' },
+    h('label', {}, label),
+    h('div', { class: 'input-row' }, input, openBtn)
+  );
+}
+
 function renderGeneral(root) {
   const site = state.config.site;
   const fe = state.config.frontend;
@@ -384,14 +769,24 @@ function renderGeneral(root) {
   );
   themeSel.addEventListener('change', () => { site.default_theme = themeSel.value; updateDirty(); });
 
+  const dataSourceInput = h('input', {
+    type: 'text',
+    value: fe.DATA_SOURCE ?? './all_projects.json',
+    class: 'mono',
+    readonly: true,
+    title: '受保護的系統固定路徑'
+  });
+
   root.append(
-    h('div', { class: 'sec-head' }, h('h2', {}, '網站與前端核心設定'), h('span', { class: 'hint' }, '修改後按右上角「驗證並預覽變更」即可同步注入 main.js')),
+    h('div', { class: 'sec-head' }, h('h2', {}, '網站與前端核心設定'), h('span', { class: 'hint' }, '修改後按右上角「✓ 儲存」即可同步注入 main.js')),
     h('div', { class: 'card' },
       h('h3', {}, 'site（站台基本資訊）'),
       h('div', { class: 'grid-2' },
-        fieldInput('網站主網址 (url，不可有尾斜線)', site.url, v => site.url = v, { mono: true }),
-        fieldInput('預設分享橫幅 (banner，須為 assets/...)', site.banner, v => site.banner = v, { mono: true }),
-        fieldInput('GitHub Repository (repo)', site.repo, v => site.repo = v, { mono: true }),
+        linkFieldInput('網站主網址 (url，不可有尾斜線)', site.url, v => site.url = v,
+          v => /^https?:\/\//i.test(String(v || '').trim()) ? String(v).trim() : ''),
+        assetFieldInput('預設分享橫幅 (banner，須為 assets/...)', site.banner, v => site.banner = v, { isBanner: true, keepDotSlash: false }),
+        linkFieldInput('GitHub Repository (repo)', site.repo, v => site.repo = v,
+          v => /^[^/\s]+\/[^/\s]+$/.test(String(v || '').trim()) ? 'https://github.com/' + String(v).trim() : ''),
         h('div', { class: 'field' }, h('label', {}, '預設主題 (default_theme)'), themeSel)
       )
     ),
@@ -400,9 +795,9 @@ function renderGeneral(root) {
       h('div', { class: 'grid-2' },
         fieldInput('跑馬燈週期秒數 (MARQUEE_SPEED，>= 1)', fe.MARQUEE_SPEED, v => fe.MARQUEE_SPEED = Math.trunc(v), { type: 'number', min: 1 }),
         fieldInput('預設載入延遲毫秒 (DEBUG_FETCH_DELAY，正式環境請維持 0)', fe.DEBUG_FETCH_DELAY, v => fe.DEBUG_FETCH_DELAY = Math.max(0, Math.trunc(v)), { type: 'number', min: 0 }),
-        fieldInput('淺色 Favicon (FAVICON_LIGHT)', fe.FAVICON_LIGHT, v => fe.FAVICON_LIGHT = v, { mono: true }),
-        fieldInput('深色 Favicon (FAVICON_DARK)', fe.FAVICON_DARK, v => fe.FAVICON_DARK = v, { mono: true }),
-        fieldInput('資料來源 (DATA_SOURCE，固定 ./all_projects.json)', fe.DATA_SOURCE, v => fe.DATA_SOURCE = v, { mono: true })
+        assetFieldInput('淺色 Favicon (FAVICON_LIGHT)', fe.FAVICON_LIGHT, v => fe.FAVICON_LIGHT = v, { isBanner: false, keepDotSlash: true }),
+        assetFieldInput('深色 Favicon (FAVICON_DARK)', fe.FAVICON_DARK, v => fe.FAVICON_DARK = v, { isBanner: false, keepDotSlash: true }),
+        h('div', { class: 'field' }, h('label', {}, '資料來源 (DATA_SOURCE，系統固定受保護)'), dataSourceInput)
       )
     )
   );
@@ -708,7 +1103,7 @@ function renderThemes(root) {
     h('p', { class: 'muted', style: 'margin:0 0 10px;font-size:12px;line-height:1.5;' },
       '分工提示：此頁適合多主題色票表格比對與批次修改；若需即時預覽主站畫面、檢查對比度或調整元件樣式，建議改用 UI Live Studio。'
     ),
-    h('div', { class: 'card', style: 'padding:0;overflow:auto' },
+    h('div', { class: 'card', style: 'padding:0;overflow:auto;scrollbar-gutter:stable;' },
       h('table', { class: 'theme-table' }, h('thead', {}, theadRow), tbody)
     )
   );
@@ -772,6 +1167,7 @@ function renderStatus(root) {
       if (typeof window.azuCreateTagInput === 'function') {
         window.azuCreateTagInput(inp, {
           suggestions: allNames,
+          suggestMode: 'menu',
           placeholder: '輸入標籤按 Enter 或逗號新增（左→右為優先序）',
           normalize: v => String(v || '').trim().toUpperCase(),
           getColor: v => tagColors[String(v || '').toUpperCase()] || '',
@@ -868,14 +1264,22 @@ function renderSensitive(root) {
   root.append(h('div', { class: 'sec-head' }, h('h2', {}, '敏感內容警告模板 (sensitive_templates)'), addBtn));
 
   Object.entries(templates).forEach(([key, tpl]) => {
-    const required = ['DEFAULT', 'MAIN', 'INSIDE'].includes(key);
+    const required = key === 'DEFAULT';
     const descArea = h('textarea', { rows: 3, style: 'width:100%' }, tpl.desc || '');
     descArea.addEventListener('input', () => { tpl.desc = descArea.value; updateDirty(); });
     root.append(
       h('div', { class: 'card' },
         h('div', { class: 'row-head' },
           h('strong', { class: 'mono' }, key + (required ? '（系統必備）' : '')),
-          required ? null : h('button', { class: 'mini-btn danger', type: 'button', onClick: () => { delete templates[key]; updateDirty(); renderTab(); } }, '刪除')
+          required ? null : h('button', { class: 'mini-btn danger', type: 'button', onClick: async () => {
+            const ok = typeof window.azuConfirmSafe === 'function'
+              ? await window.azuConfirmSafe(`確定要刪除敏感內容警告模板「${key}」嗎？`, { title: '刪除警告模板', confirmText: '確認刪除', cancelText: '取消', danger: true })
+              : window.confirm(`確定要刪除敏感內容警告模板「${key}」嗎？`);
+            if (!ok) return;
+            delete templates[key];
+            updateDirty();
+            renderTab();
+          } }, '刪除')
         ),
         h('div', { class: 'grid-2' },
           fieldInput('標題 (title)', tpl.title, v => tpl.title = v),
@@ -890,11 +1294,57 @@ function renderSensitive(root) {
 
 function renderResources(root) {
   const res = state.config.resources;
+  const existingSet = new Set((state.resourceFiles || []).map(it => it.path));
+  const card = h('div', { class: 'card' });
+
+  Object.keys(res).forEach(k => {
+    const input = h('input', { type: 'text', value: res[k] ?? '', class: 'mono' });
+    const statusPill = h('span', { class: 'res-status' });
+
+    function refreshStatus() {
+      const norm = normalizeRelPath(input.value);
+      const exists = Boolean(norm && existingSet.has(norm));
+      statusPill.className = 'res-status ' + (exists ? 'ok' : 'miss');
+      statusPill.textContent = exists ? '● 存在' : '● 找不到檔案';
+    }
+
+    input.addEventListener('input', () => {
+      res[k] = input.value;
+      refreshStatus();
+      updateDirty();
+    });
+
+    const browseBtn = h('button', {
+      class: 'mini-btn',
+      type: 'button',
+      title: '從專案目錄選擇 .md / .txt 檔案',
+      onClick: () => openFilePicker('resource', input.value, picked => {
+        input.value = picked;
+        res[k] = picked;
+        refreshStatus();
+        updateDirty();
+      })
+    }, '瀏覽');
+
+    const editBtn = h('button', {
+      class: 'mini-btn',
+      type: 'button',
+      title: '檢視或編輯此檔案內容',
+      onClick: () => openResourceEditor(input.value, k)
+    }, '檢視／編輯');
+
+    refreshStatus();
+    card.append(
+      h('div', { class: 'field' },
+        h('div', { class: 'res-row-head' }, h('label', {}, k), statusPill),
+        h('div', { class: 'input-row' }, input, browseBtn, editBtn)
+      )
+    );
+  });
+
   root.append(
-    h('div', { class: 'sec-head' }, h('h2', {}, '共用資源檔案路徑 (resources)'), h('span', { class: 'hint' }, 'content/*.md 與 config/*.txt')),
-    h('div', { class: 'card' },
-      ...Object.keys(res).map(k => fieldInput(k, res[k], v => res[k] = v, { mono: true }))
-    )
+    h('div', { class: 'sec-head' }, h('h2', {}, '共用資源檔案路徑 (resources)'), h('span', { class: 'hint' }, '可瀏覽替換路徑，或直接檢視／編輯檔案內容（儲存前皆會備份並審查差異）')),
+    card
   );
 }
 
@@ -1510,6 +1960,7 @@ async function openPreview() {
       state.digest = saveRes.digest;
       state.config = saveRes.config;
       state.originalJson = JSON.stringify(saveRes.config, null, 2);
+      if (configHistory) configHistory.reset(state.config, '已儲存');
       state.backups = saveRes.backups || [];
       updateDirty(); renderTab();
       const parts = [];
@@ -1517,7 +1968,7 @@ async function openPreview() {
       if (review.kept.length) parts.push(`保留原版 ${review.kept.length} 個區塊`);
       if (saveRes.backup) parts.push(`已備份 ${saveRes.backup}`);
       if (runInject) parts.push(saveRes.injected?.length ? `已注入 ${saveRes.injected.join(', ')}` : 'main.js / style.css 已是最新');
-      showBanner(parts.join('；') || '操作完成。', 'ok');
+      showBanner(parts.join('；') || '操作完成。', 'ok', { label: '⚙ 同步重建全站快取', onClick: runRebuild });
       return;
       }
     }
@@ -1545,6 +1996,7 @@ async function confirmSave() {
     state.digest = res.digest;
     state.config = res.config;
     state.originalJson = JSON.stringify(res.config, null, 2);
+      if (configHistory) configHistory.reset(state.config, '已儲存');
     state.backups = res.backups || [];
     state.pendingRestore = null;
     $('preview-dialog').close();
@@ -1554,7 +2006,7 @@ async function confirmSave() {
     if (res.saved) parts.push('已儲存 site_config.json');
     if (res.backup) parts.push(`已自動備份 ${res.backup}`);
     if (runInject) parts.push(res.injected?.length ? `已注入 ${res.injected.join(', ')}` : 'main.js / style.css 已是最新');
-    showBanner(parts.join('；') || '操作完成。', 'ok');
+    showBanner(parts.join('；') || '操作完成。', 'ok', { label: '⚙ 同步重建全站快取', onClick: runRebuild });
   } catch (e) {
     $('preview-error').textContent = e.message;
     $('preview-error').hidden = false;
@@ -1605,6 +2057,24 @@ if (window.azuBindThemeBtn) window.azuBindThemeBtn('theme-toggle');
 $('btn-reload').addEventListener('click', loadConfig);
 $('btn-backups').addEventListener('click', openBackups);
 $('btn-preview').addEventListener('click', openPreview);
+if (window.azuBindHistoryControls && configHistory) {
+  _configHistoryCtrl = window.azuBindHistoryControls({ history: configHistory, undoBtn: 'undo-btn', redoBtn: 'redo-btn' });
+}
+if ($('btn-discard')) $('btn-discard').addEventListener('click', async () => {
+  if (!isConfigDirty()) return;
+  const ok = typeof window.azuConfirmSafe === 'function'
+    ? await window.azuConfirmSafe('確定要捨棄目前所有未儲存的設定變更？', { title: '捨棄變更', confirmText: '捨棄變更', cancelText: '取消', danger: true })
+    : window.confirm('確定要捨棄目前所有未儲存的設定變更？');
+  if (!ok) return;
+  state.config = JSON.parse(state.originalJson);
+  if (configHistory) configHistory.reset(state.config, '捨棄變更');
+  updateDirty({ skipHistory: true });
+  renderTab();
+  showBanner('已捨棄未儲存變更並還原至磁碟狀態。', 'ok');
+});
+if (window.azuInitUnifiedBackBtn) {
+  window.azuInitUnifiedBackBtn('back-to-hub-btn', { isDirty: isConfigDirty });
+}
 $('btn-save-confirm').addEventListener('click', confirmSave);
 $('btn-inject').addEventListener('click', async () => {
   try {
@@ -1614,11 +2084,28 @@ $('btn-inject').addEventListener('click', async () => {
     showBanner('注入失敗：' + e.message, 'err');
   }
 });
+if ($('btn-rebuild')) $('btn-rebuild').addEventListener('click', runRebuild);
+if ($('res-unlock-chk')) $('res-unlock-chk').addEventListener('change', e => {
+  const unlocked = Boolean(e.target.checked);
+  $('res-editor-ta').readOnly = !unlocked;
+  $('btn-res-save').disabled = !unlocked;
+});
+if ($('btn-res-reload')) $('btn-res-reload').addEventListener('click', () => {
+  if (state.resEditor) openResourceEditor(state.resEditor.path, state.resEditor.keyName);
+});
+if ($('btn-res-save')) $('btn-res-save').addEventListener('click', saveResourceEditor);
 
 if (window.azuBindSaveGuard) {
   window.azuBindSaveGuard({
     isDirty: isConfigDirty,
-    isBlocked: () => Boolean($('preview-dialog')?.open || $('backups-dialog')?.open || document.querySelector('.azu-diff-backdrop, dialog.azu-dlg-modal[open]')),
+    isBlocked: () => Boolean(
+      $('preview-dialog')?.open ||
+      $('backups-dialog')?.open ||
+      $('asset-picker-dialog')?.open ||
+      $('resource-editor-dialog')?.open ||
+      $('rebuild-dialog')?.open ||
+      document.querySelector('.azu-diff-backdrop, dialog.azu-dlg-modal[open]')
+    ),
     onSave: openPreview,
   });
 }
@@ -1632,7 +2119,7 @@ loadConfig();
       <strong id="guide-modal-title">使用說明</strong>
       <button type="button" id="btn-close-guide" style="cursor:pointer;">關閉</button>
     </div>
-    <div id="guide-modal-body" style="padding:16px 20px;overflow:auto;line-height:1.65;font-size:14px;">載入中…</div>
+    <div id="guide-modal-body" style="padding:16px 20px;overflow:auto;scrollbar-gutter:stable;line-height:1.65;font-size:14px;">載入中…</div>
   </div>
 </div>
 <script>

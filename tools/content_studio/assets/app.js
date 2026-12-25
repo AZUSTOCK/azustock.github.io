@@ -15,6 +15,8 @@ let previewPwaMode = false;
 let previewOgMode = false;
 let pendingRestoreScrollY = 0;
 let foldedBlockIndices = new Set();
+let collapsedToolbarIndices = new Set();
+let collapsedWrapGroups = new Set();
 let selectedTreePath = "";
 let selectedTagIdx = -1;
 function _loadStoredSet(key) {
@@ -175,7 +177,7 @@ function updateStageButtons() {
     pill.className = "pill saved";
   }
   $("saveBtn").disabled = count === 0;
-  $("saveBtnLabel").textContent = count > 1 ? `檢查並套用 (${count})` : "檢查變更並套用";
+  $("saveBtnLabel").textContent = count > 1 ? `儲存 (${count})` : "儲存";
   const curHasStage = Boolean(
     currentItem && (stagedDrafts.has(currentItem.rel_path) || stagedOps.has("del:" + currentItem.rel_path))
   );
@@ -269,6 +271,9 @@ function setEditorTab(tab, persist = true) {
   if (zProj) {
     zProj.style.display = (next === "content" && isProj) ? "block" : "none";
     if (next === "content" && isProj) zProj.classList.remove("collapsed");
+  }
+  if (typeof window.csSyncStickyOffsets === "function") {
+    requestAnimationFrame(() => window.csSyncStickyOffsets());
   }
 }
 if ($("edTabMetaBtn")) $("edTabMetaBtn").addEventListener("click", () => setEditorTab("meta"));
@@ -477,9 +482,6 @@ function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
   const batchCb = (typeof batchSelectMode !== "undefined" && batchSelectMode && node.kind === "article")
     ? `<input type="checkbox" class="tree-batch-cb" data-batch-sel="${esc(node.rel_path)}" ${batchSelectedPaths.has(node.rel_path) ? "checked" : ""} />`
     : "";
-  const nextEpBtn = node.kind === "article"
-    ? `<button type="button" class="tree-next-ep-btn" data-next-ep-path="${esc(node.rel_path)}" title="以末位序號建立下一話（自動遞增 #N 標題、金鑰與敏感略過編號並清空內文）">下一話</button>`
-    : "";
   const rowHtml = `
     <div class="tree-row ${indentCls}${active}${selTree}${delCls}" data-open-path="${esc(node.rel_path)}" data-sort-bucket="${esc(sortBucket)}" role="button" tabindex="0" title="拖曳或按 ↑↓ 調整同層排序（僅修改 detail.json order）；雙擊開啟積木面板">
       ${batchCb}${chev}${thumb}
@@ -488,15 +490,11 @@ function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
         ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
       </div>
       <div class="tree-row-actions">
-        <div class="tree-act-col">
-          ${nextEpBtn}
-          <button type="button" class="tree-dup-btn" data-dup-path="${esc(node.rel_path)}" title="以末位序號複製相同模板（加入暫存）">複製</button>
-          <button type="button" class="tree-del-btn" data-del-path="${esc(node.rel_path)}" title="${isStagedDel ? "取消暫存刪除" : "刪除項目（先加入暫存）"}">${isStagedDel ? "復原" : "刪除"}</button>
-        </div>
         <div class="tree-move-col">
           <button type="button" class="tree-move-btn" data-move-up="${esc(node.rel_path)}" title="與同層上一項交換順序（寫入 detail.json order）">↑</button>
           <button type="button" class="tree-move-btn" data-move-down="${esc(node.rel_path)}" title="與同層下一項交換順序（寫入 detail.json order）">↓</button>
         </div>
+        <button type="button" class="tree-more-btn" data-tree-more="${esc(node.rel_path)}" data-tree-kind="${esc(node.kind)}" data-tree-del="${isStagedDel ? "1" : "0"}" title="更多操作（下一話／複製／刪除）" aria-haspopup="menu" aria-expanded="false">⋯</button>
       </div>
     </div>`;
   const stagedDups = Array.from(stagedOps.values()).filter(o => o.op === "duplicate" && o.rel_path === node.rel_path);
@@ -603,6 +601,12 @@ $("treeContainer").addEventListener("click", (e) => {
     const p = batchCbEl.dataset.batchSel;
     if (batchCbEl.checked) batchSelectedPaths.add(p); else batchSelectedPaths.delete(p);
     updateTreeBatchBar();
+    return;
+  }
+  const moreBtn = e.target.closest("[data-tree-more]");
+  if (moreBtn) {
+    e.stopPropagation();
+    openTreeRowMoreMenu(moreBtn);
     return;
   }
   const nextEp = e.target.closest("[data-next-ep-path]");
@@ -1009,6 +1013,56 @@ function createNextEpisodeItem(relPath) {
   toast(`已建立下一話草稿「${nextTitle.trim()}」（序號 #${nextOrder}）`);
 }
 
+let _treeMoreMenuEl = null;
+let _treeMoreAnchorBtn = null;
+function closeTreeRowMoreMenu() {
+  if (_treeMoreMenuEl) { _treeMoreMenuEl.remove(); _treeMoreMenuEl = null; }
+  if (_treeMoreAnchorBtn) { _treeMoreAnchorBtn.setAttribute("aria-expanded", "false"); _treeMoreAnchorBtn = null; }
+}
+function openTreeRowMoreMenu(btn) {
+  if (_treeMoreAnchorBtn === btn) { closeTreeRowMoreMenu(); return; }
+  closeTreeRowMoreMenu();
+  const relPath = btn.dataset.treeMore || "";
+  const kind = btn.dataset.treeKind || "";
+  const isDel = btn.dataset.treeDel === "1";
+  const menu = document.createElement("div");
+  menu.className = "tree-more-menu";
+  menu.setAttribute("role", "menu");
+  const items = [];
+  if (kind === "article") {
+    items.push(`<button type="button" class="tree-more-item is-ok" data-act="next" role="menuitem">下一話</button>`);
+  }
+  items.push(`<button type="button" class="tree-more-item" data-act="dup" role="menuitem">複製</button>`);
+  items.push(`<button type="button" class="tree-more-item is-danger" data-act="del" role="menuitem">${isDel ? "復原刪除" : "刪除"}</button>`);
+  menu.innerHTML = items.join("");
+  document.body.appendChild(menu);
+  const r = btn.getBoundingClientRect();
+  const mw = menu.offsetWidth || 104;
+  const mh = menu.offsetHeight || 88;
+  const left = Math.min(window.innerWidth - mw - 8, Math.max(8, r.right - mw));
+  const top = (r.bottom + 4 + mh > window.innerHeight - 8) ? Math.max(8, r.top - mh - 4) : (r.bottom + 4);
+  menu.style.left = `${left}px`;
+  menu.style.top = `${top}px`;
+  _treeMoreMenuEl = menu;
+  _treeMoreAnchorBtn = btn;
+  btn.setAttribute("aria-expanded", "true");
+  menu.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const actBtn = ev.target.closest("[data-act]");
+    if (!actBtn) return;
+    const act = actBtn.dataset.act;
+    closeTreeRowMoreMenu();
+    if (act === "next") createNextEpisodeItem(relPath);
+    else if (act === "dup") duplicateTreeItem(relPath, btn);
+    else if (act === "del") requestDeleteTreeItem(relPath);
+  });
+}
+document.addEventListener("click", (e) => {
+  if (_treeMoreMenuEl && !_treeMoreMenuEl.contains(e.target) && e.target !== _treeMoreAnchorBtn) closeTreeRowMoreMenu();
+});
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTreeRowMoreMenu(); });
+window.addEventListener("scroll", closeTreeRowMoreMenu, true);
+
 function requestDeleteTreeItem(relPath) {
   if (!relPath) return;
   const delKey = "del:" + relPath;
@@ -1190,7 +1244,14 @@ function renderSensitiveList() {
       <input class="inp" data-edit-sens-custom="${esc(k)}" value="${esc(isCustom ? formatted : "")}" placeholder="輸入金鑰按 Enter 或逗號新增（逗號=OR）" style="flex:1;min-width:140px;padding:4px 8px;font-size:11.5px;display:${isCustom ? "block" : "none"};" />
       <button type="button" class="btn small danger" data-del-sens="${esc(k)}">刪除</button>
     </div>`;
-  }).join("") || '<div style="font-size:11.5px;color:var(--muted);">未設定敏感頁面警告</div>';
+  }).join("") || '<div class="sens-empty-state">目前未設定敏感頁面警告（訪客可直接瀏覽）</div>';
+  const sensBox = $("subSensBox");
+  const sensPill = $("sensStatusPill");
+  if (sensBox) sensBox.classList.toggle("is-configured", entries.length > 0);
+  if (sensPill) {
+    sensPill.textContent = entries.length ? `已啟用・${entries.length} 條規則` : "未設定";
+    sensPill.classList.toggle("is-active", entries.length > 0);
+  }
   const rowWidgets = new Map();
   $("sensList").querySelectorAll("[data-edit-sens-custom]").forEach((inp) => {
     const k = inp.dataset.editSensCustom;
@@ -1199,6 +1260,8 @@ function renderSensitiveList() {
     if (typeof window.azuCreateTagInput === "function") {
       w = window.azuCreateTagInput(inp, {
         suggestions: keys,
+        suggestMode: "menu",
+        suggestMenuLabel: "常用金鑰",
         placeholder: "輸入金鑰按 Enter 或逗號新增（逗號=OR）",
         caseInsensitive: false,
         onChange: () => mutateSensitiveMap((m) => { m[k] = parseSensitiveBypass(inp.value); }),
@@ -1246,7 +1309,7 @@ function populateMetadataDropdowns() {
   refreshTagSuggestions();
   renderTagQuickBar();
   syncTagInputState();
-  const keys = sortKeysNewestFirst((treeData && treeData.known_keys) || []);
+  const keys = getSortedKnownKeys();
   if (sensBypassTagInput) sensBypassTagInput.setSuggestions(keys);
   if (grantKeyTagInput) grantKeyTagInput.setSuggestions(keys);
   updateReqKeySuggestions(keys);
@@ -1272,6 +1335,9 @@ function collectKnownKeys() {
   }
   scanText(draftMd);
   return sortKeysNewestFirst(Array.from(keys));
+}
+function getSortedKnownKeys() {
+  return sortKeysNewestFirst((treeData && treeData.known_keys) || []);
 }
 function sortKeysNewestFirst(arr) {
   const splitParts = (s) => String(s || "").split(/(\d+)/);
@@ -1752,6 +1818,8 @@ function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   if (newTree) treeData = newTree;
   currentItem = item;
   foldedBlockIndices.clear();
+  collapsedToolbarIndices.clear();
+  collapsedWrapGroups.clear();
   textBlockUiState.clear();
   selectedBlockIdx = -1;
   // Establish disk baseline first, then restore any staged edits for this item!
@@ -1861,6 +1929,7 @@ function populateEditor() {
   if ($("f_lock_prompt")) $("f_lock_prompt").value = draftDetail.lock_prompt ?? "";
   const rawGrant = draftDetail.key;
   $("f_grant_key").value = Array.isArray(rawGrant) ? rawGrant.join(", ") : (rawGrant ?? "");
+  syncKeySubboxStatus();
   if (grantKeyTagInput) grantKeyTagInput.sync();
   const pVal = draftDetail.pinned;
   $("f_pinned").checked = Boolean(pVal);
@@ -1950,6 +2019,7 @@ window.addEventListener("message", async (ev) => {
       setEditorTab("content");
       if (mdEditorMode !== "blocks") setMdMode("blocks");
       $("mdSection").classList.remove("collapsed");
+      if (typeof window.csSyncStickyOffsets === "function") window.csSyncStickyOffsets();
       selectVisualBlock(idx, true, false, false, true);
       toast(`已跳轉並選取積木 #${idx + 1}`);
     }
@@ -1959,6 +2029,7 @@ window.addEventListener("message", async (ev) => {
       setEditorTab("content");
       $("projectGroupsSection").classList.remove("collapsed");
       collapsedProjGroups.delete(gid);
+      if (typeof window.csSyncStickyOffsets === "function") window.csSyncStickyOffsets();
       selectProjectGroupBlock(gid, true, false);
       toast(`已跳轉並選取專案群組：${gid}`);
     }
@@ -2537,15 +2608,20 @@ function initStudioTagWidgets() {
       grantKeyTagInput = window.azuCreateTagInput($("f_grant_key"), {
         placeholder: "輸入金鑰按 Enter 或逗號新增（如 KEY_A）",
         morePlaceholder: "繼續新增金鑰…",
-        suggestions: sortKeysNewestFirst((treeData && treeData.known_keys) || []),
+        suggestions: getSortedKnownKeys(),
+        suggestMode: "menu",
+        suggestMenuLabel: "常用金鑰",
         caseInsensitive: false,
+        onChange: () => syncKeySubboxStatus(),
       });
     }
     if ($("sensBypassInput")) {
       sensBypassTagInput = window.azuCreateTagInput($("sensBypassInput"), {
         placeholder: "輸入金鑰按 Enter 或逗號新增（逗號=OR）",
         morePlaceholder: "繼續新增金鑰…",
-        suggestions: sortKeysNewestFirst((treeData && treeData.known_keys) || []),
+        suggestions: getSortedKnownKeys(),
+        suggestMode: "menu",
+        suggestMenuLabel: "常用金鑰",
         caseInsensitive: false,
       });
       setSensCustomVisible($("sensBypassInput"), sensBypassTagInput, $("sensBypassSelect") && $("sensBypassSelect").value === "__CUSTOM__");
@@ -2566,12 +2642,25 @@ function serializeReqKeyGroups() {
   return reqKeyGroups.map((g) => g.filter(Boolean).join(" && ")).filter(Boolean).join(" || ");
 }
 
+function syncKeySubboxStatus() {
+  const box = $("subKeyBox");
+  const pill = $("keyStatusPill");
+  const hasReq = Boolean(($("f_key") && $("f_key").value || "").trim());
+  const hasGrant = Boolean(($("f_grant_key") && $("f_grant_key").value || "").trim());
+  const configured = hasReq || hasGrant;
+  if (box) box.classList.toggle("is-configured", configured);
+  if (pill) {
+    pill.textContent = (hasReq && hasGrant) ? "已鎖定＋授予金鑰" : (hasReq ? "已設定鎖定" : (hasGrant ? "已設授予金鑰" : "公開・未鎖定"));
+    pill.classList.toggle("is-active", configured);
+  }
+}
 function commitReqKeyFromBuilder() {
   const nextVal = serializeReqKeyGroups();
   if ($("f_key").value !== nextVal) {
     $("f_key").value = nextVal;
     $("f_key").dispatchEvent(new Event("input", { bubbles: true }));
   }
+  syncKeySubboxStatus();
 }
 
 function updateReqKeySuggestions(keys) {
@@ -2584,7 +2673,7 @@ function renderReqKeyBuilder() {
   reqKeyGroupWidgets.forEach((w) => { try { if (w) w.destroy(); } catch {} });
   reqKeyGroupWidgets = [];
   host.innerHTML = "";
-  const knownKeys = sortKeysNewestFirst((treeData && treeData.known_keys) || []);
+  const knownKeys = getSortedKnownKeys();
   reqKeyGroups.forEach((grp, gIdx) => {
     if (gIdx > 0) {
       const sep = document.createElement("div");
@@ -2606,6 +2695,8 @@ function renderReqKeyBuilder() {
         placeholder: gIdx === 0 ? "留空表示公開；輸入金鑰按 Enter 新增（同組為 &&）" : "輸入替代解鎖金鑰按 Enter 新增（同組為 &&）",
         morePlaceholder: "再加 && 金鑰…",
         suggestions: knownKeys,
+        suggestMode: "menu",
+        suggestMenuLabel: "常用金鑰",
         caseInsensitive: false,
         onChange: (nextTags) => {
           reqKeyGroups[gIdx] = nextTags;
@@ -2634,6 +2725,7 @@ function renderReqKeyBuilder() {
 function syncReqKeyBuilderFromInput() {
   reqKeyGroups = parseReqKeyGroups($("f_key") ? $("f_key").value : "");
   renderReqKeyBuilder();
+  syncKeySubboxStatus();
 }
 
 initStudioTagWidgets();
@@ -3096,11 +3188,11 @@ window.csUpdateSiblingNav = updateSiblingNavButtons;
 $("discardStageBtn").addEventListener("click", async () => {
   const hasCur = Boolean(currentItem && stagedDrafts.has(currentItem.rel_path));
   if (hasCur) {
-    if (!(await window.azuConfirm("確定要放棄目前項目的暫存變更並還原成磁碟內容嗎？", { danger: true }))) return;
+    if (!(await window.azuConfirm("確定要捨棄目前項目的暫存變更並還原成磁碟內容嗎？", { danger: true }))) return;
     stagedDrafts.delete(currentItem.rel_path);
     clearLocalDraft(currentItem.rel_path);
     applyLoadedItem(currentItem, null, false);
-    toast("已放棄目前項目暫存變更");
+    toast("已捨棄目前項目暫存變更");
     return;
   }
   if (stagedOps.size > 0) {
@@ -3417,7 +3509,7 @@ $("saveBtn").addEventListener("click", async () => {
 });
 
 /* ---- Expand All / Collapse All Visual Blocks ---- */
-$("expandAllBlocksBtn").addEventListener("click", () => { foldedBlockIndices.clear(); renderVisualBlocks(); });
+$("expandAllBlocksBtn").addEventListener("click", () => { foldedBlockIndices.clear(); collapsedWrapGroups.clear(); renderVisualBlocks(); });
 $("collapseAllBlocksBtn").addEventListener("click", () => {
   foldedBlockIndices.clear();
   parsedBlocks.forEach((_, idx) => foldedBlockIndices.add(idx));
@@ -3508,7 +3600,7 @@ $("confirmCreateBtn").addEventListener("click", () => {
   $("createItemModal").classList.remove("open");
   updateStageButtons();
   renderTree();
-  toast(`已暫存新增「${title}」，按右上角「檢查並套用」即可確認建立`);
+  toast(`已暫存新增「${title}」，按右上角「儲存」即可確認建立`);
 });
 
 /* ---- Guide & Version Help Modal ---- */
@@ -3538,7 +3630,7 @@ $("helpTocMount").addEventListener("click", (e) => {
   const b = e.target.closest("[data-help-jump]");
   if (!b) return;
   const target = document.getElementById(b.dataset.helpJump);
-  if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (target) { if (typeof window.azuScrollIntoViewSticky === "function") window.azuScrollIntoViewSticky(target, { align: "top", extraGap: 12, behavior: "smooth" }); else target.scrollIntoView({ behavior: "smooth", block: "start" }); }
 });
 $("closeHelpBtn").addEventListener("click", () => $("helpModal").classList.remove("open"));
 
@@ -3917,6 +4009,11 @@ function renderBackupSelect(backups) {
 }
 
 if (window.azuBindThemeBtn) window.azuBindThemeBtn("uiThemeBtn");
+if (window.azuInitUnifiedBackBtn) {
+  window.azuInitUnifiedBackBtn("backToHubBtn", {
+    isDirty: () => isDirty || stagedDrafts.size > 0 || stagedOps.size > 0,
+  });
+}
 if (window.azuBindSaveGuard) {
   window.azuBindSaveGuard({
     isDirty: () => isDirty || stagedDrafts.size > 0 || stagedOps.size > 0,
@@ -3948,16 +4045,7 @@ if ($("delBackupBtn")) {
 }
 
 
-(function initTopbarMoreMenu() {
-  if (typeof window.azuInitTopbarMoreMenu === "function") {
-    window.azuInitTopbarMoreMenu({
-      wrap: "topbarMoreWrap",
-      btn: "topbarMoreBtn",
-      panel: "topbarMorePanel",
-      closeOnSelector: "#normalizeAllBtn, #searchReplaceBtn, #auditHealthBtn, #helpBtn, #refreshBtn, #rebuildBtn",
-    });
-  }
-})();
+
 
 
 
@@ -4226,10 +4314,19 @@ window.csJumpToHeading = (headingIdx, lineIdx) => {
     ta.setSelectionRange(pos, pos + (lines[lineIdx] || "").length);
     ta.scrollTop = Math.max(0, lineIdx * 21 - 60);
   } else {
-    const cards = Array.from(document.querySelectorAll("#visualBlocksMount .vb-card"));
+    $("mdSection").classList.remove("collapsed");
     const targetLine = (String(draftMd || "").split(/\r?\n/)[lineIdx] || "").trim();
-    const matchCard = cards.find((c) => targetLine && (c.textContent || "").includes(targetLine.replace(/^#+\s*/, "").slice(0, 12)));
-    if (matchCard) matchCard.scrollIntoView({ behavior: "smooth", block: "center" });
+    const needle = targetLine.replace(/^#+\s*/, "").trim();
+    let matchIdx = -1;
+    if (needle && Array.isArray(parsedBlocks)) {
+      matchIdx = parsedBlocks.findIndex((b) => {
+        const hay = String(b.text || b.body || b.title || "");
+        return hay.includes(targetLine) || hay.includes(needle);
+      });
+    }
+    if (matchIdx >= 0 && typeof selectVisualBlock === "function") {
+      selectVisualBlock(matchIdx, true, false, false, true);
+    }
   }
   const frame = $("previewFrame");
   if (frame && frame.contentWindow) {
