@@ -251,11 +251,51 @@
       setTimeout(() => { alive = false; }, 900);
     }
   }
+  function _getTabBtnPanelId(tabBtn) {
+    if (!tabBtn) return '';
+    const m = (tabBtn.getAttribute('onclick') || '').match(/switchTabPanel\(\s*['"]([^'"]+)['"]/);
+    return m ? m[1] : '';
+  }
+  function _activateTabPanelByEl(panelEl) {
+    if (!panelEl || !panelEl.id || !panelEl.dataset.group) return;
+    if (typeof window.switchTabPanel === 'function') {
+      const btn = Array.from(document.querySelectorAll('.tab-btn')).find((b) => _getTabBtnPanelId(b) === panelEl.id);
+      window.switchTabPanel(panelEl.id, btn || null, panelEl.dataset.group);
+    }
+  }
+  function _findPrevAnchorInContainer(node, container, fallbackFirstChild = false) {
+    let el = node;
+    while (el && el.parentElement && el.parentElement !== container) el = el.parentElement;
+    let cur = (fallbackFirstChild && el === container) ? container.firstElementChild : el;
+    while (cur) {
+      if (cur.classList && cur.classList.contains('pv-block-anchor') && cur.dataset.blockIdx !== undefined) {
+        return Number(cur.dataset.blockIdx);
+      }
+      cur = cur.previousElementSibling;
+    }
+    return -1;
+  }
   function scrollToBlockAnchor(idx, label) {
     const artMount = document.getElementById('pv-article-mount');
     if (!artMount || typeof idx !== 'number' || idx < 0) return;
     if (label) showHud(label);
-    const anchor = artMount.querySelector(`.pv-block-anchor[data-block-idx="${idx}"]`);
+    let anchor = artMount.querySelector(`.pv-block-anchor[data-block-idx="${idx}"]`);
+    if (!anchor) {
+      // Fallback: nearest preceding anchor (e.g. block nested inside :::lang or :::highlight inside a tab panel)
+      let bestIdx = -1;
+      artMount.querySelectorAll('.pv-block-anchor[data-block-idx]').forEach((el) => {
+        const bi = Number(el.dataset.blockIdx);
+        if (!Number.isNaN(bi) && bi <= idx && bi > bestIdx) {
+          bestIdx = bi;
+          anchor = el;
+        }
+      });
+    }
+    if (anchor) {
+      const panelEl = anchor.closest('.tab-panel[data-group]')
+        || (anchor.dataset.tabPanel ? document.getElementById(anchor.dataset.tabPanel) : null);
+      if (panelEl) _activateTabPanelByEl(panelEl);
+    }
     let target = anchor ? anchor.nextElementSibling : null;
     while (target && target.classList && target.classList.contains('pv-block-anchor')) {
       target = target.nextElementSibling;
@@ -281,21 +321,36 @@
   function findAnchorIdxForNode(node) {
     const artMount = document.getElementById('pv-article-mount');
     if (!artMount || !node || !artMount.contains(node)) return -1;
-    let topEl = node;
-    while (topEl && topEl.parentElement && topEl.parentElement !== artMount) topEl = topEl.parentElement;
-    let cur = topEl;
-    while (cur) {
-      if (cur.classList && cur.classList.contains('pv-block-anchor') && cur.dataset.blockIdx !== undefined) {
-        return Number(cur.dataset.blockIdx);
+    // 1. Clicking a .tab-btn in inspect mode jumps directly to that tab_panel_head block
+    const tabBtn = node.closest ? node.closest('.tab-btn') : null;
+    if (tabBtn && artMount.contains(tabBtn)) {
+      const pid = _getTabBtnPanelId(tabBtn);
+      if (pid) {
+        const panelAnchor = artMount.querySelector(`.pv-block-anchor[data-tab-panel="${pid}"]`);
+        if (panelAnchor && panelAnchor.dataset.blockIdx !== undefined) {
+          return Number(panelAnchor.dataset.blockIdx);
+        }
       }
-      cur = cur.previousElementSibling;
     }
-    return -1;
+    // 2. Clicking inside a .tab-panel finds the inner .pv-block-anchor first
+    const tabPanel = node.closest ? node.closest('.tab-panel') : null;
+    if (tabPanel && artMount.contains(tabPanel)) {
+      const innerIdx = _findPrevAnchorInContainer(node, tabPanel, true);
+      if (innerIdx >= 0) return innerIdx;
+    }
+    // 3. Top-level article mount walk
+    return _findPrevAnchorInContainer(node, artMount, false);
   }
 
   function renderPreviewMsg(msg) {
     window._pvSavedScrollY = window.scrollY || document.documentElement.scrollTop || 0;
     window._pvSavedVwLefts = Array.from(document.querySelectorAll('.vertical-wrapper')).map((vw) => vw.scrollLeft);
+    window._pvSavedActiveTabs = {};
+    document.querySelectorAll('.tab-panel[data-group]').forEach((tp) => {
+      if (tp.id && tp.dataset.group && tp.style.display !== 'none') {
+        window._pvSavedActiveTabs[tp.dataset.group] = tp.id;
+      }
+    });
     _lastMsg = msg;
     const theme = msg.theme || 'dark';
     document.documentElement.dataset.theme = theme;
@@ -470,6 +525,12 @@
       requestAnimationFrame(_restorePos);
       setTimeout(_restorePos, 220);
     }
+    if (_prevRel && _prevRel === _curRel && window._pvSavedActiveTabs) {
+      Object.values(window._pvSavedActiveTabs).forEach((pid) => {
+        const el = document.getElementById(pid);
+        if (el) _activateTabPanelByEl(el);
+      });
+    }
     if (!(typeof msg.restoreScrollY === 'number' && msg.restoreScrollY > 0) && typeof msg.activeBlockIdx === 'number' && msg.activeBlockIdx >= 0) {
       scrollToBlockAnchor(msg.activeBlockIdx, msg.activeActionLabel || '');
     } else if (msg.activeActionLabel) {
@@ -482,9 +543,12 @@
     const artMount = document.getElementById('pv-article-mount');
     if (!artMount || !artMount.contains(e.target) || e.target === artMount) return;
     const grpCard = e.target.closest('.pv-grp-card[data-group-id]');
-    let topEl = grpCard || e.target;
-    if (!grpCard) {
-      while (topEl.parentElement && topEl.parentElement !== artMount) topEl = topEl.parentElement;
+    const tabBtn = !grpCard ? e.target.closest('.tab-btn') : null;
+    const tabPanel = (!grpCard && !tabBtn) ? e.target.closest('.tab-panel') : null;
+    let topEl = grpCard || tabBtn || e.target;
+    if (!grpCard && !tabBtn) {
+      const stopParent = (tabPanel && artMount.contains(tabPanel)) ? tabPanel : artMount;
+      while (topEl.parentElement && topEl.parentElement !== stopParent) topEl = topEl.parentElement;
     }
     if (_hoverEl && _hoverEl !== topEl) _hoverEl.classList.remove('pv-inspect-hover');
     _hoverEl = topEl;
@@ -497,6 +561,11 @@
       e.preventDefault(); e.stopPropagation();
       window.parent.postMessage({ type: 'select-group', groupId: grpCard.dataset.groupId }, window.location.origin);
       return;
+    }
+    const tabPid = _getTabBtnPanelId(e.target.closest('.tab-btn'));
+    if (tabPid) {
+      const panelEl = document.getElementById(tabPid);
+      if (panelEl) _activateTabPanelByEl(panelEl);
     }
     const idx = findAnchorIdxForNode(e.target);
     if (idx >= 0) {

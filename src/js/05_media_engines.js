@@ -534,7 +534,7 @@ window.initMermaidWithTheme = function(theme) {
         startOnLoad: false,
         theme: scheme === 'dark' ? 'dark' : 'default',
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif',
-        securityLevel: 'strict',
+        securityLevel: 'loose',
         useMaxWidth: false,
         flowchart: {
             padding: 15,

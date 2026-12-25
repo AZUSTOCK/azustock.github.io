@@ -2,6 +2,6 @@
   "version": "U1.8.2",
   "status": "FEATURE",
   "date": "2026-12-25",
-  "description": "Content Studio 抽屜化工具列、Site Config 增強與 SEO 白名單／SPA 索引升級",
-  "discord_description": "Content Studio 3-Drawer Toolbar, Site Config Enhancements & SEO Whitelist / SPA Indexing"
+  "description": "Content Studio Tab 包覆與預覽雙向同步、頂欄上浮轉場、SEO 白名單索引與版本快照加速",
+  "discord_description": "Content Studio Tab Wrappers & Preview Sync, Topbar Float Transition, SEO Whitelist & Fast Version Snapshots"
 }

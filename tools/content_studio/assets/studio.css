@@ -317,7 +317,7 @@
     background: var(--field); color: var(--text); border: 1px solid var(--border);
   }
   .ta { resize: vertical; min-height: 240px; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.55; }
-  .ta.compact { min-height: 76px; font-size: 12px; }
+  .ta.compact { min-height: 36px; font-size: 12px; }
   .inp:focus, .ta:focus { outline: none; border-color: var(--accent); }
 
   .toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -616,7 +616,7 @@
   }
   .vblock.vblock-folded .vblock-head,
   .vblock.hl-end .vblock-head, .vblock.vert-end .vblock-head,
-  .vblock.lang-end .vblock-head, .vblock.st-mid .vblock-head, .vblock.st-end .vblock-head {
+  .vblock.lang-end .vblock-head, .vblock.st-mid .vblock-head, .vblock.st-end .vblock-head, .vblock.tabs-panel-head .vblock-head, .vblock.tabs-end .vblock-head {
     position: static; margin: 0; padding: 0; background: transparent; border-bottom: 0;
   }
   .vblock.in-vert { margin-left: 16px; border-left: 3px solid #14b8a6; background: rgba(20, 184, 166, 0.05); }
@@ -655,6 +655,32 @@
     border: 1.5px solid rgba(168, 85, 247, 0.65); border-top-style: dashed;
     background: linear-gradient(0deg, rgba(168, 85, 247, 0.16), rgba(168, 85, 247, 0.04));
     border-radius: 4px 4px 10px 10px; padding: 7px 11px;
+  }
+  .vblock.in-tabs { margin-left: 16px; border-left: 3px solid #38bdf8; background: rgba(56, 189, 248, 0.045); }
+  .vblock.tabs-start {
+    border: 1.5px solid rgba(56, 189, 248, 0.65); border-bottom-style: dashed;
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.14), rgba(56, 189, 248, 0.04));
+    border-radius: 10px 10px 4px 4px;
+  }
+  .vblock.tabs-panel-head {
+    border: 1.5px dashed rgba(56, 189, 248, 0.72);
+    background: rgba(56, 189, 248, 0.11);
+    border-radius: 7px; padding: 6px 11px; margin-left: 8px;
+  }
+  .vblock.tabs-end {
+    border: 1.5px solid rgba(56, 189, 248, 0.65); border-top-style: dashed;
+    background: linear-gradient(0deg, rgba(56, 189, 248, 0.14), rgba(56, 189, 248, 0.04));
+    border-radius: 4px 4px 10px 10px; padding: 7px 11px;
+  }
+  .tabs-start-bar {
+    display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap;
+  }
+  .tabs-sync-toggle { margin-bottom: 4px; white-space: nowrap; }
+  .tabs-head-hint {
+    font-size: 11px; color: var(--muted); white-space: nowrap; font-weight: 600;
+  }
+  .tabs-head-title-inp {
+    flex: 1; min-width: 140px; max-width: 340px; padding: 4px 8px; font-size: 12.5px;
   }
   .pv-frame-stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: stretch; overflow: hidden; }
   .pv-frame-stage.pwa-sim { padding: 10px; background: var(--surface-inset); border-radius: 10px; border: 1px solid var(--border); }
@@ -888,36 +914,11 @@
 
 /* Visual Text Block Inline Syntax Backdrop */
 .ta-drop-host { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); border-radius: 7px; background: var(--field); }
-.ta-corner-sticky {
-  grid-area: 1 / 1; align-self: start; justify-self: end;
-  position: sticky;
-  top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + var(--this-vb-head-h, 40px) + var(--this-inline-bar-h, 0px) + 2px);
-  height: 28px; margin: 0; padding: 0; z-index: 12;
-  display: flex; align-items: stretch; pointer-events: none;
-}
 .ta-drop-host.is-ta-expanded > pre.cs-vb-hl-backdrop,
 .ta-drop-host.is-ta-expanded > textarea.cs-vb-hl-ta {
   overflow-y: auto;
   scrollbar-gutter: stable;
   resize: none;
-}
-.ta-corner-sticky > .ta-corner-toggle {
-  pointer-events: auto;
-  height: 28px; box-sizing: border-box;
-  margin: 0; border-radius: 0 7px 0 7px;
-  opacity: 0.72;
-  backdrop-filter: blur(8px);
-  background: color-mix(in srgb, var(--panel) 86%, transparent);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
-  transition: opacity 0.14s ease, border-color 0.14s ease, background 0.14s ease;
-}
-.ta-corner-sticky > .ta-corner-toggle:hover,
-.ta-corner-sticky > .ta-corner-toggle:focus-visible {
-  opacity: 1;
-}
-[data-theme="light"] .ta-corner-sticky > .ta-corner-toggle {
-  background: var(--header-bg);
-  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
 }
 .ta-drop-host > pre.cs-vb-hl-backdrop,
 .ta-drop-host > textarea.cs-vb-hl-ta {
@@ -933,7 +934,7 @@
   background: transparent; pointer-events: none; z-index: 1;
   scrollbar-color: transparent transparent;
 }
-.ta-drop-host > textarea.cs-vb-hl-ta { min-height: 76px; }
+.ta-drop-host > textarea.cs-vb-hl-ta { min-height: 36px; }
 .ta-drop-host > textarea.cs-vb-hl-ta {
   grid-area: 1 / 1; position: relative; z-index: 2; overflow-y: auto;
   background: transparent !important; color: transparent !important;
@@ -1447,6 +1448,16 @@
     border-color: rgba(168, 85, 247, 0.65);
     background: color-mix(in srgb, var(--panel) 84%, #a855f7 16%);
   }
+  .vblock-group-tabs > .vblock-wrap-head {
+    border-color: rgba(56, 189, 248, 0.65);
+    background: color-mix(in srgb, var(--panel) 84%, #38bdf8 16%);
+  }
+  .vblock-group-tab-panel > .vblock-wrap-head {
+    border: 1.5px dashed rgba(56, 189, 248, 0.72);
+    border-radius: 8px;
+    background: color-mix(in srgb, var(--panel) 88%, #38bdf8 12%);
+    padding: 6px 11px;
+  }
   .vblock-group > .vblock-wrap-start {
     margin-top: -8px;
     border-top: 0;
@@ -1468,9 +1479,6 @@
   }
   .vblock-group-inner > .vblock > .inline-bar-grouped {
     top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + var(--wrap-head-h, 40px) + var(--this-vb-head-h, 40px));
-  }
-  .vblock-group-inner > .vblock .ta-drop-host.is-ta-expanded .ta-corner-sticky {
-    top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + var(--wrap-head-h, 40px) + var(--this-vb-head-h, 40px) + var(--this-inline-bar-h, 0px) + 2px);
   }
   /* Nested paired-block head sticks at the SAME top with higher z-index, cleanly replacing outer paired head */
   .vblock-group .vblock-group > .vblock-wrap-head {

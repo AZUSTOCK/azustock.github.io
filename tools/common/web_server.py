@@ -74,6 +74,11 @@ def _load_version_snapshot(root_dir: Path) -> dict:
     return {}
 
 
+def _tracked_watch_roots(root: Path) -> list[str]:
+    candidates = ('tools', 'guide', 'generate_projects.py', 'azu_project_hub.bat', '.azuworkflows/hub_config.json')
+    return [p for p in candidates if (root / p).exists()]
+
+
 def _get_repo_meta(root: Path) -> dict:
     key = str(root.resolve())
     now = time.monotonic()
@@ -82,10 +87,12 @@ def _get_repo_meta(root: Path) -> dict:
         return hit[1]
     in_git = _run_git(root, ['rev-parse', '--is-inside-work-tree']) == 'true'
     log_ver = read_latest_log_version(root)
-    latest_tag = _read_latest_git_tag(root) if in_git else ''
+    all_tags = _read_git_semver_tags(root) if in_git else []
+    latest_tag = all_tags[0] if all_tags else ''
     dirty_files: list[str] = []
-    if in_git:
-        st_out = _run_git(root, ['status', '--porcelain']) or ''
+    watch_roots = _tracked_watch_roots(root)
+    if in_git and watch_roots:
+        st_out = _run_git(root, ['status', '--porcelain', '--', *watch_roots], timeout=10) or ''
         for line in st_out.splitlines():
             parts = line.strip().split(None, 1)
             if len(parts) == 2:
@@ -97,8 +104,10 @@ def _get_repo_meta(root: Path) -> dict:
         'in_git': in_git,
         'log_ver': log_ver,
         'latest_tag': latest_tag,
+        'all_tags_set': set(all_tags),
         'site_ver': log_ver or latest_tag or read_site_version(root) or 'dev',
         'dirty_files': dirty_files,
+        'snapshot': _load_version_snapshot(root),
     }
     _REPO_META_CACHE[key] = (now, meta)
     return meta
@@ -123,7 +132,7 @@ def _semver_tuple(ver: str) -> tuple[int, int, int, int] | None:
     return (int(m.group('maj')), int(m.group('min')), int(m.group('pat')), int(m.group('rev') or 0))
 
 
-def _run_git(root_dir: Path, args: list[str]) -> str | None:
+def _run_git(root_dir: Path, args: list[str], *, timeout: float = 5) -> str | None:
     try:
         r = subprocess.run(
             ['git', '-c', 'core.quotepath=false', *args],
@@ -132,7 +141,7 @@ def _run_git(root_dir: Path, args: list[str]) -> str | None:
             text=True,
             encoding='utf-8',
             errors='replace',
-            timeout=3,
+            timeout=timeout,
         )
         if r.returncode != 0:
             return None
@@ -165,15 +174,16 @@ def read_latest_log_version(root_dir: Path | str | None = None) -> str:
     return pool[-1][1]
 
 
-def _read_latest_git_tag(root_dir: Path) -> str:
+def _read_git_semver_tags(root_dir: Path) -> list[str]:
     out = _run_git(root_dir, ['tag', '--list', '--sort=-version:refname'])
     if not out:
-        return ''
-    for line in out.splitlines():
-        t = line.strip()
-        if _semver_tuple(t) is not None:
-            return t
-    return ''
+        return []
+    return [t for line in out.splitlines() if (t := line.strip()) and _semver_tuple(t) is not None]
+
+
+def _read_latest_git_tag(root_dir: Path) -> str:
+    tags = _read_git_semver_tags(root_dir)
+    return tags[0] if tags else ''
 
 
 def read_site_version(root_dir: Path | str | None = None) -> str:
@@ -196,11 +206,15 @@ def read_site_version(root_dir: Path | str | None = None) -> str:
 
 
 
-def _build_path_commit_map(root_dir: Path) -> dict[str, str]:
+def _build_path_commit_map(root_dir: Path, *, rev_range: str = '') -> dict[str, str]:
     """單次 git log 掃描所有檔案的最後提交雜湊，避免逐路徑重複啟動 git 子程序。"""
-    watch_roots = [d for d in ('tools', 'guide') if (root_dir / d).exists()]
-    cmd = ['log', '--format=__AZU_C__%H', '--name-only'] + (['--', *watch_roots] if watch_roots else [])
-    out = _run_git(root_dir, cmd)
+    watch_roots = _tracked_watch_roots(root_dir)
+    cmd = ['log', '--no-renames', '--format=__AZU_C__%H', '--name-only']
+    if rev_range:
+        cmd.append(rev_range)
+    if watch_roots:
+        cmd.extend(['--', *watch_roots])
+    out = _run_git(root_dir, cmd, timeout=15)
     if not out:
         return {}
     path_to_commit: dict[str, str] = {}
@@ -217,10 +231,10 @@ def _build_path_commit_map(root_dir: Path) -> dict[str, str]:
 
 
 def _lookup_last_commit(meta: dict, root: Path, paths: tuple[str, ...]) -> str:
-    cmap = meta.get('path_commits')
-    if cmap is None:
-        cmap = _build_path_commit_map(root)
-        meta['path_commits'] = cmap
+    if not meta.get('_path_commits_built'):
+        meta['path_commits'] = _build_path_commit_map(root)
+        meta['_path_commits_built'] = True
+    cmap = meta.get('path_commits') or {}
     if cmap:
         norm = [p.rstrip('/') for p in paths]
         # Because git log is reverse-chronological, dict insertion order preserves newest commit first!
@@ -229,13 +243,13 @@ def _lookup_last_commit(meta: dict, root: Path, paths: tuple[str, ...]) -> str:
                 if file_path == np or file_path.startswith(np + '/'):
                     return commit_hash
         return ''
-    return _run_git(root, ['log', '-1', '--format=%H', '--', *paths]) or ''
+    return ''
 
 
 
 def _build_commit_earliest_tag_map(root_dir: Path) -> dict[str, str]:
     """單次 git log 計算每個 commit 所屬的最早 semver Tag，避免逐一呼叫 git tag --contains。"""
-    raw = _run_git(root_dir, ['log', '--all', '--format=%H%x09%P%x09%D', '--decorate-refs=refs/tags/*'])
+    raw = _run_git(root_dir, ['log', 'HEAD', '--tags', '--format=%H%x09%P%x09%D', '--decorate-refs=refs/tags/*'], timeout=15)
     if not raw:
         return {}
     parents_map: dict[str, list[str]] = {}
@@ -299,6 +313,7 @@ def resolve_tool_version(
     root_dir: Path | str | None = None,
     *,
     watch_paths: tuple[str, ...] | list[str] | None = None,
+    _skip_bridge: bool = False,
 ) -> dict:
     """方案 B 動態工具版本解析（含 60 秒記憶體快取，避免重複啟動 git 子程序拖慢速度）。"""
     root = Path(root_dir) if root_dir is not None else ROOT_DIR
@@ -309,14 +324,15 @@ def resolve_tool_version(
     if hit and (now - hit[0]) < _VER_CACHE_TTL:
         return dict(hit[1])
 
-    try:
-        from tools.common.version_bridge import resolve_via_azu_workflows
-        bridged = resolve_via_azu_workflows(root, tool_id)
-        if bridged:
-            _TOOL_VER_CACHE[ckey] = (now, bridged)
-            return dict(bridged)
-    except Exception:
-        pass
+    if not _skip_bridge:
+        try:
+            from tools.common.version_bridge import resolve_via_azu_workflows
+            bridged = resolve_via_azu_workflows(root, tool_id)
+            if bridged:
+                _TOOL_VER_CACHE[ckey] = (now, bridged)
+                return dict(bridged)
+        except Exception:
+            pass
 
     meta = _get_repo_meta(root)
     log_ver = meta['log_ver']
@@ -354,10 +370,41 @@ def resolve_tool_version(
     latest_tag = meta['latest_tag']
     norm_paths = [p.rstrip('/') for p in paths]
     is_dirty = any(
-        df == np or df.startswith(np + '/')
+        df == np or df.startswith(np + '/') or (df.endswith('/') and (np + '/').startswith(df))
         for df in meta['dirty_files']
         for np in norm_paths
     )
+    # Fast path: reuse verified historical release tag from existing snapshot when untouched since latest_tag
+    if not is_dirty and latest_tag and not meta.get('_path_commits_built'):
+        snap = meta.get('snapshot') or {}
+        snap_rel_tup = _semver_tuple(str(snap.get('release_tag') or '')) if isinstance(snap, dict) else None
+        latest_tup = _semver_tuple(latest_tag)
+        if snap_rel_tup and latest_tup and snap_rel_tup >= latest_tup and isinstance(snap.get('versions'), dict):
+            if '_since_tag_commits' not in meta:
+                meta['_since_tag_commits'] = _build_path_commit_map(root, rev_range=f'{latest_tag}..HEAD')
+            since_map = meta['_since_tag_commits']
+            touched_since_tag = any(
+                fp == np or fp.startswith(np + '/')
+                for fp in since_map
+                for np in norm_paths
+            )
+            if not touched_since_tag:
+                sv = snap['versions'].get(tool_id)
+                ver_str = (sv.get('version') if isinstance(sv, dict) else str(sv or '')).strip()
+                sv_tup = _semver_tuple(ver_str)
+                if ver_str and ver_str in meta.get('all_tags_set', ()) and sv_tup and sv_tup <= latest_tup:
+                    res = {
+                        'tool_id': tool_id,
+                        'version': ver_str,
+                        'site_version': site_ver,
+                        'latest_tag': latest_tag,
+                        'status': 'released',
+                    }
+                    _TOOL_VER_CACHE[ckey] = (now, res)
+                    return dict(res)
+            else:
+                is_dirty = True  # Modified in latest_tag..HEAD -> skip full history scan, mark pending_release/dev
+
     if not is_dirty:
         last_commit = _lookup_last_commit(meta, root, paths)
     else:
@@ -404,7 +451,7 @@ def resolve_all_tool_versions(root_dir: Path | str | None = None) -> dict[str, d
     """一次計算所有已登錄本機工具的動態版本資訊。"""
     return {tid: resolve_tool_version(tid, root_dir) for tid in TOOL_VERSION_WATCH_PATHS}
 
-def write_version_snapshot(root_dir: Path | str | None = None, *, release_tag: str = '') -> Path:
+def write_version_snapshot(root_dir: Path | str | None = None, *, release_tag: str = '', _skip_bridge: bool = False) -> Path:
     """產生 tools/tool_versions.json 靜態版本快照，供 Download ZIP / 淺層 clone 還原各工具獨立版本。
 
     若指定 release_tag（例如 U1.7.6），所有目前處於 dev / pending_release 的項目會寫入該發版號，
@@ -425,15 +472,15 @@ def write_version_snapshot(root_dir: Path | str | None = None, *, release_tag: s
         return str(info.get('version') or rel_tag or '')
 
     for tid in sorted(TOOL_VERSION_WATCH_PATHS):
-        entries[tid] = _pick_ver(resolve_tool_version(tid, root))
+        entries[tid] = _pick_ver(resolve_tool_version(tid, root, _skip_bridge=_skip_bridge))
     for task_id, wpaths in sorted(CLI_TASK_WATCH_PATHS.items()):
-        entries[task_id] = _pick_ver(resolve_tool_version(task_id, root, watch_paths=wpaths))
+        entries[task_id] = _pick_ver(resolve_tool_version(task_id, root, watch_paths=wpaths, _skip_bridge=_skip_bridge))
     guide_dir = root / 'guide'
     if guide_dir.is_dir():
         for p in sorted(guide_dir.iterdir(), key=lambda x: x.name.lower()):
             if p.is_file() and p.suffix.lower() == '.md':
                 gid = f'guide:{p.name}'
-                entries[gid] = _pick_ver(resolve_tool_version(gid, root, watch_paths=(f'guide/{p.name}',)))
+                entries[gid] = _pick_ver(resolve_tool_version(gid, root, watch_paths=(f'guide/{p.name}',), _skip_bridge=_skip_bridge))
 
     site_ver = rel_tag or read_site_version(root)
     payload = {
@@ -474,7 +521,7 @@ def sync_version_snapshot_for_build(root_dir: Path | str | None = None, *, targe
         return False, None
     out_path = root / VERSION_SNAPSHOT_REL
     before = out_path.read_text(encoding='utf-8') if out_path.is_file() else ''
-    written = write_version_snapshot(root, release_tag=ver)
+    written = write_version_snapshot(root, release_tag=ver, _skip_bridge=True)
     after = written.read_text(encoding='utf-8') if written.is_file() else ''
     return (after != before), written
 
@@ -526,10 +573,94 @@ def _build_cached_script_tag(tag_name: str, path: Path | None, *, prefix: bytes 
         return b''
 
 
+def _build_cached_style_tag(tag_name: str, path: Path | None) -> bytes:
+    """讀取 CSS 檔案並依 (path, mtime) 快取為內聯 <style data-azu-shared=...> 位元組。"""
+    if path is None:
+        return b''
+    cache_key = f'style:{tag_name}'
+    try:
+        mtime = path.stat().st_mtime
+        cached = _SHARED_SCRIPT_CACHE.get(cache_key)
+        if cached and cached[0] == str(path) and cached[1] == mtime:
+            return cached[2]
+        css_src = path.read_text(encoding='utf-8').replace('</style>', r'<\/style>')
+        tag = f'<style data-azu-shared="{tag_name}">{css_src}</style>'.encode('utf-8')
+        _SHARED_SCRIPT_CACHE[cache_key] = (str(path), mtime, tag)
+        return tag
+    except OSError:
+        return b''
+
+
+_UNIFIED_TOPBAR_FALLBACK_CSS = (
+    '\n@layer azu.components {'
+    '.azu-unified-topbar{position:sticky;top:0;z-index:var(--z-topbar,30);flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 14px;min-height:44px;flex-wrap:nowrap;background:var(--panel);border-bottom:1px solid var(--border);}'
+    '.azu-tb-zone{display:flex;align-items:center;gap:8px;min-width:0;}'
+    '.azu-tb-left{flex:0 1 auto;overflow:hidden;}'
+    '.azu-tb-mid{flex:1 1 auto;justify-content:center;overflow:hidden;}'
+    '.azu-tb-right{flex:0 0 auto;justify-content:flex-end;gap:6px;flex-wrap:nowrap;}'
+    '.azu-tb-back{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;white-space:nowrap;}'
+    '.azu-tb-divider{display:inline-block;width:1px;height:18px;background:var(--border);flex-shrink:0;margin:0 2px;}'
+    '.azu-tb-brand{margin:0;display:inline-flex;align-items:baseline;gap:6px;font-size:14.5px;font-weight:700;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text);}'
+    '.azu-tb-brand-sub{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--accent);opacity:.9;flex-shrink:0;}'
+    '.azu-tb-status{flex-shrink:0;white-space:nowrap;}'
+    '.azu-tb-path{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-family:var(--font-mono,ui-monospace,Consolas,monospace);color:var(--muted);}'
+    '.azu-tb-icon-btn{display:inline-flex;align-items:center;justify-content:center;min-width:28px;height:28px;padding:0 7px;flex-shrink:0;}'
+    '.azu-tb-save-group{display:inline-flex;align-items:center;gap:6px;padding-left:6px;margin-left:2px;border-left:1px solid var(--border);flex-shrink:0;}'
+    'body.azu-embedded .azu-unified-topbar{padding:5px 12px;min-height:38px;gap:8px;}'
+    'body.azu-embedded .azu-tb-back,body.azu-embedded .azu-tb-back+.azu-tb-divider{display:none;}'
+    '@media (max-width:960px){.azu-tb-mid,.azu-tb-back-txt,.azu-tb-brand-sub{display:none;}}'
+    '}'
+)
+
+
+def _build_shared_base_css_bytes() -> bytes:
+    """優先即時讀取鄰近 azu-workflows 的 base_ui.css，找不到或版本過舊時自動補齊相容樣式並支援本地備份。"""
+    local_css = Path(__file__).resolve().parent / 'assets' / 'base_ui.css'
+    resolved = _resolve_shared_asset('base_ui.css', local_css)
+    if resolved is None:
+        return b''
+    # 若解析到的外部 base_ui.css 缺少新版語意 Token（如 --code-bg / --accent-soft），優先回退本地完整版
+    if resolved != local_css and local_css.is_file():
+        try:
+            head_txt = resolved.read_text(encoding='utf-8')
+            if '--code-bg' not in head_txt or '--accent-soft' not in head_txt:
+                resolved = local_css
+        except OSError:
+            resolved = local_css
+    tag = _build_cached_style_tag('base-ui', resolved)
+    if tag and b'.azu-unified-topbar' not in tag:
+        tag = tag.replace(b'</style>', _UNIFIED_TOPBAR_FALLBACK_CSS.encode('utf-8') + b'</style>', 1)
+    return tag
+
+
 def _build_shared_ui_script_bytes() -> bytes:
-    """優先即時讀取鄰近 azu-workflows 的 shared_ui.js，找不到時回退至本地備份。"""
+    """優先即時讀取鄰近 azu-workflows 的 shared_ui.js（含拆分之 widgets/layout 模組），找不到時回退至本地備份。"""
     local_ui = Path(__file__).resolve().parent / 'assets' / 'shared_ui.js'
-    return _build_cached_script_tag('shared-ui', _resolve_shared_asset('shared_ui.js', local_ui), prefix=_SHARED_UI_OPTS_SNIPPET)
+    resolved = _resolve_shared_asset('shared_ui.js', local_ui)
+    if resolved is None:
+        return b''
+    parts = [resolved]
+    for extra_name in ('shared_ui_widgets.js', 'shared_ui_layout.js'):
+        cand = resolved.parent / extra_name
+        if cand.is_file():
+            parts.append(cand)
+    if len(parts) == 1:
+        return _build_cached_script_tag('shared-ui', resolved, prefix=_SHARED_UI_OPTS_SNIPPET)
+    try:
+        sig_key = '|'.join(str(p) for p in parts)
+        sig_mtime = sum(p.stat().st_mtime for p in parts)
+        cached = _SHARED_SCRIPT_CACHE.get('shared-ui')
+        if cached and cached[0] == sig_key and cached[1] == sig_mtime:
+            return cached[2]
+        merged = '\n'.join(
+            p.read_text(encoding='utf-8').replace('</script>', r'<\/script>')
+            for p in parts
+        )
+        script = _SHARED_UI_OPTS_SNIPPET + f'<script data-azu-shared="shared-ui">{merged}</script>'.encode('utf-8')
+        _SHARED_SCRIPT_CACHE['shared-ui'] = (sig_key, sig_mtime, script)
+        return script
+    except OSError:
+        return _build_cached_script_tag('shared-ui', resolved, prefix=_SHARED_UI_OPTS_SNIPPET)
 
 
 def _build_shared_core_script_bytes() -> bytes:
@@ -725,6 +856,17 @@ class LocalToolHandler(BaseHTTPRequestHandler):
     def _inject_version_snippet(self, html_bytes: bytes) -> bytes:
         if b'data-azu-shared="theme"' in html_bytes:
             return html_bytes
+        if b'data-azu-shared="base-ui"' not in html_bytes and b'data-azu-wf-shared="css"' not in html_bytes:
+            base_css = _build_shared_base_css_bytes()
+            if base_css:
+                head_m = re.search(rb'<head\b[^>]*>', html_bytes, flags=re.IGNORECASE)
+                if head_m:
+                    pos = head_m.end()
+                    html_bytes = html_bytes[:pos] + b'\n' + base_css + html_bytes[pos:]
+                elif b'</head>' in html_bytes:
+                    html_bytes = html_bytes.replace(b'</head>', base_css + b'</head>', 1)
+                else:
+                    html_bytes = base_css + html_bytes
         tool_id = getattr(self.server, '_azu_tool_id', '')
         root_dir = getattr(self.server, '_azu_root_dir', None) or ROOT_DIR
         ver_prefix = ''

@@ -170,14 +170,14 @@ window.updatePageSeoMeta = function(projectId = null, articleId = null) {
         const artTitle = cleanText(art.title || art.id || '');
         const projTitle = cleanText(proj.title || proj.id || '');
         document.title = artTitle && projTitle && artTitle !== projTitle
-            ? `${artTitle} — ${projTitle} | ${_SITE_DEFAULT_SEO.title}`
-            : `${artTitle || projTitle} | ${_SITE_DEFAULT_SEO.title}`;
+            ? `${artTitle} | ${projTitle}`
+            : (artTitle || projTitle || _SITE_DEFAULT_SEO.title);
         const artDesc = cleanText(art.description || proj.description || _SITE_DEFAULT_SEO.description);
         if (descEl && artDesc) descEl.setAttribute('content', artDesc);
         setNoindex(isRestricted(proj) || isRestricted(art));
     } else if (proj) {
         const projTitle = cleanText(proj.title || proj.id || '');
-        document.title = projTitle ? `${projTitle} | ${_SITE_DEFAULT_SEO.title}` : _SITE_DEFAULT_SEO.title;
+        document.title = projTitle || _SITE_DEFAULT_SEO.title;
         const projDesc = cleanText(proj.description || _SITE_DEFAULT_SEO.description);
         if (descEl && projDesc) descEl.setAttribute('content', projDesc);
         setNoindex(isRestricted(proj));
@@ -844,6 +844,10 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
     window.isRendering = false; 
     window.historyStack = []; 
 
+    const isReturningFromArticle = modalOverlay.classList.contains('active')
+        && document.querySelector('#modal-top-left .unified-nav-capsule') !== null;
+    const animateTopBar = !isReturningFromArticle;
+
     switchModalContent(
         () => {
             const modalContainer = document.querySelector('.modal-content');
@@ -1141,7 +1145,8 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
                     modalContainer.scrollTo({ top: 0, behavior: 'auto' });
                 }
             }
-        }
+        },
+        animateTopBar
     ); 
 };
 
@@ -1572,12 +1577,21 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                     const bodyStage = document.createElement('div');
                     bodyStage.className = 'article-body-stage';
                     let sibling = wrapper.nextSibling;
+                    let endMarker = null;
                     while (sibling) {
                         const next = sibling.nextSibling;
-                        bodyStage.appendChild(sibling);
+                        if (sibling.nodeType === 1 && sibling.classList.contains('sys-end-marker')) {
+                            endMarker = sibling;
+                        } else {
+                            bodyStage.appendChild(sibling);
+                        }
                         sibling = next;
                     }
                     activeView.appendChild(bodyStage);
+                    if (endMarker) {
+                        activeView.appendChild(endMarker);
+                        window.syncEndMarkers?.(activeView);
+                    }
                 }
             }
 

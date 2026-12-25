@@ -290,6 +290,99 @@
     box-shadow: 0 -4px 0 0 var(--panel);
     border-bottom: 1px solid var(--border);
   }
+  .azu-unified-topbar {
+    position: sticky;
+    top: 0;
+    z-index: var(--z-topbar);
+    flex: 0 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 7px 14px;
+    min-height: 44px;
+    flex-wrap: nowrap;
+    background: var(--panel);
+    border-bottom: 1px solid var(--border);
+  }
+  .azu-tb-zone {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .azu-tb-left { flex: 0 1 auto; overflow: hidden; }
+  .azu-tb-mid { flex: 1 1 auto; justify-content: center; overflow: hidden; }
+  .azu-tb-right { flex: 0 0 auto; justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
+  .azu-tb-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .azu-tb-divider {
+    display: inline-block;
+    width: 1px;
+    height: 18px;
+    background: var(--border);
+    flex-shrink: 0;
+    margin: 0 2px;
+  }
+  .azu-tb-brand {
+    margin: 0;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 14.5px;
+    font-weight: 700;
+    line-height: 1.25;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+  }
+  .azu-tb-brand-sub {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--accent);
+    opacity: .9;
+    flex-shrink: 0;
+  }
+  .azu-tb-status { flex-shrink: 0; white-space: nowrap; }
+  .azu-tb-path {
+    display: inline-block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    color: var(--muted);
+  }
+  .azu-tb-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 28px;
+    height: 28px;
+    padding: 0 7px;
+    flex-shrink: 0;
+  }
+  .azu-tb-save-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding-left: 6px;
+    margin-left: 2px;
+    border-left: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  @media (max-width: 960px) {
+    .azu-tb-mid, .azu-tb-back-txt, .azu-tb-brand-sub { display: none; }
+  }
   .azu-modebar {
     flex: 0 0 auto;
     display: flex;
@@ -370,7 +463,7 @@
   .azu-side-body {
     flex: 1 1 0;
     min-height: 0;
-    overflow-y: auto; scrollbar-gutter: stable;
+    overflow-y: auto;
     overflow-x: hidden;
     padding: 10px;
   }
@@ -1020,7 +1113,7 @@
   .azu-picker-search:focus { border-color: var(--accent); }
   .azu-picker-list {
     max-height: 245px;
-    overflow-y: auto; scrollbar-gutter: stable;
+    overflow-y: auto;
     overscroll-behavior: contain;
     display: flex;
     flex-direction: column;
@@ -1076,7 +1169,7 @@
     flex-direction: column;
     gap: 2px;
     max-height: 256px;
-    overflow-y: auto; scrollbar-gutter: stable;
+    overflow-y: auto;
     overscroll-behavior: contain;
     padding-right: 6px;
     border-right: 1px solid var(--border);
@@ -1104,7 +1197,7 @@
     flex-direction: column;
     gap: 2px;
     max-height: 256px;
-    overflow-y: auto; scrollbar-gutter: stable;
+    overflow-y: auto;
     overscroll-behavior: contain;
   }
 
@@ -1113,7 +1206,7 @@
     flex: 1 1 0;
     min-height: 0;
     min-width: 0;
-    overflow-y: auto; scrollbar-gutter: stable;
+    overflow-y: auto;
     overflow-x: hidden;
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
@@ -1234,7 +1327,7 @@
   .azu-table-wrap {
     max-height: 64vh;
     min-height: 180px;
-    overflow: auto; scrollbar-gutter: stable;
+    overflow: auto;
     border: 1px solid var(--border);
     border-radius: 8px;
     margin-top: 10px;
@@ -1342,7 +1435,7 @@
   .guide-toc {
     width: 236px;
     flex-shrink: 0;
-    overflow-y: auto; scrollbar-gutter: stable;
+    overflow-y: auto;
     overscroll-behavior: contain;
     padding: 14px 10px;
     background: var(--nav-bg, var(--panel-2));
@@ -1383,7 +1476,7 @@
     min-width: 0;
     min-height: 0;
     padding: 0 26px 36px;
-    overflow-y: auto; scrollbar-gutter: stable;
+    overflow-y: auto;
     overscroll-behavior: contain;
   }
   .azu-modal-body::before, .guide-body::before {
@@ -1553,7 +1646,7 @@
     border: 1px solid var(--border-strong);
     border-radius: 10px;
     background: var(--panel);
-    overflow: visible;
+    overflow: hidden;
     transition: border-color 0.14s ease, box-shadow 0.14s ease;
   }
   .azu-scope-group.scope-drag-over {
@@ -1655,6 +1748,8 @@
 
   /* 17. Embedded Iframe Compact Density */
   body.azu-embedded .azu-topbar { padding: 5px 12px; gap: 6px; }
+  body.azu-embedded .azu-unified-topbar { padding: 5px 12px; min-height: 38px; gap: 8px; }
+  body.azu-embedded .azu-tb-back, body.azu-embedded .azu-tb-back + .azu-tb-divider { display: none; }
   body.azu-embedded .azu-btn { padding: 4px 8px; font-size: 11.5px; }
   body.azu-embedded .azu-hide-embedded,
   body.azu-embedded :is([data-azu-theme-btn], #azuAutoThemeBtn, #themeBtn, #theme-btn, #theme-toggle-btn, #btnTheme, #btnThemeToggle, #theme-toggle, #kitThemeBtn) {
@@ -1674,13 +1769,6 @@
     width: 100%;
     min-width: 0;
     box-sizing: border-box;
-    scrollbar-gutter: stable;
-  }
-  .azu-ta-wrap.is-azu-ta-expanded > textarea,
-  .azu-ta-wrap > textarea.azu-ta-expanded {
-    overflow-y: auto;
-    scrollbar-gutter: stable;
-    resize: none;
   }
   .azu-code-corner-actions {
     grid-area: 1 / 1;
@@ -1982,7 +2070,7 @@ body.azu-viewport-lock > .azu-page { height: 100vh; height: 100dvh; box-sizing: 
 body.azu-viewport-lock .azu-header-card { flex: 0 0 auto; margin-bottom: 0 !important; padding: 10px 12px; }
 body.azu-viewport-lock .azu-header-card .azu-stats { margin-top: 8px; gap: 8px; }
 body.azu-viewport-lock .azu-header-card .azu-stat { padding: 8px 10px; }
-.azu-scroll-box { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; }
+.azu-scroll-box { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 
 /* Reusable draggable column & row splitters */
 .azu-hsplitter { flex: 0 0 auto; height: 7px; cursor: row-resize; display: flex; align-items: center; justify-content: center; background: var(--panel); border-radius: var(--radius-md) var(--radius-md) 0 0; user-select: none; touch-action: none; }
@@ -1990,7 +2078,7 @@ body.azu-viewport-lock .azu-header-card .azu-stat { padding: 8px 10px; }
 .azu-hsplitter:hover::after, .azu-hsplitter.dragging::after { background: var(--accent); width: 72px; }
 body.azu-resizing-col, body.azu-resizing-col * { cursor: col-resize !important; user-select: none !important; }
 body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; user-select: none !important; }
-.azu-resizable-box { resize: vertical; overflow: auto; scrollbar-gutter: stable; min-height: 120px; max-height: 80vh; }
+.azu-resizable-box { resize: vertical; overflow: auto; min-height: 120px; max-height: 80vh; }
 
   /* 21. Unified Range Sliders, Spinners, Skeletons, Progress Bars & Dropzones */
   .azu-range {
@@ -2073,7 +2161,7 @@ body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; 
   }
 
   /* Wave 49: Unified full-site list, icon-only button & compact KPI strip */
-  .azu-list { border: 1px solid var(--border); border-radius: var(--radius-md); overflow-y: auto; scrollbar-gutter: stable; overscroll-behavior: contain; background: var(--bg); }
+  .azu-list { border: 1px solid var(--border); border-radius: var(--radius-md); overflow-y: auto; overscroll-behavior: contain; background: var(--bg); }
   .azu-list-group { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 10px; background: var(--panel-2); border-bottom: 1px solid var(--border); font-size: 11.5px; font-weight: 700; color: var(--text-soft); position: sticky; top: 0; z-index: 2; }
   .azu-list-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 10px; min-height: 30px; border-bottom: 1px solid color-mix(in srgb, var(--border) 48%, transparent); cursor: pointer; font-size: 12px; transition: background var(--dur-fast, 120ms) var(--ease-out, ease); }
   .azu-list-item:last-child { border-bottom: none; }
@@ -2109,262 +2197,6 @@ body.azu-resizing-row, body.azu-resizing-row * { cursor: row-resize !important; 
   :is(.azu-tab, .azu-seg-btn, .azu-chip, .azu-picker-trigger, .azu-picker-opt, .azu-picker-cat, .azu-menu-item, .azu-toggle-pill, .azu-preview-tab, summary.azu-collapse-head, .azu-splitter, .azu-hsplitter, .azu-dropzone):focus-visible {
     outline: none;
     box-shadow: var(--focus-ring);
-  }
-
-  /* 24. Semantic Zone Cards & Pre-check / Draft Banners */
-  .azu-zone {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    overflow: hidden;
-    display: flex;
-    flex-direction: column;
-    min-width: 0;
-  }
-  .azu-zone-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2);
-    padding: 8px 12px;
-    background: var(--panel-2);
-    border-bottom: 1px solid var(--border);
-    font-size: var(--fs-sm);
-    font-weight: 700;
-    color: var(--text);
-  }
-  .azu-zone-body {
-    padding: 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    min-width: 0;
-  }
-  .azu-zone-body code { overflow-wrap: anywhere; }
-  .azu-zone.is-info { border-color: var(--info-border); border-left: 3px solid var(--info); background: color-mix(in srgb, var(--info-soft) 45%, var(--panel)); }
-  .azu-zone.is-info > .azu-zone-head { background: var(--info-soft); border-bottom-color: var(--info-border); color: var(--info); }
-  .azu-zone.is-accent { border-color: var(--border-accent); border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent-soft) 45%, var(--panel)); }
-  .azu-zone.is-accent > .azu-zone-head { background: var(--accent-soft); border-bottom-color: var(--border-accent); color: var(--accent); }
-  .azu-zone.is-warn { border-color: var(--warn-border); border-left: 3px solid var(--warn); background: color-mix(in srgb, var(--warn-soft) 45%, var(--panel)); }
-  .azu-zone.is-warn > .azu-zone-head { background: var(--warn-soft); border-bottom-color: var(--warn-border); color: var(--warn); }
-  .azu-zone.is-ok { border-color: var(--ok-border); border-left: 3px solid var(--ok); background: color-mix(in srgb, var(--ok-soft) 45%, var(--panel)); }
-  .azu-zone.is-ok > .azu-zone-head { background: var(--ok-soft); border-bottom-color: var(--ok-border); color: var(--ok); }
-  .azu-zone.is-err { border-color: var(--err-border); border-left: 3px solid var(--err); background: color-mix(in srgb, var(--err-soft) 45%, var(--panel)); }
-  .azu-zone.is-err > .azu-zone-head { background: var(--err-soft); border-bottom-color: var(--err-border); color: var(--err); }
-
-  .azu-precheck-bar {
-    position: sticky;
-    top: 0;
-    z-index: var(--z-sticky);
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    padding: 8px 12px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--panel-2);
-    color: var(--text);
-    font-size: var(--fs-sm);
-  }
-  .azu-precheck-bar[hidden] { display: none; }
-  .azu-precheck-bar.is-warn { border-color: var(--warn-border); background: var(--warn-soft); color: var(--warn); }
-  .azu-precheck-bar.is-err { border-color: var(--err-border); background: var(--err-soft); color: var(--err); }
-  .azu-precheck-bar.is-info { border-color: var(--info-border); background: var(--info-soft); color: var(--info); }
-  .azu-precheck-bar.is-ok { border-color: var(--ok-border); background: var(--ok-soft); color: var(--ok); }
-  .azu-precheck-msg { flex: 1 1 auto; min-width: 0; line-height: 1.45; }
-  .azu-precheck-acts { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
-
-  /* 25. Micro UX Strip, Inline Find/Replace Bar & Grouped Sticky Toolbar */
-  .azu-ux-strip {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 5px 10px;
-    background: var(--panel-2);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-sm);
-    font-size: var(--fs-xs);
-    color: var(--muted);
-  }
-  .azu-find-bar {
-    display: none;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-    padding: 6px 10px;
-    background: var(--panel-2);
-    border: 1px solid var(--border-accent);
-    border-radius: var(--radius-sm);
-  }
-  .azu-find-bar.is-open { display: flex; }
-  .azu-find-count { font-family: var(--font-mono); font-size: var(--fs-xs); color: var(--muted); min-width: 44px; text-align: center; }
-
-  .azu-inline-bar {
-    position: sticky;
-    top: 0;
-    z-index: var(--z-sticky);
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 6px 8px;
-    background: var(--header-bg);
-    backdrop-filter: blur(8px);
-    border-bottom: 1px solid var(--border);
-  }
-  .azu-inline-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 5px;
-    border-radius: var(--radius-sm);
-    border: 1px solid var(--border);
-    background: var(--panel);
-  }
-
-  /* 26. Dual-Mode Visual Blocks <-> Raw Text Editor & Searchable Block Palette */
-  .azu-dual-wrap {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    background: var(--panel);
-    overflow: hidden;
-  }
-  .azu-dual-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: wrap;
-    padding: 6px 10px;
-    background: var(--panel-2);
-    border-bottom: 1px solid var(--border);
-  }
-  .azu-dual-pane { display: none; flex: 1 1 auto; min-height: 0; }
-  .azu-dual-pane.active { display: flex; flex-direction: column; }
-  .azu-dual-raw-ta {
-    width: 100%;
-    min-height: 280px;
-    flex: 1 1 auto;
-    border: 0;
-    border-radius: 0;
-    padding: 12px;
-    background: var(--code-bg);
-    color: var(--text);
-    font-family: var(--font-mono);
-    font-size: var(--fs-sm);
-    line-height: 1.6;
-    resize: vertical;
-    tab-size: 2;
-  }
-  .azu-dual-raw-ta:focus { outline: none; box-shadow: inset 0 0 0 1px var(--border-accent); }
-
-  .azu-block-card.is-collapsed > .azu-block-body { display: none; }
-
-  /* 27. Floating Selection Action Bar (Bottom-Center Capsule) */
-  body:has(.azu-float-bar.is-open) { padding-bottom: 84px; }
-  .azu-float-bar {
-    position: fixed;
-    left: 50%;
-    bottom: 20px;
-    z-index: var(--z-pop);
-    transform: translate(-50%, 16px);
-    opacity: 0;
-    pointer-events: none;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 8px 10px;
-    max-width: calc(100vw - 32px);
-    padding: 8px 14px;
-    border-radius: 18px;
-    border: 1px solid var(--border-accent);
-    background: var(--header-bg);
-    backdrop-filter: blur(12px);
-    box-shadow: var(--shadow-pop);
-    color: var(--text);
-    font-size: var(--fs-sm);
-    transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-base) var(--ease-out);
-  }
-  .azu-float-bar.is-open {
-    opacity: 1;
-    pointer-events: auto;
-    transform: translate(-50%, 0);
-  }
-  .azu-float-count {
-    font-weight: 700;
-    color: var(--accent);
-    white-space: nowrap;
-  }
-  .azu-float-acts {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
-
-  /* 28. Cross-Tool Floating Handoff Dock (Bottom-Right Collapsible Capsule) */
-  .azu-handoff-dock {
-    position: fixed;
-    right: 18px;
-    bottom: 76px;
-    transition: bottom var(--dur-base) var(--ease-out);
-    z-index: var(--z-pop);
-    width: min(340px, calc(100vw - 32px));
-    max-height: calc(100vh - 110px);
-    border-radius: var(--radius-lg);
-    border: 1px solid var(--border-accent);
-    background: var(--header-bg);
-    backdrop-filter: blur(12px);
-    box-shadow: var(--shadow-pop);
-    color: var(--text);
-    overflow: hidden;
-    display: none;
-    flex-direction: column;
-  }
-  .azu-handoff-dock.is-open { display: flex; }
-  .azu-handoff-dock.is-collapsed { width: auto; }
-  .azu-handoff-dock.is-collapsed > .azu-handoff-body { display: none; }
-  .azu-handoff-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding: 8px 12px;
-    background: var(--accent-soft);
-    border-bottom: 1px solid var(--border-accent);
-    font-size: var(--fs-xs);
-    font-weight: 700;
-    color: var(--accent);
-  }
-  .azu-handoff-dock.is-collapsed > .azu-handoff-head { border-bottom: 0; }
-  .azu-handoff-body {
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    font-size: var(--fs-xs);
-    overflow-y: auto; scrollbar-gutter: stable;
-    min-height: 0;
-  }
-  .azu-handoff-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    max-height: 76px;
-    overflow-y: auto; scrollbar-gutter: stable;
-  }
-  .azu-handoff-acts {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
   }
 
   /* 23. Reduced Motion Accessibility */
@@ -2410,7 +2242,7 @@ body:has(#tool-stage.active)::after {
 
 /* azu-resizable-defaults */
 .azu-textarea { resize: vertical; min-height: 68px; }
-pre.code-box, pre.azu-pre, pre.build-dialog-log { resize: vertical; overflow: auto; scrollbar-gutter: stable; }
+pre.code-box, pre.azu-pre, pre.build-dialog-log { resize: vertical; overflow: auto; }
 
 /* azu-scrollbar-stable */
 .azu-side-body,
@@ -2470,7 +2302,7 @@ pre.azu-pre {
 .azu-cmdp-modal { width: min(580px, 94vw); max-height: 72vh; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-modal); display: flex; flex-direction: column; overflow: hidden; }
 .azu-cmdp-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--panel-2); }
 .azu-cmdp-inp { flex: 1; min-width: 0; background: transparent; border: none; outline: none; color: var(--text); font-size: 13.5px; font-family: inherit; }
-.azu-cmdp-list { flex: 1 1 auto; overflow-y: auto; scrollbar-gutter: stable; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.azu-cmdp-list { flex: 1 1 auto; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
 .azu-cmdp-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; background: transparent; border: 1px solid transparent; border-radius: var(--radius-sm); padding: 8px 10px; color: var(--text); cursor: pointer; font-size: 12.5px; transition: background .1s ease, border-color .1s ease; }
 .azu-cmdp-item:hover, .azu-cmdp-item.active { background: var(--accent-soft); border-color: var(--border-accent); }
 .azu-cmdp-cat { font-size: 10.5px; color: var(--muted); padding: 1px 6px; border-radius: 999px; border: 1px solid var(--border); background: var(--bg); white-space: nowrap; }
@@ -2577,6 +2409,7 @@ pre.azu-pre {
 }
 
 /* Anti-jitter: reserve scrollbar gutter across shared scrollable containers */
+html { scrollbar-gutter: stable; }
 html:has(body.azu-viewport-lock) { scrollbar-gutter: auto; }
 .azu-side-body,
 .azu-picker-list,
@@ -2596,204 +2429,3 @@ pre.azu-pre,
 pre.build-dialog-log {
   scrollbar-gutter: stable;
 }
-
-  /* =========================================================================
-     Reusable Layout Primitives: Inline Field Pair, Sticky-Aware Scroll,
-     and Nested Sticky Group Containers (shared across all tools)
-     ========================================================================= */
-  .azu-inline-pair {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: nowrap;
-    min-width: 0;
-    flex: 1 1 200px;
-  }
-  .azu-inline-pair > .azu-csel-btn,
-  .azu-inline-pair > .inp,
-  .azu-inline-pair > .sel {
-    flex: 1 1 auto;
-    width: auto;
-    min-width: 110px;
-  }
-  .azu-scroll-target {
-    scroll-margin-top: calc(var(--azu-sticky-top, 0px) + 12px);
-  }
-  .azu-sticky-group {
-    --wrap-head-h: 40px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    overflow: visible;
-  }
-  .azu-sticky-group > .azu-sticky-group-head {
-    position: sticky;
-    top: var(--azu-sticky-top, 0px);
-    z-index: 26;
-  }
-  .azu-sticky-group.is-group-collapsed > .azu-sticky-group-inner {
-    display: none !important;
-  }
-
-  /* =========================================================================
-     Unified Single-Row Topbar (.azu-unified-topbar)
-     Shared non-wrapping 48px header across all Azustock local web tools
-     ========================================================================= */
-  .azu-unified-topbar {
-    height: 48px;
-    min-height: 48px;
-    padding: 0 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    flex-wrap: nowrap;
-    box-sizing: border-box;
-    --azu-topbar-h: 48px;
-  }
-  .azu-unified-topbar .azu-tb-zone {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    min-width: 0;
-    flex-wrap: nowrap;
-  }
-  .azu-unified-topbar .azu-tb-left {
-    flex: 0 1 auto;
-    min-width: 0;
-  }
-  .azu-unified-topbar .azu-tb-mid {
-    flex: 1 1 60px;
-    min-width: 0;
-    justify-content: center;
-    overflow: hidden;
-  }
-  .azu-unified-topbar .azu-tb-right {
-    flex: 0 0 auto;
-    justify-content: flex-end;
-  }
-  .azu-unified-topbar .azu-tb-brand {
-    margin: 0;
-    font-size: 14px;
-    font-weight: 700;
-    line-height: 1.2;
-    letter-spacing: -0.01em;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .azu-unified-topbar .azu-tb-brand-sub {
-    color: var(--accent, #38bdf8);
-    font-weight: 700;
-    margin-right: 4px;
-  }
-  .azu-unified-topbar > .azu-tb-zone > button,
-  .azu-unified-topbar > .azu-tb-zone > .azu-tb-save-group > button,
-  .azu-unified-topbar > .azu-tb-zone > .topbar-more-wrap > [data-azu-more-btn] {
-    height: 30px;
-    padding: 0 10px;
-    font-size: 12.5px;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 5px;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-  .azu-unified-topbar .azu-tb-back {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    height: 30px;
-    padding: 0 9px;
-    white-space: nowrap;
-    flex-shrink: 0;
-  }
-  .azu-unified-topbar .azu-tb-back-txt {
-    display: inline;
-  }
-  .azu-unified-topbar .azu-tb-icon-btn {
-    width: 30px;
-    min-width: 30px;
-    height: 30px;
-    padding: 0;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .azu-unified-topbar .azu-tb-divider {
-    width: 1px;
-    height: 18px;
-    background: var(--border, var(--line, rgba(148, 163, 184, 0.28)));
-    margin: 0 2px;
-    flex-shrink: 0;
-  }
-  .azu-unified-topbar .azu-tb-save-group {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding-left: 6px;
-    border-left: 1px solid var(--border, var(--line, rgba(148, 163, 184, 0.28)));
-    flex-shrink: 0;
-  }
-  .azu-unified-topbar .azu-tb-path {
-    max-width: 100%;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--mono, ui-monospace, Consolas, monospace);
-    font-size: 11.5px;
-  }
-  .azu-unified-topbar .azu-tb-status {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 11.5px;
-    font-weight: 600;
-    white-space: nowrap;
-    flex-shrink: 0;
-    border: 1px solid var(--border, var(--line, rgba(148, 163, 184, 0.28)));
-    background: var(--panel-2, var(--surface-alt, rgba(148, 163, 184, 0.08)));
-    color: var(--muted, #94a3b8);
-  }
-  .azu-unified-topbar .azu-tb-status.is-synced,
-  .azu-unified-topbar .azu-tb-status.saved {
-    color: var(--ok, #22c55e);
-    background: color-mix(in srgb, var(--ok, #22c55e) 14%, transparent);
-    border-color: color-mix(in srgb, var(--ok, #22c55e) 40%, transparent);
-  }
-  .azu-unified-topbar .azu-tb-status.is-dirty,
-  .azu-unified-topbar .azu-tb-status.dirty {
-    color: var(--warn, #f59e0b);
-    background: color-mix(in srgb, var(--warn, #f59e0b) 15%, transparent);
-    border-color: color-mix(in srgb, var(--warn, #f59e0b) 45%, transparent);
-  }
-  @media (max-width: 1040px) {
-    .azu-unified-topbar .azu-tb-brand-sub {
-      display: none;
-    }
-  }
-  @media (max-width: 860px) {
-    .azu-unified-topbar .azu-tb-back-txt {
-      display: none;
-    }
-    .azu-unified-topbar .azu-tb-back {
-      width: 30px;
-      padding: 0;
-    }
-  }
-  @media (max-width: 640px) {
-    .azu-unified-topbar {
-      height: auto;
-      padding: 6px 10px;
-      flex-wrap: wrap;
-    }
-    .azu-unified-topbar .azu-tb-mid {
-      display: none;
-    }
-  }

@@ -2312,7 +2312,7 @@ body:not(.system-override-active) .article-li.is-key-locked-item.simulate-hover 
     /* 保留適度的低飽和度，讓未解鎖狀態有「封印感」，但不會死灰 */
     filter: grayscale(40%);
     opacity: 0.9;
-    transition: filter 0.4s var(--ease-smooth), opacity 0.4s var(--ease-smooth), transform 0.4s var(--ease-smooth);
+    transition: all 0.4s var(--ease-smooth);
 }
 
 /* 讓卡片內的標題在鎖定時呈現低調的次要文字色 (--muted) */
@@ -2376,7 +2376,7 @@ body:not(.system-override-active) .article-li.is-key-locked-item.simulate-hover 
 /* ========================================================================== */
 
 /* 靜止態維持合成層，避免切頁縮放結束降級重繪造成文字抖動 */
-#modal-body, #modal-top-left, #toc-mount-point { 
+#modal-body, #modal-top-left { 
     transform: translate3d(0, 0, 0);
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
@@ -2387,10 +2387,20 @@ body:not(.system-override-active) .article-li.is-key-locked-item.simulate-hover 
 }
 
 /* 👇 2. 只有在切換文章的過場瞬間才提示 will-change */
-#modal-body.content-fade-out, #modal-top-left.content-fade-out, #toc-mount-point.content-fade-out { 
+#modal-body.content-fade-out { 
     will-change: var(--modal-will-change);
     opacity: var(--modal-out-opacity) !important; 
     transform: var(--modal-out-transform) !important; 
+    filter: var(--modal-out-filter) !important; 
+    pointer-events: none; 
+}
+/* ✨ 頂部列與 TOC 統一採純位移（與文章標題列同步 8px 上下浮動），避免縮放重繪抖動 */
+#modal-top-left.content-fade-out,
+.toc-wrapper.content-fade-out,
+.modal-top-bar:has(.changelog-header-row, .index-header-container) #modal-top-left.content-fade-out :is(.top-nav-stack, .changelog-meta, .index-header-title, .index-header-actions) { 
+    will-change: var(--modal-will-change);
+    opacity: var(--modal-out-opacity) !important; 
+    transform: var(--modal-header-out-transform) !important; 
     filter: var(--modal-out-filter) !important; 
     pointer-events: none; 
 }
@@ -2464,7 +2474,6 @@ html.is-scroll-locked, html.is-scroll-locked body { overscroll-behavior: none; }
 #fullscreen-menu:not(.active) *,
 .toc-dropdown:not(.active) *,
 .toc-wrapper.content-fade-out *,
-#toc-mount-point.content-fade-out *,
 #modal-top-left.content-fade-out *,
 #modal-body.content-fade-out *,
 body.is-touch-device .toolbox-group:not(.is-open) *,
@@ -2477,7 +2486,7 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
     background: var(--card); border: 1px solid var(--card-border);
     border-radius: 1.1rem; box-sizing: border-box; width: 95%;
     max-width: 800px; max-height: 90vh; max-height: 90dvh;
-    overflow-y: auto;
+    overflow-y: scroll;
     overflow-x: hidden;
     scrollbar-gutter: stable;
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -2495,18 +2504,32 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
 .modal-top-bar {
     position: sticky; top: 0; left: 0; right: 0;
     width: 100%; box-sizing: border-box;
-    margin: 0; padding: 1.5rem 3rem 1.2rem 3rem;
+    margin: 0; padding: 1.5rem 3rem 1.25rem 3rem;
     box-shadow: 0 -2px 0 0 var(--glass-bg);
     border-top-left-radius: 1.1rem; border-top-right-radius: 1.1rem;
-    background: var(--glass-bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: transparent;
     border-bottom: 1px solid var(--card-border);
     isolation: isolate;
+    transform: translate3d(0, 0, 0);
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     z-index: 1060; display: flex; justify-content: space-between; align-items: center;
-    transition: background-color 0.3s ease, border-color 0.3s ease;
+    transition: border-color 0.3s ease;
+}
+/* 將毛玻璃抽離至獨立底層偽元素，避免下方文章過場重採樣 backdrop-filter 時牽連頂欄 SVG 重光柵抖動 */
+.modal-top-bar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--glass-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    pointer-events: none;
+    transition: background-color 0.3s ease;
 }
 #modal-top-left, #modal-top-right { 
     display: flex; 
@@ -2519,7 +2542,7 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
 #modal-top-left { gap: 0 0.5rem; }
 
 /* ✨ 統一間距為 0.5rem，並靠右對齊 */
-#modal-top-right { gap: 0 0.5rem; justify-content: flex-end; align-self: flex-start; margin-left: auto; }
+#modal-top-right { gap: 0 0.5rem; justify-content: flex-end; align-self: flex-start; margin-left: auto; transform: translate3d(0, 0, 0); backface-visibility: hidden; }
 
 /* ✨ 終極防護：目錄為空時強制隱藏，消滅幽靈間距，讓 [T][X] 絕對不會位移 */
 #toc-mount-point:empty { display: none; }
@@ -2656,15 +2679,6 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     transition: var(--modal-transition);
-    transform-origin: var(--modal-origin);
-}
-
-.toc-wrapper.content-fade-out {
-    will-change: var(--modal-will-change);
-    opacity: var(--modal-out-opacity) !important; 
-    transform: var(--modal-out-transform) !important; 
-    filter: var(--modal-out-filter) !important; 
-    pointer-events: none;
 }
 
 .toc-toggle-btn { background: var(--glass-bg); border: 1px solid var(--card-border); border-radius: 50%; width: 36px; height: 36px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; cursor: pointer; position: relative; transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease; flex-shrink: 0; }
@@ -2935,14 +2949,6 @@ body.is-touch-device .modal-top-bar:has(.changelog-header-row) .changelog-meta:h
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     transition: var(--modal-transition) !important;
-    transform-origin: var(--modal-origin);
-}
-.modal-top-bar:has(.changelog-header-row, .index-header-container) #modal-top-left.content-fade-out :is(.top-nav-stack, .changelog-meta, .index-header-title, .index-header-actions) {
-    will-change: var(--modal-will-change);
-    opacity: var(--modal-out-opacity) !important;
-    transform: var(--modal-out-transform) !important;
-    filter: var(--modal-out-filter) !important;
-    pointer-events: none;
 }
 /* ✨ 動態換行狀態（不寫死寬度，當純圖示也放不下時由 JS 掛上；#modal-top-right 永保第一行右上角） */
 .modal-top-bar.is-topbar-wrapped:has(.changelog-header-row, .index-header-container) #modal-top-right {
@@ -3035,7 +3041,7 @@ body.is-touch-device .modal-top-bar:has(.changelog-header-row) .changelog-meta:h
     display: flex; 
     align-items: center; 
     justify-content: center; 
-    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1), opacity 0.3s ease, background-color 0.3s ease, color 0.3s ease; 
+    transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1); 
     transform-origin: center center; 
     opacity: 0.7;
 }
@@ -3397,7 +3403,7 @@ body.is-touch-device .modal-top-bar:has(.changelog-header-row) .changelog-meta:h
     text-decoration-thickness: 2px;
     /* 預設給予微弱的透明底線，才不會干擾閱讀 */
     text-decoration-color: color-mix(in srgb, var(--accent-2) 60%, transparent); 
-    transition: color 0.3s ease, text-decoration-color 0.3s ease, background-color 0.3s ease; 
+    transition: all 0.3s ease; 
 }
 
 .markdown-body a:hover { 
@@ -3492,7 +3498,7 @@ body.is-touch-device .modal-top-bar:has(.changelog-header-row) .changelog-meta:h
 .md-details {
     margin: 1.5rem -1rem; /* 只有外層向外擴張 */
     background: var(--bg);
-    transition: background-color 0.3s var(--ease-smooth), border-color 0.3s var(--ease-smooth), box-shadow 0.3s var(--ease-smooth);
+    transition: all 0.3s var(--ease-smooth);
 }
 
 .md-details summary { 
@@ -4226,7 +4232,7 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
     background: var(--bg); 
     overflow: visible; /* ✨ 1. 將 hidden 改為 visible，允許 Tooltip 突破邊界顯示 */
     box-shadow: 0 4px 15px var(--shadow-base); 
-    transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease, background-color 0.3s ease; 
+    transition: all 0.3s ease; 
 }
 
 /* 全螢幕背景與佈局 */
@@ -4445,7 +4451,7 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
     color: var(--muted); 
     text-align: center; 
     cursor: pointer; 
-    transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, transform 0.3s ease;
+    transition: all 0.3s ease;
 }
 .media-error-fallback:hover {
     background-color: var(--box-bg);
@@ -4654,7 +4660,7 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
     cursor: pointer;
     
     /* 滑順的過渡動畫與硬體加速 */
-    transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.3s ease, background-color 0.3s ease, box-shadow 0.3s ease;
+    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
     transform: translateZ(0); 
 }
 
@@ -4697,7 +4703,7 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
     border: 1px solid var(--card-border);
     overflow: hidden;
     background: var(--bg);
-    transition: background-color 0.8s var(--ease-smooth), border-color 0.8s var(--ease-smooth), box-shadow 0.8s var(--ease-smooth), opacity 0.8s var(--ease-smooth);
+    transition: all 0.8s var(--ease-smooth);
 }
 
 /* 內文容器 */
@@ -4785,7 +4791,7 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
     display: inline-flex;
     align-items: baseline;
     vertical-align: bottom;
-    transition: color 0.8s var(--ease-smooth), background-color 0.8s var(--ease-smooth), opacity 0.8s var(--ease-smooth), filter 0.8s var(--ease-smooth);
+    transition: all 0.8s var(--ease-smooth);
     border-radius: 4px;
     padding: 0 4px;
     margin: 0 2px;
