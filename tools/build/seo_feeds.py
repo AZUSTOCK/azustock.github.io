@@ -27,6 +27,13 @@ FALLBACK_ATOM_UPDATED = "1970-01-01T00:00:00Z"
 VALID_URL_MODES = frozenset({"spa", "api"})
 VALID_PDF_POLICIES = frozenset({"allow", "block_all", "block_paths"})
 VALID_MEDIA_POLICIES = VALID_PDF_POLICIES
+VALID_LOCK_RULE_TYPES = frozenset({"meta_noindex", "path_glob", "meta_match", "field_truthy", "field_equals"})
+DEFAULT_LOCK_RULES: tuple[dict[str, Any], ...] = (
+    {"type": "field_truthy", "field": "is_hidden", "label": "hidden", "enabled": True},
+    {"type": "field_equals", "field": "lock_mode", "value": "hidden", "label": "lock_hidden", "enabled": True},
+    {"type": "field_truthy", "field": "required_key", "label": "required_key", "enabled": True},
+    {"type": "field_truthy", "field": "is_sensitive", "label": "sensitive", "enabled": True},
+)
 
 MEDIA_TYPE_EXTENSIONS: dict[str, tuple[str, ...]] = {
     "pdf": (".pdf",),
@@ -152,6 +159,16 @@ def validate_seo_config(seo: Any) -> None:
         for bkey in ("include_wip", "include_projects", "include_articles"):
             if bkey in sitemap and not isinstance(sitemap[bkey], bool):
                 raise ValueError(f"seo.sitemap.{bkey} must be a boolean")
+        if "lock_rules" in sitemap and sitemap["lock_rules"] is not None:
+            lr = sitemap["lock_rules"]
+            if not isinstance(lr, list):
+                raise ValueError("seo.sitemap.lock_rules must be a list or null")
+            for idx, rule in enumerate(lr):
+                if not isinstance(rule, Mapping):
+                    raise ValueError(f"seo.sitemap.lock_rules[{idx}] must be an object")
+                rtype = str(rule.get("type") or "").strip().lower()
+                if rtype not in VALID_LOCK_RULE_TYPES:
+                    raise ValueError(f"Invalid seo.sitemap.lock_rules[{idx}].type: {rtype!r}")
         if "exclude_categories" in sitemap:
             cats = sitemap["exclude_categories"]
             if not isinstance(cats, list) or any(not isinstance(c, str) or not c.strip() for c in cats):
@@ -302,6 +319,7 @@ def normalize_seo_config(seo_config: Mapping[str, Any] | None = None) -> dict[st
             "include_wip": include_wip,
             "include_projects": include_projects,
             "include_articles": include_articles,
+            "lock_rules": normalize_lock_rules(raw_sm["lock_rules"]) if "lock_rules" in raw_sm and raw_sm["lock_rules"] is not None else None,
             "exclude_categories": exclude_categories,
             "overrides": clean_overrides,
         },
@@ -329,21 +347,88 @@ def is_truthy_flag(value: Any) -> bool:
     return bool(value)
 
 
-def _hard_exclusion_reasons(entry: Mapping[str, Any]) -> list[str]:
+def normalize_lock_rules(raw_rules: Any) -> list[dict[str, Any]]:
+    """Normalize a list of configurable lock rules."""
+    if not isinstance(raw_rules, Sequence) or isinstance(raw_rules, (str, bytes)):
+        return []
+    out: list[dict[str, Any]] = []
+    for item in raw_rules:
+        if not isinstance(item, Mapping):
+            continue
+        rtype = str(item.get("type") or "").strip().lower()
+        if rtype not in VALID_LOCK_RULE_TYPES:
+            continue
+        enabled = bool(item.get("enabled", True))
+        label = str(item.get("label") or "").strip()
+        if rtype == "meta_noindex":
+            out.append({"type": rtype, "label": label or "noindex", "enabled": enabled})
+        elif rtype == "path_glob":
+            pat = str(item.get("pattern") or "").strip().replace("\\", "/")
+            if pat:
+                out.append({"type": rtype, "pattern": pat, "label": label or f"路徑 {pat}", "enabled": enabled})
+        elif rtype == "meta_match":
+            mname = str(item.get("name") or "").strip().lower()
+            mval = str(item.get("value") or "").strip()
+            if mname:
+                out.append({"type": rtype, "name": mname, "value": mval, "label": label or f"meta:{mname}", "enabled": enabled})
+        elif rtype == "field_truthy":
+            fld = str(item.get("field") or "").strip()
+            if fld:
+                out.append({"type": rtype, "field": fld, "label": label or fld, "enabled": enabled})
+        elif rtype == "field_equals":
+            fld = str(item.get("field") or "").strip()
+            val = str(item.get("value") or "").strip()
+            if fld:
+                out.append({"type": rtype, "field": fld, "value": val, "label": label or f"{fld}={val}", "enabled": enabled})
+    return out
+
+
+def resolve_lock_rules(seo_config: Mapping[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Return effective lock rules from seo.sitemap.lock_rules, falling back to site defaults when omitted."""
+    cfg = normalize_seo_config(seo_config)["sitemap"]
+    custom = cfg.get("lock_rules")
+    if custom is not None:
+        return [dict(r) for r in custom]
+    return [dict(r) for r in DEFAULT_LOCK_RULES]
+
+
+def evaluate_entry_lock_reasons(
+    entry: Mapping[str, Any],
+    lock_rules: Sequence[Mapping[str, Any]] | None = None,
+) -> list[str]:
+    """Evaluate configurable lock rules against a project or article entry."""
+    import fnmatch
+    rules = DEFAULT_LOCK_RULES if lock_rules is None else lock_rules
     reasons: list[str] = []
-    if is_truthy_flag(entry.get("is_hidden")):
-        reasons.append("hidden")
-    if str(entry.get("lock_mode") or "").strip().lower() == "hidden":
-        reasons.append("lock_hidden")
-    if is_truthy_flag(entry.get("required_key")):
-        reasons.append("required_key")
-    if is_truthy_flag(entry.get("is_sensitive")):
-        reasons.append("sensitive")
+    entry_id = str(entry.get("id") or "")
+    for rule in rules:
+        if not rule.get("enabled", True):
+            continue
+        rtype = str(rule.get("type") or "")
+        label = str(rule.get("label") or rtype)
+        matched = False
+        if rtype == "field_truthy":
+            fld = str(rule.get("field") or "")
+            matched = bool(fld and is_truthy_flag(entry.get(fld)))
+        elif rtype == "field_equals":
+            fld = str(rule.get("field") or "")
+            val = str(rule.get("value") or "").strip().lower()
+            matched = bool(fld and str(entry.get(fld) or "").strip().lower() == val)
+        elif rtype == "path_glob" and entry_id:
+            pat = str(rule.get("pattern") or "").strip()
+            matched = bool(pat and (fnmatch.fnmatch(entry_id, pat) or fnmatch.fnmatch("/" + entry_id, pat)))
+        if matched and label not in reasons:
+            reasons.append(label)
     return reasons
 
 
-def _is_entry_excluded(entry: Mapping[str, Any], *, include_wip: bool) -> bool:
-    if _hard_exclusion_reasons(entry):
+def _is_entry_excluded(
+    entry: Mapping[str, Any],
+    *,
+    include_wip: bool,
+    lock_rules: Sequence[Mapping[str, Any]] | None = None,
+) -> bool:
+    if evaluate_entry_lock_reasons(entry, lock_rules):
         return True
     if not include_wip and is_truthy_flag(entry.get("is_wip")):
         return True
@@ -355,16 +440,18 @@ def is_public_indexable(
     article: Mapping[str, Any] | None = None,
     *,
     include_wip: bool = True,
+    seo_config: Mapping[str, Any] | None = None,
 ) -> bool:
     """Return True only when a project (and optional article) is safe for public SEO/feed output."""
     if not isinstance(project, Mapping):
         return False
-    if _is_entry_excluded(project, include_wip=include_wip):
+    rules = resolve_lock_rules(seo_config) if seo_config is not None else None
+    if _is_entry_excluded(project, include_wip=include_wip, lock_rules=rules):
         return False
     if article is not None:
         if not isinstance(article, Mapping):
             return False
-        if _is_entry_excluded(article, include_wip=include_wip):
+        if _is_entry_excluded(article, include_wip=include_wip, lock_rules=rules):
             return False
     return True
 
@@ -446,13 +533,14 @@ def evaluate_sitemap_entry(
     art_id = str(article.get("id") or "") if isinstance(article, Mapping) else ""
     key = f"{proj_id}/{art_id}" if article is not None else proj_id
 
+    lock_rules = resolve_lock_rules(seo_config)
     hard_reasons: list[str] = []
     if isinstance(project, Mapping):
-        for r in _hard_exclusion_reasons(project):
+        for r in evaluate_entry_lock_reasons(project, lock_rules):
             if r not in hard_reasons:
                 hard_reasons.append(r)
     if article is not None and isinstance(article, Mapping):
-        for r in _hard_exclusion_reasons(article):
+        for r in evaluate_entry_lock_reasons(article, lock_rules):
             if r not in hard_reasons:
                 hard_reasons.append(r)
 

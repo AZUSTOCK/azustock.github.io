@@ -283,7 +283,34 @@
       "include_projects": true,
       "include_articles": false,
       "exclude_categories": [],
-      "overrides": {}
+      "overrides": {},
+      "lock_rules": [
+        {
+          "type": "field_truthy",
+          "field": "is_hidden",
+          "label": "hidden",
+          "enabled": true
+        },
+        {
+          "type": "field_equals",
+          "field": "lock_mode",
+          "value": "hidden",
+          "label": "lock_hidden",
+          "enabled": true
+        },
+        {
+          "type": "field_truthy",
+          "field": "required_key",
+          "label": "required_key",
+          "enabled": true
+        },
+        {
+          "type": "field_truthy",
+          "field": "is_sensitive",
+          "label": "sensitive",
+          "enabled": true
+        }
+      ]
     },
     "robots": {
       "block_ai_crawlers": true,
