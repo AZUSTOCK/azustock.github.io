@@ -85,6 +85,7 @@ def create_handler():
     )
 
     class ContentStudioHandler(LocalToolHandler):
+        include_base_css = True
         def _common_headers(self):
             return {'Content-Security-Policy': csp_header}
 
@@ -124,7 +125,16 @@ def create_handler():
             if path.startswith('/media/'):
                 rel = unquote(path[len('/media/'):]).lstrip('/')
                 target, _ = _resolve_media_with_fallback(ROOT_DIR / rel)
-                if target is None:
+                _allowed_roots = (PROJECTS_DIR.resolve(), (ROOT_DIR / 'assets').resolve())
+                _allowed_exts = {
+                    '.webp', '.png', '.jpg', '.jpeg', '.gif', '.svg', '.avif', '.ico',
+                    '.mp4', '.webm', '.mov', '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.pdf',
+                }
+                if (
+                    target is None
+                    or not any(target.is_relative_to(r) for r in _allowed_roots)
+                    or target.suffix.lower() not in _allowed_exts
+                ):
                     self.send_error(404)
                     return
                 ctype = mimetypes.guess_type(target.name)[0] or 'application/octet-stream'

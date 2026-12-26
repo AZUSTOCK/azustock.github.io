@@ -133,7 +133,8 @@ const PALETTE_GROUPS = [
     cat: "容器與排版",
     items: [
       { type: "highlight_pair", icon: "pinSmall", title: "高光包覆（開始＋結束）", desc: "以開始/結束積木包覆任意區塊" },
-      { type: "tabs", icon: "sysControl", title: "Tab 分頁區塊", desc: "自動補齊 .md-tab-end 區分內外部" },
+      { type: "tabs", icon: "sysControl", title: "Tab 分頁包覆（開始＋結束）", desc: "以包覆積木管理分頁，內部分頁支援任意積木" },
+      { type: "tab_panel_head", icon: "sysControl", title: "Tab 內部分頁（標題）", desc: "在 Tab 包覆內新增分頁區段（僅標題列）" },
       { type: "details", icon: "detailsArrow", title: "摺疊區塊 :::details", desc: "可展開收合的說明區塊" },
       { type: "lang", icon: "textScale", title: "語系區塊 :::lang", desc: "日文／外語排版，支援 |no-format" },
       { type: "vertical", icon: "textScale", title: "直書容器", desc: "vertical-wrapper 直排文字" },
@@ -156,6 +157,23 @@ const PALETTE_GROUPS = [
   },
 ];
 
+function _sanitizeTabGroup(raw) {
+  const s = String(raw || "").trim().replace(/['"\\<>&\s]+/g, "-").replace(/^-+|-+$/g, "");
+  return s || "tab-group-1";
+}
+
+function _nextTabGroupName(blocks) {
+  const list = Array.isArray(blocks) ? blocks : (typeof parsedBlocks !== "undefined" && Array.isArray(parsedBlocks) ? parsedBlocks : []);
+  let maxNum = 0;
+  for (const b of list) {
+    if (b && b.type === "tabs_start" && typeof b.group === "string") {
+      const m = b.group.trim().match(/^tab-group-(\d+)$/);
+      if (m) maxNum = Math.max(maxNum, Number(m[1]));
+    }
+  }
+  return `tab-group-${maxNum + 1}`;
+}
+
 function createDefaultBlocksForType(type) {
   const firstImg = (currentItem && currentItem.media && currentItem.media.find((m) => !m.is_ori))
     ? "./" + currentItem.media.find((m) => !m.is_ori).webp_name : "./image.webp";
@@ -173,7 +191,18 @@ function createDefaultBlocksForType(type) {
     { type: "text", text: "高光區內容..." },
     { type: "highlight_end" },
   ];
-  if (type === "tabs") return [{ type: "tabs", group: "tab-group-1", endClass: "md-tab-end", panels: [{ title: "分頁一", body: "分頁一內容..." }, { title: "分頁二", body: "分頁二內容..." }] }];
+  if (type === "tabs") return [
+    { type: "tabs_start", group: _nextTabGroupName(), syncFalse: false },
+    { type: "tab_panel_head", title: "分頁一" },
+    { type: "text", text: "分頁一內容..." },
+    { type: "tab_panel_head", title: "分頁二" },
+    { type: "text", text: "分頁二內容..." },
+    { type: "tabs_end", endClass: "md-tab-end" },
+  ];
+  if (type === "tab_panel_head") return [
+    { type: "tab_panel_head", title: "新分頁" },
+    { type: "text", text: "分頁內容..." },
+  ];
   if (type === "details") return [{ type: "details", title: "點擊展開詳細說明", body: "詳細內容..." }];
   if (type === "lang") return [{ type: "lang_start", spec: "ja" }, { type: "text", text: "日本語テキスト" }, { type: "lang_end" }];
   if (type === "vertical") return [{ type: "vertical_start", indent: true }, { type: "text", text: "直書內容..." }, { type: "vertical_end" }];
@@ -299,11 +328,11 @@ function renderPalette() {
   $("paletteList").innerHTML = rendered || '<div style="font-size:12px;color:var(--muted);padding:12px;">找不到符合條件的積木。</div>';
 }
 
-const WRAPPER_PALETTE_TYPES = new Set(["highlight_pair", "lang", "vertical", "details", "secret", "stealth"]);
+const WRAPPER_PALETTE_TYPES = new Set(["highlight_pair", "tabs", "lang", "vertical", "details", "secret", "stealth"]);
 const NON_SPLITTABLE_BLOCK_TYPES = new Set([
-  "text", "highlight_start", "highlight_end", "lang_start", "lang_end",
-  "stealth_start", "stealth_mid", "stealth_end", "vertical_start", "vertical_end",
-  "custom_start", "custom_end",
+  "text", "highlight_start", "highlight_end", "tabs_start", "tab_panel_head", "tabs_end",
+  "lang_start", "lang_end", "stealth_start", "stealth_mid", "stealth_end",
+  "vertical_start", "vertical_end", "custom_start", "custom_end",
 ]);
 
 function getPaletteDropMode(type) {
@@ -325,16 +354,22 @@ function _splitTextAtRange(raw, start, end = start) {
   };
 }
 
-function _shiftFoldedIndices(spliceIdx, deleteCount, insertCount) {
+function _shiftIndexSet(setObj, spliceIdx, deleteCount, insertCount) {
+  if (!setObj || typeof setObj.forEach !== "function") return;
   const delta = insertCount - deleteCount;
   const endDel = spliceIdx + deleteCount;
   const next = new Set();
-  foldedBlockIndices.forEach((fi) => {
+  setObj.forEach((fi) => {
     if (fi < spliceIdx) next.add(fi);
     else if (fi >= endDel) next.add(fi + delta);
   });
-  foldedBlockIndices.clear();
-  next.forEach((fi) => foldedBlockIndices.add(fi));
+  setObj.clear();
+  next.forEach((fi) => setObj.add(fi));
+}
+function _shiftFoldedIndices(spliceIdx, deleteCount, insertCount) {
+  _shiftIndexSet(foldedBlockIndices, spliceIdx, deleteCount, insertCount);
+  if (typeof collapsedToolbarIndices !== "undefined") _shiftIndexSet(collapsedToolbarIndices, spliceIdx, deleteCount, insertCount);
+  if (typeof collapsedWrapGroups !== "undefined") _shiftIndexSet(collapsedWrapGroups, spliceIdx, deleteCount, insertCount);
 }
 
 function createWrappedBlocksAroundBlocks(type, innerBlocks) {
@@ -344,6 +379,16 @@ function createWrappedBlocksAroundBlocks(type, innerBlocks) {
       { type: "highlight_start", badge: "UPDATED:" + new Date().toISOString().slice(0, 10) },
       ...innerBlocks,
       { type: "highlight_end" },
+    ];
+  }
+  if (type === "tabs") {
+    return [
+      { type: "tabs_start", group: _nextTabGroupName(), syncFalse: false },
+      { type: "tab_panel_head", title: "分頁一" },
+      ...innerBlocks,
+      { type: "tab_panel_head", title: "分頁二" },
+      { type: "text", text: "分頁二內容..." },
+      { type: "tabs_end", endClass: "md-tab-end" },
     ];
   }
   if (type === "lang") return [{ type: "lang_start", spec: "ja" }, ...innerBlocks, { type: "lang_end" }];
@@ -457,6 +502,7 @@ function applyTwoStepWrap(type, rawA, rawB, fallbackPara = null) {
   const insertedIdx = prefixHead.length + prefixTail.length;
 
   foldedBlockIndices.clear();
+  if (typeof collapsedWrapGroups !== "undefined") collapsedWrapGroups.clear();
   textBlockUiState.clear();
   if (typeof commitHistory === "function") commitHistory();
   parsedBlocks = nextBlocks;
@@ -798,6 +844,7 @@ function parseMdToBlocks(mdText, _isNested = false) {
     { type: "tabs", re: /<div\b[^>]*class=["'][^"']*\btab-buttons\b[^"']*["'][^>]*>[\s\S]*?<div\b[^>]*class=["'][^"']*\bmd-tab-end\b[^"']*["'][^>]*><\/div>/gi },
     { type: "figure", re: /<figure\b[^>]*>[\s\S]*?<\/figure>/gi },
     { type: "vertical", re: /<div\b[^>]*class=["'][^"']*\bvertical-wrapper\b[^"']*["'][^>]*>/gi },
+    { type: "lang_div", re: /<div\b[^>]*\bid=["']lang-(zh|en|ja)["'][^>]*>/gi },
     { type: "divider", re: /<div\b[^>]*class=["'][^"']*\b(md-clear|md-divider)\b[^"']*["'][^>]*><\/div>/gi },
     { type: "secret", re: /^([ \t]*):::secret\[([^\]]*)\](?:[ \t]*"([^"]*)")?[ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
     { type: "stealth", re: /^([ \t]*):::stealth\[([^\]]*)\][ \t]*\n([\s\S]*?)^\1:::[ \t]*$/gm },
@@ -888,12 +935,33 @@ function parseMdToBlocks(mdText, _isNested = false) {
       const grp = raw.match(/data-group=["']([^"']+)["']/i)?.[1] || "tab-group-1";
       const endCls = raw.match(/class=["']([^"']*\bmd-tab-end\b[^"']*)["']/i)?.[1] || "md-tab-end";
       const syncFalse = /data-sync=["']false["']/i.test(raw);
-      const btnTitles = Array.from(raw.matchAll(/<button\b[^>]*class=["'][^"']*tab-btn[^"']*["'][^>]*>([\s\S]*?)<\/button>/gi)).map((x) => x[1].trim());
-      const panelBodies = Array.from(raw.matchAll(/<div\b[^>]*class=["'][^"']*tab-panel[^"']*["'][^>]*>([\s\S]*?)<\/div>/gi)).map((x) => x[1].trim());
+      // Extract buttons strictly from the opening .tab-buttons container
+      const openBtnEnd = raw.indexOf(">") + 1;
+      const btnBal = openBtnEnd > 0 ? findBalancedDivEnd(raw, openBtnEnd) : null;
+      const btnRegion = btnBal ? raw.slice(openBtnEnd, btnBal.innerEnd) : raw;
+      const btnTitles = Array.from(btnRegion.matchAll(/<button\b[^>]*class=["'][^"']*\btab-btn\b[^"']*["'][^>]*>([\s\S]*?)<\/button>/gi)).map((x) => x[1].trim());
+      // Extract each .tab-panel using balanced <div> depth scanning so nested <div>s (gallery, vertical-wrapper, etc.) are preserved intact
+      const panelBodies = [];
+      const panelRe = /<div\b[^>]*class=["'][^"']*\btab-panel\b[^"']*["'][^>]*>/gi;
+      let scanPos = btnBal ? btnBal.outerEnd : 0;
+      while (scanPos < raw.length) {
+        panelRe.lastIndex = scanPos;
+        const pm = panelRe.exec(raw);
+        if (!pm) break;
+        const pAfter = pm.index + pm[0].length;
+        const pBal = findBalancedDivEnd(raw, pAfter);
+        if (!pBal) break;
+        panelBodies.push(raw.slice(pAfter, pBal.innerEnd).trim());
+        scanPos = pBal.outerEnd;
+      }
       const count = Math.max(btnTitles.length, panelBodies.length, 1);
-      const panels = [];
-      for (let i = 0; i < count; i++) panels.push({ title: btnTitles[i] || `分頁 ${i + 1}`, body: panelBodies[i] || "" });
-      blocks.push({ type: "tabs", group: grp, endClass: endCls, syncFalse, panels });
+      blocks.push({ type: "tabs_start", group: grp, syncFalse });
+      for (let i = 0; i < count; i++) {
+        blocks.push({ type: "tab_panel_head", title: btnTitles[i] || `分頁 ${i + 1}` });
+        const bodyMd = panelBodies[i] || "";
+        if (bodyMd) blocks.push(...parseMdToBlocks(bodyMd, true));
+      }
+      blocks.push({ type: "tabs_end", endClass: endCls });
     } else if (t === "secret") {
       const ind = best.m[1] || "";
       const ded = (s) => ind ? s.split("\n").map((l) => l.startsWith(ind) ? l.slice(ind.length) : l).join("\n") : s;
@@ -968,6 +1036,27 @@ function parseMdToBlocks(mdText, _isNested = false) {
       } else {
         pushText(raw);
       }
+    } else if (t === "lang_div") {
+      const openAttrs = parseAttrs(raw.match(/<div\b([^>]*)>/i)?.[1] || "");
+      const langCode = String(best.m[1] || "en").toLowerCase();
+      const noFmt = openAttrs["data-no-format"] === "true" || /\bno-format\b/i.test(openAttrs.class || "");
+      const spec = noFmt ? `${langCode}|no-format` : langCode;
+      const openEnd = best.m.index + raw.length;
+      const closeInfo = findBalancedDivEnd(src, openEnd);
+      if (closeInfo) {
+        const bodyStr = src.slice(openEnd, closeInfo.innerEnd).trim();
+        if (!bodyStr.includes("\n")) {
+          blocks.push({ type: "lang", spec, body: bodyStr });
+        } else {
+          blocks.push({ type: "lang_start", spec });
+          blocks.push(...parseMdToBlocks(bodyStr, true));
+          blocks.push({ type: "lang_end" });
+        }
+        pos = closeInfo.outerEnd;
+        continue;
+      } else {
+        pushText(raw);
+      }
     }
     pos = best.m.index + raw.length;
   }
@@ -1008,14 +1097,6 @@ function serializeBlock(b) {
     }).join("\n");
     return `<div class="gallery" style="--g-width: ${b.width || "200px"}; --g-rows: ${b.rows || "1"}; --g-ratio: ${b.ratio || "1/1"};">\n${figs}\n</div>`;
   }
-  if (b.type === "tabs") {
-    const grp = b.group || "tab-group-1";
-    const panels = b.panels || [{ title: "分頁一", body: "" }];
-    const btns = panels.map((p, i) => `  <button type="button" class="tab-btn${i === 0 ? " active" : ""}" onclick="window.switchTabPanel('${grp}-${i + 1}', this, '${grp}')">${p.title}</button>`).join("\n");
-    const syncAttr = b.syncFalse ? ' data-sync="false"' : "";
-    const divs = panels.map((p, i) => `<div id="${grp}-${i + 1}" class="tab-panel" data-group="${grp}"${syncAttr}${i > 0 ? ' style="display:none;"' : ' style="display:block;"'}>\n\n${p.body}\n\n</div>`).join("\n\n");
-    return `<div class="tab-buttons">\n${btns}\n</div>\n\n${divs}\n\n<div class="${b.endClass || "md-tab-end"}"></div>`;
-  }
   if (b.type === "secret") return `:::secret[${b.key || "KEY_01"}] "${b.cover || "ENCRYPTED DATA"}"\n${b.body || ""}\n:::`;
   if (b.type === "stealth") return `:::stealth[${b.key || "KEY_01"}]\n${b.cover || ""}\n---\n${b.body || ""}\n:::`;
   if (b.type === "details") return `:::details[${b.title || "詳細說明"}]\n${b.body || ""}\n:::`;
@@ -1025,18 +1106,72 @@ function serializeBlock(b) {
   return "";
 }
 
+function scanTabGroupRange(blocks, startIdx) {
+  const titles = [];
+  let endIdx = blocks.length;
+  let depth = 0;
+  for (let j = startIdx + 1; j < blocks.length; j++) {
+    const t = blocks[j]?.type;
+    if (t === "tabs_start") { depth++; continue; }
+    if (t === "tabs_end") {
+      if (depth === 0) { endIdx = j; break; }
+      depth--;
+      continue;
+    }
+    if (depth === 0 && t === "tab_panel_head") {
+      titles.push(String(blocks[j].title || `分頁 ${titles.length + 1}`));
+    }
+  }
+  return { endIdx, titles, panelCount: titles.length };
+}
+
 function serializeBlocksToMd(blocks, withPreviewAnchors = false) {
   const out = [];
   let wrapDepth = 0;
+  const tabStack = [];
   for (let i = 0; i < blocks.length; i++) {
     const b = blocks[i];
-    const s = serializeBlock(b);
+    let s = "";
+    if (b.type === "tabs_start") {
+      const grp = _sanitizeTabGroup(b.group);
+      const { titles } = scanTabGroupRange(blocks, i);
+      const btns = titles.map((title, pi) =>
+        `  <button type="button" class="tab-btn${pi === 0 ? " active" : ""}" onclick="window.switchTabPanel('${grp}-${pi + 1}', this, '${grp}')">${title}</button>`
+      ).join("\n");
+      s = `<div class="tab-buttons">\n${btns}\n</div>`;
+      tabStack.push({ group: grp, syncFalse: Boolean(b.syncFalse), panelCount: 0 });
+    } else if (b.type === "tab_panel_head") {
+      const ctx = tabStack[tabStack.length - 1];
+      if (ctx) {
+        ctx.panelCount += 1;
+        const pi = ctx.panelCount;
+        const syncAttr = ctx.syncFalse ? ' data-sync="false"' : "";
+        const panelId = `${ctx.group}-${pi}`;
+        const openTag = `<div id="${panelId}" class="tab-panel" data-group="${ctx.group}"${syncAttr}${pi > 1 ? ' style="display:none;"' : ' style="display:block;"'}>`;
+        const headAnchor = withPreviewAnchors ? `\n\n<div class="pv-block-anchor" data-block-idx="${i}" data-tab-group="${ctx.group}" data-tab-panel="${panelId}"></div>` : "";
+        s = (pi > 1 ? `</div>\n\n${openTag}` : openTag) + headAnchor;
+      } else {
+        s = `<div class="tab-panel" style="display:block;">`;
+      }
+    } else if (b.type === "tabs_end") {
+      const ctx = tabStack.pop();
+      const closePanel = (ctx && ctx.panelCount > 0) ? "</div>\n\n" : "";
+      s = `${closePanel}<div class="${b.endClass || "md-tab-end"}"></div>`;
+    } else {
+      s = serializeBlock(b);
+    }
     if (!s) continue;
-    const isStart = b.type === "highlight_start" || b.type === "lang_start" || b.type === "stealth_start" || b.type === "custom_start" || b.type === "vertical_start";
-    const isEnd = b.type === "highlight_end" || b.type === "lang_end" || b.type === "stealth_end" || b.type === "custom_end" || b.type === "vertical_end";
+    const isStart = b.type === "highlight_start" || b.type === "tabs_start" || b.type === "lang_start" || b.type === "stealth_start" || b.type === "custom_start" || b.type === "vertical_start";
+    const isEnd = b.type === "highlight_end" || b.type === "tabs_end" || b.type === "lang_end" || b.type === "stealth_end" || b.type === "custom_end" || b.type === "vertical_end";
     if (isEnd) wrapDepth = Math.max(0, wrapDepth - 1);
-    if (withPreviewAnchors && wrapDepth === 0 && !isEnd && b.type !== "stealth_mid") {
-      out.push(`<div class="pv-block-anchor" data-block-idx="${i}"></div>`);
+    const activeTabCtx = tabStack.length ? tabStack[tabStack.length - 1] : null;
+    const isDirectInTabPanel = Boolean(activeTabCtx && activeTabCtx.panelCount > 0 && wrapDepth === tabStack.length);
+    if (withPreviewAnchors && !isEnd && b.type !== "stealth_mid" && b.type !== "tab_panel_head") {
+      if (wrapDepth === 0) {
+        out.push(`<div class="pv-block-anchor" data-block-idx="${i}"></div>`);
+      } else if (isDirectInTabPanel) {
+        out.push(`<div class="pv-block-anchor" data-block-idx="${i}" data-tab-group="${activeTabCtx.group}" data-tab-panel="${activeTabCtx.group}-${activeTabCtx.panelCount}"></div>`);
+      }
     }
     out.push(s);
     if (isStart) wrapDepth++;
@@ -1067,7 +1202,9 @@ const BLOCK_META = {
   divider: ["排版結界", "", "endMarker"],
   code: ["程式碼區塊", "code", "copy"],
   mermaid: ["Mermaid 圖表", "code", "sysControl"],
-  tabs: ["Tab 分頁（含 .md-tab-end）", "tabs", "sysControl"],
+  tabs_start: ["Tab 分頁・開始", "tabs", "sysControl"],
+  tab_panel_head: ["內部分頁・標題", "tabs", "sysControl"],
+  tabs_end: ["Tab 分頁・結束 (.md-tab-end)", "tabs", "endMarker"],
   highlight_start: ["高光區塊・開始", "hl", "pinSmall"],
   highlight_end: ["高光區塊・結束 (:::)", "hl", "endMarker"],
   lang_start: ["語系區塊・開始", "tabs", "textScale"],
@@ -1111,16 +1248,13 @@ const INLINE_TOOLS = [
 const INLINE_CAT_ORDER = ["文字樣式", "排版結構", "主站互動"];
 const textBlockUiState = new Map();
 function renderInlineToolbarHtml(blockIdx) {
-  return `<div class="inline-bar-grouped">${INLINE_CAT_ORDER.map((cat) => {
-    const clsMap = {
-      "粗體": "syn-style", "斜體": "syn-style", "刪除線": "syn-style", "行內碼": "syn-code", "連結": "syn-link",
-      "<br />": "syn-layout", "分割線": "syn-layout", "引言": "syn-layout", "{#錨點}": "syn-anchor", "游標處切割": "syn-layout", "游標處插圖": "syn-link", "插 MD 圖": "syn-link",
-      "||防雷||": "syn-spoiler", "^^注音^^": "syn-ruby", "++高光++": "syn-hl",
-      "++KEY++": "syn-key", "!!機密!!": "syn-secret", "??偽裝??": "syn-stealth", ":svg圖示:": "syn-svg",
-    };
+  return `<div class="inline-bar-grouped">${INLINE_CAT_ORDER.map((cat, ci) => {
     const btns = INLINE_TOOLS.map((t, ti) => t.cat === cat
-      ? `<button type="button" class="${clsMap[t.label] || ""}" data-inline-i="${blockIdx}" data-inline-ti="${ti}">${esc(t.label)}</button>`
+      ? `<button type="button" data-inline-i="${blockIdx}" data-inline-ti="${ti}" role="menuitem">${esc(t.label)}</button>`
       : "").join("");
-    return `<div class="inline-group"><span class="inline-cat">${esc(cat)}</span>${btns}</div>`;
+    return `<div class="inline-drawer-wrap" data-inline-drawer="${blockIdx}:${ci}">` +
+      `<button type="button" class="inline-drawer-btn" data-inline-drawer-btn aria-expanded="false" aria-haspopup="menu">${esc(cat)}<span class="inline-drawer-chev" aria-hidden="true">▾</span></button>` +
+      `<div class="inline-drawer-panel" data-inline-drawer-panel role="menu">${btns}</div>` +
+    `</div>`;
   }).join("")}</div>`;
 }

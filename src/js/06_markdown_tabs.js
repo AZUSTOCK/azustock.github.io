@@ -656,7 +656,8 @@ const highlightExtension = {
         const isKey = rawBadge.startsWith('KEY:');
         const isSilent = /\|SILENT/i.test(rawBadge); 
         const secretId = isKey ? rawBadge.replace('KEY:', '').replace(/\|SILENT/i, '').trim() : '';
-        const keyAttr = isKey ? ` data-secret-key="${secretId}" data-silent="${isSilent}"` : '';
+        const safeSecretId = isKey ? window.escapeHtml(secretId) : '';
+        const keyAttr = isKey ? ` data-secret-key="${safeSecretId}" data-silent="${isSilent}"` : '';
         
         if (isKey && isSilent && (!token.content || token.content.trim() === '')) {
             // 輸出一個沒有體積的隱形節點，完全不佔用任何版面，但依然能觸發滾動解鎖！
@@ -1115,6 +1116,7 @@ window.enhanceScrollableTabBar = function(tabBar) {
     pickerBtn.setAttribute('aria-expanded', 'false');
     pickerBtn.setAttribute('aria-label', 'All tabs');
     pickerBtn.setAttribute('data-tooltip', '切換分頁');
+    pickerBtn.setAttribute('data-tooltip-pos', 'bottom');
     const iconMap = typeof GLOBAL_SVGS !== 'undefined' ? GLOBAL_SVGS : {};
     pickerBtn.innerHTML = `${iconMap.tabPickerList || ''}${iconMap.tabPickerCaret || ''}`;
 
@@ -1342,7 +1344,7 @@ window.syncTabPanelsHeight = function(rootEl = document) {
         const activeIdx = groupPanels.findIndex(p => window.getComputedStyle(p).display !== 'none');
         if (activeIdx !== -1 && groupPanels[activeIdx].offsetWidth === 0) return;
 
-        // 1. 先歸零 min-height，才能量出字體縮放或換行後的最新自然高度
+        // 1. 先歸零 min-height，改用不受 transform:scale 影響的 offsetHeight 精準量測自然高度，避免過場動畫前後進位差造成彈窗微抖
         groupPanels.forEach(p => { p.style.minHeight = ''; });
 
         let maxHeight = 0;
@@ -1350,18 +1352,16 @@ window.syncTabPanelsHeight = function(rootEl = document) {
         try {
             groupPanels.forEach(p => {
                 p.style.display = 'block';
-                const rect = p.getBoundingClientRect();
-                const width = p.offsetWidth;
-                const scale = width > 0 ? rect.width / width : 1;
-                const height = scale > 0 ? Math.ceil(rect.height / scale) : p.offsetHeight;
+                const height = p.offsetHeight;
                 maxHeight = Math.max(maxHeight, height);
                 p.style.display = 'none';
             });
         } finally {
+            const targetMinH = maxHeight > 0 ? `${maxHeight}px` : '';
             groupPanels.forEach((p, idx) => {
                 p.style.display = origDisplays[idx];
-                if (maxHeight > 0) {
-                    p.style.minHeight = `${maxHeight}px`;
+                if (targetMinH) {
+                    p.style.minHeight = targetMinH;
                     p.style.boxSizing = 'border-box';
                 }
             });

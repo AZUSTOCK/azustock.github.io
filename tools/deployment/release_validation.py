@@ -9,6 +9,12 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
 import xml.etree.ElementTree as ET
 
+import sys
+from pathlib import Path as _BootstrapPath
+_REPO_ROOT = str(_BootstrapPath(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
 from tools.config.site_config import SITE_URL as SITE_ORIGIN, RESOURCE_PATHS, legacy_resource_locations
 from tools.common.json_utils import read_strict_json
 from tools.common.markdown_code import strip_markdown_code
@@ -16,6 +22,7 @@ from tools.build.seo_feeds import (
     ATOM_NS,
     SITEMAP_NS,
     collect_excluded_paths,
+    collect_excluded_spa_targets,
     is_public_indexable,
     parse_iso_date,
 )
@@ -441,6 +448,19 @@ class Validator:
         if sm_root.tag != f"{{{SITEMAP_NS}}}urlset":
             raise ValueError(f"Unexpected root element in sitemap.xml: {sm_root.tag}")
         excluded_sitemap = collect_excluded_paths(projects_doc, include_wip=True)
+        excluded_spa = collect_excluded_spa_targets(projects_doc, include_wip=True)
+        known_spa_targets = set()
+        if isinstance(projects_doc, dict):
+            for proj in projects_doc.get('projects') or ():
+                if not isinstance(proj, dict):
+                    continue
+                pid = str(proj.get('id') or '')
+                if not pid:
+                    continue
+                known_spa_targets.add((pid, None))
+                for art in proj.get('articles') or ():
+                    if isinstance(art, dict) and art.get('id'):
+                        known_spa_targets.add((pid, str(art.get('id'))))
         seen_locs = set()
         has_home = False
         for url_el in sm_root.findall(f"{{{SITEMAP_NS}}}url"):
@@ -455,6 +475,15 @@ class Validator:
                 has_home = True
             if rel in excluded_sitemap:
                 raise ValueError(f"sitemap.xml contains non-public URL: {loc}")
+            if rel in ('', 'index.html') and parsed_url.query:
+                qs = parse_qs(parsed_url.query)
+                p_val = (qs.get('p') or [''])[0]
+                a_val = (qs.get('a') or [None])[0]
+                if p_val:
+                    if (p_val, a_val) in excluded_spa:
+                        raise ValueError(f"sitemap.xml contains non-public URL: {loc}")
+                    if known_spa_targets and (p_val, a_val) not in known_spa_targets:
+                        raise ValueError(f"sitemap.xml references unknown SPA target: {loc}")
             self._check_resolved(parsed_url, rel, loc, 'sitemap.xml <loc>', allow_index=True)
             lastmod_el = url_el.find(f"{{{SITEMAP_NS}}}lastmod")
             if lastmod_el is not None:

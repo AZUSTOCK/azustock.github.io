@@ -52,6 +52,7 @@ CATEGORY_ORDER = (
 MODULE_CATEGORIES = {
     "test_build_pipeline": "Build & SEO",
     "test_seo_feeds": "Build & SEO",
+    "test_seo_studio": "Build & SEO",
     "test_reading_stats": "Build & SEO",
     "test_expiration_reminders": "Build & SEO",
     "test_public_site": "Build & SEO",

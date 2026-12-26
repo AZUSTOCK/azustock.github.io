@@ -275,6 +275,9 @@ class AllToolsE2ETests(unittest.TestCase):
 
     def test_web_tool_injects_working_azuRenderMarkdown_and_core(self):
         html = self._fetch_html(content_studio.create_handler(), 'content_studio')
+        self.assertIn('data-azu-shared="base-ui"', html)
+        self.assertIn('.azu-unified-topbar', html)
+        self.assertLess(html.index('data-azu-shared="base-ui"'), html.index('/assets/studio.css'))
         self.assertIn('data-azu-shared="shared-ui"', html)
         self.assertIn('data-azu-shared="core"', html)
         self.assertIn('data-azu-shared="markdown"', html)
@@ -427,6 +430,82 @@ const openEnd = mdTypo.indexOf('>') + 1;
 const bal = ctx.findBalancedDivEnd(mdTypo, openEnd);
 if (!bal || bal.endIdx < 0) {{
   throw new Error('expected tolerant match for bare <div> typo');
+}}
+const mdTabs = [
+  '<div class="tab-buttons">',
+  '  <button type="button" class="tab-btn active" onclick="window.switchTabPanel(\\'g1-1\\', this, \\'g1\\')">分頁甲</button>',
+  '  <button type="button" class="tab-btn" onclick="window.switchTabPanel(\\'g1-2\\', this, \\'g1\\')">分頁乙</button>',
+  '</div>',
+  '',
+  '<div id="g1-1" class="tab-panel" data-group="g1" data-sync="false" style="display:block;">',
+  '',
+  '段落一',
+  '',
+  '<div class="gallery" style="--g-width: 200px; --g-rows: 1; --g-ratio: 1/1;">',
+  '<figure><img src="./a.webp" alt="a" loading="lazy" decoding="async"></figure>',
+  '</div>',
+  '',
+  '</div>',
+  '',
+  '<div id="g1-2" class="tab-panel" data-group="g1" data-sync="false" style="display:none;">',
+  '',
+  ':::highlight[NEW:2026-12-31]',
+  '高光內文',
+  ':::',
+  '',
+  '</div>',
+  '',
+  '<div class="md-tab-end"></div>',
+].join('\\n');
+const tabBlocks = ctx.parseMdToBlocks(mdTabs);
+const tabTypes = tabBlocks.map(b => b.type);
+const expectedTabTypes = ['tabs_start', 'tab_panel_head', 'text', 'gallery', 'tab_panel_head', 'highlight_start', 'text', 'highlight_end', 'tabs_end'];
+if (JSON.stringify(tabTypes) !== JSON.stringify(expectedTabTypes)) {{
+  throw new Error('tab wrapper parse mismatch: ' + JSON.stringify(tabTypes));
+}}
+const tabRt = ctx.serializeBlocksToMd(tabBlocks);
+if (!tabRt.includes('data-sync="false"') || !tabRt.includes('分頁甲') || !tabRt.includes('分頁乙') || !tabRt.includes('<div class="gallery"') || !tabRt.includes(':::highlight[NEW:2026-12-31]') || !tabRt.includes('<div class="md-tab-end"></div>')) {{
+  throw new Error('tab wrapper roundtrip broken: ' + tabRt);
+}}
+const tabBlocks2 = ctx.parseMdToBlocks(tabRt);
+if (JSON.stringify(tabBlocks2.map(b => b.type)) !== JSON.stringify(expectedTabTypes)) {{
+  throw new Error('tab wrapper second roundtrip mismatch: ' + JSON.stringify(tabBlocks2.map(b => b.type)));
+}}
+const wrappedTab = ctx.createWrappedBlocksAroundBlocks('tabs', [{{ type: 'text', text: '被包覆內容' }}]);
+if (wrappedTab[0].type !== 'tabs_start' || wrappedTab[1].type !== 'tab_panel_head' || wrappedTab[2].text !== '被包覆內容' || wrappedTab[wrappedTab.length - 1].type !== 'tabs_end') {{
+  throw new Error('createWrappedBlocksAroundBlocks tabs failed: ' + JSON.stringify(wrappedTab));
+}}
+// Auto-increment tab-group-N & scanTabGroupRange & onclick group sanitization
+ctx.currentItem = null;
+ctx.parsedBlocks = [{{ type: 'tabs_start', group: 'tab-group-1' }}, {{ type: 'tab_panel_head', title: 'A' }}, {{ type: 'tabs_end' }}];
+const nextTab = ctx.createDefaultBlocksForType('tabs');
+if (nextTab[0].group !== 'tab-group-2') {{
+  throw new Error('tab group auto-increment failed: ' + nextTab[0].group);
+}}
+const scanRes = ctx.scanTabGroupRange(tabBlocks, 0);
+if (scanRes.endIdx !== tabBlocks.length - 1 || scanRes.panelCount !== 2 || scanRes.titles[0] !== '分頁甲') {{
+  throw new Error('scanTabGroupRange failed: ' + JSON.stringify(scanRes));
+}}
+const dirtyGrpMd = ctx.serializeBlocksToMd([
+  {{ type: 'tabs_start', group: "bad 'grp' \\"x\\"" }},
+  {{ type: 'tab_panel_head', title: 'T1' }},
+  {{ type: 'text', text: 'ok' }},
+  {{ type: 'tabs_end' }},
+]);
+if (!dirtyGrpMd.includes("window.switchTabPanel('bad-grp-x-1', this, 'bad-grp-x')")) {{
+  throw new Error('tab group sanitize failed: ' + dirtyGrpMd);
+}}
+// Legacy <div id="lang-en"> parsing + preview anchors inside .tab-panel
+const langDivMd = ['<div id="lang-en">', '', '"Hello"', '', '</div>'].join('\\n');
+const langDivBlocks = ctx.parseMdToBlocks(langDivMd);
+if (langDivBlocks.length !== 1 || langDivBlocks[0].type !== 'lang' || langDivBlocks[0].spec !== 'en') {{
+  throw new Error('lang_div parse failed: ' + JSON.stringify(langDivBlocks));
+}}
+const tabWithAnchors = ctx.serializeBlocksToMd(tabBlocks, true);
+if (!tabWithAnchors.includes('data-block-idx="1" data-tab-group="g1" data-tab-panel="g1-1"')
+    || !tabWithAnchors.includes('data-block-idx="4" data-tab-group="g1" data-tab-panel="g1-2"')
+    || !tabWithAnchors.includes('data-block-idx="5" data-tab-group="g1" data-tab-panel="g1-2"')) {{
+  throw new Error('tab preview anchors missing: ' + tabWithAnchors);
 }}
 console.log('PARSER_JS_OK');
 """

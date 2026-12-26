@@ -1,8 +1,7 @@
 {
-  "version": "U1.8.1.1",
-  "status": "",
-  "date": "",
-  "description": "",
-  "discord_description": "",
-  "hidden": true
+  "version": "U1.8.2",
+  "status": "UPDATED",
+  "date": "2026-12-26",
+  "description": "Content Studio、UI 修正、SEO 與版本快照加速",
+  "discord_description": "Content Studio, UI Fixes, SEO & Faster Version Snapshots"
 }

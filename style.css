@@ -2376,7 +2376,7 @@ body:not(.system-override-active) .article-li.is-key-locked-item.simulate-hover 
 /* ========================================================================== */
 
 /* 靜止態維持合成層，避免切頁縮放結束降級重繪造成文字抖動 */
-#modal-body, #modal-top-left, #toc-mount-point { 
+#modal-body, #modal-top-left { 
     transform: translate3d(0, 0, 0);
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
@@ -2387,10 +2387,20 @@ body:not(.system-override-active) .article-li.is-key-locked-item.simulate-hover 
 }
 
 /* 👇 2. 只有在切換文章的過場瞬間才提示 will-change */
-#modal-body.content-fade-out, #modal-top-left.content-fade-out, #toc-mount-point.content-fade-out { 
+#modal-body.content-fade-out { 
     will-change: var(--modal-will-change);
     opacity: var(--modal-out-opacity) !important; 
     transform: var(--modal-out-transform) !important; 
+    filter: var(--modal-out-filter) !important; 
+    pointer-events: none; 
+}
+/* ✨ 頂部列與 TOC 統一採純位移（與文章標題列同步 8px 上下浮動），避免縮放重繪抖動 */
+#modal-top-left.content-fade-out,
+.toc-wrapper.content-fade-out,
+.modal-top-bar:has(.changelog-header-row, .index-header-container) #modal-top-left.content-fade-out :is(.top-nav-stack, .changelog-meta, .index-header-title, .index-header-actions) { 
+    will-change: var(--modal-will-change);
+    opacity: var(--modal-out-opacity) !important; 
+    transform: var(--modal-header-out-transform) !important; 
     filter: var(--modal-out-filter) !important; 
     pointer-events: none; 
 }
@@ -2464,7 +2474,6 @@ html.is-scroll-locked, html.is-scroll-locked body { overscroll-behavior: none; }
 #fullscreen-menu:not(.active) *,
 .toc-dropdown:not(.active) *,
 .toc-wrapper.content-fade-out *,
-#toc-mount-point.content-fade-out *,
 #modal-top-left.content-fade-out *,
 #modal-body.content-fade-out *,
 body.is-touch-device .toolbox-group:not(.is-open) *,
@@ -2477,7 +2486,7 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
     background: var(--card); border: 1px solid var(--card-border);
     border-radius: 1.1rem; box-sizing: border-box; width: 95%;
     max-width: 800px; max-height: 90vh; max-height: 90dvh;
-    overflow-y: auto;
+    overflow-y: scroll;
     overflow-x: hidden;
     scrollbar-gutter: stable;
     overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
@@ -2495,18 +2504,32 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
 .modal-top-bar {
     position: sticky; top: 0; left: 0; right: 0;
     width: 100%; box-sizing: border-box;
-    margin: 0; padding: 1.5rem 3rem 1.2rem 3rem;
+    margin: 0; padding: 1.5rem 3rem 1.25rem 3rem;
     box-shadow: 0 -2px 0 0 var(--glass-bg);
     border-top-left-radius: 1.1rem; border-top-right-radius: 1.1rem;
-    background: var(--glass-bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    background: transparent;
     border-bottom: 1px solid var(--card-border);
     isolation: isolate;
+    transform: translate3d(0, 0, 0);
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     z-index: 1060; display: flex; justify-content: space-between; align-items: center;
-    transition: background-color 0.3s ease, border-color 0.3s ease;
+    transition: border-color 0.3s ease;
+}
+/* 將毛玻璃抽離至獨立底層偽元素，避免下方文章過場重採樣 backdrop-filter 時牽連頂欄 SVG 重光柵抖動 */
+.modal-top-bar::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: var(--glass-bg);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    pointer-events: none;
+    transition: background-color 0.3s ease;
 }
 #modal-top-left, #modal-top-right { 
     display: flex; 
@@ -2519,7 +2542,7 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
 #modal-top-left { gap: 0 0.5rem; }
 
 /* ✨ 統一間距為 0.5rem，並靠右對齊 */
-#modal-top-right { gap: 0 0.5rem; justify-content: flex-end; align-self: flex-start; margin-left: auto; }
+#modal-top-right { gap: 0 0.5rem; justify-content: flex-end; align-self: flex-start; margin-left: auto; transform: translate3d(0, 0, 0); backface-visibility: hidden; }
 
 /* ✨ 終極防護：目錄為空時強制隱藏，消滅幽靈間距，讓 [T][X] 絕對不會位移 */
 #toc-mount-point:empty { display: none; }
@@ -2656,15 +2679,6 @@ body.is-touch-device .toolbox-group:not(.is-open) *,
     -webkit-backface-visibility: hidden;
     backface-visibility: hidden;
     transition: var(--modal-transition);
-    transform-origin: var(--modal-origin);
-}
-
-.toc-wrapper.content-fade-out {
-    will-change: var(--modal-will-change);
-    opacity: var(--modal-out-opacity) !important; 
-    transform: var(--modal-out-transform) !important; 
-    filter: var(--modal-out-filter) !important; 
-    pointer-events: none;
 }
 
 .toc-toggle-btn { background: var(--glass-bg); border: 1px solid var(--card-border); border-radius: 50%; width: 36px; height: 36px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 4px; cursor: pointer; position: relative; transition: border-color 0.25s ease, background-color 0.25s ease, box-shadow 0.25s ease; flex-shrink: 0; }
@@ -2935,14 +2949,6 @@ body.is-touch-device .modal-top-bar:has(.changelog-header-row) .changelog-meta:h
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     transition: var(--modal-transition) !important;
-    transform-origin: var(--modal-origin);
-}
-.modal-top-bar:has(.changelog-header-row, .index-header-container) #modal-top-left.content-fade-out :is(.top-nav-stack, .changelog-meta, .index-header-title, .index-header-actions) {
-    will-change: var(--modal-will-change);
-    opacity: var(--modal-out-opacity) !important;
-    transform: var(--modal-out-transform) !important;
-    filter: var(--modal-out-filter) !important;
-    pointer-events: none;
 }
 /* ✨ 動態換行狀態（不寫死寬度，當純圖示也放不下時由 JS 掛上；#modal-top-right 永保第一行右上角） */
 .modal-top-bar.is-topbar-wrapped:has(.changelog-header-row, .index-header-container) #modal-top-right {
@@ -5103,15 +5109,15 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 /* ✨ 閱讀進度條系統 (Reading Progress Bar Engine)                             */
 /* ========================================================================== */
 
-/* 共用基底樣式 */
+/* 共用基底樣式（改採 clip-path inset 裁切進度，避免 scaleX 單軸壓扁陰影造成邊緣光塊破圖） */
 .sys-progress-bar {
     position: absolute;
     width: 100%;
-    transform: scaleX(0);
-    will-change: transform;
+    clip-path: inset(-4px 100% -4px 0);
+    will-change: clip-path;
     pointer-events: none;
     z-index: 1;
-    transition: transform 0.15s ease-out, background-color 0.3s ease, box-shadow 0.3s ease, border-radius 0.3s ease;
+    transition: clip-path 0.15s ease-out, background-color 0.3s ease, box-shadow 0.3s ease;
     background: var(--accent);
 }
 
@@ -5123,27 +5129,26 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
 
 /* 當掛上 is-start 時，觸發平滑呼吸（純合成層動畫，避免每幀重排/重繪影響標題列 SVG） */
 .sys-progress-bar.is-start {
-    box-shadow: 0 0 10px var(--accent), 0 0 4px rgba(255, 255, 255, 0.35);
-    will-change: transform, opacity;
+    box-shadow: 0 0 6px var(--accent);
+    will-change: clip-path, opacity;
     animation: progress-standby-breathe 2.5s infinite ease-in-out;
 }
 
 /* 1. 頂部主進度條 */
 .sys-progress-bar.is-top-bar {
-    bottom: -2px;
+    bottom: 0;
     left: 0;
     right: 0;
     height: 2px;
-    transform-origin: left center;
     border-top-right-radius: 4px;
     border-bottom-right-radius: 4px;
-    box-shadow: 0 0 8px var(--accent);
+    box-shadow: 0 0 5px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 
 /* 頂部主進度條：100% 滿版狀態 */
 .sys-progress-bar.is-top-bar.is-complete {
     background: var(--accent-2);
-    box-shadow: 0 0 15px var(--accent-2);
+    box-shadow: 0 0 8px var(--accent-2);
 }
 
 /* 2. 直書專屬進度條 */
@@ -5152,18 +5157,18 @@ figure.standalone-figure.no-caption:has(img:hover) .zoom-btn.floating {
     left: 0;
     right: 0;
     height: 3px;
-    transform-origin: right center;
+    clip-path: inset(-4px 0 -4px 100%);
     border-bottom-right-radius: 12px;
     border-bottom-left-radius: 12px;
     border-top-right-radius: 12px;
     border-top-left-radius: 2px;
-    box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 50%, transparent);
+    box-shadow: 0 1px 6px color-mix(in srgb, var(--accent) 55%, transparent);
 }
 
 /* 直書專屬進度條：100% 滿版狀態 */
 .sys-progress-bar.is-vertical-bar.is-complete {
     background: var(--accent-2);
-    box-shadow: 0 2px 15px var(--accent-2);
+    box-shadow: 0 1px 8px var(--accent-2);
     border-top-left-radius: 12px;
 }
 

@@ -52,6 +52,14 @@
       ]
     },
     {
+      "id": "seo_studio",
+      "name": "SEO & Sitemap Studio",
+      "category": "tool",
+      "paths": [
+        "tools/seo_studio"
+      ]
+    },
+    {
       "id": "media",
       "name": "Media & WebP Tools",
       "category": "tool",

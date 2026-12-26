@@ -384,6 +384,48 @@
     }
   }
 
+  function azuInitUnifiedBackBtn(btnOrId, opts) {
+    const btn = typeof btnOrId === 'string'
+      ? (document.getElementById(btnOrId) || document.querySelector(btnOrId))
+      : (btnOrId || document.querySelector('[data-azu-back-btn]'));
+    if (!btn || btn.dataset.azuBackBound === '1') return;
+    btn.dataset.azuBackBound = '1';
+    const isEmbedded = global.self !== global.top;
+    if (isEmbedded) {
+      btn.style.display = 'none';
+      const next = btn.nextElementSibling;
+      if (next && next.classList && next.classList.contains('azu-tb-divider')) {
+        next.style.display = 'none';
+      }
+      return;
+    }
+    const cfg = opts || {};
+    const triggerBack = async function () {
+      const dirty = typeof cfg.isDirty === 'function' ? Boolean(cfg.isDirty()) : false;
+      if (dirty) {
+        const msg = cfg.confirmMessage || '尚有未儲存的變更，確定要返回嗎？';
+        const ok = typeof global.azuConfirmSafe === 'function'
+          ? await global.azuConfirmSafe(msg, { title: '未儲存變更', confirmText: '確認離開', cancelText: '留在此頁', danger: true })
+          : global.confirm(msg);
+        if (!ok) return;
+      }
+      if (typeof cfg.onBack === 'function') {
+        cfg.onBack();
+      } else if (global.history && global.history.length > 1) {
+        global.history.back();
+      } else {
+        global.close();
+      }
+    };
+    btn.addEventListener('click', triggerBack);
+    document.addEventListener('keydown', function (e) {
+      if (e.shiftKey && e.key === 'Escape') {
+        e.preventDefault();
+        triggerBack();
+      }
+    });
+  }
+
   global.azuBindThemeBtn = azuBindThemeBtn;
   global.azuFetchJson = azuFetchJson;
   global.azuPostJson = azuPostJson;
@@ -391,4 +433,5 @@
   global.azuBindArrowNav = azuBindArrowNav;
   global.azuBindSplitResizer = azuBindSplitResizer;
   global.azuInitTopbarMoreMenu = azuInitTopbarMoreMenu;
+  global.azuInitUnifiedBackBtn = azuInitUnifiedBackBtn;
 })(window);

@@ -97,12 +97,18 @@ class SeoFeedsUnitTests(unittest.TestCase):
 
         self.assertEqual(count, len(locs))
         self.assertEqual(locs["https://azustock.com/"], "2026-12-03")
-        self.assertEqual(locs["https://azustock.com/api/proj%20A%26B/index.html"], "2026-10-01")
-        self.assertEqual(locs["https://azustock.com/api/proj%20A%26B/art%201/index.html"], "2026-11-15")
-        self.assertIn("https://azustock.com/api/proj%20A%26B/bad_date/index.html", locs)
-        self.assertIsNone(locs["https://azustock.com/api/proj%20A%26B/bad_date/index.html"])
-        self.assertIn("https://azustock.com/api/wip_proj/index.html", locs)
-        self.assertIn("https://azustock.com/api/wip_proj/w1/index.html", locs)
+        self.assertEqual(locs["https://azustock.com/?p=proj%20A%26B"], "2026-10-01")
+        self.assertEqual(locs["https://azustock.com/?p=proj%20A%26B&a=art%201"], "2026-11-15")
+        self.assertIn("https://azustock.com/?p=proj%20A%26B&a=bad_date", locs)
+        self.assertIsNone(locs["https://azustock.com/?p=proj%20A%26B&a=bad_date"])
+        # WIP is excluded by default; enabling include_wip includes it
+        self.assertNotIn("https://azustock.com/?p=wip_proj", locs)
+        wip_xml, _ = seo_feeds.render_sitemap_xml(
+            projects_doc, "https://azustock.com", logs_doc=logs_doc,
+            seo_config={"sitemap": {"include_wip": True}},
+        )
+        self.assertIn("https://azustock.com/?p=wip_proj", wip_xml)
+        self.assertIn("https://azustock.com/?p=wip_proj&amp;a=w1", wip_xml)
 
         for leaked in ("secret_art", "sens_art", "hidden_proj", "locked_proj", "lock_hidden", "sens_proj"):
             self.assertNotIn(leaked, xml_text)
@@ -178,8 +184,10 @@ class SeoFeedsUnitTests(unittest.TestCase):
         hid_html = generate_projects.ShareHtmlTask(
             html_path="api/h/index.html", title="Hid", description="D", target_url="/?p=h", share_url=f"{SITE_URL}/api/h/index.html", noindex=True
         ).render()
-        self.assertNotIn("noindex", pub_html)
+        self.assertIn('<meta name="robots" content="noindex, follow">', pub_html)
+        self.assertIn('<link rel="canonical" href="https://azustock.com/?p=p">', pub_html)
         self.assertIn('<meta name="robots" content="noindex, nofollow">', hid_html)
+        self.assertNotIn('rel="canonical"', hid_html)
         # Redirect script and OG tags remain intact on non-public share pages
         self.assertIn("window.location.replace", hid_html)
         self.assertIn('property="og:title"', hid_html)
@@ -198,11 +206,17 @@ class SeoFeedsUnitTests(unittest.TestCase):
         self.assertGreater(entry_count, 0)
         self.assertLessEqual(entry_count, seo_feeds.DEFAULT_MAX_FEED_ENTRIES)
 
-        for secret in ("/api/mind/", "/api/experiment/", "/api/azusa/mdtest/", "/api/storyOFdiary/visit/"):
+        for secret in ("?p=mind", "?p=experiment", "a=mdtest", "a=visit"):
             self.assertNotIn(secret, sitemap_xml)
+        for secret in ("/api/mind/", "/api/experiment/", "/api/azusa/mdtest/", "/api/storyOFdiary/visit/"):
             self.assertNotIn(secret, feed_xml)
-        # WIP project stays in sitemap, excluded from feed
-        self.assertIn("/api/storyOFdiary/index.html", sitemap_xml)
+        # Default SPA sitemap includes public articles and excludes WIP until include_wip=True
+        self.assertIn("https://azustock.com/?p=note&amp;a=changer", sitemap_xml)
+        self.assertNotIn("?p=storyOFdiary", sitemap_xml)
+        wip_sitemap, _ = seo_feeds.render_sitemap_xml(
+            ap, SITE_URL, logs_doc=cl, seo_config={"sitemap": {"include_wip": True}}
+        )
+        self.assertIn("https://azustock.com/?p=storyOFdiary", wip_sitemap)
         self.assertNotIn("/api/storyOFdiary/", feed_xml)
 
     def test_site_config_syncs_404_theme_prepaint(self):

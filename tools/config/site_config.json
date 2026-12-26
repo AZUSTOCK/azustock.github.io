@@ -29,6 +29,11 @@
       "icon": "socialPiapro"
     },
     {
+      "name": "Chiact",
+      "url": "https://chiact.net/profile/azustock",
+      "icon": "socialChiact"
+    },
+    {
       "name": "pixiv",
       "url": "https://www.pixiv.net/users/131123043",
       "icon": "socialPixiv"
@@ -275,5 +280,31 @@
     "credits": "content/credits.md",
     "copyright": "LICENSE.md",
     "mermaid_styles": "config/mermaid_styles.txt"
+  },
+  "seo": {
+    "sitemap": {
+      "url_mode": "spa",
+      "include_wip": false,
+      "include_projects": true,
+      "exclude_categories": [],
+      "overrides": {}
+    },
+    "robots": {
+      "block_ai_crawlers": true,
+      "block_api_share_pages": false,
+      "pdf_policy": "block_all",
+      "blocked_pdf_paths": [],
+      "media_policies": {
+        "pdf": "block_all",
+        "video": "block_all",
+        "audio": "block_all",
+        "archive": "block_all",
+        "image": "allow"
+      },
+      "blocked_media_paths": [],
+      "blocked_extensions": [],
+      "custom_allow": [],
+      "custom_disallow": []
+    }
   }
 }

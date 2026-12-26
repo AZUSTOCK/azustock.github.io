@@ -106,19 +106,102 @@ window.handleAppRouting = function(pParam, aParam, hashParam = null) {
 };
 
 // ✅ 1. 新增此共用函式到全域區 (Global Helpers)
+
+const _SITE_DEFAULT_SEO = {
+    title: document.title || '風川梓 | Azustock',
+    description: document.querySelector('meta[name="description"]')?.getAttribute('content') || '',
+    origin: (document.getElementById('dynamic-canonical')?.getAttribute('href') || 'https://azustock.com/').split('?')[0].replace(/\/+$/, '') + '/'
+};
+
+window.updatePageSeoMeta = function(projectId = null, articleId = null) {
+    const canonEl = document.getElementById('dynamic-canonical') || document.querySelector('link[rel="canonical"]');
+    const descEl = document.querySelector('meta[name="description"]');
+    let robotsEl = document.getElementById('dynamic-robots');
+
+    const setNoindex = (shouldNoindex) => {
+        if (shouldNoindex) {
+            if (!robotsEl) {
+                robotsEl = document.createElement('meta');
+                robotsEl.id = 'dynamic-robots';
+                robotsEl.name = 'robots';
+                document.head.appendChild(robotsEl);
+            }
+            robotsEl.setAttribute('content', 'noindex, nofollow');
+        } else if (robotsEl) {
+            robotsEl.remove();
+        }
+    };
+
+    if (!projectId) {
+        document.title = _SITE_DEFAULT_SEO.title;
+        if (descEl && _SITE_DEFAULT_SEO.description) descEl.setAttribute('content', _SITE_DEFAULT_SEO.description);
+        if (canonEl) canonEl.setAttribute('href', _SITE_DEFAULT_SEO.origin);
+        setNoindex(false);
+        return;
+    }
+
+    const proj = Array.isArray(window.siteProjects) ? window.siteProjects.find(p => p.id === projectId) : null;
+    const art = (proj && articleId !== null && Array.isArray(proj.articles))
+        ? proj.articles.find((item, idx) => String(item.id) === String(articleId) || String(idx) === String(articleId))
+        : null;
+
+    const cleanText = (val) => {
+        const raw = typeof window.parseDynamicText === 'function' ? window.parseDynamicText(String(val || ''), 'TOOLTIP') : String(val || '');
+        const plain = typeof window.stripHtml === 'function' ? window.stripHtml(raw) : raw.replace(/<[^>]*>/g, '');
+        return plain.replace(/\s+/g, ' ').trim();
+    };
+    const isRestricted = (entry) => Boolean(
+        entry && (
+            entry.is_hidden
+            || String(entry.lock_mode || '').trim().toLowerCase() === 'hidden'
+            || entry.required_key
+            || entry.is_sensitive
+        )
+    );
+
+    const base = _SITE_DEFAULT_SEO.origin;
+    const canonUrl = articleId !== null
+        ? `${base}?p=${encodeURIComponent(projectId)}&a=${encodeURIComponent(articleId)}`
+        : `${base}?p=${encodeURIComponent(projectId)}`;
+
+    if (canonEl) canonEl.setAttribute('href', canonUrl);
+
+    if (art && proj) {
+        const artTitle = cleanText(art.title || art.id || '');
+        const projTitle = cleanText(proj.title || proj.id || '');
+        document.title = artTitle && projTitle && artTitle !== projTitle
+            ? `${artTitle} | ${projTitle}`
+            : (artTitle || projTitle || _SITE_DEFAULT_SEO.title);
+        const artDesc = cleanText(art.description || proj.description || _SITE_DEFAULT_SEO.description);
+        if (descEl && artDesc) descEl.setAttribute('content', artDesc);
+        setNoindex(isRestricted(proj) || isRestricted(art));
+    } else if (proj) {
+        const projTitle = cleanText(proj.title || proj.id || '');
+        document.title = projTitle || _SITE_DEFAULT_SEO.title;
+        const projDesc = cleanText(proj.description || _SITE_DEFAULT_SEO.description);
+        if (descEl && projDesc) descEl.setAttribute('content', projDesc);
+        setNoindex(isRestricted(proj));
+    } else {
+        setNoindex(true);
+    }
+};
+
 window.updateRouteState = function(projectId, articleId = null, targetHash = null) {
     const cleanPath = window.getCleanBasePath();
     
-    // ✨ 修改：加入 !== null 的嚴格判斷，防止 articleId 為 0 時失效
-    const spaUrl = articleId !== null 
-        ? `${window.location.origin}${cleanPath}?p=${projectId}&a=${articleId}${targetHash || ''}`
-        : `${window.location.origin}${cleanPath}?p=${projectId}`;
-        
-    const shareUrl = articleId !== null
-        ? `${window.location.origin}${cleanPath}api/${projectId}/${articleId}/index.html`
-        : `${window.location.origin}${cleanPath}api/${projectId}/index.html`;
+    // ✨ 修改：加入 !== null 的嚴格判斷，防止 articleId 為 0 時失效，並統一對路由參數編碼
+    const encProj = encodeURIComponent(projectId);
+    const encArt = articleId !== null ? encodeURIComponent(articleId) : null;
+    const spaUrl = encArt !== null
+        ? `${window.location.origin}${cleanPath}?p=${encProj}&a=${encArt}${targetHash || ''}`
+        : `${window.location.origin}${cleanPath}?p=${encProj}`;
+
+    const shareUrl = encArt !== null
+        ? `${window.location.origin}${cleanPath}api/${encProj}/${encArt}/index.html`
+        : `${window.location.origin}${cleanPath}api/${encProj}/index.html`;
 
     window.history.replaceState({ path: spaUrl }, '', spaUrl);
+    window.updatePageSeoMeta?.(projectId, articleId);
     return shareUrl; 
 };
 
@@ -761,6 +844,10 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
     window.isRendering = false; 
     window.historyStack = []; 
 
+    const isReturningFromArticle = modalOverlay.classList.contains('active')
+        && document.querySelector('#modal-top-left .unified-nav-capsule') !== null;
+    const animateTopBar = !isReturningFromArticle;
+
     switchModalContent(
         () => {
             const modalContainer = document.querySelector('.modal-content');
@@ -1058,7 +1145,8 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
                     modalContainer.scrollTo({ top: 0, behavior: 'auto' });
                 }
             }
-        }
+        },
+        animateTopBar
     ); 
 };
 
@@ -1280,13 +1368,14 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 });
             }
 
-            // ✨ Step 3：分頁狀態確定後，統一執行高度同步與防雷貼紙自動降級偵測
+            // ✨ Step 3：分頁狀態確定後，統一執行高度同步與防雷貼紙自動降級偵測（延後補測避開 200ms 過場動畫中途重排）
             window.syncTabPanelsHeight(activeView);
             window.syncSpoilerLayout(activeView);
             setTimeout(() => {
+                if (navigation !== window._modalNavigation) return;
                 window.syncTabPanelsHeight(activeView);
                 window.syncSpoilerLayout(activeView);
-            }, 60);
+            }, 240);
             activeView.querySelectorAll('details.md-details').forEach(detailsEl => {
                 detailsEl.addEventListener('toggle', () => {
                     if (detailsEl.open) window.requestAnimationFrame(() => window.syncSpoilerLayout(detailsEl));
@@ -1489,12 +1578,21 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                     const bodyStage = document.createElement('div');
                     bodyStage.className = 'article-body-stage';
                     let sibling = wrapper.nextSibling;
+                    let endMarker = null;
                     while (sibling) {
                         const next = sibling.nextSibling;
-                        bodyStage.appendChild(sibling);
+                        if (sibling.nodeType === 1 && sibling.classList.contains('sys-end-marker')) {
+                            endMarker = sibling;
+                        } else {
+                            bodyStage.appendChild(sibling);
+                        }
                         sibling = next;
                     }
                     activeView.appendChild(bodyStage);
+                    if (endMarker) {
+                        activeView.appendChild(endMarker);
+                        window.syncEndMarkers?.(activeView);
+                    }
                 }
             }
 
@@ -1688,6 +1786,7 @@ function closeModal() {
     }, 300);
 
     window.history.replaceState(null, '', window.location.pathname);
+    window.updatePageSeoMeta?.(null, null);
 }
 
 closeModalBtn.addEventListener('click', closeModal);

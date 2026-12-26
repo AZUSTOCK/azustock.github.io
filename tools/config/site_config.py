@@ -295,6 +295,11 @@ def _validate_social_links(social_links, svgs):
             raise ValueError(f'copy_site_url must be true ({label})')
 
 
+def _validate_seo(seo):
+    from tools.build.seo_feeds import validate_seo_config
+    validate_seo_config(seo)
+
+
 def validate_config(config, svgs=None):
     site, frontend, status = config['site'], config['frontend'], config['status']
     _validate_site(site)
@@ -308,6 +313,7 @@ def validate_config(config, svgs=None):
         _validate_single_theme(config, mode, theme, base_keys, status_names)
     _validate_sensitive_templates(config['sensitive_templates'], themes)
     _validate_social_links(config['social_links'], svgs)
+    _validate_seo(config.get('seo'))
     return config
 
 

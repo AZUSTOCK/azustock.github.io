@@ -1,13 +1,16 @@
 """Site Config 本機網頁編輯器：視覺化檢視、驗證、Diff 預覽、備份還原並一鍵注入 main.js / style.css。"""
 import argparse
+from datetime import datetime
 import hashlib
 from http.server import ThreadingHTTPServer
 import json
+import mimetypes
 from pathlib import Path
 import secrets
+import subprocess
 import sys
 import threading
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 HERE = Path(__file__).resolve().parent
 if not __package__:
@@ -28,6 +31,15 @@ from tools.config import site_config as sc
 
 ENGINE_LOCK = threading.RLock()
 MAX_BODY_BYTES = 2 * 1024 * 1024
+ASSET_EXTS = {'.png', '.jpg', '.jpeg', '.webp', '.svg', '.ico', '.gif', '.avif'}
+RESOURCE_EXTS = {'.md', '.txt'}
+REBUILD_TIMEOUT_SEC = 90
+_EXTRA_MIME = {
+    '.svg': 'image/svg+xml',
+    '.webp': 'image/webp',
+    '.ico': 'image/x-icon',
+    '.avif': 'image/avif',
+}
 
 
 def _digest(text: str) -> str:
@@ -59,6 +71,151 @@ class ConfigEditorEngine:
 
     def list_backups(self):
         return self._backups.list_backups()
+
+    def _resolve_repo_path(self, rel_path: str):
+        raw = str(rel_path or '').strip().replace('\\', '/')
+        if not raw or '\x00' in raw:
+            raise ValueError('檔案路徑不可為空。')
+        while raw.startswith('./'):
+            raw = raw[2:]
+        if raw.startswith('/') or (len(raw) >= 2 and raw[1] == ':'):
+            raise ValueError('僅接受相對於專案根目錄的檔案路徑。')
+        parts = [p for p in raw.split('/') if p]
+        if not parts or any(p in ('.', '..') for p in parts):
+            raise ValueError('不合法的相對路徑。')
+        norm = '/'.join(parts)
+        target = (self.root / norm).resolve()
+        if not target.is_relative_to(self.root):
+            raise ValueError('路徑不可超出專案根目錄。')
+        return norm, target
+
+    def _validate_resource_path(self, rel_path: str):
+        norm, target = self._resolve_repo_path(rel_path)
+        if target.suffix.lower() not in RESOURCE_EXTS:
+            raise ValueError('僅支援檢視或編輯 .md / .txt 資源檔案。')
+        in_allowed_dir = ('/' not in norm) or norm.startswith('content/') or norm.startswith('config/')
+        if not in_allowed_dir:
+            raise ValueError('僅允許存取專案根目錄、content/ 或 config/ 下的資源檔案。')
+        return norm, target
+
+    def list_assets_and_resources(self):
+        with ENGINE_LOCK:
+            assets = []
+            assets_dir = self.root / 'assets'
+            if assets_dir.is_dir():
+                for p in sorted(assets_dir.rglob('*')):
+                    if p.is_file() and p.suffix.lower() in ASSET_EXTS:
+                        rel = p.relative_to(self.root).as_posix()
+                        assets.append({'path': rel, 'size': p.stat().st_size})
+
+            resources_seen = set()
+            resources = []
+            def _add_res(p: Path):
+                if not p.is_file() or p.suffix.lower() not in RESOURCE_EXTS:
+                    return
+                if any(part.startswith('.') for part in p.relative_to(self.root).parts):
+                    return
+                rel = p.relative_to(self.root).as_posix()
+                if rel not in resources_seen:
+                    resources_seen.add(rel)
+                    resources.append({'path': rel, 'size': p.stat().st_size})
+
+            for sub in ('content', 'config'):
+                d = self.root / sub
+                if d.is_dir():
+                    for p in sorted(d.rglob('*')):
+                        _add_res(p)
+            for p in sorted(self.root.iterdir()):
+                if p.is_file():
+                    _add_res(p)
+
+            resources.sort(key=lambda item: item['path'])
+            return {'assets': assets, 'resources': resources}
+
+    def read_asset_bytes(self, rel_path: str):
+        norm, target = self._resolve_repo_path(rel_path)
+        if not norm.startswith('assets/') or target.suffix.lower() not in ASSET_EXTS:
+            raise ValueError('僅允許預覽 assets/ 內的圖片檔案。')
+        if not target.is_file():
+            raise FileNotFoundError(f'找不到圖片檔案：{norm}')
+        ctype = _EXTRA_MIME.get(target.suffix.lower()) or mimetypes.guess_type(target.name)[0] or 'application/octet-stream'
+        return target.read_bytes(), ctype
+
+    def read_resource(self, rel_path: str):
+        with ENGINE_LOCK:
+            norm, target = self._validate_resource_path(rel_path)
+            if target.is_file():
+                text = target.read_text(encoding='utf-8-sig')
+                size = target.stat().st_size
+                exists = True
+            else:
+                text = ''
+                size = 0
+                exists = False
+            return {
+                'path': norm,
+                'exists': exists,
+                'content': text,
+                'digest': _digest(text),
+                'size': size,
+                'readonly_default': norm.upper() == 'LICENSE.MD',
+            }
+
+    def save_resource(self, rel_path: str, content, *, expected_digest: str = ''):
+        if not isinstance(content, str):
+            raise ValueError('資源檔案內容必須為文字字串。')
+        with ENGINE_LOCK:
+            norm, target = self._validate_resource_path(rel_path)
+            with file_lock(self.lock_path):
+                existed = target.is_file()
+                old_text = target.read_text(encoding='utf-8-sig') if existed else ''
+                current_digest = _digest(old_text)
+                if expected_digest and expected_digest != current_digest:
+                    raise RuntimeError('檔案在開啟後已被外部修改，請先重新讀取再儲存。')
+                changed = (content != old_text) or (not existed)
+                backup_name = None
+                if changed:
+                    if existed:
+                        res_bak_dir = self.backup_dir / 'resources'
+                        res_bak_dir.mkdir(parents=True, exist_ok=True)
+                        ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+                        safe_name = norm.replace('/', '__')
+                        bak_path = res_bak_dir / f'{ts}_{safe_name}.bak'
+                        atomic_write(bak_path, old_text)
+                        backup_name = f'resources/{bak_path.name}'
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    atomic_write(target, content)
+                return {
+                    'saved': changed,
+                    'path': norm,
+                    'backup': backup_name,
+                    'digest': _digest(content),
+                    'size': len(content.encode('utf-8')),
+                }
+
+    def run_rebuild(self):
+        script = self.root / 'tools' / 'build' / 'generate_projects.py'
+        if not script.is_file():
+            raise FileNotFoundError(f'找不到建置腳本：{script}')
+        with ENGINE_LOCK:
+            with file_lock(self.lock_path):
+                proc = subprocess.run(
+                    [sys.executable, str(script), '--skip-github'],
+                    cwd=str(self.root),
+                    capture_output=True,
+                    text=True,
+                    encoding='utf-8',
+                    errors='replace',
+                    timeout=REBUILD_TIMEOUT_SEC,
+                )
+            combined = '\n'.join(s.strip() for s in (proc.stdout, proc.stderr) if s and s.strip())
+            if len(combined) > 16000:
+                combined = combined[-16000:]
+            return {
+                'ok': proc.returncode == 0,
+                'returncode': proc.returncode,
+                'output': combined,
+            }
 
     def get_state(self):
         with ENGINE_LOCK:
@@ -209,18 +366,33 @@ def create_handler(engine: ConfigEditorEngine, html_path: Path):
             )
 
         def do_GET(self):
-            path = urlsplit(self.path).path
+            parsed = urlsplit(self.path)
+            path = parsed.path
+            qs = parse_qs(parsed.query)
             try:
                 if path in ('/', '/index.html'):
                     self._send_html(html_path.read_bytes())
                 elif path == '/api/config':
                     self._send_json(200, engine.get_state())
+                elif path == '/api/assets':
+                    self._send_json(200, engine.list_assets_and_resources())
+                elif path == '/api/asset':
+                    rel = (qs.get('path') or [''])[0]
+                    data, ctype = engine.read_asset_bytes(rel)
+                    self._send_bytes(200, ctype, data)
+                elif path == '/api/resource':
+                    rel = (qs.get('path') or [''])[0]
+                    self._send_json(200, engine.read_resource(rel))
                 elif path == '/api/debug':
                     self._send_json(200, engine.get_debug_state())
                 elif path == '/api/guide':
                     self._send_json(200, read_guide_doc(engine.root, 'site_config_editor_guide.md'))
                 else:
                     self._send_json(404, {'error': 'Not Found'})
+            except FileNotFoundError as exc:
+                self._send_json(404, {'error': str(exc)})
+            except ValueError as exc:
+                self._send_json(400, {'error': str(exc)})
             except Exception as exc:
                 self._send_json(500, {'error': str(exc)})
 
@@ -239,6 +411,15 @@ def create_handler(engine: ConfigEditorEngine, html_path: Path):
                     self._send_json(200, result)
                 elif path == '/api/inject':
                     self._send_json(200, engine.run_inject_only())
+                elif path == '/api/rebuild':
+                    self._send_json(200, engine.run_rebuild())
+                elif path == '/api/resource/save':
+                    result = engine.save_resource(
+                        str(body.get('path') or ''),
+                        body.get('content'),
+                        expected_digest=str(body.get('digest') or ''),
+                    )
+                    self._send_json(200, result)
                 elif path == '/api/restore/preview':
                     self._send_json(200, engine.preview_restore(str(body.get('name') or '')))
                 elif path == '/api/restore':
@@ -252,6 +433,10 @@ def create_handler(engine: ConfigEditorEngine, html_path: Path):
                     self._send_json(404, {'error': 'Not Found'})
             except PermissionError as exc:
                 self._send_json(403, {'error': str(exc)})
+            except FileNotFoundError as exc:
+                self._send_json(404, {'error': str(exc)})
+            except subprocess.TimeoutExpired:
+                self._send_json(504, {'error': f'重建逾時（超過 {REBUILD_TIMEOUT_SEC} 秒）。'})
             except RuntimeError as exc:
                 self._send_json(409, {'error': str(exc)})
             except ValueError as exc:

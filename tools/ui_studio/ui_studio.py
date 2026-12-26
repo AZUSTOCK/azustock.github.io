@@ -707,6 +707,7 @@ class UIStudioEngine:
 
 def create_handler(engine: UIStudioEngine, html_path: Path):
     class UIStudioHandler(LocalToolHandler):
+        include_base_css = True
         def _read_json_body(self):
             return super()._read_json_body(
                 max_bytes=MAX_BODY_BYTES,
@@ -720,8 +721,11 @@ def create_handler(engine: UIStudioEngine, html_path: Path):
                 clean = 'index_local.html'
             target = (engine.root / clean).resolve()
             try:
-                target.relative_to(engine.root)
+                rel_parts = target.relative_to(engine.root).parts
             except ValueError:
+                self._send_json(403, {'error': 'Forbidden'})
+                return
+            if any(part.startswith('.') for part in rel_parts) or (rel_parts and rel_parts[0] in ('tools', 'logs')):
                 self._send_json(403, {'error': 'Forbidden'})
                 return
             if target.is_dir():

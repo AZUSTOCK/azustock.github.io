@@ -7,7 +7,10 @@ from pathlib import Path
 try:
     from . import atomic_io as _atomic_io
 except ImportError:
-    import atomic_io as _atomic_io  # type: ignore[no-redef]  # type: ignore[assignment]
+    try:
+        import atomic_io as _atomic_io  # type: ignore[no-redef]
+    except ImportError:
+        _atomic_io = None  # type: ignore[assignment]
 
 
 def _reject_non_json_constant(value: str):
@@ -63,9 +66,11 @@ def format_json_pretty(data, *, indent: int = 2) -> str:
 
 def atomic_write_text(path: Path | str, text: str, *, encoding: str = "utf-8", newline: str = "\n") -> bool:
     """Atomically write UTF-8 text if content changed; returns True when written."""
+    if _atomic_io is None:
+        raise RuntimeError("tools.atomic_io is required for atomic_write_text")
     return _atomic_io.atomic_write_text(path, text, encoding=encoding, newline=newline)
 
 
 def atomic_write_json(path: Path | str, data, *, indent: int = 2) -> bool:
     """Atomically write formatted JSON with trailing newline."""
-    return _atomic_io.atomic_write_json(path, data, indent=indent)
+    return atomic_write_text(path, format_json_pretty(data, indent=indent))

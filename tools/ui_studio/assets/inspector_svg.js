@@ -212,10 +212,8 @@ document.getElementById('preview-svg-btn').onclick = () => {
 };
 
 document.getElementById('copy-svg-btn').onclick = async () => {
-  try {
-    await navigator.clipboard.writeText(document.getElementById('svg-code-input').value);
-    showToast('已複製 SVG 程式碼');
-  } catch { showToast('複製失敗，請手動選取複製', true); }
+  const ok = typeof window.azuCopyText === 'function' ? await window.azuCopyText(document.getElementById('svg-code-input').value) : false;
+  showToast(ok ? '已複製 SVG 程式碼' : '複製失敗，請手動選取複製', !ok);
 };
 
 document.getElementById('revert-svg-btn').onclick = () => {

@@ -1130,7 +1130,7 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
         mountEl.appendChild(bar);
     }
     
-    // ✨ 核心修改：一出生就自帶 is-start 呼吸燈狀態，改以純合成層 scaleX 驅動避免重排
+    // ✨ 核心修改：一出生就自帶 is-start 呼吸燈狀態，改以 clip-path inset 裁切進度，避免 scaleX 單軸壓扁 box-shadow 造成邊緣光塊畸變
     const minPx = type === 'vertical' ? 15 : 10;
     let cachedMinScale = null;
     const measureMinScale = () => {
@@ -1139,11 +1139,18 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
         return cachedMinScale !== null ? cachedMinScale : 0.02;
     };
     const getMinScale = () => (cachedMinScale !== null ? cachedMinScale : measureMinScale());
+    const applyClip = (scale) => {
+        const remainPct = Math.max(0, Math.min(100, (1 - scale) * 100)).toFixed(2);
+        bar.style.clipPath = type === 'vertical'
+            ? `inset(-4px 0 -4px ${remainPct}%)`
+            : `inset(-4px ${remainPct}% -4px 0)`;
+    };
 
     bar.className = `sys-progress-bar ${type === 'vertical' ? 'is-vertical-bar' : 'is-top-bar'} is-start`;
     bar.style.display = 'block';
     bar.style.width = '';
-    bar.style.transform = `scaleX(${measureMinScale().toFixed(4)})`;
+    bar.style.transform = '';
+    applyClip(measureMinScale());
     bar.classList.remove('is-complete');
 
     let ticking = false; // ✨ 防抖鎖
@@ -1170,7 +1177,7 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
 
         const ratio = Math.max(0, Math.min(1, progress / 100));
         const scale = Math.max(getMinScale(), ratio);
-        bar.style.transform = `scaleX(${scale.toFixed(4)})`;
+        applyClip(scale);
         
         // ✨ 核心神修復：動態切換「起點呼吸」、「滑動中」、「終點發光」三種狀態
         if (progress >= 100) {
