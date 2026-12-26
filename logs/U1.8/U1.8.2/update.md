@@ -29,6 +29,6 @@
 2. Consolidated Content Studio's sticky toolbar into 3 compact drawers and unified all `<textarea>` expand toggles into `.vblock-actions` with single-line auto-fit height and re-render state preservation (`blocks.js`, `studio.css`).
 
 ### add
-1. Added legacy `<div id="lang-zh|en|ja">` parsing into `lang` / `lang_start`+`lang_end` blocks and clearer `頁籤名稱` hints on `tab_panel_head` (`parser.js`, `blocks.js`).
+1. Added legacy `<div id="lang-zh|en|ja">` parsing into `lang` / `lang_start`+`lang_end` blocks and clearer hints on `tab_panel_head` (`parser.js`, `blocks.js`).
 2. Added bi-directional Tab-aware preview sync in `preview_frame.html`: left-side edits/selection auto-switch the target `.tab-panel`, and inspect-mode clicks on `.tab-btn` or inner elements switch the preview tab and jump directly to the matching block.
 3. Enhanced Site Config Editor with browsable path controls and custom sensitive-template deletion.
