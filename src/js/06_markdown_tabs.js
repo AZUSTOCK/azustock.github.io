@@ -1117,7 +1117,6 @@ window.enhanceScrollableTabBar = function(tabBar) {
     pickerBtn.setAttribute('aria-label', 'All tabs');
     pickerBtn.setAttribute('data-tooltip', '切換分頁');
     pickerBtn.setAttribute('data-tooltip-pos', 'bottom');
-    pickerBtn.setAttribute('data-tooltip-align', 'left');
     const iconMap = typeof GLOBAL_SVGS !== 'undefined' ? GLOBAL_SVGS : {};
     pickerBtn.innerHTML = `${iconMap.tabPickerList || ''}${iconMap.tabPickerCaret || ''}`;
 

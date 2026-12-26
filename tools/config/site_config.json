@@ -29,6 +29,11 @@
       "icon": "socialPiapro"
     },
     {
+      "name": "Chiact",
+      "url": "https://chiact.net/profile/azustock",
+      "icon": "socialChiact"
+    },
+    {
       "name": "pixiv",
       "url": "https://www.pixiv.net/users/131123043",
       "icon": "socialPixiv"
@@ -281,41 +286,12 @@
       "url_mode": "spa",
       "include_wip": false,
       "include_projects": true,
-      "include_articles": false,
       "exclude_categories": [],
-      "overrides": {},
-      "lock_rules": [
-        {
-          "type": "field_truthy",
-          "field": "is_hidden",
-          "label": "hidden",
-          "enabled": true
-        },
-        {
-          "type": "field_equals",
-          "field": "lock_mode",
-          "value": "hidden",
-          "label": "lock_hidden",
-          "enabled": true
-        },
-        {
-          "type": "field_truthy",
-          "field": "required_key",
-          "label": "required_key",
-          "enabled": true
-        },
-        {
-          "type": "field_truthy",
-          "field": "is_sensitive",
-          "label": "sensitive",
-          "enabled": true
-        }
-      ]
+      "overrides": {}
     },
     "robots": {
       "block_ai_crawlers": true,
       "block_api_share_pages": false,
-      "block_source_files": true,
       "pdf_policy": "block_all",
       "blocked_pdf_paths": [],
       "media_policies": {
@@ -328,9 +304,7 @@
       "blocked_media_paths": [],
       "blocked_extensions": [],
       "custom_allow": [],
-      "custom_disallow": [
-        "/projects/"
-      ]
+      "custom_disallow": []
     }
   }
 }
