@@ -292,10 +292,10 @@
     "robots": {
       "block_ai_crawlers": true,
       "block_api_share_pages": false,
-      "pdf_policy": "block_all",
+      "pdf_policy": "allow",
       "blocked_pdf_paths": [],
       "media_policies": {
-        "pdf": "block_all",
+        "pdf": "allow",
         "video": "block_all",
         "audio": "block_all",
         "archive": "block_all",

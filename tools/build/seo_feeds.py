@@ -704,10 +704,15 @@ def compute_robots_disallow_rules(seo_config: Mapping[str, Any] | None = None) -
             seen.add(rule)
             rules.append(rule)
 
+    def _add_ext_rule(prefix: str, ext: str) -> None:
+        _add(f"{prefix}*{ext}$")
+        _add(f"{prefix}*{ext}?")
+
     if rb["block_api_share_pages"]:
         _add("/api/")
     if rb["block_source_files"]:
-        for rule in ("/*.md$", "/tools/", "/src/", "/locales/", "/logs/"):
+        _add_ext_rule("/", ".md")
+        for rule in ("/tools/", "/src/", "/locales/", "/logs/"):
             _add(rule)
 
     media_policies = rb["media_policies"]
@@ -718,17 +723,17 @@ def compute_robots_disallow_rules(seo_config: Mapping[str, Any] | None = None) -
         pol = media_policies.get(mtype, "allow")
         if pol == "block_all":
             for ext in exts:
-                _add(f"/*{ext}$")
+                _add_ext_rule("/", ext)
         elif pol == "block_paths":
             folders = pdf_folders if mtype == "pdf" else media_folders
             for folder in folders:
                 norm = normalize_robots_path(folder, ensure_trailing_slash=True)
                 if norm:
                     for ext in exts:
-                        _add(f"{norm}*{ext}$")
+                        _add_ext_rule(norm, ext)
 
     for ext in rb["blocked_extensions"]:
-        _add(f"/*{ext}$")
+        _add_ext_rule("/", ext)
 
     for custom in rb["custom_disallow"]:
         _add(custom)
@@ -742,7 +747,7 @@ def _robots_rule_matches(norm_path: str, rule: str) -> bool:
     end_anchor = rule.endswith("$")
     pattern_body = rule[:-1] if end_anchor else rule
     regex_str = "^" + re.escape(pattern_body).replace(r"\*", ".*") + ("$" if end_anchor else "")
-    case_insensitive = bool(re.search(r"\.[a-z0-9]{1,12}$", pattern_body, re.IGNORECASE))
+    case_insensitive = bool(re.search(r"\.[a-z0-9]{1,12}\??$", pattern_body, re.IGNORECASE))
     return bool(re.match(regex_str, norm_path, flags=re.IGNORECASE if case_insensitive else 0))
 
 
