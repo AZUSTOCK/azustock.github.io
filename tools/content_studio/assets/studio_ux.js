@@ -464,11 +464,25 @@
 
     document.addEventListener("keydown", (e) => {
       if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        const ae = document.activeElement;
+        const tag = (ae && ae.tagName || "").toLowerCase();
+        const inField = tag === "input" || tag === "textarea" || tag === "select" || (ae && ae.isContentEditable);
+        const anyModal = document.querySelector(".modal-bg.open, .st-modal-backdrop, #csQuickOpenBg");
+        if (!inField && !anyModal && e.key.toLowerCase() === "n" && typeof window.csQuickAddAfterCurrent === "function") {
+          e.preventDefault();
+          window.csQuickAddAfterCurrent();
+          return;
+        }
+        if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+          if (inField) return;
+          if (!anyModal && typeof window.csReorderCurrentSibling === "function") {
+            e.preventDefault();
+            window.csReorderCurrentSibling(e.key === "ArrowUp" ? -1 : 1);
+          }
+          return;
+        }
         if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
-          const ae = document.activeElement;
-          const tag = (ae && ae.tagName || "").toLowerCase();
-          if (tag === "input" || tag === "textarea" || tag === "select" || (ae && ae.isContentEditable)) return;
-          const anyModal = document.querySelector(".modal-bg.open, .st-modal-backdrop, #csQuickOpenBg");
+          if (inField) return;
           if (!anyModal && $("editorBody") && $("editorBody").style.display !== "none" && typeof window.csNavigateSibling === "function") {
             e.preventDefault();
             window.csNavigateSibling(e.key === "ArrowLeft" ? -1 : 1);

@@ -86,7 +86,7 @@
       <div class="tree-sticky-header">
         <div class="tree-top-cta-row">
           <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤… (Ctrl+K 快跳)" />
-          <button class="btn small primary tree-new-cta" id="newItemBtn" title="新增分類／專案／文章">+ 新增</button>
+          <button class="btn small primary tree-new-cta" id="newItemBtn" title="新增分類／專案／文章（支援 Alt+N 行內快速新增）">+ 新增</button>
         </div>
         <div class="filter-bar" id="filterBar">
           <button class="chip active" data-filter="all">全部</button>
@@ -481,7 +481,7 @@
 
 <!-- Create Category / Project / Article Modal -->
 <div class="modal-bg" id="createItemModal">
-  <div class="modal-box" style="max-width:520px;">
+  <div class="modal-box" style="max-width:540px;">
     <h3 style="margin:0 0 12px;font-size:15px;color:var(--accent);">新增分類／專案／文章</h3>
     <div style="display:flex;flex-direction:column;gap:10px;">
       <div class="grid-2">
@@ -492,12 +492,21 @@
             <option value="category">分類 (category)</option>
           </select>
         </div>
-        <div class="field"><label>排序 (order)</label><input class="inp" id="newOrder" type="number" step="any" placeholder="留空 = 排在最後" /></div>
+        <div class="field"><label>插入位置</label>
+          <select class="sel" id="newInsertMode">
+            <option value="after">緊跟選取項目之後</option>
+            <option value="end">排在最末</option>
+            <option value="start">排在最前</option>
+            <option value="custom">自訂序號 (order)</option>
+          </select>
+        </div>
       </div>
+      <div class="field" id="newOrderField" style="display:none;"><label>自訂排序 (order，支援小數)</label><input class="inp" id="newOrder" type="number" step="any" placeholder="如 3.5" /></div>
+      <div class="create-order-preview" id="newOrderPreview"></div>
       <div class="field" id="newParentField"><label id="newParentLabel">上層專案</label><select class="sel" id="newParent"></select></div>
       <div class="field" id="newGroupField" style="display:none;"><label>所屬群組 (group，選填)</label><select class="sel" id="newGroup"><option value="">-- 未指定群組 --</option></select></div>
-      <div class="field"><label>資料夾英文／識別名稱（自動補序號前綴）</label><input class="inp" id="newFolderSlug" placeholder="如 my_new_article" /></div>
-      <div class="field"><label>顯示標題 (title)</label><input class="inp" id="newTitle" placeholder="如 新文章標題" /></div>
+      <div class="field"><label>顯示標題 (title)</label><input class="inp" id="newTitle" placeholder="輸入標題按 Enter 即可建立（留空 slug 將自動產生）" /></div>
+      <div class="field"><label>資料夾英文／識別名稱（選填，自動補序號前綴）</label><input class="inp" id="newFolderSlug" placeholder="留空自動從標題產生，如 my_new_article" /></div>
       <div class="field"><label>簡短描述 (description，選填)</label><input class="inp" id="newDesc" placeholder="文章或專案簡介" /></div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">

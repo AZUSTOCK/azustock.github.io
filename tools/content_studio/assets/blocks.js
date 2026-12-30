@@ -7,6 +7,45 @@ function applyVerticalDropIndicator(card, clientY) {
   card.classList.toggle("drop-after", !isTop);
   return !isTop;
 }
+function _collectGalShiftSession(galRow, bi, gi) {
+  const container = galRow.parentElement;
+  if (!container || !window.csLiveShift) return null;
+  const rows = Array.from(container.querySelectorAll(`[data-gal-drag^="${bi}:"]`));
+  const items = rows.map((el) => {
+    const idx = Number(el.dataset.galDrag.split(":")[1]);
+    return { el, startIdx: idx, endIdx: idx };
+  });
+  const fromIdx = items.findIndex((it) => it.startIdx === gi);
+  return window.csLiveShift.create(container, items, fromIdx, {
+    defaultGap: 6,
+    pausedClass: "dragging-card",
+    initialPreview: `拖曳中 · 圖庫 #${gi + 1}`,
+  });
+}
+
+function _collectBlockShiftSession(head, card, lbl) {
+  if (!card || head.hasAttribute("data-wrap-head-for") || !window.csLiveShift) return null;
+  const container = card.parentElement;
+  if (!container || (container !== vbMount && !container.classList.contains("vblock-group-inner"))) return null;
+  const directEls = Array.from(container.children).filter(
+    (el) => (el.matches(".vblock[data-block-card]") || el.matches(".vblock-group[data-group-start]")) && el.getBoundingClientRect().height > 0
+  );
+  const items = directEls.map((el) => {
+    const isGrp = el.matches(".vblock-group[data-group-start]");
+    return {
+      el,
+      startIdx: Number(isGrp ? el.dataset.groupStart : el.dataset.blockCard),
+      endIdx: Number(isGrp ? el.dataset.groupEnd : el.dataset.blockCard),
+    };
+  });
+  const fromIdx = items.findIndex((it) => it.el === card);
+  return window.csLiveShift.create(container, items, fromIdx, {
+    defaultGap: 8,
+    pausedClass: "dragging-card",
+    initialPreview: `拖曳中 · ${lbl}`,
+  });
+}
+
 function clearDropIndicators(root = vbMount) {
   if (!root) return;
   root.classList.remove("drag-over-empty");
@@ -204,7 +243,7 @@ function renderVisualBlocks() {
     } else if (b.type === "text") {
       const _hlHtml = typeof window.azuHighlightMdText === "function" ? window.azuHighlightMdText(b.text) : esc(b.text);
       const _chipsHtml = typeof renderInlineSyntaxChipsHtml === "function" ? renderInlineSyntaxChipsHtml(i, b.text) : "";
-      bodyHtml = `${renderInlineToolbarHtml(i)}<div class="ta-drop-host${_isTaExp ? " is-ta-expanded" : ""}"><pre class="cs-md-hl-backdrop cs-vb-hl-backdrop" aria-hidden="true">${_hlHtml}</pre>${_renderCompactTa("text", b.text, "cs-vb-hl-ta")}<div class="ta-drop-overlay" aria-hidden="true"></div></div><div class="ta-syn-chips" data-syn-chips="${i}">${_chipsHtml}</div>`;
+      bodyHtml = `${renderInlineToolbarHtml(i)}<div class="ta-drop-host${_isTaExp ? " is-ta-expanded" : ""}"><div class="cs-md-hl-backdrop cs-vb-hl-backdrop" aria-hidden="true">${_hlHtml}</div>${_renderCompactTa("text", b.text, "cs-vb-hl-ta")}<div class="ta-drop-overlay" aria-hidden="true"></div></div><div class="ta-syn-chips" data-syn-chips="${i}">${_chipsHtml}</div>`;
     } else if (b.type === "figure") {
       bodyHtml = `
         <div class="gal-row" style="grid-template-columns:44px 1fr;">
@@ -1017,33 +1056,33 @@ if (typeof window.azuBindPointerDrag === "function") {
       const galRow = downEv.target.closest("[data-gal-drag]");
       if (galRow) {
         const [bi, gi] = galRow.dataset.galDrag.split(":").map(Number);
-        dragState = { kind: "gal", blockIdx: bi, from: gi, label: `圖庫項目 #${gi + 1}` };
+        const shift = _collectGalShiftSession(galRow, bi, gi);
+        dragState = { kind: "gal", blockIdx: bi, from: gi, label: `圖庫項目 #${gi + 1}`, shift };
         return dragState;
       }
       const head = downEv.target.closest("[data-block-head]");
       if (head) {
         const idx = Number(head.dataset.blockHead);
         const card = _resolveBlockCardEl(head);
-        if (card) card.classList.add("dragging-card");
         const blk = parsedBlocks[idx];
         const lbl = blk ? `${BLOCK_META[blk.type]?.[0] || blk.type} #${idx + 1}` : `積木 #${idx + 1}`;
-        dragState = { kind: "block", from: idx, label: lbl };
+        const shift = _collectBlockShiftSession(head, card, lbl);
+        if (!shift && card) card.classList.add("dragging-card");
+        dragState = { kind: "block", from: idx, label: lbl, shift };
         return dragState;
       }
       return false;
     },
     onMove: (x, y, hitEl, session) => {
       _lastDragPointerY = y;
+      const fmtPreview = (prefix) => (tIdx, fIdx, tItem) => {
+        if (tIdx === fIdx) return `原位 · ${prefix} #${session.from + 1}`;
+        const num = tIdx > fIdx ? tItem.endIdx + 1 : tItem.startIdx + 1;
+        return `移至此處 · ${prefix} #${num}`;
+      };
       if (session.kind === "gal") {
         clearDropIndicators();
-        const row = hitEl && hitEl.closest ? hitEl.closest("[data-gal-drag]") : null;
-        if (row) {
-          const [bi] = row.dataset.galDrag.split(":").map(Number);
-          if (bi === session.blockIdx) {
-            const rect = row.getBoundingClientRect();
-            row.classList.add((y - rect.top) < rect.height / 2 ? "gal-drop-before" : "gal-drop-after");
-          }
-        }
+        if (session.shift) window.csLiveShift.update(session.shift, y, fmtPreview("圖庫"));
         return;
       }
       const card = _resolveBlockCardEl(hitEl);
@@ -1053,19 +1092,36 @@ if (typeof window.azuBindPointerDrag === "function") {
         if (textCtx) {
           const insideTarget = _renderTextDropVisual(card, ci, y, textCtx);
           if (insideTarget) {
+            window.csLiveShift?.pause(session.shift);
             scheduleTextHoverExpand(card, ci, textCtx);
+            return;
           } else if (_hoverPendingIdx === ci && _hoverExpandTimer) {
             clearTimeout(_hoverExpandTimer);
             _hoverExpandTimer = null;
             _hoverPendingIdx = -1;
           }
-          return;
         }
         if (_hoverExpanded && _hoverExpanded.blockIdx !== ci) resetTextHoverExpand(true);
         if (_hoverExpandTimer) { clearTimeout(_hoverExpandTimer); _hoverExpandTimer = null; _hoverPendingIdx = -1; }
         clearDropIndicators();
         _lastTextDropHit = null;
-        applyVerticalDropIndicator(card, y);
+        if (session.shift && session.shift.container.contains(hitEl || card)) {
+          window.csLiveShift.update(session.shift, y, fmtPreview("積木"));
+        } else {
+          window.csLiveShift?.pause(session.shift);
+          applyVerticalDropIndicator(card, y);
+        }
+      } else if (session.shift) {
+        const cRect = session.shift.container.getBoundingClientRect();
+        if (x >= cRect.left - 24 && x <= cRect.right + 24 && y >= cRect.top - 24 && y <= cRect.bottom + 24) {
+          clearDropIndicators();
+          _lastTextDropHit = null;
+          window.csLiveShift.update(session.shift, y, fmtPreview("積木"));
+          return;
+        }
+        resetTextHoverExpand(true);
+        window.csLiveShift.pause(session.shift);
+        clearDropIndicators();
       } else {
         resetTextHoverExpand(true);
         clearDropIndicators();
@@ -1073,35 +1129,44 @@ if (typeof window.azuBindPointerDrag === "function") {
     },
     onDrop: (x, y, hitEl, session) => {
       const hitSnap = _lastTextDropHit ? { ..._lastTextDropHit } : null;
+      const sh = session.shift;
+      const usedShift = Boolean(sh && sh.active);
+      const fromItemIdx = sh ? sh.fromIdx : -1;
+      const targetItemIdx = sh ? sh.targetIdx : -1;
+      const targetItem = (sh && targetItemIdx >= 0) ? sh.items[targetItemIdx] : null;
       dragState = null;
+      window.csLiveShift?.clear(sh);
       clearDropIndicators();
       if (session.kind === "gal") {
         resetTextHoverExpand(true);
-        const row = hitEl && hitEl.closest ? hitEl.closest("[data-gal-drag]") : null;
-        if (!row) return;
-        const [bi, toGi] = row.dataset.galDrag.split(":").map(Number);
-        if (bi !== session.blockIdx || toGi === session.from) return;
-        const rect = row.getBoundingClientRect();
-        const after = (y - rect.top) >= rect.height / 2;
-        const items = parsedBlocks[bi].items;
-        const [moved] = items.splice(session.from, 1);
-        let target = toGi + (after ? 1 : 0);
+        if (usedShift && targetItem && targetItemIdx !== fromItemIdx) {
+          const items = parsedBlocks[session.blockIdx].items;
+          const [moved] = items.splice(session.from, 1);
+          items.splice(targetItem.startIdx, 0, moved);
+          syncFromVisualBlocks(session.blockIdx, `已調整圖庫順序 #${session.blockIdx + 1}`, true);
+        }
+        return;
+      }
+      if (hitSnap && hitSnap.mode === "split" && parsedBlocks[hitSnap.blockIdx]?.type === "text" && hitSnap.blockIdx !== session.from) {
+        let splitOffset = hitSnap.offset;
+        if (hitSnap.foldedFallback) splitOffset = _findMidParagraphSplit(String(parsedBlocks[hitSnap.blockIdx].text || ""));
+        resetTextHoverExpand(false);
+        moveBlockSplittingText(session.from, hitSnap.blockIdx, splitOffset);
+        return;
+      }
+      if (usedShift && targetItem && targetItemIdx !== fromItemIdx) {
+        resetTextHoverExpand(true);
+        let target = targetItemIdx > fromItemIdx ? targetItem.endIdx + 1 : targetItem.startIdx;
+        const [moved] = parsedBlocks.splice(session.from, 1);
         if (session.from < target) target--;
-        items.splice(target, 0, moved);
-        syncFromVisualBlocks(bi, `已調整圖庫順序 #${bi + 1}`, true);
+        parsedBlocks.splice(target, 0, moved);
+        syncFromVisualBlocks(target, `已拖曳移動：${BLOCK_META[moved.type]?.[0] || "積木"} → #${target + 1}`, true);
         return;
       }
       const card = _resolveBlockCardEl(hitEl);
       if (!card) { resetTextHoverExpand(true); return; }
       const toIdx = Number(card.dataset.blockCard ?? card.dataset.blockHead);
       if (toIdx === session.from) { resetTextHoverExpand(true); return; }
-      if (hitSnap && hitSnap.blockIdx === toIdx && hitSnap.mode === "split" && parsedBlocks[toIdx]?.type === "text") {
-        let splitOffset = hitSnap.offset;
-        if (hitSnap.foldedFallback) splitOffset = _findMidParagraphSplit(String(parsedBlocks[toIdx].text || ""));
-        resetTextHoverExpand(false);
-        moveBlockSplittingText(session.from, toIdx, splitOffset);
-        return;
-      }
       resetTextHoverExpand(true);
       const rect = card.getBoundingClientRect();
       const after = (y - rect.top) >= rect.height / 2;
@@ -1111,9 +1176,10 @@ if (typeof window.azuBindPointerDrag === "function") {
       parsedBlocks.splice(target, 0, moved);
       syncFromVisualBlocks(target, `已拖曳移動：${BLOCK_META[moved.type]?.[0] || "積木"} → #${target + 1}`, true);
     },
-    onCancel: () => {
+    onCancel: (session) => {
       dragState = null;
       resetTextHoverExpand(true);
+      window.csLiveShift?.clear(session?.shift);
       clearDropIndicators();
     },
   });

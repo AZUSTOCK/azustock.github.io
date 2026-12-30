@@ -167,7 +167,11 @@ function commitHistory() {
 }
 function scheduleHistory() { clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 250); }
 function updateStageButtons() {
-  const count = stagedDrafts.size + stagedOps.size;
+  let standaloneDraftCount = 0;
+  for (const k of stagedDrafts.keys()) {
+    if (!stagedOps.has(k)) standaloneDraftCount++;
+  }
+  const count = standaloneDraftCount + stagedOps.size;
   const pill = $("dirtyPill");
   if (count > 0) {
     pill.textContent = `暫存變更 (${count})`;
@@ -433,8 +437,8 @@ function getEffectiveNodeOrder(node) {
   return 999;
 }
 
-function sortNodesLive(nodes, { includePinned = true, desc = false, byGroup = false } = {}) {
-  return [...(nodes || [])].sort((a, b) => {
+function sortByLiveOrder(items, { includePinned = true, desc = false, byGroup = false, getOrder = getEffectiveNodeOrder, getTieKey = (n) => n.folder || n.rel_path } = {}) {
+  return [...(items || [])].sort((a, b) => {
     if (byGroup) {
       const ga = a._group_rank ?? 9999;
       const gb = b._group_rank ?? 9999;
@@ -445,12 +449,16 @@ function sortNodesLive(nodes, { includePinned = true, desc = false, byGroup = fa
       const pb = b.pinned ? 0 : 1;
       if (pa !== pb) return pa - pb;
     }
-    const oa = getEffectiveNodeOrder(a);
-    const ob = getEffectiveNodeOrder(b);
+    const oa = getOrder(a);
+    const ob = getOrder(b);
     const cmp = desc ? (ob - oa) : (oa - ob);
     if (cmp !== 0) return cmp;
-    return String(a.folder || a.rel_path).localeCompare(String(b.folder || b.rel_path));
+    return String(getTieKey(a) || "").localeCompare(String(getTieKey(b) || ""));
   });
+}
+
+function sortNodesLive(nodes, opts = {}) {
+  return sortByLiveOrder(nodes, opts);
 }
 
 function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
@@ -471,30 +479,26 @@ function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
   else if (stagedDrafts.has(node.rel_path)) badges.push('<span class="mini staged">● 已暫存</span>');
   if (renOp) badges.push(`<span class="mini ren-tag" title="套用時重新命名為 ${esc(renOp.payload.new_folder_name)}">● 待改名</span>`);
   const effOrd = getEffectiveNodeOrder(node);
-  if (effOrd !== 999) badges.push(`<span class="mini">#${esc(effOrd)}</span>`);
-  if (node.group) { const gc = node.group_color || "#c4b5fd"; badges.push(`<span class="mini" style="color:${esc(gc)};border-color:${esc(gc)}88;background:${esc(gc)}1f;">${esc(node.group_title || node.group)}</span>`); }
+  const ordInline = effOrd !== 999 ? `<span class="tree-ord">#${esc(effOrd)}</span>` : "";
+  if (node.group) { const gc = node.group_color || "#c4b5fd"; badges.push(`<span class="mini" style="color:${esc(gc)};border-color:${esc(gc)}88;background:${esc(gc)}1f;" title="群組：${esc(node.group_title || node.group)}">${esc(node.group_title || node.group)}</span>`); }
   if (node.pinned) badges.push(`<span class="mini" title="置頂">${svgIcon("pinSmall", "")}置頂</span>`);
-  if (node.hidden) badges.push('<span class="mini">隱藏</span>');
-  if (node.required_key) badges.push(`<span class="mini" title="${esc(node.required_key)}">${svgIcon("lockSm", "")} ${esc(node.required_key)}</span>`);
-  if (node.sensitive) badges.push(`<span class="mini" style="color:#fbbf24;border-color:rgba(245,158,11,0.45);" title="敏感警告">${svgIcon("warning", "")}敏感</span>`);
-  if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;">待轉</span>');
+  if (node.hidden) badges.push('<span class="mini" title="已隱藏">隱藏</span>');
+  if (node.required_key) badges.push(`<span class="mini mini-key" title="解鎖金鑰：${esc(node.required_key)}">${svgIcon("lockSm", "")}${esc(node.required_key)}</span>`);
+  if (node.sensitive) badges.push(`<span class="mini" style="color:#fbbf24;border-color:rgba(245,158,11,0.45);" title="敏感內容警告">${svgIcon("warning", "")}敏感</span>`);
+  if (node.pending_webp) badges.push('<span class="mini" style="color:#fbbf24;" title="尚有圖片待轉 WebP">待轉</span>');
   const delCls = isStagedDel ? " staged-delete" : "";
   const batchCb = (typeof batchSelectMode !== "undefined" && batchSelectMode && node.kind === "article")
     ? `<input type="checkbox" class="tree-batch-cb" data-batch-sel="${esc(node.rel_path)}" ${batchSelectedPaths.has(node.rel_path) ? "checked" : ""} />`
     : "";
   const rowHtml = `
-    <div class="tree-row ${indentCls}${active}${selTree}${delCls}" data-open-path="${esc(node.rel_path)}" data-sort-bucket="${esc(sortBucket)}" role="button" tabindex="0" title="拖曳或按 ↑↓ 調整同層排序（僅修改 detail.json order）；雙擊開啟積木面板">
-      ${batchCb}${chev}${thumb}
+    <div class="tree-row ${indentCls}${active}${selTree}${delCls}" data-open-path="${esc(node.rel_path)}" data-sort-bucket="${esc(sortBucket)}" role="button" tabindex="0" title="拖曳或按 Alt+↑／↓ 調整同層排序；雙擊開啟積木面板；右鍵開啟快速選單">
+      ${batchCb}<span class="tree-grip" aria-hidden="true">⋮⋮</span>${chev}${thumb}
       <div class="tree-meta">
-        <div class="tree-title">${esc(node.title)}</div>
+        <div class="tree-title-row">${ordInline}<div class="tree-title">${esc(node.title)}</div></div>
         ${badges.length ? `<div class="tree-badges">${badges.join("")}</div>` : ""}
       </div>
       <div class="tree-row-actions">
-        <div class="tree-move-col">
-          <button type="button" class="tree-move-btn" data-move-up="${esc(node.rel_path)}" title="與同層上一項交換順序（寫入 detail.json order）">↑</button>
-          <button type="button" class="tree-move-btn" data-move-down="${esc(node.rel_path)}" title="與同層下一項交換順序（寫入 detail.json order）">↓</button>
-        </div>
-        <button type="button" class="tree-more-btn" data-tree-more="${esc(node.rel_path)}" data-tree-kind="${esc(node.kind)}" data-tree-del="${isStagedDel ? "1" : "0"}" title="更多操作（下一話／複製／刪除）" aria-haspopup="menu" aria-expanded="false">⋯</button>
+        <button type="button" class="tree-more-btn" data-tree-more="${esc(node.rel_path)}" data-tree-kind="${esc(node.kind)}" data-tree-del="${isStagedDel ? "1" : "0"}" title="更多操作（快速新增／下一話／複製／刪除）" aria-haspopup="menu" aria-expanded="false">⋯</button>
       </div>
     </div>`;
   const stagedDups = Array.from(stagedOps.values()).filter(o => o.op === "duplicate" && o.rel_path === node.rel_path);
@@ -502,26 +506,56 @@ function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
   return rowHtml + dupRowsHtml;
 }
 
-function renderStagedOpRowHtml(op, indentCls = "") {
+function getStagedOpEffectiveOrder(op) {
+  if (!op) return 999;
+  const draftDet = stagedDrafts.get(op.id)?.detail;
+  const raw = (draftDet && draftDet.order !== undefined && draftDet.order !== null && draftDet.order !== "")
+    ? draftDet.order
+    : (op.payload?.order !== undefined && op.payload?.order !== "" ? op.payload.order : op.defaultOrder);
+  if (raw !== undefined && raw !== null && raw !== "" && typeof raw !== "boolean") {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return n;
+  }
+  return 999;
+}
+
+function getStagedOpEffectiveGroup(op) {
+  if (!op || op.kind !== "article") return "";
+  const draftDet = stagedDrafts.get(op.id)?.detail;
+  if (draftDet && draftDet.group !== undefined) return String(draftDet.group || "");
+  return String(op.payload?.group || "");
+}
+
+function getStagedOpParentRel(op) {
+  if (!op) return "";
+  return op.parent_rel !== undefined ? op.parent_rel : ((op.payload && op.payload.parent_rel) || "");
+}
+
+function renderStagedOpRowHtml(op, indentCls = "", groupMeta = null) {
   const isAct = currentItem && currentItem.rel_path === op.id ? " active" : "";
   const isDup = op.op === "duplicate";
   const ico = svgIcon(op.kind === "article" ? "docIcon" : "folderClosed", "+");
   const edited = stagedDrafts.has(op.id);
   const draftDet = edited ? stagedDrafts.get(op.id)?.detail : null;
   const displayTitle = (draftDet && draftDet.title) || op.title;
-  const displayOrder = (draftDet && draftDet.order !== undefined && draftDet.order !== null && draftDet.order !== "")
-    ? draftDet.order
-    : (op.defaultOrder ?? op.payload?.order);
-  const orderBadge = (displayOrder !== undefined && displayOrder !== null && displayOrder !== "")
-    ? `<span class="mini">#${esc(displayOrder)}</span>` : "";
+  const effOrd = getStagedOpEffectiveOrder(op);
+  const ordInline = effOrd !== 999 ? `<span class="tree-ord">#${esc(effOrd)}</span>` : "";
+  const effGrp = getStagedOpEffectiveGroup(op);
+  let grpBadge = "";
+  if (effGrp) {
+    const gm = groupMeta && groupMeta[effGrp];
+    const gc = (gm && gm.color) || "#c4b5fd";
+    const gt = (gm && gm.title) || effGrp;
+    grpBadge = `<span class="mini" style="color:${esc(gc)};border-color:${esc(gc)}88;background:${esc(gc)}1f;">${esc(gt)}</span>`;
+  }
   return `
-    <div class="tree-row ${indentCls} staged-new${isAct}" data-open-staged="${esc(op.id)}" role="button" tabindex="0" title="點擊即可編輯此暫存項目（雙擊切換至積木面板）">
+    <div class="tree-row ${indentCls} staged-new${isAct}" data-open-staged="${esc(op.id)}" role="button" tabindex="0" title="點擊即可編輯此暫存項目（雙擊切換至積木面板，Alt+N 可在下方快速新增）">
       <span style="width:18px;flex-shrink:0;"></span>
       <div class="tree-thumb">${ico}</div>
       <div class="tree-meta">
-        <div class="tree-title">${esc(displayTitle)}</div>
+        <div class="tree-title-row">${ordInline}<div class="tree-title">${esc(displayTitle)}</div></div>
         <div class="tree-badges">
-          <span class="mini ${isDup ? "copy-tag" : "new-tag"}">● ${isDup ? "暫存複製" : "暫存新增"}${edited ? " · 已編輯" : ""}</span>${orderBadge}
+          <span class="mini ${isDup ? "copy-tag" : "new-tag"}">● ${isDup ? "暫存複製" : "暫存新增"}${edited ? " · 已編輯" : ""}</span>${grpBadge}
         </div>
       </div>
       <div class="tree-row-actions">
@@ -530,50 +564,122 @@ function renderStagedOpRowHtml(op, indentCls = "") {
     </div>`;
 }
 
+function _sortCombinedEntries(entries, opts = {}) {
+  return sortByLiveOrder(entries, { ...opts, getOrder: (e) => e._effOrd, getTieKey: (e) => e._tieKey });
+}
+
 function renderTree() {
   if (!treeData) return;
   const chunks = [];
-  const sortedCats = sortNodesLive(treeData.categories || [], { includePinned: false, desc: false });
-  for (const cat of sortedCats) {
+  const allCreates = Array.from(stagedOps.values()).filter(o => o.op === "create");
+  const placedCreateIds = new Set();
+  const stagedMatchesFilter = (op) => {
+    const q = ($("treeSearch").value || "").trim().toLowerCase();
+    if (activeFilter === "pinned" || activeFilter === "hidden" || activeFilter === "locked" || activeFilter === "sensitive") return false;
+    if (!q) return true;
+    const draftDet = stagedDrafts.get(op.id)?.detail;
+    return [draftDet?.title || op.title, op.customFolderName, draftDet?.description || op.payload?.description].join(" ").toLowerCase().includes(q);
+  };
+
+  const catEntries = [
+    ...(treeData.categories || []).map(cat => ({ isStaged: false, node: cat, _effOrd: getEffectiveNodeOrder(cat), _tieKey: cat.folder || cat.rel_path })),
+    ...allCreates.filter(o => o.kind === "category").map(op => ({ isStaged: true, op, _effOrd: getStagedOpEffectiveOrder(op), _tieKey: op.customFolderName || op.id })),
+  ];
+  const sortedCatEntries = _sortCombinedEntries(catEntries, { includePinned: false, desc: false });
+
+  for (const ce of sortedCatEntries) {
+    if (ce.isStaged) {
+      placedCreateIds.add(ce.op.id);
+      if (stagedMatchesFilter(ce.op)) {
+        chunks.push(`<div class="tree-group">${renderStagedOpRowHtml(ce.op, "")}</div>`);
+      }
+      continue;
+    }
+    const cat = ce.node;
     const projBlocks = [];
-    const sortedProjs = sortNodesLive(cat.projects || [], { includePinned: true, desc: false });
-    for (const p of sortedProjs) {
+    const catStagedProjs = allCreates.filter(o => o.kind === "project" && o.parent_rel === cat.rel_path);
+    const projEntries = [
+      ...(cat.projects || []).map(p => ({ isStaged: false, node: p, pinned: Boolean(p.pinned), _effOrd: getEffectiveNodeOrder(p), _tieKey: p.folder || p.rel_path })),
+      ...catStagedProjs.map(op => ({ isStaged: true, op, pinned: false, _effOrd: getStagedOpEffectiveOrder(op), _tieKey: op.customFolderName || op.id })),
+    ];
+    const sortedProjEntries = _sortCombinedEntries(projEntries, { includePinned: true, desc: false });
+
+    for (const pe of sortedProjEntries) {
+      if (pe.isStaged) {
+        placedCreateIds.add(pe.op.id);
+        if (stagedMatchesFilter(pe.op)) {
+          projBlocks.push(renderStagedOpRowHtml(pe.op, "indent-1"));
+        }
+        continue;
+      }
+      const p = pe.node;
       const isArtDesc = String(p.default_sort || "").trim().toLowerCase() === "desc";
-      const sortedArts = sortNodesLive(p.articles || [], { includePinned: true, desc: isArtDesc, byGroup: true });
-      const arts = sortedArts.filter(matchesFilter);
+      const grpKeys = Object.keys(p.groups || {});
+      const pStagedArts = allCreates.filter(o => o.kind === "article" && o.parent_rel === p.rel_path);
+      const artEntries = [
+        ...(p.articles || []).map(a => ({ isStaged: false, node: a, pinned: Boolean(a.pinned), _group_rank: a._group_rank ?? 9999, _effOrd: getEffectiveNodeOrder(a), _tieKey: a.folder || a.rel_path })),
+        ...pStagedArts.map(op => {
+          const g = getStagedOpEffectiveGroup(op);
+          const gr = g && grpKeys.includes(g) ? grpKeys.indexOf(g) : (grpKeys.length ? grpKeys.length : 9999);
+          return { isStaged: true, op, pinned: false, _group_rank: gr, _effOrd: getStagedOpEffectiveOrder(op), _tieKey: op.customFolderName || op.id };
+        }),
+      ];
+      const sortedArtEntries = _sortCombinedEntries(artEntries, { includePinned: true, desc: isArtDesc, byGroup: true });
+      const visibleArtEntries = sortedArtEntries.filter(ae => {
+        if (ae.isStaged) {
+          placedCreateIds.add(ae.op.id);
+          return stagedMatchesFilter(ae.op);
+        }
+        return matchesFilter(ae.node);
+      });
       const pCol = collapsedPaths.has(p.rel_path);
-      if (matchesFilter(p) || arts.length) {
-        const artHtml = arts.map((a) => {
+      if (matchesFilter(p) || visibleArtEntries.length) {
+        const artHtml = visibleArtEntries.map((ae) => {
+          if (ae.isStaged) return renderStagedOpRowHtml(ae.op, "indent-2", p.groups || null);
+          const a = ae.node;
           const bKey = `art:${p.rel_path}:${a._group_rank ?? 9999}:${a.pinned ? 1 : 0}`;
           return renderRowHtml(a, "indent-2", false, bKey);
         }).join("");
         const pBucket = `proj:${cat.rel_path}:${p.pinned ? 1 : 0}`;
+        const hasChildItems = (p.articles || []).length > 0 || pStagedArts.length > 0;
         projBlocks.push(
-          renderRowHtml(p, "indent-1", (p.articles || []).length > 0, pBucket) +
+          renderRowHtml(p, "indent-1", hasChildItems, pBucket) +
           (artHtml ? `<div class="tree-children${pCol ? " collapsed" : ""}">${artHtml}</div>` : "")
         );
       }
     }
     if (activeFilter === "all" || projBlocks.length || matchesFilter(cat)) {
       const cCol = collapsedPaths.has(cat.rel_path);
+      const hasCatChildren = (cat.projects || []).length > 0 || catStagedProjs.length > 0;
       chunks.push(
         `<div class="tree-group">` +
-        renderRowHtml(cat, "", (cat.projects || []).length > 0, "cat:root") +
+        renderRowHtml(cat, "", hasCatChildren, "cat:root") +
         `<div class="tree-children${cCol ? " collapsed" : ""}">${projBlocks.join("")}</div>` +
         `</div>`
       );
     }
   }
-  const pendingCreates = Array.from(stagedOps.values()).filter(o => o.op === "create");
-  if (pendingCreates.length) {
+  const orphanCreates = allCreates.filter(o => !placedCreateIds.has(o.id));
+  if (orphanCreates.length) {
     chunks.push(`<div class="tree-group" style="margin-top:8px;padding-top:6px;border-top:1px dashed var(--border);">` +
-      pendingCreates.map(op => renderStagedOpRowHtml(op, op.kind === "article" ? "indent-2" : (op.kind === "project" ? "indent-1" : ""))).join("") +
+      orphanCreates.map(op => renderStagedOpRowHtml(op, op.kind === "article" ? "indent-2" : (op.kind === "project" ? "indent-1" : ""))).join("") +
       `</div>`);
   }
   $("treeContainer").innerHTML = chunks.join("") || '<div style="color:var(--muted);font-size:12px;">找不到符合條件的項目。</div>';
 }
 
+$("treeContainer").addEventListener("contextmenu", (e) => {
+  const row = e.target.closest(".tree-row[data-open-path]");
+  if (!row || e.target.closest(".tree-quick-add")) return;
+  const moreBtn = row.querySelector("[data-tree-more]");
+  if (!moreBtn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openTreeRowMoreMenu(moreBtn, { x: e.clientX, y: e.clientY });
+});
+
 $("treeContainer").addEventListener("click", (e) => {
+  if (e.target.closest(".tree-quick-add")) return;
   const chev = e.target.closest("[data-chev-path]");
   if (chev) {
     e.stopPropagation();
@@ -581,18 +687,6 @@ $("treeContainer").addEventListener("click", (e) => {
     if (collapsedPaths.has(p)) collapsedPaths.delete(p); else collapsedPaths.add(p);
     saveCollapsedPaths();
     renderTree();
-    return;
-  }
-  const mvUp = e.target.closest("[data-move-up]");
-  if (mvUp) {
-    e.stopPropagation();
-    reorderSiblingNode(mvUp.dataset.moveUp, -1, false);
-    return;
-  }
-  const mvDn = e.target.closest("[data-move-down]");
-  if (mvDn) {
-    e.stopPropagation();
-    reorderSiblingNode(mvDn.dataset.moveDown, 1, false);
     return;
   }
   const batchCbEl = e.target.closest("[data-batch-sel]");
@@ -607,24 +701,6 @@ $("treeContainer").addEventListener("click", (e) => {
   if (moreBtn) {
     e.stopPropagation();
     openTreeRowMoreMenu(moreBtn);
-    return;
-  }
-  const nextEp = e.target.closest("[data-next-ep-path]");
-  if (nextEp) {
-    e.stopPropagation();
-    createNextEpisodeItem(nextEp.dataset.nextEpPath);
-    return;
-  }
-  const dup = e.target.closest("[data-dup-path]");
-  if (dup) {
-    e.stopPropagation();
-    duplicateTreeItem(dup.dataset.dupPath, dup);
-    return;
-  }
-  const delBtn = e.target.closest("[data-del-path]");
-  if (delBtn) {
-    e.stopPropagation();
-    requestDeleteTreeItem(delBtn.dataset.delPath);
     return;
   }
   const unstageBtn = e.target.closest("[data-unstage-op]");
@@ -657,26 +733,140 @@ $("treeContainer").addEventListener("click", (e) => {
   }
 });
 
-if (typeof window.azuBindPointerDrag === "function") {
-  const tc = $("treeContainer");
-  const clearTreeHints = () => tc.querySelectorAll(".drag-over-top,.drag-over-bottom,.drag-over-blocked,.dragging").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "drag-over-blocked", "dragging"));
-  const resolveTreeDropRow = (y, hitEl) => {
-    const direct = hitEl && hitEl.closest ? hitEl.closest(".tree-row[data-open-path]") : null;
-    if (direct && tc.contains(direct)) return direct;
-    if (!hitEl || !tc.contains(hitEl)) return null;
-    let best = null;
-    let bestDist = 14;
-    const rows = tc.querySelectorAll(".tree-row[data-open-path]");
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i].getBoundingClientRect();
-      if (r.height === 0) continue;
-      const dist = y < r.top ? (r.top - y) : (y > r.bottom ? (y - r.bottom) : 0);
-      if (dist <= bestDist) {
-        bestDist = dist;
-        best = rows[i];
+/* ---- Shared Full-Row Live-Shift Helper (Tree, Visual Blocks & Gallery) ---- */
+window.csLiveShift = {
+  create(container, items, fromIdx, opts = {}) {
+    if (!container || !Array.isArray(items) || fromIdx < 0 || items.length < 2) return null;
+    const cRect = container.getBoundingClientRect();
+    const scrollOffset = opts.useScrollTop ? container.scrollTop : 0;
+    const measured = items.map((item) => {
+      const r = item.el.getBoundingClientRect();
+      return { ...item, relTop: r.top - cRect.top + scrollOffset, height: r.height };
+    });
+    let gap = opts.defaultGap ?? 6;
+    const sIdx = fromIdx + 1 < measured.length ? fromIdx : fromIdx - 1;
+    const a = measured[Math.min(sIdx, sIdx + 1)];
+    const b = measured[Math.max(sIdx, sIdx + 1)];
+    const rawGap = b.relTop - (a.relTop + a.height);
+    if (Number.isFinite(rawGap) && rawGap >= 0 && rawGap <= 36) gap = rawGap;
+
+    const shiftClass = opts.shiftClass || "vb-shifting";
+    const slotClass = opts.slotClass || "vb-source-slot";
+    const previewAttr = opts.previewAttr || "data-vb-drop-preview";
+    const inBucketClass = opts.inBucketClass || "";
+    const pausedClass = opts.pausedClass || "";
+    const activeContainerClass = opts.activeContainerClass || "";
+
+    if (activeContainerClass) container.classList.add(activeContainerClass);
+    measured.forEach((it, idx) => {
+      const targetSlotEl = it.slotEl || it.el;
+      it.el.classList.add(shiftClass);
+      if (inBucketClass) targetSlotEl.classList.add(inBucketClass);
+      if (idx === fromIdx) {
+        targetSlotEl.classList.add(slotClass);
+        if (opts.initialPreview) targetSlotEl.setAttribute(previewAttr, opts.initialPreview);
+      }
+    });
+    return {
+      container,
+      items: measured,
+      fromIdx,
+      targetIdx: fromIdx,
+      gap,
+      slotStep: measured[fromIdx].height + gap,
+      useScrollTop: Boolean(opts.useScrollTop),
+      shiftClass,
+      slotClass,
+      previewAttr,
+      inBucketClass,
+      pausedClass,
+      activeContainerClass,
+      active: true,
+    };
+  },
+  update(s, pointerY, formatPreview) {
+    if (!s || !s.container || !s.items.length) return;
+    const cRect = s.container.getBoundingClientRect();
+    const relY = pointerY - cRect.top + (s.useScrollTop ? s.container.scrollTop : 0);
+    const items = s.items;
+    const fromIdx = s.fromIdx;
+    let targetIdx = fromIdx;
+    if (relY < items[fromIdx].relTop) {
+      for (let i = fromIdx - 1; i >= 0; i--) {
+        if (relY < items[i].relTop + items[i].height / 2) targetIdx = i;
+        else break;
+      }
+    } else if (relY > items[fromIdx].relTop + items[fromIdx].height) {
+      for (let i = fromIdx + 1; i < items.length; i++) {
+        if (relY > items[i].relTop + items[i].height / 2) targetIdx = i;
+        else break;
       }
     }
-    return best;
+    s.targetIdx = targetIdx;
+    s.active = true;
+    const gap = s.gap;
+    const slotStep = s.slotStep;
+    let srcShift = 0;
+    if (targetIdx > fromIdx) {
+      for (let i = fromIdx + 1; i <= targetIdx; i++) srcShift += items[i].height + gap;
+    } else if (targetIdx < fromIdx) {
+      for (let i = targetIdx; i < fromIdx; i++) srcShift -= items[i].height + gap;
+    }
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      if (i === fromIdx) {
+        const slotEl = it.slotEl || it.el;
+        if (s.pausedClass) slotEl.classList.remove(s.pausedClass);
+        slotEl.classList.add(s.slotClass);
+        it.el.style.transform = srcShift ? `translateY(${srcShift}px)` : "";
+        if (typeof formatPreview === "function") {
+          slotEl.setAttribute(s.previewAttr, formatPreview(targetIdx, fromIdx, items[targetIdx]));
+        }
+      } else if (targetIdx > fromIdx && i > fromIdx && i <= targetIdx) {
+        it.el.style.transform = `translateY(${-slotStep}px)`;
+      } else if (targetIdx < fromIdx && i >= targetIdx && i < fromIdx) {
+        it.el.style.transform = `translateY(${slotStep}px)`;
+      } else {
+        it.el.style.transform = "";
+      }
+    }
+  },
+  pause(s) {
+    if (!s || !s.active) return;
+    s.active = false;
+    s.targetIdx = s.fromIdx;
+    s.items.forEach((it, idx) => {
+      it.el.style.transform = "";
+      if (idx === s.fromIdx) {
+        const slotEl = it.slotEl || it.el;
+        slotEl.classList.remove(s.slotClass);
+        slotEl.removeAttribute(s.previewAttr);
+        if (s.pausedClass) slotEl.classList.add(s.pausedClass);
+      }
+    });
+  },
+  clear(s) {
+    if (!s) return;
+    if (s.activeContainerClass && s.container) s.container.classList.remove(s.activeContainerClass);
+    s.items.forEach((it) => {
+      const slotEl = it.slotEl || it.el;
+      it.el.classList.remove(s.shiftClass);
+      it.el.style.transform = "";
+      slotEl.classList.remove(s.slotClass);
+      if (s.inBucketClass) slotEl.classList.remove(s.inBucketClass);
+      if (s.pausedClass) slotEl.classList.remove(s.pausedClass);
+      slotEl.removeAttribute(s.previewAttr);
+    });
+    s.active = false;
+  },
+};
+
+if (typeof window.azuBindPointerDrag === "function") {
+  const tc = $("treeContainer");
+  const clearTreeHints = (session) => {
+    if (session && session.shift) window.csLiveShift.clear(session.shift);
+    tc.classList.remove("is-tree-dragging");
+    tc.querySelectorAll(".drag-over-blocked").forEach((el) => el.classList.remove("drag-over-blocked"));
   };
   const explainBucketMismatch = (srcBucket, dstBucket) => {
     const sp = String(srcBucket || "").split(":");
@@ -687,48 +877,78 @@ if (typeof window.azuBindPointerDrag === "function") {
     }
     return "僅限同層內排序";
   };
+  const ensureTreeShiftSession = (session) => {
+    if (session._shiftReady) return;
+    session._shiftReady = true;
+    const isCat = session.bucket === "cat:root";
+    const rows = Array.from(tc.querySelectorAll(".tree-row[data-open-path]")).filter(
+      (r) => r.dataset.sortBucket === session.bucket && r.getBoundingClientRect().height > 0
+    );
+    const items = rows.map((row) => {
+      const info = findTreeNodeByPath(row.dataset.openPath);
+      return {
+        el: isCat ? (row.closest(".tree-group") || row) : row,
+        slotEl: row,
+        path: row.dataset.openPath,
+        effOrd: info ? getEffectiveNodeOrder(info.node) : 999,
+      };
+    });
+    const fromIdx = items.findIndex((it) => it.path === session.srcPath);
+    session.shift = window.csLiveShift.create(tc, items, fromIdx, {
+      useScrollTop: true,
+      defaultGap: 4,
+      shiftClass: "drag-shifting",
+      slotClass: "drag-source-slot",
+      previewAttr: "data-drop-preview",
+      inBucketClass: "drag-in-bucket",
+      activeContainerClass: "is-tree-dragging",
+      initialPreview: `拖曳中 · ${session.label}`,
+    });
+  };
   window.azuBindPointerDrag(tc, {
     ignoreSelector: "button, input, select, textarea, a",
     scrollTarget: tc,
     onStart: (downEv) => {
       const row = downEv.target.closest(".tree-row[data-open-path]");
-      if (!row || !row.dataset.sortBucket) return false;
+      if (!row || !row.dataset.sortBucket || downEv.target.closest(".tree-quick-add")) return false;
       const bucket = row.dataset.sortBucket;
       const collapseSelector = bucket === "cat:root"
         ? ".tree-group > .tree-children"
         : (bucket.startsWith("proj:") ? ".tree-children .tree-children" : "");
-      row.classList.add("dragging");
       const title = (row.querySelector(".tree-title")?.textContent || row.dataset.openPath).trim();
       return { srcPath: row.dataset.openPath, bucket, label: title, collapseSelector };
     },
     onMove: (x, y, hitEl, session) => {
-      tc.querySelectorAll(".drag-over-top,.drag-over-bottom,.drag-over-blocked").forEach((el) => el.classList.remove("drag-over-top", "drag-over-bottom", "drag-over-blocked"));
-      const row = resolveTreeDropRow(y, hitEl);
-      if (!row || row.dataset.openPath === session.srcPath) {
-        session.setGhostHint?.("", false);
-        return;
-      }
-      if (row.dataset.sortBucket !== session.bucket) {
-        row.classList.add("drag-over-blocked");
-        session.setGhostHint?.(explainBucketMismatch(session.bucket, row.dataset.sortBucket), true);
+      ensureTreeShiftSession(session);
+      tc.querySelectorAll(".drag-over-blocked").forEach((el) => el.classList.remove("drag-over-blocked"));
+      const hitRow = hitEl && hitEl.closest ? hitEl.closest(".tree-row[data-open-path]") : null;
+      if (hitRow && tc.contains(hitRow) && hitRow.dataset.sortBucket !== session.bucket) {
+        hitRow.classList.add("drag-over-blocked");
+        session.setGhostHint?.(explainBucketMismatch(session.bucket, hitRow.dataset.sortBucket), true);
         return;
       }
       session.setGhostHint?.("", false);
-      const rect = row.getBoundingClientRect();
-      const isAfter = (y - rect.top) > rect.height / 2;
-      row.classList.add(isAfter ? "drag-over-bottom" : "drag-over-top");
+      if (session.shift) {
+        window.csLiveShift.update(session.shift, y, (targetIdx, fromIdx, targetItem) => {
+          const ordText = (targetItem && targetItem.effOrd !== 999) ? ` · #${targetItem.effOrd}` : "";
+          return targetIdx === fromIdx ? `原位${ordText}` : `移至此處${ordText}`;
+        });
+      }
     },
     onDrop: (x, y, hitEl, session) => {
-      const row = resolveTreeDropRow(y, hitEl);
-      clearTreeHints();
-      if (!row || row.dataset.sortBucket !== session.bucket || row.dataset.openPath === session.srcPath) return;
-      const rect = row.getBoundingClientRect();
-      const insertAfter = (y - rect.top) > rect.height / 2;
-      reorderSiblingNode(session.srcPath, { targetPath: row.dataset.openPath, insertAfter }, true);
+      const delta = session.shift ? (session.shift.targetIdx - session.shift.fromIdx) : 0;
+      clearTreeHints(session);
+      if (delta !== 0) reorderSiblingNode(session.srcPath, delta, false);
     },
-    onCancel: clearTreeHints,
+    onCancel: (session) => clearTreeHints(session),
   });
 }
+
+window.csReorderCurrentSibling = (delta) => {
+  const ref = selectedTreePath || (currentItem && !currentItem.is_staged_op ? currentItem.rel_path : "");
+  if (!ref) return;
+  reorderSiblingNode(ref, delta, false);
+};
 
 function _isDraftSameAsDisk(st) {
   if (!st) return true;
@@ -938,7 +1158,7 @@ function getNextSiblingOrder(info) {
   for (const op of stagedOps.values()) {
     if (op.op !== "duplicate" && op.op !== "create") continue;
     if (kind && op.kind !== kind) continue;
-    const opParent = op.parent_rel !== undefined ? op.parent_rel : (op.payload && op.payload.parent_rel) || "";
+    const opParent = getStagedOpParentRel(op);
     if (opParent !== parentRel) continue;
     const draftOrd = stagedDrafts.get(op.id)?.detail?.order;
     pushOrd(draftOrd !== undefined ? draftOrd : (op.defaultOrder ?? op.payload?.order));
@@ -1019,28 +1239,47 @@ function closeTreeRowMoreMenu() {
   if (_treeMoreMenuEl) { _treeMoreMenuEl.remove(); _treeMoreMenuEl = null; }
   if (_treeMoreAnchorBtn) { _treeMoreAnchorBtn.setAttribute("aria-expanded", "false"); _treeMoreAnchorBtn = null; }
 }
-function openTreeRowMoreMenu(btn) {
-  if (_treeMoreAnchorBtn === btn) { closeTreeRowMoreMenu(); return; }
+function openTreeRowMoreMenu(btn, coords = null) {
+  if (!coords && _treeMoreAnchorBtn === btn) { closeTreeRowMoreMenu(); return; }
   closeTreeRowMoreMenu();
   const relPath = btn.dataset.treeMore || "";
   const kind = btn.dataset.treeKind || "";
   const isDel = btn.dataset.treeDel === "1";
+  const kindLabel = kind === "category" ? "分類" : (kind === "project" ? "專案" : "文章");
+  const hasDecimalSib = hasDecimalOrdersInBucket(relPath);
   const menu = document.createElement("div");
   menu.className = "tree-more-menu";
   menu.setAttribute("role", "menu");
   const items = [];
+  items.push(`<button type="button" class="tree-more-item is-accent" data-act="quick_after" role="menuitem">在下方快速新增${kindLabel}</button>`);
+  if (kind === "category") {
+    items.push(`<button type="button" class="tree-more-item" data-act="quick_child" role="menuitem">在此新增專案</button>`);
+  } else if (kind === "project") {
+    items.push(`<button type="button" class="tree-more-item" data-act="quick_child" role="menuitem">在此新增文章</button>`);
+  }
+  items.push(`<button type="button" class="tree-more-item" data-act="modal_after" role="menuitem">在下方新增${kindLabel}（詳設）…</button>`);
+  items.push(`<div class="tree-more-sep" role="separator"></div>`);
   if (kind === "article") {
     items.push(`<button type="button" class="tree-more-item is-ok" data-act="next" role="menuitem">下一話</button>`);
   }
   items.push(`<button type="button" class="tree-more-item" data-act="dup" role="menuitem">複製</button>`);
+  if (hasDecimalSib) {
+    items.push(`<button type="button" class="tree-more-item is-warn" data-act="norm_ord" role="menuitem">重整同層序號為整數</button>`);
+  }
   items.push(`<button type="button" class="tree-more-item is-danger" data-act="del" role="menuitem">${isDel ? "復原刪除" : "刪除"}</button>`);
   menu.innerHTML = items.join("");
   document.body.appendChild(menu);
-  const r = btn.getBoundingClientRect();
-  const mw = menu.offsetWidth || 104;
-  const mh = menu.offsetHeight || 88;
-  const left = Math.min(window.innerWidth - mw - 8, Math.max(8, r.right - mw));
-  const top = (r.bottom + 4 + mh > window.innerHeight - 8) ? Math.max(8, r.top - mh - 4) : (r.bottom + 4);
+  const mw = menu.offsetWidth || 168;
+  const mh = menu.offsetHeight || 180;
+  let left, top;
+  if (coords && Number.isFinite(coords.x) && Number.isFinite(coords.y)) {
+    left = Math.min(window.innerWidth - mw - 8, Math.max(8, coords.x));
+    top = (coords.y + mh > window.innerHeight - 8) ? Math.max(8, coords.y - mh) : coords.y;
+  } else {
+    const r = btn.getBoundingClientRect();
+    left = Math.min(window.innerWidth - mw - 8, Math.max(8, r.right - mw));
+    top = (r.bottom + 4 + mh > window.innerHeight - 8) ? Math.max(8, r.top - mh - 4) : (r.bottom + 4);
+  }
   menu.style.left = `${left}px`;
   menu.style.top = `${top}px`;
   _treeMoreMenuEl = menu;
@@ -1052,7 +1291,21 @@ function openTreeRowMoreMenu(btn) {
     if (!actBtn) return;
     const act = actBtn.dataset.act;
     closeTreeRowMoreMenu();
-    if (act === "next") createNextEpisodeItem(relPath);
+    if (act === "quick_after") openInlineQuickAddAfter(relPath);
+    else if (act === "quick_child") openInlineQuickAddChild(relPath);
+    else if (act === "modal_after") {
+      const info = findTreeNodeByPath(relPath);
+      if (info) {
+        openCreateItemModal({
+          kind: info.kind,
+          parentRel: info.parentRel || "",
+          group: info.kind === "article" ? (info.node.group || "") : "",
+          anchorPath: relPath,
+          insertMode: "after",
+        });
+      }
+    } else if (act === "norm_ord") normalizeSiblingOrders(relPath);
+    else if (act === "next") createNextEpisodeItem(relPath);
     else if (act === "dup") duplicateTreeItem(relPath, btn);
     else if (act === "del") requestDeleteTreeItem(relPath);
   });
@@ -1116,7 +1369,7 @@ $("confirmDeleteBtn").addEventListener("click", () => {
 });
 
 $("treeContainer").addEventListener("dblclick", (e) => {
-  if (e.target.closest(".tree-row-actions") || e.target.closest("[data-chev-path]")) return;
+  if (e.target.closest(".tree-quick-add") || e.target.closest(".tree-row-actions") || e.target.closest("[data-chev-path]")) return;
   const stagedRow = e.target.closest("[data-open-staged]");
   if (stagedRow && stagedRow.dataset.openStaged) {
     openStagedOp(stagedRow.dataset.openStaged, true);
@@ -1869,10 +2122,12 @@ function populateEditor() {
   if (!currentItem || !draftDetail) return;
   $("editorEmpty").style.display = "none";
   $("editorBody").style.display = "block";
-  const _segs = String(currentItem.rel_path || "").split("/").filter((s) => s && s !== "projects" && s !== "articles");
+  const _stagedOp = currentItem.is_staged_op ? stagedOps.get(currentItem.rel_path) : null;
+  const _displayPath = (_stagedOp && _stagedOp.rel_path) || currentItem.rel_path || "";
+  const _segs = String(_displayPath).split("/").filter((s) => s && s !== "projects" && s !== "articles");
   const _shortPath = _segs.length > 2 ? "…/" + _segs.slice(-2).join("/") : _segs.join("/");
-  $("activePathPill").textContent = _shortPath || currentItem.rel_path;
-  $("activePathPill").title = currentItem.rel_path;
+  $("activePathPill").textContent = (_shortPath || _displayPath) + (_stagedOp ? "（暫存）" : "");
+  $("activePathPill").title = _displayPath;
   $("kindPill").textContent = currentItem.kind;
 
   $("f_title").value = draftDetail.title ?? "";
@@ -1953,7 +2208,7 @@ function populateEditor() {
   const hasMd = currentItem.md_text !== null;
   $("mdSection").style.display = hasMd ? "block" : "none";
   if (hasMd) {
-    $("mdFileTitle").textContent = `文章積木編輯區（${currentItem.md_name}）`;
+    $("mdFileTitle").textContent = `文章積木編輯區（${currentItem.md_name || currentItem.md_file || "index.md"}）`;
     $("f_md").value = draftMd ?? "";
     if ($("f_md")._csMdHl) $("f_md")._csMdHl.sync();
     setMdMode(mdEditorMode);
@@ -3197,7 +3452,20 @@ $("discardStageBtn").addEventListener("click", async () => {
   }
   if (stagedOps.size > 0) {
     if (!(await window.azuConfirm(`確定要清空所有暫存的新增／複製／刪除操作（共 ${stagedOps.size} 項）嗎？`, { danger: true }))) return;
+    const wasStagedOpen = Boolean(currentItem && currentItem.is_staged_op && stagedOps.has(currentItem.rel_path));
+    for (const opId of stagedOps.keys()) {
+      stagedDrafts.delete(opId);
+      clearLocalDraft(opId);
+    }
     stagedOps.clear();
+    if (wasStagedOpen) {
+      currentItem = null;
+      draftDetail = null;
+      draftMd = "";
+      isDirty = false;
+      $("editorBody").style.display = "none";
+      $("editorEmpty").style.display = "flex";
+    }
     updateStageButtons();
     renderTree();
     toast("已清空暫存操作");
@@ -3516,31 +3784,556 @@ $("collapseAllBlocksBtn").addEventListener("click", () => {
   renderVisualBlocks();
 });
 
-/* ---- Create Category / Project / Article Wizard ---- */
-function refreshCreateGroupOptions() {
+/* ---- Midpoint Order, Context-Aware Create Wizard & Inline Quick-Add ---- */
+function _cleanMidpointFloat(n) {
+  const r = Math.round(Number(n) * 10000) / 10000;
+  return Object.is(r, -0) ? 0 : r;
+}
+
+function _findProjectNodeByRel(parentRel) {
+  for (const c of treeData?.categories || []) {
+    for (const p of c.projects || []) {
+      if (p.rel_path === parentRel) return p;
+    }
+  }
+  return null;
+}
+
+function _resolveActiveAnchorContext() {
+  const ref = selectedTreePath || (currentItem && currentItem.rel_path) || "";
+  if (!ref) return null;
+  if (stagedOps.has(ref)) {
+    const op = stagedOps.get(ref);
+    if (op && (op.op === "create" || op.op === "duplicate")) {
+      return {
+        kind: op.kind,
+        parentRel: op.parent_rel || "",
+        group: getStagedOpEffectiveGroup(op),
+        anchorPath: op.id,
+        anchorTitle: (stagedDrafts.get(op.id)?.detail?.title) || op.title || op.customFolderName,
+        pinned: false,
+      };
+    }
+  }
+  const info = findTreeNodeByPath(ref);
+  if (!info) return null;
+  return {
+    kind: info.kind,
+    parentRel: info.parentRel || "",
+    group: info.kind === "article" ? String(info.node.group || "") : "",
+    anchorPath: info.node.rel_path,
+    anchorTitle: info.node.title || info.node.folder || ref.split("/").pop(),
+    pinned: Boolean(info.node.pinned),
+  };
+}
+
+function getLiveBucketEntries(kind, parentRel = "", { group = "", pinned = false } = {}) {
+  const info = getSiblingsInfo(kind, parentRel);
+  const projNode = kind === "article" ? _findProjectNodeByRel(parentRel) : null;
+  const isDesc = Boolean(projNode && String(projNode.default_sort || "").trim().toLowerCase() === "desc");
+  const realNodes = (info.siblings || []).filter((n) => {
+    if (kind === "project") return Boolean(n.pinned) === Boolean(pinned);
+    if (kind === "article") {
+      return String(n.group || "") === String(group || "") && Boolean(n.pinned) === Boolean(pinned);
+    }
+    return true;
+  });
+  const entries = realNodes.map((n) => ({
+    id: n.rel_path,
+    isStaged: false,
+    node: n,
+    title: n.title || n.folder || n.rel_path.split("/").pop(),
+    folder: n.folder || n.rel_path.split("/").pop(),
+    effOrd: getEffectiveNodeOrder(n),
+  }));
+  for (const op of stagedOps.values()) {
+    if (op.op !== "create" && op.op !== "duplicate") continue;
+    if (op.kind !== kind) continue;
+    if (getStagedOpParentRel(op) !== (parentRel || "")) continue;
+    if (kind === "article" && getStagedOpEffectiveGroup(op) !== String(group || "")) continue;
+    if (pinned) continue;
+    entries.push({
+      id: op.id,
+      isStaged: true,
+      op,
+      title: (stagedDrafts.get(op.id)?.detail?.title) || op.title || op.customFolderName || op.id,
+      folder: op.customFolderName || "",
+      effOrd: getStagedOpEffectiveOrder(op),
+    });
+  }
+  entries.sort((a, b) => {
+    const cmp = isDesc ? (b.effOrd - a.effOrd) : (a.effOrd - b.effOrd);
+    if (cmp !== 0) return cmp;
+    return String(a.folder || a.id).localeCompare(String(b.folder || b.id));
+  });
+  return { entries, isDesc };
+}
+
+function computeInsertOrder({ kind, parentRel = "", group = "", pinned = false, mode = "end", anchorPath = "", customOrder = "" }) {
+  const { entries, isDesc } = getLiveBucketEntries(kind, parentRel, { group, pinned });
+  const validEntries = entries.filter((e) => Number.isFinite(e.effOrd) && e.effOrd !== 999);
+  const info = getSiblingsInfo(kind, parentRel);
+
+  if (mode === "custom" && String(customOrder).trim() !== "") {
+    const n = Number(customOrder);
+    if (Number.isFinite(n)) {
+      return { order: _cleanMidpointFloat(n), isDesc, explicitOrder: true, hint: `將以自訂序號 #${_cleanMidpointFloat(n)} 插入` };
+    }
+  }
+
+  if (mode === "after" && anchorPath) {
+    const idx = entries.findIndex((e) => e.id === anchorPath);
+    if (idx >= 0) {
+      const cur = entries[idx];
+      const curOrd = cur.effOrd !== 999 ? cur.effOrd : (isDesc ? 1 : (validEntries.length ? validEntries[validEntries.length - 1].effOrd : 0));
+      const next = idx + 1 < entries.length ? entries[idx + 1] : null;
+      const nextOrd = (next && next.effOrd !== 999) ? next.effOrd : null;
+      if (!isDesc) {
+        if (nextOrd === null) {
+          const val = Math.floor(curOrd) + 1;
+          return { order: val, isDesc, explicitOrder: false, hint: `緊跟「#${curOrd} ${cur.title}」之後（最末）→ #${val}` };
+        }
+        if (nextOrd - curOrd >= 2) {
+          const val = Math.floor(curOrd) + 1;
+          return { order: val, isDesc, explicitOrder: false, hint: `插入於「#${curOrd} ${cur.title}」與「#${nextOrd}」之間 → #${val}` };
+        }
+        const val = nextOrd > curOrd ? _cleanMidpointFloat((curOrd + nextOrd) / 2) : _cleanMidpointFloat(curOrd + 0.5);
+        return { order: val, isDesc, explicitOrder: !Number.isInteger(val), hint: `插入於「#${curOrd} ${cur.title}」與「#${nextOrd}」之間 → #${val}` };
+      } else {
+        if (nextOrd === null) {
+          const val = curOrd >= 2 ? Math.ceil(curOrd) - 1 : (curOrd > 0 ? _cleanMidpointFloat(curOrd / 2) : _cleanMidpointFloat(curOrd - 1));
+          return { order: val, isDesc, explicitOrder: !Number.isInteger(val), hint: `緊跟「#${curOrd} ${cur.title}」之後（降冪最末）→ #${val}` };
+        }
+        if (curOrd - nextOrd >= 2) {
+          const val = Math.ceil(curOrd) - 1;
+          return { order: val, isDesc, explicitOrder: false, hint: `插入於「#${curOrd} ${cur.title}」與「#${nextOrd}」之間 → #${val}` };
+        }
+        const val = curOrd > nextOrd ? _cleanMidpointFloat((curOrd + nextOrd) / 2) : _cleanMidpointFloat(curOrd - 0.5);
+        return { order: val, isDesc, explicitOrder: !Number.isInteger(val), hint: `插入於「#${curOrd} ${cur.title}」與「#${nextOrd}」之間 → #${val}` };
+      }
+    }
+  }
+
+  if (mode === "start") {
+    if (!validEntries.length) return { order: 1, isDesc, explicitOrder: false, hint: "目前為空，將建立為 #1" };
+    if (!isDesc) {
+      const firstOrd = validEntries[0].effOrd;
+      const val = firstOrd >= 2 ? 1 : (firstOrd > 0 ? _cleanMidpointFloat(firstOrd / 2) : _cleanMidpointFloat(firstOrd - 1));
+      return { order: val, isDesc, explicitOrder: !Number.isInteger(val), hint: `插在最前（早於 #${firstOrd}）→ #${val}` };
+    } else {
+      const val = getNextSiblingOrder(info);
+      return { order: val, isDesc, explicitOrder: false, hint: `插在降冪最前（最新）→ #${val}` };
+    }
+  }
+
+  // Default: mode === "end"
+  if (!isDesc) {
+    const val = getNextSiblingOrder(info);
+    return { order: val, isDesc, explicitOrder: false, hint: `排在同層最末 → #${val}` };
+  }
+  if (!validEntries.length) return { order: 1, isDesc, explicitOrder: false, hint: "目前為空，將建立為 #1" };
+  const lastOrd = validEntries[validEntries.length - 1].effOrd;
+  const val = lastOrd >= 2 ? Math.ceil(lastOrd) - 1 : (lastOrd > 0 ? _cleanMidpointFloat(lastOrd / 2) : _cleanMidpointFloat(lastOrd - 1));
+  return { order: val, isDesc, explicitOrder: !Number.isInteger(val), hint: `排在降冪最末（晚於 #${lastOrd}）→ #${val}` };
+}
+
+function slugifyTitleForFolder(title, kind = "article") {
+  const ascii = String(title || "")
+    .normalize("NFKD")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toLowerCase()
+    .slice(0, 36);
+  if (ascii) return ascii;
+  const prefix = kind === "category" ? "cat" : (kind === "project" ? "proj" : "art");
+  return prefix;
+}
+
+function ensureUniqueFolderName(kind, parentRel, desiredFolderName) {
+  const info = getSiblingsInfo(kind, parentRel);
+  const used = new Set((info.siblings || []).map((s) => String(s.folder || s.rel_path.split("/").pop() || "").toLowerCase()));
+  for (const op of stagedOps.values()) {
+    if (op.op !== "create" && op.op !== "duplicate") continue;
+    if (op.kind !== kind) continue;
+    if (getStagedOpParentRel(op) !== (parentRel || "")) continue;
+    if (op.customFolderName) used.add(String(op.customFolderName).toLowerCase());
+  }
+  if (!used.has(desiredFolderName.toLowerCase())) return desiredFolderName;
+  let idx = 2;
+  while (used.has(`${desiredFolderName}_${idx}`.toLowerCase())) idx++;
+  return `${desiredFolderName}_${idx}`;
+}
+
+function stageNewContentItem({ kind, parentRel = "", title = "", folderSlug = "", description = "", group = "", insertMode = "end", anchorPath = "", customOrder = "", pinned = false, autoOpen = true }) {
+  const cleanTitle = String(title || "").trim() || String(folderSlug || "").trim();
+  const rawSlug = String(folderSlug || "").trim() || slugifyTitleForFolder(cleanTitle, kind);
+  if (!cleanTitle && !rawSlug) {
+    toast("請輸入標題或資料夾名稱", true);
+    return null;
+  }
+  const calc = computeInsertOrder({ kind, parentRel, group, pinned, mode: insertMode, anchorPath, customOrder });
+  const nextOrd = calc.order;
+  const pmSlug = parseFolderMetaJS(rawSlug);
+  const baseFolderName = pmSlug.hasPrefix ? rawSlug : `${formatOrderPrefix(nextOrd)}_${rawSlug}`;
+  const fullFolderName = ensureUniqueFolderName(kind, parentRel, baseFolderName);
+  const folderPrefixOrd = parseFolderMetaJS(fullFolderName).hasPrefix ? parseFolderMetaJS(fullFolderName).order : null;
+  const needExplicitOrder = calc.explicitOrder || folderPrefixOrd === null || folderPrefixOrd !== nextOrd;
+  const payloadOrder = needExplicitOrder ? nextOrd : "";
+
+  const opId = `create:${kind}:${parentRel}:${fullFolderName}:${Date.now()}`;
+  const previewPath = kind === "category" ? `projects/${fullFolderName}` : (kind === "project" ? `${parentRel}/${fullFolderName}` : `${parentRel}/articles/${fullFolderName}`);
+  stagedOps.set(opId, {
+    id: opId,
+    op: "create",
+    kind,
+    parent_rel: parentRel,
+    defaultOrder: nextOrd,
+    customFolderName: fullFolderName,
+    rel_path: previewPath,
+    title: cleanTitle || rawSlug,
+    payload: {
+      kind,
+      parent_rel: parentRel,
+      folder_slug: fullFolderName,
+      title: cleanTitle || rawSlug,
+      order: payloadOrder,
+      description: String(description || "").trim(),
+      group: kind === "article" ? String(group || "") : "",
+      exact_folder_name: true,
+    },
+    summary: `新增 ${kind}「${cleanTitle || rawSlug}」（#${nextOrd}）於 ${previewPath}`,
+  });
+
+  // Expand parent chain so the newly created item is visible in place
+  if (parentRel) {
+    collapsedPaths.delete(parentRel);
+    const parentInfo = findTreeNodeByPath(parentRel);
+    if (parentInfo && parentInfo.parentRel) collapsedPaths.delete(parentInfo.parentRel);
+    saveCollapsedPaths();
+  }
+  selectedTreePath = "";
+  updateStageButtons();
+  renderTree();
+  if (autoOpen) {
+    openStagedOp(opId, false).then(() => {
+      const rowEl = document.querySelector(`[data-open-staged="${CSS.escape(opId)}"]`);
+      if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  }
+  toast(`已暫存新增「${cleanTitle || rawSlug}」（#${nextOrd}）`);
+  return opId;
+}
+
+function hasDecimalOrdersInBucket(relPath) {
+  const info = findTreeNodeByPath(relPath);
+  if (!info) return false;
+  const grp = info.kind === "article" ? String(info.node.group || "") : "";
+  const { entries } = getLiveBucketEntries(info.kind, info.parentRel || "", { group: grp, pinned: Boolean(info.node.pinned) });
+  return entries.some((e) => Number.isFinite(e.effOrd) && e.effOrd !== 999 && !Number.isInteger(e.effOrd));
+}
+
+async function normalizeSiblingOrders(relPath) {
+  const info = findTreeNodeByPath(relPath);
+  if (!info) return;
+  const grp = info.kind === "article" ? String(info.node.group || "") : "";
+  const { entries, isDesc } = getLiveBucketEntries(info.kind, info.parentRel || "", { group: grp, pinned: Boolean(info.node.pinned) });
+  if (entries.length < 1) return;
+  const targetSlots = isDesc
+    ? entries.map((_, idx) => entries.length - idx)
+    : entries.map((_, idx) => idx + 1);
+
+  const realChanges = [];
+  const stagedChanges = [];
+  for (let i = 0; i < entries.length; i++) {
+    const e = entries[i];
+    const nextOrd = targetSlots[i];
+    if (e.effOrd === nextOrd) continue;
+    if (e.isStaged) stagedChanges.push({ op: e.op, nextOrd });
+    else realChanges.push({ relPath: e.id, nextOrd });
+  }
+  if (!realChanges.length && !stagedChanges.length) {
+    toast("同層序號已是連續整數");
+    return;
+  }
+  try {
+    commitHistory();
+    const affectedPaths = realChanges.map((c) => c.relPath);
+    const beforeSnap = _snapshotDraftStateForPaths(affectedPaths);
+    for (const c of realChanges) {
+      await stageNodeOrderChange(c.relPath, c.nextOrd);
+    }
+    for (const sc of stagedChanges) {
+      sc.op.defaultOrder = sc.nextOrd;
+      if (sc.op.payload) sc.op.payload.order = sc.nextOrd;
+      const sd = stagedDrafts.get(sc.op.id);
+      if (sd && sd.detail) {
+        sd.detail.order = sc.nextOrd;
+        if (currentItem && currentItem.rel_path === sc.op.id && draftDetail) {
+          draftDetail.order = sc.nextOrd;
+          if ($("f_order")) $("f_order").value = String(sc.nextOrd);
+        }
+      }
+    }
+    if (affectedPaths.length) {
+      const afterSnap = _snapshotDraftStateForPaths(affectedPaths);
+      undoStack.push({ __batchOrder: true, before: beforeSnap, after: afterSnap });
+      if (undoStack.length > MAX_HISTORY) undoStack.shift();
+      redoStack = [];
+      updateUndoButtons();
+    }
+    updateStageButtons();
+    renderTree();
+    toast(`已將同層 ${realChanges.length + stagedChanges.length} 筆序號重整為連續整數`);
+  } catch (err) {
+    toast(err.message || "重整序號失敗", true);
+  }
+}
+
+/* ---- Inline Quick-Add Bar in Sidebar Tree (Stage 2) ---- */
+let _activeQuickAddEl = null;
+function closeInlineQuickAdd() {
+  if (_activeQuickAddEl) {
+    _activeQuickAddEl.remove();
+    _activeQuickAddEl = null;
+  }
+}
+
+function mountInlineQuickAdd({ kind, parentRel = "", group = "", pinned = false, anchorPath = "", insertMode = "after", anchorSelector = "" }) {
+  closeInlineQuickAdd();
+  if (parentRel && collapsedPaths.has(parentRel)) {
+    collapsedPaths.delete(parentRel);
+    saveCollapsedPaths();
+    renderTree();
+  }
+  const hostRow = anchorSelector ? document.querySelector(anchorSelector) : null;
+  if (!hostRow) {
+    openCreateItemModal({ kind, parentRel, group, anchorPath, insertMode });
+    return;
+  }
+  const calc = computeInsertOrder({ kind, parentRel, group, pinned, mode: insertMode, anchorPath });
+  const indentCls = kind === "article" ? "indent-2" : (kind === "project" ? "indent-1" : "");
+  const kindLabel = kind === "category" ? "分類" : (kind === "project" ? "專案" : "文章");
+  const wrap = document.createElement("div");
+  wrap.className = `tree-quick-add ${indentCls}`;
+  wrap.innerHTML = `
+    <input type="text" class="tree-quick-input" placeholder="新增${kindLabel}標題（支援 slug|標題）" autocomplete="off" />
+    <div class="tree-quick-footer">
+      <div class="tree-quick-meta">
+        <span class="tree-quick-ord" title="${esc(calc.hint)}">#${esc(calc.order)}</span>
+        <span class="tree-quick-hint" title="Enter 建立 · Shift+Enter 連續建立 · Esc 取消">Enter 建立</span>
+      </div>
+      <div class="tree-quick-actions">
+        <button type="button" class="tree-quick-btn" data-qa-act="modal" title="開啟完整新增視窗">詳設</button>
+        <button type="button" class="tree-quick-btn" data-qa-act="cancel" title="取消 (Esc)">×</button>
+        <button type="button" class="tree-quick-btn is-primary" data-qa-act="submit" title="建立暫存項目 (Enter)">建立</button>
+      </div>
+    </div>
+  `;
+  if (insertMode === "end" && hostRow.nextElementSibling && hostRow.nextElementSibling.classList.contains("tree-children")) {
+    hostRow.nextElementSibling.appendChild(wrap);
+  } else {
+    hostRow.insertAdjacentElement("afterend", wrap);
+  }
+  _activeQuickAddEl = wrap;
+  const inp = wrap.querySelector(".tree-quick-input");
+  const parseQuickInput = (raw) => {
+    const s = String(raw || "").trim();
+    if (!s) return { title: "", folderSlug: "" };
+    const pipeIdx = s.indexOf("|");
+    if (pipeIdx > 0) {
+      return { folderSlug: s.slice(0, pipeIdx).trim(), title: s.slice(pipeIdx + 1).trim() || s.slice(0, pipeIdx).trim() };
+    }
+    return { title: s, folderSlug: "" };
+  };
+  const doSubmit = (continueNext = false) => {
+    const parsed = parseQuickInput(inp.value);
+    if (!parsed.title && !parsed.folderSlug) {
+      inp.focus();
+      return;
+    }
+    closeInlineQuickAdd();
+    const newOpId = stageNewContentItem({
+      kind,
+      parentRel,
+      title: parsed.title,
+      folderSlug: parsed.folderSlug,
+      group,
+      insertMode,
+      anchorPath,
+      pinned,
+      autoOpen: !continueNext,
+    });
+    if (continueNext && newOpId) {
+      mountInlineQuickAdd({
+        kind,
+        parentRel,
+        group,
+        pinned: false,
+        anchorPath: newOpId,
+        insertMode: "after",
+        anchorSelector: `[data-open-staged="${CSS.escape(newOpId)}"]`,
+      });
+    }
+  };
+  wrap.addEventListener("click", (ev) => {
+    ev.stopPropagation();
+    const act = ev.target.closest("[data-qa-act]")?.dataset.qaAct;
+    if (act === "submit") doSubmit(false);
+    else if (act === "cancel") closeInlineQuickAdd();
+    else if (act === "modal") {
+      const parsed = parseQuickInput(inp.value);
+      closeInlineQuickAdd();
+      openCreateItemModal({ kind, parentRel, group, anchorPath, insertMode, initialTitle: parsed.title, initialSlug: parsed.folderSlug });
+    }
+  });
+  inp.addEventListener("keydown", (ev) => {
+    ev.stopPropagation();
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      doSubmit(ev.shiftKey);
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      closeInlineQuickAdd();
+    }
+  });
+  inp.focus();
+  wrap.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function openInlineQuickAddAfter(relPath) {
+  if (!relPath) return;
+  if (stagedOps.has(relPath)) {
+    const op = stagedOps.get(relPath);
+    if (op && (op.op === "create" || op.op === "duplicate")) {
+      mountInlineQuickAdd({
+        kind: op.kind,
+        parentRel: op.parent_rel || "",
+        group: getStagedOpEffectiveGroup(op),
+        pinned: false,
+        anchorPath: op.id,
+        insertMode: "after",
+        anchorSelector: `[data-open-staged="${CSS.escape(op.id)}"]`,
+      });
+      return;
+    }
+  }
+  const info = findTreeNodeByPath(relPath);
+  if (!info) return;
+  mountInlineQuickAdd({
+    kind: info.kind,
+    parentRel: info.parentRel || "",
+    group: info.kind === "article" ? String(info.node.group || "") : "",
+    pinned: Boolean(info.node.pinned),
+    anchorPath: relPath,
+    insertMode: "after",
+    anchorSelector: `[data-open-path="${CSS.escape(relPath)}"]`,
+  });
+}
+
+function openInlineQuickAddChild(parentRel) {
+  const info = findTreeNodeByPath(parentRel);
+  if (!info) return;
+  const childKind = info.kind === "category" ? "project" : (info.kind === "project" ? "article" : "");
+  if (!childKind) return;
+  mountInlineQuickAdd({
+    kind: childKind,
+    parentRel,
+    group: "",
+    pinned: false,
+    anchorPath: "",
+    insertMode: "end",
+    anchorSelector: `[data-open-path="${CSS.escape(parentRel)}"]`,
+  });
+}
+
+window.csQuickAddAfterCurrent = () => {
+  const ctx = _resolveActiveAnchorContext();
+  if (ctx && ctx.anchorPath) {
+    openInlineQuickAddAfter(ctx.anchorPath);
+  } else {
+    openCreateItemModal();
+  }
+};
+
+/* ---- Create Category / Project / Article Modal ---- */
+let _createModalAnchor = null;
+let _createSlugManuallyEdited = false;
+
+function refreshCreateOrderPreview() {
+  const kind = $("newKind").value;
+  const parentRel = kind === "category" ? "" : $("newParent").value;
+  const group = kind === "article" ? $("newGroup").value : "";
+  const modeSel = $("newInsertMode");
+  const afterOpt = modeSel.querySelector('option[value="after"]');
+  const canAfter = Boolean(
+    _createModalAnchor &&
+    _createModalAnchor.kind === kind &&
+    (_createModalAnchor.parentRel || "") === (parentRel || "")
+  );
+  if (afterOpt) {
+    afterOpt.disabled = !canAfter;
+    afterOpt.textContent = canAfter
+      ? `緊跟「${_createModalAnchor.anchorTitle}」之後`
+      : "緊跟選取項目之後（無同層選取）";
+  }
+  if (!canAfter && modeSel.value === "after") {
+    modeSel.value = "end";
+  }
+  const mode = modeSel.value;
+  $("newOrderField").style.display = mode === "custom" ? "flex" : "none";
+  const calc = computeInsertOrder({
+    kind,
+    parentRel,
+    group,
+    pinned: Boolean(canAfter && _createModalAnchor.pinned),
+    mode,
+    anchorPath: canAfter ? _createModalAnchor.anchorPath : "",
+    customOrder: $("newOrder").value,
+  });
+  const rawSlug = $("newFolderSlug").value.trim() || slugifyTitleForFolder($("newTitle").value.trim(), kind);
+  const pm = parseFolderMetaJS(rawSlug);
+  const folderPrev = pm.hasPrefix ? rawSlug : `${formatOrderPrefix(calc.order)}_${rawSlug}`;
+  const prevEl = $("newOrderPreview");
+  if (prevEl) {
+    prevEl.innerHTML = `${esc(calc.hint)} · 資料夾 <strong>${esc(folderPrev)}</strong>`;
+  }
+}
+
+function refreshCreateGroupOptions(preferredGroup = null) {
   const kind = $("newKind").value;
   const gField = $("newGroupField");
   const gSel = $("newGroup");
-  if (kind !== "article") { gField.style.display = "none"; return; }
-  const pRel = $("newParent").value;
-  let proj = null;
-  for (const c of treeData?.categories || []) {
-    for (const p of c.projects || []) if (p.rel_path === pRel) proj = p;
+  if (kind !== "article") {
+    gField.style.display = "none";
+    refreshCreateOrderPreview();
+    return;
   }
+  const pRel = $("newParent").value;
+  const proj = _findProjectNodeByRel(pRel);
   const grps = (proj && proj.groups) || {};
   const keys = Object.keys(grps);
-  if (!keys.length) { gField.style.display = "none"; gSel.innerHTML = '<option value="">-- 未指定群組 --</option>'; return; }
+  if (!keys.length) {
+    gField.style.display = "none";
+    gSel.innerHTML = '<option value="">-- 未指定群組 --</option>';
+    refreshCreateOrderPreview();
+    return;
+  }
   gField.style.display = "flex";
   gSel.innerHTML = '<option value="">-- 未指定群組 --</option>' + keys.map((k) => `<option value="${esc(k)}">${esc(grps[k].title || k)} (${esc(k)})</option>`).join("");
+  if (preferredGroup !== null && keys.includes(preferredGroup)) {
+    gSel.value = preferredGroup;
+  }
+  refreshCreateOrderPreview();
 }
-function refreshCreateParentOptions() {
+
+function refreshCreateParentOptions(preferredParent = null, preferredGroup = null) {
   const kind = $("newKind").value;
   const field = $("newParentField");
   const sel = $("newParent");
-  $("newOrder").value = ""; // 預設留空 = 排在最後
   if (kind === "category") {
     field.style.display = "none";
     $("newGroupField").style.display = "none";
+    refreshCreateOrderPreview();
     return;
   }
   field.style.display = "flex";
@@ -3555,52 +4348,120 @@ function refreshCreateParentOptions() {
     }
     sel.innerHTML = opts.join("");
   }
-  const refPath = selectedTreePath || (currentItem && currentItem.rel_path) || "";
-  if (refPath) {
-    const match = Array.from(sel.options).find((o) => refPath === o.value || refPath.startsWith(o.value + "/"));
+  const targetParent = preferredParent !== null
+    ? preferredParent
+    : (_createModalAnchor?.parentRel || selectedTreePath || (currentItem && currentItem.rel_path) || "");
+  if (targetParent) {
+    const match = Array.from(sel.options).find((o) => targetParent === o.value || targetParent.startsWith(o.value + "/"));
     if (match) sel.value = match.value;
   }
-  refreshCreateGroupOptions();
+  refreshCreateGroupOptions(preferredGroup);
 }
-$("newItemBtn").addEventListener("click", () => {
-  $("newFolderSlug").value = ""; $("newTitle").value = ""; $("newDesc").value = "";
-  refreshCreateParentOptions();
+
+function openCreateItemModal(opts = {}) {
+  closeInlineQuickAdd();
+  const activeCtx = _resolveActiveAnchorContext();
+  const kind = opts.kind || activeCtx?.kind || "article";
+  const parentRel = opts.parentRel !== undefined ? opts.parentRel : (activeCtx?.parentRel ?? null);
+  const group = opts.group !== undefined ? opts.group : (activeCtx?.group ?? null);
+  if (opts.anchorPath) {
+    const info = findTreeNodeByPath(opts.anchorPath);
+    const stagedOp = stagedOps.get(opts.anchorPath);
+    _createModalAnchor = {
+      kind,
+      parentRel: parentRel || "",
+      anchorPath: opts.anchorPath,
+      anchorTitle: info ? (info.node.title || info.node.folder) : (stagedOp?.title || opts.anchorPath),
+      pinned: Boolean(info && info.node.pinned),
+    };
+  } else if (!opts.kind && activeCtx) {
+    _createModalAnchor = activeCtx;
+  } else {
+    _createModalAnchor = null;
+  }
+  _createSlugManuallyEdited = Boolean(opts.initialSlug);
+  $("newKind").value = kind;
+  $("newTitle").value = opts.initialTitle || "";
+  $("newFolderSlug").value = opts.initialSlug || "";
+  $("newDesc").value = "";
+  $("newOrder").value = "";
+  $("newInsertMode").value = opts.insertMode || (_createModalAnchor ? "after" : "end");
+  refreshCreateParentOptions(parentRel, group);
   $("createItemModal").classList.add("open");
-});
-$("newKind").addEventListener("change", refreshCreateParentOptions);
-$("newParent").addEventListener("change", refreshCreateGroupOptions);
-$("cancelCreateBtn").addEventListener("click", () => $("createItemModal").classList.remove("open"));
-$("confirmCreateBtn").addEventListener("click", () => {
+  setTimeout(() => { $("newTitle")?.focus(); }, 20);
+}
+
+function submitCreateModal() {
   const kind = $("newKind").value;
-  const parent_rel = $("newParent").value;
-  const folder_slug = $("newFolderSlug").value.trim();
-  const title = $("newTitle").value.trim() || folder_slug;
-  const order = $("newOrder").value.trim();
+  const parentRel = kind === "category" ? "" : $("newParent").value;
+  const title = $("newTitle").value.trim();
+  const folderSlug = $("newFolderSlug").value.trim();
   const description = $("newDesc").value.trim();
   const group = kind === "article" ? $("newGroup").value : "";
-  if (!folder_slug) { toast("請輸入資料夾名稱", true); return; }
-  const pmSlug = parseFolderMetaJS(folder_slug);
-  const siblingInfo = getSiblingsInfo(kind, parent_rel);
-  const nextOrd = order !== "" ? Number(order) : getNextSiblingOrder(siblingInfo);
-  const fullFolderName = pmSlug.hasPrefix ? folder_slug : `${formatOrderPrefix(nextOrd)}_${folder_slug}`;
-  const opId = `create:${kind}:${parent_rel}:${fullFolderName}:${Date.now()}`;
-  const previewPath = kind === "category" ? `projects/${fullFolderName}` : (kind === "project" ? `${parent_rel}/${fullFolderName}` : `${parent_rel}/articles/${fullFolderName}`);
-  stagedOps.set(opId, {
-    id: opId,
-    op: "create",
+  const insertMode = $("newInsertMode").value;
+  const customOrder = $("newOrder").value.trim();
+  if (!title && !folderSlug) {
+    toast("請輸入標題或資料夾名稱", true);
+    $("newTitle")?.focus();
+    return;
+  }
+  const canAfter = Boolean(
+    insertMode === "after" &&
+    _createModalAnchor &&
+    _createModalAnchor.kind === kind &&
+    (_createModalAnchor.parentRel || "") === (parentRel || "")
+  );
+  const opId = stageNewContentItem({
     kind,
-    parent_rel,
-    defaultOrder: parseFolderMetaJS(fullFolderName).hasPrefix ? parseFolderMetaJS(fullFolderName).order : undefined,
-    customFolderName: fullFolderName,
-    rel_path: previewPath,
-    title,
-    payload: { kind, parent_rel, folder_slug: fullFolderName, title, order, description, group, exact_folder_name: true },
-    summary: `新增 ${kind}「${title}」於 ${previewPath}`,
+    parentRel,
+    title: title || folderSlug,
+    folderSlug,
+    description,
+    group,
+    insertMode: canAfter ? "after" : (insertMode === "after" ? "end" : insertMode),
+    anchorPath: canAfter ? _createModalAnchor.anchorPath : "",
+    customOrder,
+    pinned: Boolean(canAfter && _createModalAnchor.pinned),
+    autoOpen: true,
   });
-  $("createItemModal").classList.remove("open");
-  updateStageButtons();
-  renderTree();
-  toast(`已暫存新增「${title}」，按右上角「儲存」即可確認建立`);
+  if (opId) $("createItemModal").classList.remove("open");
+}
+
+$("newItemBtn").addEventListener("click", () => openCreateItemModal());
+$("newKind").addEventListener("change", () => refreshCreateParentOptions(null, null));
+$("newParent").addEventListener("change", () => refreshCreateGroupOptions(null));
+$("newGroup").addEventListener("change", refreshCreateOrderPreview);
+$("newInsertMode").addEventListener("change", () => {
+  refreshCreateOrderPreview();
+  if ($("newInsertMode").value === "custom") $("newOrder")?.focus();
+});
+$("newOrder").addEventListener("input", refreshCreateOrderPreview);
+$("newTitle").addEventListener("input", () => {
+  if (!_createSlugManuallyEdited) {
+    const auto = slugifyTitleForFolder($("newTitle").value, $("newKind").value);
+    const hasAscii = /[a-zA-Z0-9]/.test($("newTitle").value);
+    $("newFolderSlug").value = hasAscii ? auto : "";
+  }
+  refreshCreateOrderPreview();
+});
+$("newFolderSlug").addEventListener("input", () => {
+  _createSlugManuallyEdited = $("newFolderSlug").value.trim().length > 0;
+  refreshCreateOrderPreview();
+});
+$("cancelCreateBtn").addEventListener("click", () => $("createItemModal").classList.remove("open"));
+$("confirmCreateBtn").addEventListener("click", submitCreateModal);
+["newTitle", "newFolderSlug", "newDesc", "newOrder"].forEach((id) => {
+  $(id)?.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      submitCreateModal();
+    }
+  });
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("createItemModal")?.classList.contains("open")) {
+    $("createItemModal").classList.remove("open");
+  }
 });
 
 /* ---- Guide & Version Help Modal ---- */
@@ -3760,6 +4621,7 @@ async function openStagedOp(opId, jumpToPalette = false) {
       detail: JSON.parse(JSON.stringify(saved.detail || {})),
       md_text: mdText,
       md_file: op._baseMdFile || (mdText !== null ? "index.md" : null),
+      md_name: op._baseMdFile || (mdText !== null ? "index.md" : null),
       images: op._baseImages || [],
       backups: [],
       is_staged_op: true,
@@ -3794,6 +4656,12 @@ async function openStagedOp(opId, jumpToPalette = false) {
     } catch {}
   } else if (op.op === "create" && op.payload) {
     baseDetail = { title: op.payload.title || op.title, ...(op.payload.detail || {}) };
+    if (op.payload.description && !baseDetail.description) baseDetail.description = op.payload.description;
+    if (op.payload.group && !baseDetail.group) baseDetail.group = op.payload.group;
+    if (op.payload.order !== undefined && op.payload.order !== "" && op.payload.order !== null && baseDetail.order === undefined) {
+      const n = Number(op.payload.order);
+      if (Number.isFinite(n)) baseDetail.order = n;
+    }
     if (op.payload.md_text !== undefined) baseMdText = op.payload.md_text;
   }
   op._baseMdText = baseMdText;
@@ -3805,6 +4673,7 @@ async function openStagedOp(opId, jumpToPalette = false) {
     detail: baseDetail,
     md_text: baseMdText,
     md_file: baseMdFile,
+    md_name: baseMdFile,
     images: baseImages,
     backups: [],
     is_staged_op: true,
@@ -3905,7 +4774,7 @@ function attachContentStudioMdHighlighter() {
   if (!ta || ta._csMdHl) return;
   const wrap = document.createElement("div");
   wrap.className = "cs-md-hl-wrap";
-  const backdrop = document.createElement("pre");
+  const backdrop = document.createElement("div");
   backdrop.className = "cs-md-hl-backdrop";
   backdrop.setAttribute("aria-hidden", "true");
   ta.parentNode.insertBefore(wrap, ta);
