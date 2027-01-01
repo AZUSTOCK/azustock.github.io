@@ -9,13 +9,12 @@ function section(start, end) {
     return source.slice(a, b);
 }
 let override = false, keys = new Set(), frames = [], refreshes = 0;
-const ctx = vm.createContext({window: {}, document: {body: {classList: {contains: () => override}}},
+const ctx = vm.createContext({window: {}, document: {body: {classList: {contains: () => override}}, getElementById: () => null},
     sessionStorage: {getItem: () => null}, requestAnimationFrame: cb => (frames.push(cb), frames.length)});
 vm.runInContext([
     section('window.STATUS_LIST = [', '// END GENERATED STATUS GROUPS'),
     section('window.isSystemOverrideActive =', 'window.showAccessDeniedToast ='),
-    section('window.isListingVisible =', '// ==========================================\n// ✨ 機密檔案解鎖'),
-    section('window.parseKeyLogic =', 'window.unlockSecret ='),
+    section('window.countUnlockedFragments =', 'window.unlockSecret ='),
     section('window.getVisibleMarqueeTags =', 'window.createTickerTag ='),
     section('window.getArticleSequence =', '// ✨ 全域 SPA 路由跳轉攔截器')
 ].join('\n'), ctx);
