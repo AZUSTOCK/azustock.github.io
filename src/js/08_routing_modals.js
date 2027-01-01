@@ -144,6 +144,11 @@ window.updatePageSeoMeta = function(projectId = null, articleId = null) {
     const art = (proj && articleId !== null && Array.isArray(proj.articles))
         ? proj.articles.find((item, idx) => String(item.id) === String(articleId) || String(idx) === String(articleId))
         : null;
+    if (proj && art && art.id) {
+        window.markNotificationRead?.(`art:${proj.id}/${art.id}`);
+    } else if (proj && proj.id) {
+        window.markNotificationRead?.(`proj:${proj.id}`);
+    }
 
     const cleanText = (val) => {
         const raw = typeof window.parseDynamicText === 'function' ? window.parseDynamicText(String(val || ''), 'TOOLTIP') : String(val || '');
@@ -1222,6 +1227,8 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
         );
         return;
     }
+
+    if (article.id) window.markNotificationRead?.(`art:${proj.id}/${article.id}`);
 
     // 警告全部通過後才寫入歷史，避免每確認一次就重複加入同一篇文章。
     if (!isFromHistory) {

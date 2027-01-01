@@ -966,6 +966,7 @@ async function loadProjects() {
             });
         }, { root: null, rootMargin: '0px 0px -50px 0px', threshold: 0.1 });
         document.querySelectorAll('.card').forEach(card => cardObserver.observe(card));
+        window.observeNotificationCards?.();
 
         // 路由解析 (支援系統彈窗 ?sys=... 與文章 ?p=...&a=... + hash)
         const urlParams = new URLSearchParams(window.location.search);

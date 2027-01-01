@@ -14,6 +14,9 @@ window.addEventListener('storage', event => {
     if (storage === localStorage && (key === null || key === 'sys_unlocked_secrets')) {
         window.scheduleListingRefresh();
     }
+    if (storage === localStorage && (event.key === null || event.key === 'azu_notif_seen_v1')) {
+        window.syncNotificationsFromStorage?.();
+    }
 });
 
 // === 2. 返回頂部 (Back to Top) 邏輯 ===
@@ -894,6 +897,7 @@ document.addEventListener('DOMContentLoaded', () => {
     checkSystemVersionAndBoot().then(() => {
         window.getMermaidStyles();
         initSystemQuote();
+        window.initNotifications?.();
     });
     document.documentElement.classList.toggle('is-debug-pwa', Boolean(window.DEBUG_FORCE_PWA));
     window.initPWAPullToRefresh();

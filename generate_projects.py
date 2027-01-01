@@ -774,7 +774,7 @@ def generate_changelogs_json(overwrite_json=False, target_folders=None):
 
 
 def generate_seo_outputs(projects_doc=None, logs_doc=None, root_dir='.'):
-    cout.stage("SEO 與訂閱", "開始產生 robots.txt、sitemap.xml 與 feed.xml...", icon_key='stage')
+    cout.stage("SEO 與訂閱", "開始產生 robots.txt、sitemap.xml、feed.xml 與 notifications.json...", icon_key='stage')
     root_path = os.path.abspath(root_dir)
     if projects_doc is None:
         projects_doc = load_cache_json(os.path.join(root_path, 'all_projects.json'))
@@ -782,27 +782,31 @@ def generate_seo_outputs(projects_doc=None, logs_doc=None, root_dir='.'):
         logs_doc = load_cache_json(os.path.join(root_path, 'changelogs.json'))
     from tools.config.site_config import load_config as _load_site_config
     cfg_file = os.path.join(root_path, 'tools', 'config', 'site_config.json')
-    seo_cfg = _load_site_config(cfg_file).get('seo') if os.path.isfile(cfg_file) else None
+    site_cfg = _load_site_config(cfg_file) if os.path.isfile(cfg_file) else {}
+    seo_cfg = site_cfg.get('seo')
+    notif_expire_days = (site_cfg.get('status') or {}).get('expire_days', 14)
     report = generate_seo_files(
         root_path,
         projects_doc,
         logs_doc,
         BASE_URL,
         seo_config=seo_cfg,
+        expire_days=notif_expire_days,
         write_fn=lambda path, text: atomic_write(path, text, _FILE_HASH_MEMO),
     )
     sm = report['sitemap']
     fd = report['feed']
     rb = report['robots']
-    if sm['changed'] or fd['changed'] or rb['changed']:
+    nf = report['notifications']
+    if sm['changed'] or fd['changed'] or rb['changed'] or nf['changed']:
         cout.action(
             "SEO 與訂閱已更新",
-            f"sitemap.xml ({sm['count']} 網址)、feed.xml ({fd['count']} 項目)、robots.txt",
+            f"sitemap.xml ({sm['count']} 網址)、feed.xml ({fd['count']} 項目)、notifications.json ({nf['count']} 則)、robots.txt",
             color='green',
         )
     else:
         cout.skip(
-            f"SEO 與訂閱檔內容未變更（sitemap {sm['count']} 網址、feed {fd['count']} 項目）。",
+            f"SEO 與訂閱檔內容未變更（sitemap {sm['count']} 網址、feed {fd['count']} 項目、notifications {nf['count']} 則）。",
             indent=1,
         )
     return report

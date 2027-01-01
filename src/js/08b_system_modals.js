@@ -1225,6 +1225,7 @@ window.showSystemFormatMemoryModal = function() {
             window.SysStorage.removeLocalSet('sys_agreed_sensitive'); // ✨ 新增：清除永久同意的敏感內容紀錄
             window.SysStorage.removeLocalSet('sys_read_articles');
             window.SysStorage.removeLocalSet('sys_clicked_kotoba');
+            localStorage.removeItem('azu_notif_seen_v1');
             
             sessionStorage.clear();
             window.SysStorage.clearCache();

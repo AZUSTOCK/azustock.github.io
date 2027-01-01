@@ -6318,3 +6318,240 @@ html.is-debug-pwa #pwa-status-bar-shield {
     vertical-align: baseline;
     margin: 0.12em 0;
 }
+/* ========================================================================== */
+/* ✨ 漢堡選單未讀紅點與最新動態面板 (方案 A：Anti-Jitter 純 opacity 轉場)     */
+/* ========================================================================== */
+.menu-notif-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--error-color);
+    box-shadow: 0 0 8px var(--error-shadow);
+    border: 2px solid var(--bg);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s ease;
+}
+.menu-notif-dot.is-visible {
+    opacity: 1;
+}
+.menu-btn.open .menu-notif-dot {
+    opacity: 0;
+}
+
+.menu-notif-section {
+    width: 100%;
+    background: var(--card);
+    border: 1px solid var(--glass-border);
+    border-radius: 12px;
+    box-shadow: 0 6px 20px var(--shadow-base);
+    overflow: hidden;
+    box-sizing: border-box;
+}
+.menu-notif-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.55rem 0.9rem;
+}
+.menu-notif-toggle {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    background: transparent;
+    border: none;
+    padding: 0.25rem 0;
+    color: var(--text);
+    cursor: pointer;
+    font-family: 'Courier New', monospace;
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: left;
+}
+.menu-notif-toggle:hover {
+    color: var(--accent-2);
+}
+.menu-notif-heading {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+}
+.menu-notif-dot-inline {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--error-color);
+    box-shadow: 0 0 6px var(--error-shadow);
+    flex-shrink: 0;
+    opacity: 0;
+    transition: opacity 0.18s ease;
+}
+.menu-notif-dot-inline.is-visible {
+    opacity: 1;
+}
+.menu-notif-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.25rem;
+    height: 1.25rem;
+    padding: 0 0.35rem;
+    border-radius: 999px;
+    background: var(--error-color);
+    color: #fff;
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 1;
+}
+.menu-notif-chevron {
+    color: var(--muted);
+    font-size: 0.85rem;
+    transition: transform 0.2s ease, color 0.2s ease;
+}
+.menu-notif-section.is-open .menu-notif-chevron {
+    transform: rotate(180deg);
+    color: var(--accent);
+}
+.menu-notif-mark-all {
+    flex-shrink: 0;
+    background: transparent;
+    border: 1px solid var(--glass-border);
+    border-radius: 6px;
+    padding: 0.28rem 0.6rem;
+    color: var(--muted);
+    font-size: 0.76rem;
+    cursor: pointer;
+    transition: color 0.18s ease, border-color 0.18s ease, background-color 0.18s ease;
+}
+.menu-notif-mark-all:hover {
+    color: var(--accent-2);
+    border-color: var(--accent-2);
+    background: var(--btn-hover-bg);
+}
+.menu-notif-panel {
+    border-top: 1px dashed var(--divider-line);
+}
+.menu-notif-list {
+    list-style: none;
+    margin: 0;
+    padding: 0.35rem 0;
+    max-height: 260px;
+    overflow-y: auto;
+}
+.menu-notif-row {
+    margin: 0;
+    padding: 0;
+}
+.menu-notif-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.65rem;
+    padding: 0.6rem 0.95rem;
+    text-decoration: none;
+    color: var(--text);
+    transition: background-color 0.18s ease;
+}
+.menu-notif-item:hover {
+    background: var(--btn-hover-bg);
+}
+.menu-notif-item-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    margin-top: 0.45rem;
+    flex-shrink: 0;
+    background: transparent;
+}
+.menu-notif-item.is-unread .menu-notif-item-dot {
+    background: var(--error-color);
+    box-shadow: 0 0 6px var(--error-shadow);
+}
+.menu-notif-item-body {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.18rem;
+}
+.menu-notif-meta {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    flex-wrap: wrap;
+    font-size: 0.74rem;
+    color: var(--muted);
+}
+.menu-notif-kind {
+    font-family: 'Courier New', monospace;
+    font-size: 0.68rem;
+    font-weight: 700;
+    padding: 0.08rem 0.38rem;
+    border-radius: 4px;
+    border: 1px solid var(--glass-border);
+    color: var(--accent);
+}
+.menu-notif-kind.is-changelog {
+    color: var(--accent-2);
+    border-color: var(--accent-2);
+}
+.menu-notif-sub {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 14rem;
+}
+.menu-notif-date {
+    margin-left: auto;
+    font-family: 'Courier New', monospace;
+    font-size: 0.72rem;
+    color: var(--muted);
+}
+.menu-notif-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.35;
+}
+.menu-notif-desc {
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.menu-notif-footer {
+    border-top: 1px dashed var(--divider-line);
+    padding: 0.5rem 0.95rem;
+    text-align: right;
+}
+.menu-notif-all-logs {
+    font-size: 0.78rem;
+    color: var(--accent);
+    text-decoration: none;
+    transition: color 0.18s ease;
+}
+.menu-notif-all-logs:hover {
+    color: var(--accent-2);
+}
+@media (max-width: 540px) {
+    .menu-notif-bar {
+        padding: 0.5rem 0.75rem;
+    }
+    .menu-notif-item {
+        padding: 0.55rem 0.75rem;
+    }
+    .menu-notif-list {
+        max-height: 220px;
+    }
+}

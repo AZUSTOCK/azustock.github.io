@@ -1,7 +1,8 @@
 {
   "version": "U1.8.2",
   "status": "FEATURE",
-  "date": "2026-12-27",
-  "description": "",
+  "date": "2027-01-01",
+  "description": "軟體與頁籤內容更新紅點、robots.txt 媒體規則修正",
+  "discord_description": "PWA/Tab Unread Dot Notifications & robots.txt Media Rule Fixes",
   "hidden": true
 }
