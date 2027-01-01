@@ -457,6 +457,8 @@
         ['expired_tag', '過期標籤', s.expired_tag || 0],
         ['invalid_date', '異常日期', s.invalid_date || 0],
         ['missing_markdown', '缺 Markdown', s.missing_markdown || 0],
+        ['broken_link', '斷連連結／錨點', s.broken_link || 0],
+        ['broken_image', '遺失內文圖片', s.broken_image || 0],
       ];
       const render = () => {
         const rows = (data.items || []).filter((it) => activeCode === 'all' || it.issues.some((x) => x.code === activeCode));

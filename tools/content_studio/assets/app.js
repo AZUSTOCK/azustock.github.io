@@ -171,7 +171,7 @@ function updateStageButtons() {
   for (const k of stagedDrafts.keys()) {
     if (!stagedOps.has(k)) standaloneDraftCount++;
   }
-  const count = standaloneDraftCount + stagedOps.size;
+  const count = standaloneDraftCount + stagedOps.size + countStagedMediaEntries();
   const pill = $("dirtyPill");
   if (count > 0) {
     pill.textContent = `暫存變更 (${count})`;
@@ -183,14 +183,80 @@ function updateStageButtons() {
   $("saveBtn").disabled = count === 0;
   $("saveBtnLabel").textContent = count > 1 ? `儲存 (${count})` : "儲存";
   const curHasStage = Boolean(
-    currentItem && (stagedDrafts.has(currentItem.rel_path) || stagedOps.has("del:" + currentItem.rel_path))
+    currentItem && (stagedDrafts.has(currentItem.rel_path) || stagedOps.has("del:" + currentItem.rel_path) || hasStagedMediaFor(currentItem.rel_path))
   );
-  $("discardStageBtn").disabled = !curHasStage && stagedOps.size === 0;
+  $("discardStageBtn").disabled = !curHasStage && stagedOps.size === 0 && countStagedMediaEntries() === 0;
   const dirtyChip = $("filterDirtyChip");
   if (dirtyChip) {
     dirtyChip.textContent = count > 0 ? `暫存 (${count})` : "暫存";
     dirtyChip.classList.toggle("has-dirty", count > 0);
   }
+  persistStagedOps();
+}
+
+const STAGED_OPS_STORAGE_KEY = "azu_cs_staged_ops_v1";
+let _stagedOpsRestored = false;
+
+function persistStagedOps() {
+  try {
+    if (!stagedOps.size) {
+      localStorage.removeItem(STAGED_OPS_STORAGE_KEY);
+      return;
+    }
+    localStorage.setItem(STAGED_OPS_STORAGE_KEY, JSON.stringify({
+      ts: Date.now(),
+      entries: Array.from(stagedOps.entries()),
+    }));
+  } catch {}
+}
+
+function restoreStagedOpsOnce() {
+  if (_stagedOpsRestored) return;
+  _stagedOpsRestored = true;
+  if (stagedOps.size > 0) return;
+  try {
+    const raw = localStorage.getItem(STAGED_OPS_STORAGE_KEY);
+    if (!raw) return;
+    const parsed = JSON.parse(raw);
+    const entries = Array.isArray(parsed?.entries) ? parsed.entries : [];
+    let restoredCnt = 0;
+    for (const pair of entries) {
+      if (!Array.isArray(pair) || pair.length !== 2) continue;
+      const [id, op] = pair;
+      if (!id || !op || !op.op) continue;
+      if ((op.op === "delete" || op.op === "rename") && op.rel_path && !findTreeNodeByPath(op.rel_path)) {
+        continue;
+      }
+      stagedOps.set(id, op);
+      restoredCnt++;
+      if (op.op === "create" || op.op === "duplicate") {
+        const savedDraft = loadLocalDraft(id);
+        if (savedDraft && savedDraft.detail) {
+          stagedDrafts.set(id, {
+            detail: savedDraft.detail,
+            md: savedDraft.md ?? null,
+            title: savedDraft.detail.title || op.title || id,
+          });
+        }
+      }
+    }
+    if (restoredCnt > 0) {
+      updateStageButtons();
+      renderTree();
+      toast(`已自動還原上次未寫入的 ${restoredCnt} 項暫存操作`);
+    } else {
+      localStorage.removeItem(STAGED_OPS_STORAGE_KEY);
+    }
+  } catch {}
+}
+
+if (typeof window.azuBindSaveGuard !== "function") {
+  window.addEventListener("beforeunload", (e) => {
+    if (window.CSState ? window.CSState.hasUnsavedChanges() : (isDirty || stagedDrafts.size > 0 || stagedOps.size > 0)) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
 }
 
 function setDirty(flag) {
@@ -227,6 +293,8 @@ function resolveMediaPreviewSrc(rawSrc) {
   const clean = s.split("#")[0].split("?")[0].replace(/^\.\//, "");
   if (clean.startsWith("projects/") || clean.startsWith("assets/")) return "/media/" + encodeURI(clean);
   const rel = currentItem ? currentItem.rel_path : "";
+  const stagedUp = rel ? stagedMedia.get(rel)?.uploads.get(clean) : null;
+  if (stagedUp && stagedUp.blobUrl) return stagedUp.blobUrl;
   return "/media/" + encodeURI((rel ? rel + "/" : "") + clean);
 }
 
@@ -437,30 +505,6 @@ function getEffectiveNodeOrder(node) {
   return 999;
 }
 
-function sortByLiveOrder(items, { includePinned = true, desc = false, byGroup = false, getOrder = getEffectiveNodeOrder, getTieKey = (n) => n.folder || n.rel_path } = {}) {
-  return [...(items || [])].sort((a, b) => {
-    if (byGroup) {
-      const ga = a._group_rank ?? 9999;
-      const gb = b._group_rank ?? 9999;
-      if (ga !== gb) return ga - gb;
-    }
-    if (includePinned) {
-      const pa = a.pinned ? 0 : 1;
-      const pb = b.pinned ? 0 : 1;
-      if (pa !== pb) return pa - pb;
-    }
-    const oa = getOrder(a);
-    const ob = getOrder(b);
-    const cmp = desc ? (ob - oa) : (oa - ob);
-    if (cmp !== 0) return cmp;
-    return String(getTieKey(a) || "").localeCompare(String(getTieKey(b) || ""));
-  });
-}
-
-function sortNodesLive(nodes, opts = {}) {
-  return sortByLiveOrder(nodes, opts);
-}
-
 function renderRowHtml(node, indentCls, hasChildren, sortBucket = "") {
   const active = currentItem && currentItem.rel_path === node.rel_path ? " active" : "";
   const selTree = selectedTreePath === node.rel_path ? " selected-tree" : "";
@@ -524,11 +568,6 @@ function getStagedOpEffectiveGroup(op) {
   const draftDet = stagedDrafts.get(op.id)?.detail;
   if (draftDet && draftDet.group !== undefined) return String(draftDet.group || "");
   return String(op.payload?.group || "");
-}
-
-function getStagedOpParentRel(op) {
-  if (!op) return "";
-  return op.parent_rel !== undefined ? op.parent_rel : ((op.payload && op.payload.parent_rel) || "");
 }
 
 function renderStagedOpRowHtml(op, indentCls = "", groupMeta = null) {
@@ -733,134 +772,6 @@ $("treeContainer").addEventListener("click", (e) => {
   }
 });
 
-/* ---- Shared Full-Row Live-Shift Helper (Tree, Visual Blocks & Gallery) ---- */
-window.csLiveShift = {
-  create(container, items, fromIdx, opts = {}) {
-    if (!container || !Array.isArray(items) || fromIdx < 0 || items.length < 2) return null;
-    const cRect = container.getBoundingClientRect();
-    const scrollOffset = opts.useScrollTop ? container.scrollTop : 0;
-    const measured = items.map((item) => {
-      const r = item.el.getBoundingClientRect();
-      return { ...item, relTop: r.top - cRect.top + scrollOffset, height: r.height };
-    });
-    let gap = opts.defaultGap ?? 6;
-    const sIdx = fromIdx + 1 < measured.length ? fromIdx : fromIdx - 1;
-    const a = measured[Math.min(sIdx, sIdx + 1)];
-    const b = measured[Math.max(sIdx, sIdx + 1)];
-    const rawGap = b.relTop - (a.relTop + a.height);
-    if (Number.isFinite(rawGap) && rawGap >= 0 && rawGap <= 36) gap = rawGap;
-
-    const shiftClass = opts.shiftClass || "vb-shifting";
-    const slotClass = opts.slotClass || "vb-source-slot";
-    const previewAttr = opts.previewAttr || "data-vb-drop-preview";
-    const inBucketClass = opts.inBucketClass || "";
-    const pausedClass = opts.pausedClass || "";
-    const activeContainerClass = opts.activeContainerClass || "";
-
-    if (activeContainerClass) container.classList.add(activeContainerClass);
-    measured.forEach((it, idx) => {
-      const targetSlotEl = it.slotEl || it.el;
-      it.el.classList.add(shiftClass);
-      if (inBucketClass) targetSlotEl.classList.add(inBucketClass);
-      if (idx === fromIdx) {
-        targetSlotEl.classList.add(slotClass);
-        if (opts.initialPreview) targetSlotEl.setAttribute(previewAttr, opts.initialPreview);
-      }
-    });
-    return {
-      container,
-      items: measured,
-      fromIdx,
-      targetIdx: fromIdx,
-      gap,
-      slotStep: measured[fromIdx].height + gap,
-      useScrollTop: Boolean(opts.useScrollTop),
-      shiftClass,
-      slotClass,
-      previewAttr,
-      inBucketClass,
-      pausedClass,
-      activeContainerClass,
-      active: true,
-    };
-  },
-  update(s, pointerY, formatPreview) {
-    if (!s || !s.container || !s.items.length) return;
-    const cRect = s.container.getBoundingClientRect();
-    const relY = pointerY - cRect.top + (s.useScrollTop ? s.container.scrollTop : 0);
-    const items = s.items;
-    const fromIdx = s.fromIdx;
-    let targetIdx = fromIdx;
-    if (relY < items[fromIdx].relTop) {
-      for (let i = fromIdx - 1; i >= 0; i--) {
-        if (relY < items[i].relTop + items[i].height / 2) targetIdx = i;
-        else break;
-      }
-    } else if (relY > items[fromIdx].relTop + items[fromIdx].height) {
-      for (let i = fromIdx + 1; i < items.length; i++) {
-        if (relY > items[i].relTop + items[i].height / 2) targetIdx = i;
-        else break;
-      }
-    }
-    s.targetIdx = targetIdx;
-    s.active = true;
-    const gap = s.gap;
-    const slotStep = s.slotStep;
-    let srcShift = 0;
-    if (targetIdx > fromIdx) {
-      for (let i = fromIdx + 1; i <= targetIdx; i++) srcShift += items[i].height + gap;
-    } else if (targetIdx < fromIdx) {
-      for (let i = targetIdx; i < fromIdx; i++) srcShift -= items[i].height + gap;
-    }
-    for (let i = 0; i < items.length; i++) {
-      const it = items[i];
-      if (i === fromIdx) {
-        const slotEl = it.slotEl || it.el;
-        if (s.pausedClass) slotEl.classList.remove(s.pausedClass);
-        slotEl.classList.add(s.slotClass);
-        it.el.style.transform = srcShift ? `translateY(${srcShift}px)` : "";
-        if (typeof formatPreview === "function") {
-          slotEl.setAttribute(s.previewAttr, formatPreview(targetIdx, fromIdx, items[targetIdx]));
-        }
-      } else if (targetIdx > fromIdx && i > fromIdx && i <= targetIdx) {
-        it.el.style.transform = `translateY(${-slotStep}px)`;
-      } else if (targetIdx < fromIdx && i >= targetIdx && i < fromIdx) {
-        it.el.style.transform = `translateY(${slotStep}px)`;
-      } else {
-        it.el.style.transform = "";
-      }
-    }
-  },
-  pause(s) {
-    if (!s || !s.active) return;
-    s.active = false;
-    s.targetIdx = s.fromIdx;
-    s.items.forEach((it, idx) => {
-      it.el.style.transform = "";
-      if (idx === s.fromIdx) {
-        const slotEl = it.slotEl || it.el;
-        slotEl.classList.remove(s.slotClass);
-        slotEl.removeAttribute(s.previewAttr);
-        if (s.pausedClass) slotEl.classList.add(s.pausedClass);
-      }
-    });
-  },
-  clear(s) {
-    if (!s) return;
-    if (s.activeContainerClass && s.container) s.container.classList.remove(s.activeContainerClass);
-    s.items.forEach((it) => {
-      const slotEl = it.slotEl || it.el;
-      it.el.classList.remove(s.shiftClass);
-      it.el.style.transform = "";
-      slotEl.classList.remove(s.slotClass);
-      if (s.inBucketClass) slotEl.classList.remove(s.inBucketClass);
-      if (s.pausedClass) slotEl.classList.remove(s.pausedClass);
-      slotEl.removeAttribute(s.previewAttr);
-    });
-    s.active = false;
-  },
-};
-
 if (typeof window.azuBindPointerDrag === "function") {
   const tc = $("treeContainer");
   const clearTreeHints = (session) => {
@@ -1047,15 +958,15 @@ async function reorderSiblingNode(relPath, targetOrDelta, isDrop = false) {
   let isDesc = false;
   let bucket = [];
   if (info.kind === "category") {
-    bucket = sortNodesLive(info.siblings, { includePinned: false, desc: false });
+    bucket = sortByLiveOrder(info.siblings, { includePinned: false, desc: false });
   } else if (info.kind === "project") {
     const samePin = info.siblings.filter((p) => Boolean(p.pinned) === Boolean(info.node.pinned));
-    bucket = sortNodesLive(samePin, { includePinned: true, desc: false });
+    bucket = sortByLiveOrder(samePin, { includePinned: true, desc: false });
   } else {
     isDesc = String(info.parentNode?.default_sort || "").trim().toLowerCase() === "desc";
     const grpRank = info.node._group_rank ?? 9999;
     const sameBucket = info.siblings.filter((a) => (a._group_rank ?? 9999) === grpRank && Boolean(a.pinned) === Boolean(info.node.pinned));
-    bucket = sortNodesLive(sameBucket, { includePinned: true, desc: isDesc, byGroup: true });
+    bucket = sortByLiveOrder(sameBucket, { includePinned: true, desc: isDesc, byGroup: true });
   }
   const fromIdx = bucket.findIndex((n) => n.rel_path === relPath);
   if (fromIdx < 0 || bucket.length < 2) return;
@@ -1892,17 +1803,23 @@ function renderTagPills() {
 }
 
 function renderMediaGrid() {
-  const media = (currentItem && currentItem.media) || [];
-  $("mediaCountPill").textContent = `${media.length} 張`;
+  const media = getEffectiveMediaList(currentItem);
+  const activeCount = media.filter((m) => !m._stagedDelete).length;
+  $("mediaCountPill").textContent = `${activeCount} 張`;
   $("mediaGrid").innerHTML = media.map((m) => {
-    const isSel = (draftDetail.cover || "") === m.webp_name || (draftDetail.cover || "") === m.name;
-    const badge = m.is_ori
-      ? '<span class="media-badge ori">ORI 原圖</span>'
-      : (m.pending_webp ? '<span class="media-badge">待轉 WebP</span>' : '');
+    const isSel = !m._stagedDelete && ((draftDetail.cover || "") === m.webp_name || (draftDetail.cover || "") === m.name);
+    let badge = "";
+    if (m._stagedDelete) badge = '<span class="media-badge is-staged-del">待刪除</span>';
+    else if (m._stagedUpload) badge = '<span class="media-badge is-staged-up">待上傳</span>';
+    else if (m.is_ori) badge = '<span class="media-badge ori">ORI 原圖</span>';
+    else if (m.pending_webp) badge = '<span class="media-badge">待轉 WebP</span>';
+    const actBtn = m._stagedDelete
+      ? `<button type="button" class="media-del is-undo" title="取消刪除" data-undo-del-media="${esc(m.name)}">↺</button>`
+      : `<button type="button" class="media-del" title="${m._stagedUpload ? "移除暫存圖片" : "暫存刪除圖片"}" data-del-media="${esc(m.name)}" data-del-ori="${m.is_ori ? "1" : "0"}">×</button>`;
     return `
-      <div class="media-card${isSel ? " selected" : ""}${m.is_ori ? " is-ori" : ""}" data-media-webp="${esc(m.webp_name)}" data-media-ori="${m.is_ori ? "1" : "0"}">
+      <div class="media-card${isSel ? " selected" : ""}${m.is_ori ? " is-ori" : ""}${m._stagedUpload ? " is-staged-up" : ""}${m._stagedDelete ? " is-staged-del" : ""}" data-media-webp="${esc(m.webp_name)}" data-media-ori="${m.is_ori ? "1" : "0"}">
         ${badge}
-        <button type="button" class="media-del" title="刪除圖片" data-del-media="${esc(m.name)}" data-del-ori="${m.is_ori ? "1" : "0"}">×</button>
+        ${actBtn}
         <img src="${esc(m.url)}" alt="" loading="lazy" />
         <div class="media-cap" title="${esc(m.name)}">${esc(m.name)}</div>
       </div>`;
@@ -1911,7 +1828,8 @@ function renderMediaGrid() {
   $("mediaGrid").querySelectorAll(".media-card").forEach((card, idx) => {
     card.addEventListener("click", () => {
       const m = media[idx];
-      if (m) openMediaActionSheet(m);
+      if (!m || m._stagedDelete) return;
+      openMediaActionSheet(m);
     });
   });
   $("mediaGrid").querySelectorAll("[data-del-media]").forEach((btn) => {
@@ -1920,24 +1838,47 @@ function renderMediaGrid() {
       deleteMediaItem(btn.dataset.delMedia, btn.dataset.delOri === "1");
     });
   });
+  $("mediaGrid").querySelectorAll("[data-undo-del-media]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const b = currentItem ? stagedMedia.get(currentItem.rel_path) : null;
+      if (b) {
+        b.deletes.delete(btn.dataset.undoDelMedia);
+        cleanupEmptyStagedMediaBucket(currentItem.rel_path);
+        updateStageButtons();
+        renderMediaGrid();
+        toast("已取消刪除 " + btn.dataset.undoDelMedia);
+      }
+    });
+  });
 }
 
 let _activeMediaActionItem = null;
 
 async function deleteMediaItem(fname, isOri) {
   if (!currentItem || !fname) return false;
-  const warn = isOri ? "警告：這是 _ori 保留原圖！確定要永久刪除 " : "確定要刪除圖片 ";
-  if (!(await window.azuConfirm(warn + fname + " 嗎？", { danger: true }))) return false;
-  try {
-    const data = await apiPost("/api/media/delete", { rel_path: currentItem.rel_path, filename: fname });
-    currentItem.media = data.item.media; treeData = data.tree;
-    renderMediaGrid(); renderTree(); if (mdEditorMode === "blocks") renderVisualBlocks(); pushPreview(-1, "已刪除圖片");
-    toast("已刪除 " + fname);
+  const rel = currentItem.rel_path;
+  const b = getStagedMediaBucket(rel, false);
+  if (b && b.uploads.has(fname)) {
+    const up = b.uploads.get(fname);
+    if (up && up.blobUrl) { try { URL.revokeObjectURL(up.blobUrl); } catch {} }
+    b.uploads.delete(fname);
+    cleanupEmptyStagedMediaBucket(rel);
+    updateStageButtons();
+    renderMediaGrid();
+    if (mdEditorMode === "blocks") renderVisualBlocks();
+    toast("已移除暫存上傳圖片：" + fname);
     return true;
-  } catch (err) {
-    toast(err.message, true);
-    return false;
   }
+  const warn = isOri ? "警告：這是 _ori 保留原圖！要將其標記為待刪除嗎：" : "要將圖片標記為待刪除（儲存時才正式刪除）：";
+  if (!(await window.azuConfirm(warn + fname + "？", { danger: true }))) return false;
+  const bucket = getStagedMediaBucket(rel, true);
+  bucket.deletes.add(fname);
+  updateStageButtons();
+  renderMediaGrid();
+  if (mdEditorMode === "blocks") renderVisualBlocks();
+  toast("已暫存刪除圖片：" + fname + "（按儲存後正式刪除）");
+  return true;
 }
 
 function openMediaActionSheet(m) {
@@ -2037,10 +1978,12 @@ function openMediaActionSheet(m) {
   });
 })();
 
-async function uploadMediaFiles(fileList, toastPrefix = "已加入圖片：") {
+async function uploadMediaFiles(fileList, toastPrefix = "已暫存圖片：") {
   if (!currentItem || !fileList || !fileList.length) return [];
   const asOri = Boolean($("uploadAsOri") && $("uploadAsOri").checked);
-  const uploaded = [];
+  const rel = currentItem.rel_path;
+  const bucket = getStagedMediaBucket(rel, true);
+  const stagedNames = [];
   for (const file of Array.from(fileList)) {
     try {
       const b64 = await new Promise((resolve, reject) => {
@@ -2049,16 +1992,19 @@ async function uploadMediaFiles(fileList, toastPrefix = "已加入圖片：") {
         fr.onerror = reject;
         fr.readAsDataURL(file);
       });
-      const data = await apiPost("/api/media/upload", {
-        rel_path: currentItem.rel_path, filename: file.name, data_b64: b64, as_ori: asOri,
-      });
-      currentItem.media = data.item.media;
-      treeData = data.tree;
-      uploaded.push(data.filename);
-      toast(toastPrefix + data.filename);
+      const safeName = String(file.name || "image.png").replace(/[\\/:*?"<>|]/g, "_").trim() || "image.png";
+      const prev = bucket.uploads.get(safeName);
+      if (prev && prev.blobUrl) { try { URL.revokeObjectURL(prev.blobUrl); } catch {} }
+      const blobUrl = URL.createObjectURL(file);
+      bucket.uploads.set(safeName, { filename: safeName, data_b64: b64, as_ori: asOri, blobUrl });
+      bucket.deletes.delete(safeName);
+      stagedNames.push(safeName);
+      toast(toastPrefix + safeName + "（儲存時寫入硬碟）");
     } catch (err) { toast(err.message, true); }
   }
-  return uploaded;
+  if (stagedNames.length) updateStageButtons();
+  else cleanupEmptyStagedMediaBucket(rel);
+  return stagedNames;
 }
 async function handleUploadFiles(fileList) {
   const uploaded = await uploadMediaFiles(fileList, "已加入圖片：");
@@ -2074,6 +2020,7 @@ function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   collapsedToolbarIndices.clear();
   collapsedWrapGroups.clear();
   textBlockUiState.clear();
+  if (typeof multiSelectedBlocks !== "undefined" && multiSelectedBlocks) multiSelectedBlocks.clear();
   selectedBlockIdx = -1;
   // Establish disk baseline first, then restore any staged edits for this item!
   draftDetail = JSON.parse(JSON.stringify(item.detail || {}));
@@ -2300,6 +2247,7 @@ async function fetchTree(retry = 1) {
   try {
     treeData = await apiGet("/api/tree", { defaultError: "載入目錄失敗" });
     populateMetadataDropdowns();
+    restoreStagedOpsOnce();
     renderTree();
   } catch (err) {
     if (retry > 0) {
@@ -3407,7 +3355,7 @@ function getAdjacentArticles() {
   for (const c of treeData.categories || []) {
     for (const p of c.projects || []) {
       const isArtDesc = String(p.default_sort || "").trim().toLowerCase() === "desc";
-      const sortedArts = sortNodesLive(p.articles || [], { includePinned: true, desc: isArtDesc, byGroup: true });
+      const sortedArts = sortByLiveOrder(p.articles || [], { includePinned: true, desc: isArtDesc, byGroup: true });
       const idx = sortedArts.findIndex((a) => a.rel_path === currentItem.rel_path);
       if (idx !== -1) {
         return { prev: idx > 0 ? sortedArts[idx - 1] : null, next: idx < sortedArts.length - 1 ? sortedArts[idx + 1] : null };
@@ -3441,12 +3389,14 @@ window.csNavigateSibling = navigateSiblingArticle;
 window.csUpdateSiblingNav = updateSiblingNavButtons;
 
 $("discardStageBtn").addEventListener("click", async () => {
-  const hasCur = Boolean(currentItem && stagedDrafts.has(currentItem.rel_path));
+  const hasCur = Boolean(currentItem && (stagedDrafts.has(currentItem.rel_path) || hasStagedMediaFor(currentItem.rel_path)));
   if (hasCur) {
-    if (!(await window.azuConfirm("確定要捨棄目前項目的暫存變更並還原成磁碟內容嗎？", { danger: true }))) return;
+    if (!(await window.azuConfirm("確定要捨棄目前項目的暫存變更（含暫存圖片）並還原成磁碟內容嗎？", { danger: true }))) return;
     stagedDrafts.delete(currentItem.rel_path);
     clearLocalDraft(currentItem.rel_path);
+    clearStagedMediaFor(currentItem.rel_path);
     applyLoadedItem(currentItem, null, false);
+    updateStageButtons();
     toast("已捨棄目前項目暫存變更");
     return;
   }
@@ -3456,6 +3406,7 @@ $("discardStageBtn").addEventListener("click", async () => {
     for (const opId of stagedOps.keys()) {
       stagedDrafts.delete(opId);
       clearLocalDraft(opId);
+      clearStagedMediaFor(opId);
     }
     stagedOps.clear();
     if (wasStagedOpen) {
@@ -3469,6 +3420,16 @@ $("discardStageBtn").addEventListener("click", async () => {
     updateStageButtons();
     renderTree();
     toast("已清空暫存操作");
+    return;
+  }
+  if (stagedMedia.size > 0) {
+    const cnt = countStagedMediaEntries();
+    if (!(await window.azuConfirm(`確定要清空所有暫存的圖片上傳／刪除變更（共 ${cnt} 個項目）嗎？`, { danger: true }))) return;
+    for (const rel of Array.from(stagedMedia.keys())) clearStagedMediaFor(rel);
+    updateStageButtons();
+    if (currentItem) renderMediaGrid();
+    renderTree();
+    toast("已清空所有暫存圖片變更");
   }
 });
 
@@ -3523,12 +3484,14 @@ async function applyConfirmDiffDecisions(entries) {
   let revertedCount = 0;
   let curDeleted = false;
   try {
-    const execOrder = (op) => ({ edit: 1, rename: 2, create: 3, duplicate: 4, delete: 5 }[op] || 9);
+    const execOrder = (op) => ({ media: 1, edit: 2, rename: 3, create: 4, duplicate: 5, delete: 6 }[op] || 9);
     const orderedDiffList = [...entries].sort((a, b) => execOrder(a.op) - execOrder(b.op));
     let anyRenamed = false;
     for (const entry of orderedDiffList) {
       if (entry.accept === false) {
-        if (entry.op === "edit") {
+        if (entry.op === "media") {
+          clearStagedMediaFor(entry.rel_path);
+        } else if (entry.op === "edit") {
           stagedDrafts.delete(entry.rel_path);
           clearLocalDraft(entry.rel_path);
           if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = currentItem;
@@ -3536,8 +3499,21 @@ async function applyConfirmDiffDecisions(entries) {
           stagedOps.delete(entry.opId);
           stagedDrafts.delete(entry.opId);
           clearLocalDraft(entry.opId);
+          clearStagedMediaFor(entry.opId);
         }
         revertedCount++;
+        continue;
+      }
+      if (entry.op === "media") {
+        const mRes = await flushStagedMediaBucket(entry.rel_path, entry.rel_path);
+        if (mRes) {
+          if (mRes.tree) lastTree = mRes.tree;
+          if (currentItem && currentItem.rel_path === entry.rel_path && mRes.item) {
+            currentItem.media = mRes.item.media;
+            updatedCurrent = mRes.item;
+          }
+          appliedCount++;
+        }
         continue;
       }
       if (entry.op === "edit") {
@@ -3556,6 +3532,10 @@ async function applyConfirmDiffDecisions(entries) {
           if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") createPayload.order = entry.stagedDraft.detail.order;
         }
         let data = await apiPost("/api/create", createPayload);
+        if (data.item && data.item.rel_path && hasStagedMediaFor(entry.opId)) {
+          const mRes = await flushStagedMediaBucket(entry.opId, data.item.rel_path);
+          if (mRes && mRes.item) data = mRes;
+        }
         if (entry.stagedDraft && data.item && data.item.rel_path) {
           data = await apiPost("/api/save", { rel_path: data.item.rel_path, detail: entry.stagedDraft.detail, md_text: entry.stagedDraft.md });
         }
@@ -3587,7 +3567,11 @@ async function applyConfirmDiffDecisions(entries) {
             dupPayload.md_text_override = entry.stagedDraft.md;
           }
         }
-        const data = await apiPost("/api/duplicate", dupPayload);
+        let data = await apiPost("/api/duplicate", dupPayload);
+        if (data.item && data.item.rel_path && hasStagedMediaFor(entry.opId)) {
+          const mRes = await flushStagedMediaBucket(entry.opId, data.item.rel_path);
+          if (mRes && mRes.item) data = mRes;
+        }
         stagedOps.delete(entry.opId);
         stagedDrafts.delete(entry.opId);
         clearLocalDraft(entry.opId);
@@ -3632,7 +3616,7 @@ async function applyConfirmDiffDecisions(entries) {
 $("saveBtn").addEventListener("click", async () => {
   if (_saveDiffLoading) return;
   commitHistory();
-  if (!stagedDrafts.size && !stagedOps.size) { toast("目前沒有任何暫存變更"); return; }
+  if (!stagedDrafts.size && !stagedOps.size && !stagedMedia.size) { toast("目前沒有任何暫存變更"); return; }
   _saveDiffLoading = true;
   try {
     const nextDiffList = [];
@@ -3652,6 +3636,10 @@ $("saveBtn").addEventListener("click", async () => {
       const effSummary = opDraft
         ? `${opEntry.summary}（已包含暫存編輯內容${effOrder !== undefined ? `，序號 #${effOrder}` : ""}）`
         : opEntry.summary;
+      const opMedia = stagedMedia.get(opEntry.id);
+      const mediaNote = opMedia && (opMedia.uploads.size || opMedia.deletes.size)
+        ? `（含暫存圖片：上傳 ${opMedia.uploads.size} 張${opMedia.deletes.size ? `／刪除 ${opMedia.deletes.size} 張` : ""}）`
+        : "";
       nextDiffList.push({
         op: opEntry.op,
         opId: opEntry.id,
@@ -3660,7 +3648,22 @@ $("saveBtn").addEventListener("click", async () => {
         title: effTitle,
         payload: opEntry.payload,
         stagedDraft: opDraft,
-        summary: effSummary,
+        summary: effSummary + mediaNote,
+      });
+    }
+    for (const [mRel, mb] of stagedMedia.entries()) {
+      if (stagedOps.has(mRel)) continue;
+      if (mb.uploads.size === 0 && mb.deletes.size === 0) continue;
+      const parts = [];
+      if (mb.uploads.size) parts.push(`上傳 ${mb.uploads.size} 張：${Array.from(mb.uploads.keys()).join("、")}`);
+      if (mb.deletes.size) parts.push(`刪除 ${mb.deletes.size} 張：${Array.from(mb.deletes.values()).join("、")}`);
+      const info = findTreeNodeByPath(mRel);
+      nextDiffList.push({
+        op: "media",
+        accept: true,
+        rel_path: mRel,
+        title: (info && info.node && info.node.title) || mRel,
+        summary: `圖片資源變更（${parts.join("；")}）`,
       });
     }
     if (!nextDiffList.length) {
@@ -3728,17 +3731,29 @@ $("saveBtn").addEventListener("click", async () => {
         cancelText: "取消",
       });
 
-      // Inject non-blocking pre-save sanity warning banner if any
-      if (warns.length) {
-        const dlg = document.querySelector(".azu-diff-backdrop:last-of-type .azu-diff-dialog");
-        const head = dlg && dlg.querySelector(".azu-diff-head");
-        if (dlg && head) {
-          const banner = document.createElement("div");
-          banner.className = "azu-diff-banner is-discarded";
-          banner.style.cssText = "margin:8px 14px 0;font-weight:500;max-height:110px;overflow-y:auto;flex-shrink:0;";
-          banner.innerHTML = `<strong>儲存前防呆提醒（${warns.length} 項，不阻擋儲存）</strong><ul style="margin:4px 0 0 18px;padding:0;">${warns.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`;
-          head.insertAdjacentElement("afterend", banner);
-        }
+      // Inject non-blocking pre-save sanity warning banner & optional fractional-order normalization toggle
+      let normalizeFracAfterSave = false;
+      const fracBuckets = collectFractionalOrderBuckets();
+      const dlg = document.querySelector(".azu-diff-backdrop:last-of-type .azu-diff-dialog");
+      const head = dlg && dlg.querySelector(".azu-diff-head");
+      let insertAfterEl = head;
+      if (warns.length && dlg && insertAfterEl) {
+        const banner = document.createElement("div");
+        banner.className = "azu-diff-banner is-discarded";
+        banner.style.cssText = "margin:8px 14px 0;font-weight:500;max-height:110px;overflow-y:auto;flex-shrink:0;";
+        banner.innerHTML = `<strong>儲存前防呆提醒（${warns.length} 項，不阻擋儲存）</strong><ul style="margin:4px 0 0 18px;padding:0;">${warns.map((w) => `<li>${esc(w)}</li>`).join("")}</ul>`;
+        insertAfterEl.insertAdjacentElement("afterend", banner);
+        insertAfterEl = banner;
+      }
+      if (fracBuckets.length && dlg && insertAfterEl) {
+        const fracBar = document.createElement("div");
+        fracBar.className = "azu-diff-banner";
+        fracBar.style.cssText = "margin:8px 14px 0;padding:8px 12px;border-radius:8px;border:1px solid var(--border-accent);background:var(--accent-soft);color:var(--text);font-size:12.5px;flex-shrink:0;";
+        const previewNames = fracBuckets.slice(0, 3).map((b) => b.label).join("、") + (fracBuckets.length > 3 ? ` 等 ${fracBuckets.length} 處` : "");
+        fracBar.innerHTML = `<label style="display:flex;align-items:center;gap:8px;cursor:pointer;user-select:none;"><input type="checkbox" id="csSaveNormalizeFracChk" style="width:15px;height:15px;accent-color:var(--accent);cursor:pointer;" /><span><strong>儲存後順手將小數序號正規化為連續整數</strong>（偵測到 ${fracBuckets.length} 個層級：${esc(previewNames)}）</span></label>`;
+        insertAfterEl.insertAdjacentElement("afterend", fracBar);
+        const chk = fracBar.querySelector("#csSaveNormalizeFracChk");
+        if (chk) chk.addEventListener("change", () => { normalizeFracAfterSave = Boolean(chk.checked); });
       }
 
       const res = await reviewPromise;
@@ -3765,6 +3780,9 @@ $("saveBtn").addEventListener("click", async () => {
         finalEntries.push({ ...it._entry, accept: false });
       }
       await applyConfirmDiffDecisions(finalEntries);
+      if (normalizeFracAfterSave && finalEntries.some((e) => e.accept !== false)) {
+        await normalizeAndCommitFractionalBuckets();
+      }
       return;
     }
 
@@ -3785,11 +3803,6 @@ $("collapseAllBlocksBtn").addEventListener("click", () => {
 });
 
 /* ---- Midpoint Order, Context-Aware Create Wizard & Inline Quick-Add ---- */
-function _cleanMidpointFloat(n) {
-  const r = Math.round(Number(n) * 10000) / 10000;
-  return Object.is(r, -0) ? 0 : r;
-}
-
 function _findProjectNodeByRel(parentRel) {
   for (const c of treeData?.categories || []) {
     for (const p of c.projects || []) {
@@ -3937,18 +3950,6 @@ function computeInsertOrder({ kind, parentRel = "", group = "", pinned = false, 
   return { order: val, isDesc, explicitOrder: !Number.isInteger(val), hint: `排在降冪最末（晚於 #${lastOrd}）→ #${val}` };
 }
 
-function slugifyTitleForFolder(title, kind = "article") {
-  const ascii = String(title || "")
-    .normalize("NFKD")
-    .replace(/[^a-zA-Z0-9]+/g, "_")
-    .replace(/^_+|_+$/g, "")
-    .toLowerCase()
-    .slice(0, 36);
-  if (ascii) return ascii;
-  const prefix = kind === "category" ? "cat" : (kind === "project" ? "proj" : "art");
-  return prefix;
-}
-
 function ensureUniqueFolderName(kind, parentRel, desiredFolderName) {
   const info = getSiblingsInfo(kind, parentRel);
   const used = new Set((info.siblings || []).map((s) => String(s.folder || s.rel_path.split("/").pop() || "").toLowerCase()));
@@ -4022,6 +4023,123 @@ function stageNewContentItem({ kind, parentRel = "", title = "", folderSlug = ""
   }
   toast(`已暫存新增「${cleanTitle || rawSlug}」（#${nextOrd}）`);
   return opId;
+}
+
+function collectFractionalOrderBuckets() {
+  const out = [];
+  if (!treeData || !Array.isArray(treeData.categories)) return out;
+  const hasFrac = (entries) => entries.some((e) => Number.isFinite(e.effOrd) && e.effOrd !== 999 && !Number.isInteger(e.effOrd));
+
+  const catRes = getLiveBucketEntries("category", "", { group: "", pinned: false });
+  if (hasFrac(catRes.entries)) {
+    out.push({ kind: "category", parentRel: "", group: "", pinned: false, label: "頂層分類", count: catRes.entries.length });
+  }
+  for (const cat of treeData.categories) {
+    const catTitle = cat.title || cat.folder || cat.rel_path;
+    const projRes = getLiveBucketEntries("project", cat.rel_path, { group: "", pinned: false });
+    if (hasFrac(projRes.entries)) {
+      out.push({ kind: "project", parentRel: cat.rel_path, group: "", pinned: false, label: `${catTitle}（專案）`, count: projRes.entries.length });
+    }
+    for (const proj of (cat.projects || [])) {
+      const projTitle = proj.title || proj.folder || proj.rel_path;
+      const seenKeys = new Set();
+      for (const art of (proj.articles || [])) {
+        const grp = String(art.group || "");
+        const pin = Boolean(art.pinned);
+        const key = `${grp}||${pin ? 1 : 0}`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        const artRes = getLiveBucketEntries("article", proj.rel_path, { group: grp, pinned: pin });
+        if (hasFrac(artRes.entries)) {
+          const suffix = [grp ? `群組:${grp}` : "", pin ? "置頂" : ""].filter(Boolean).join("·");
+          out.push({
+            kind: "article",
+            parentRel: proj.rel_path,
+            group: grp,
+            pinned: pin,
+            label: suffix ? `${projTitle}（${suffix}）` : projTitle,
+            count: artRes.entries.length,
+          });
+        }
+      }
+      // Also check staged creates inside this project that might introduce fractional orders into a new group
+      for (const op of stagedOps.values()) {
+        if ((op.op !== "create" && op.op !== "duplicate") || op.kind !== "article") continue;
+        if (getStagedOpParentRel(op) !== proj.rel_path) continue;
+        const grp = getStagedOpEffectiveGroup(op);
+        const key = `${grp}||0`;
+        if (seenKeys.has(key)) continue;
+        seenKeys.add(key);
+        const artRes = getLiveBucketEntries("article", proj.rel_path, { group: grp, pinned: false });
+        if (hasFrac(artRes.entries)) {
+          out.push({
+            kind: "article",
+            parentRel: proj.rel_path,
+            group: grp,
+            pinned: false,
+            label: grp ? `${projTitle}（群組:${grp}）` : projTitle,
+            count: artRes.entries.length,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+async function normalizeAndCommitFractionalBuckets() {
+  const buckets = collectFractionalOrderBuckets();
+  if (!buckets.length) return 0;
+  let updatedFiles = 0;
+  let lastTree = null;
+  let refreshedCur = null;
+  for (const b of buckets) {
+    const { entries, isDesc } = getLiveBucketEntries(b.kind, b.parentRel, { group: b.group, pinned: b.pinned });
+    const realEntries = entries.filter((e) => !e.isStaged);
+    if (!realEntries.length) continue;
+    const targetSlots = isDesc
+      ? realEntries.map((_, idx) => realEntries.length - idx)
+      : realEntries.map((_, idx) => idx + 1);
+    for (let i = 0; i < realEntries.length; i++) {
+      const e = realEntries[i];
+      const nextOrd = targetSlots[i];
+      if (e.effOrd === nextOrd) continue;
+      try {
+        // Always read disk baseline so unaccepted stagedDrafts are never committed unintentionally
+        const loaded = await apiGet(`/api/item?path=${encodeURIComponent(e.id)}`);
+        const baseDetail = deepClone(loaded.detail || {});
+        const baseMd = loaded.has_md ? (loaded.md_text || "") : null;
+        baseDetail.order = nextOrd;
+        const saved = await apiPost("/api/save", { rel_path: e.id, detail: baseDetail, md_text: baseMd });
+        lastTree = saved.tree;
+        if (stagedDrafts.has(e.id)) {
+          stagedDrafts.get(e.id).detail.order = nextOrd;
+        }
+        if (currentItem && currentItem.rel_path === e.id) {
+          refreshedCur = saved.item;
+        }
+        updatedFiles++;
+      } catch (err) {
+        toast(`正規化 ${e.id} 失敗：${err.message}`, true);
+      }
+    }
+  }
+  if (lastTree) {
+    treeData = lastTree;
+    if (refreshedCur) {
+      currentItem = refreshedCur;
+      if (draftDetail) {
+        draftDetail.order = refreshedCur.detail?.order;
+        if ($("f_order")) $("f_order").value = draftDetail.order ?? "";
+      }
+    }
+    updateStageButtons();
+    renderTree();
+  }
+  if (updatedFiles > 0) {
+    toast(`已將 ${buckets.length} 個層級的小數序號正規化為連續整數（更新 ${updatedFiles} 筆）`);
+  }
+  return updatedFiles;
 }
 
 function hasDecimalOrdersInBucket(relPath) {
@@ -4880,12 +4998,12 @@ function renderBackupSelect(backups) {
 if (window.azuBindThemeBtn) window.azuBindThemeBtn("uiThemeBtn");
 if (window.azuInitUnifiedBackBtn) {
   window.azuInitUnifiedBackBtn("backToHubBtn", {
-    isDirty: () => isDirty || stagedDrafts.size > 0 || stagedOps.size > 0,
+    isDirty: () => (window.CSState ? window.CSState.hasUnsavedChanges() : (isDirty || stagedDrafts.size > 0 || stagedOps.size > 0)),
   });
 }
 if (window.azuBindSaveGuard) {
   window.azuBindSaveGuard({
-    isDirty: () => isDirty || stagedDrafts.size > 0 || stagedOps.size > 0,
+    isDirty: () => (window.CSState ? window.CSState.hasUnsavedChanges() : (isDirty || stagedDrafts.size > 0 || stagedOps.size > 0)),
     isBlocked: () => Boolean(document.querySelector(".azu-diff-backdrop")),
     onSave: () => {
       const sb = $("saveBtn");
@@ -5202,14 +5320,15 @@ window.csJumpToHeading = (headingIdx, lineIdx) => {
     frame.contentWindow.postMessage({ type: "scroll-to-heading", headingIdx }, window.location.origin);
   }
 };
-window.csUploadAndInsertImages = async (files, targetTa) => {
-  if (!currentItem || !files || !files.length) return;
-  if (currentItem.is_staged_op) { toast("請先儲存建立此文章後，再貼上圖片上傳", true); return; }
-  const uploaded = await uploadMediaFiles(files, "已貼上並上傳圖片：");
-  if (uploaded.length && targetTa) {
-    const snippet = uploaded.map((fn) => `![](${fn})`).join("\n");
-    window.azuSpliceTextareaKeepScroll(targetTa, snippet, { focus: true });
-  }
-  renderMediaGrid();
-  renderTree();
-};
+
+/* ---- Register Core State into window.CSState Facade ---- */
+if (window.CSState && typeof window.CSState.register === "function") {
+  window.CSState.register("treeData", () => treeData, (v) => { treeData = v; });
+  window.CSState.register("currentItem", () => currentItem, (v) => { currentItem = v; });
+  window.CSState.register("draftDetail", () => draftDetail, (v) => { draftDetail = v; });
+  window.CSState.register("draftMd", () => draftMd, (v) => { draftMd = v; });
+  window.CSState.register("isDirty", () => isDirty, (v) => { isDirty = Boolean(v); });
+  window.CSState.register("stagedDrafts", () => stagedDrafts);
+  window.CSState.register("stagedOps", () => stagedOps);
+  window.CSState.register("stagedMedia", () => (typeof stagedMedia !== "undefined" ? stagedMedia : null));
+}

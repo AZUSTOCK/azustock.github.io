@@ -300,37 +300,6 @@
     return warnings;
   }
 
-  /* ---- 6. Clipboard Image Paste Handler ---- */
-  function attachClipboardImagePaste() {
-    const handlePaste = async (e) => {
-      const ta = e.target;
-      if (!ta || ta.tagName !== "TEXTAREA") return;
-      if (ta.id !== "f_md" && !ta.closest("#visualBlocksMount")) return;
-      const items = e.clipboardData && e.clipboardData.items;
-      if (!items || !items.length) return;
-      const imgFiles = [];
-      const ts = new Date();
-      const stamp = `${ts.getFullYear()}${String(ts.getMonth() + 1).padStart(2, "0")}${String(ts.getDate()).padStart(2, "0")}_${String(ts.getHours()).padStart(2, "0")}${String(ts.getMinutes()).padStart(2, "0")}${String(ts.getSeconds()).padStart(2, "0")}`;
-      let seq = 1;
-      for (const item of Array.from(items)) {
-        if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
-          const blob = item.getAsFile();
-          if (!blob) continue;
-          const ext = (item.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/gi, "") || "png";
-          const fname = (blob.name && blob.name !== "image.png") ? blob.name : `paste_${stamp}${seq > 1 ? "_" + seq : ""}.${ext}`;
-          seq++;
-          imgFiles.push(new File([blob], fname, { type: blob.type || "image/png" }));
-        }
-      }
-      if (!imgFiles.length) return;
-      e.preventDefault();
-      if (typeof window.csUploadAndInsertImages === "function") {
-        await window.csUploadAndInsertImages(imgFiles, ta);
-      }
-    };
-    document.addEventListener("paste", handlePaste);
-  }
-
   /* ---- 7. Wire UI Controls ---- */
   function bindUxControls() {
     const findBtn = $("csFindReplaceBtn");
@@ -506,7 +475,6 @@
       }
     });
 
-    attachClipboardImagePaste();
   }
 
   window.StudioUX = {

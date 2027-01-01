@@ -47,7 +47,7 @@
           <div class="tb-more-grid tb-more-grid-3">
             <button type="button" class="btn small" id="normalizeAllBtn" role="menuitem" title="批次整理所有 detail.json 鍵值順序並移除重複狀態標籤（寫入前自動備份）">整理 JSON</button>
             <button type="button" class="btn small" id="searchReplaceBtn" role="menuitem" title="跨文章搜尋取代、跨專案標籤批次改名與整批備份還原">搜尋取代</button>
-            <button type="button" class="btn small" id="auditHealthBtn" role="menuitem" title="檢查缺封面、缺簡介、空標籤、異常日期與過期狀態標籤">健康檢查</button>
+            <button type="button" class="btn small" id="auditHealthBtn" role="menuitem" title="檢查缺封面、缺簡介、空標籤、異常日期、過期標籤與站內連結／圖片斷連">健康檢查</button>
           </div>
         </div>
         <div class="tb-more-sec">
@@ -403,14 +403,14 @@
               </div>
             </div>
           </div>
-          <div class="cs-ux-strip" onclick="event.stopPropagation()">
-            <button type="button" class="btn small" id="csPrevArtBtn" title="切換至同專案上一篇文章 (Alt+←)" style="display:none;">← 上篇</button>
-            <button type="button" class="btn small" id="csNextArtBtn" title="切換至同專案下一篇文章 (Alt+→)" style="display:none;">下篇 →</button>
-            <select class="sel cs-toc-sel" id="csTocJumpSelect" title="快速跳轉至文章標題段落"><option value="">大綱跳轉 (0)</option></select>
-            <button type="button" class="btn small" id="csFindReplaceBtn" title="單篇搜尋與取代 (Ctrl+H)">搜尋／取代</button>
-            <span style="flex:1"></span>
-            <span id="csWordStats" class="cs-word-stats">0 字 · 0 行 · 約 0 分鐘</span>
-          </div>
+        </div>
+        <div class="cs-ux-strip" onclick="event.stopPropagation()">
+          <button type="button" class="btn small" id="csPrevArtBtn" title="切換至同專案上一篇文章 (Alt+←)" style="display:none;">← 上篇</button>
+          <button type="button" class="btn small" id="csNextArtBtn" title="切換至同專案下一篇文章 (Alt+→)" style="display:none;">下篇 →</button>
+          <select class="sel cs-toc-sel" id="csTocJumpSelect" title="快速跳轉至文章標題段落"><option value="">大綱跳轉 (0)</option></select>
+          <button type="button" class="btn small" id="csFindReplaceBtn" title="單篇搜尋與取代 (Ctrl+H)">搜尋／取代</button>
+          <span style="flex:1"></span>
+          <span id="csWordStats" class="cs-word-stats">0 字 · 0 行 · 約 0 分鐘</span>
         </div>
         <div class="zone-body">
           <div id="csFindBar" class="cs-find-bar" style="display:none;">
@@ -644,9 +644,14 @@
 <div class="toast" id="toast"></div>
 
 <script>window.__AZU_CSRF_TOKEN__ = "__CSRF_TOKEN__";</script>
+<script src="/assets/studio_state.js"></script>
+<script src="/assets/studio_media_stage.js"></script>
+<script src="/assets/live_shift.js"></script>
+<script src="/assets/tree_ordering.js"></script>
 <script src="/assets/app.js"></script>
 <script src="/assets/parser.js"></script>
 <script src="/assets/blocks.js"></script>
+<script src="/assets/studio_media_drop.js"></script>
 <script src="/assets/media_crop.js"></script>
 <script src="/assets/studio_tools.js"></script>
 <script src="/assets/studio_ux.js"></script>

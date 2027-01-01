@@ -326,9 +326,8 @@
 
   .inline-bar-grouped {
     display: flex; flex-wrap: nowrap; align-items: center; gap: 6px;
-    position: sticky;
-    top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + var(--this-vb-head-h, 40px));
-    z-index: 20;
+    position: relative;
+    z-index: 6;
     background: var(--panel);
     padding: 6px 11px 7px; margin: -8px -11px 0;
     border-bottom: 1px solid rgba(56, 189, 248, 0.22);
@@ -337,7 +336,7 @@
 
   /* Two Visually Distinct Collapsible Zones: Common Settings (Top) vs Article Blocks (Bottom) */
   .zone-card {
-    --azu-ta-sticky-top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + 6px);
+    --azu-ta-sticky-top: calc(var(--zone-head-h, 46px) + 6px);
     border-radius: 12px; margin-bottom: 14px; overflow: visible;
     border: 1.5px solid var(--border); background: var(--panel);
   }
@@ -350,20 +349,17 @@
     background: linear-gradient(180deg, rgba(56, 189, 248, 0.07), rgba(19, 24, 35, 0.96) 90px);
   }
   .zone-head {
-    position: sticky; top: var(--ed-tabs-h, 0px); z-index: 30;
+    position: sticky; top: 0; z-index: 30;
     margin: 0; padding: 9px 14px; font-size: 13.5px; font-weight: 800;
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     cursor: pointer; user-select: none;
   }
   .zone-head:has([data-azu-more-wrap].open) { z-index: 60; }
-  .zone-head:has(> .cs-ux-strip) {
-    flex-direction: column; align-items: stretch; padding: 0; gap: 0;
-  }
   .zone-head-main {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     width: 100%; box-sizing: border-box; padding: 9px 14px;
   }
-  .zone-card.collapsed > .zone-head > .cs-ux-strip { display: none; }
+  .zone-card.collapsed > .cs-ux-strip { display: none; }
   .zone-common > .zone-head {
     color: #a5b4fc;
     background: color-mix(in srgb, #6366f1 14%, rgba(19, 24, 35, 0.96));
@@ -723,9 +719,8 @@
     border-radius: 4px 4px 10px 10px; padding: 7px 11px;
   }
   .vblock-head {
-    position: sticky;
-    top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px));
-    z-index: 24;
+    position: relative;
+    z-index: 4;
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     padding: 7px 11px 6px; margin: -10px -11px 0;
     background: var(--panel); border-radius: 8px 8px 0 0;
@@ -1366,16 +1361,16 @@
 
 /* ---- Content Studio Authoring UX Additions ---- */
 .cs-ux-strip { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px; padding:6px 10px; border-radius:8px; background:rgba(15,23,42,0.45); border:1px solid var(--border); }
-.zone-head > .cs-ux-strip {
+.zone-card > .cs-ux-strip {
   width: 100%; box-sizing: border-box; margin: 0;
   padding: 6px 14px; border-radius: 0; border: 0;
-  border-top: 1px dashed rgba(56, 189, 248, 0.28);
+  border-bottom: 1px dashed rgba(56, 189, 248, 0.28);
   background: rgba(15, 23, 42, 0.48);
   font-weight: 500; font-size: 12px; color: var(--text); cursor: default;
 }
-[data-theme="light"] .zone-head > .cs-ux-strip {
+[data-theme="light"] .zone-card > .cs-ux-strip {
   background: rgba(241, 245, 249, 0.85);
-  border-top-color: rgba(2, 132, 199, 0.22);
+  border-bottom-color: rgba(2, 132, 199, 0.22);
 }
 .cs-toc-sel { max-width:220px; min-width:130px; padding:4px 8px; font-size:12px; }
 .cs-word-stats { font-size:11.5px; color:var(--muted); font-family:ui-monospace,Consolas,monospace; white-space:nowrap; }
@@ -1463,7 +1458,7 @@
 
 /* ---- Middle Pane Editor Zone Tabs (detail.json / index.md) ---- */
 .cs-editor-tabs {
-  position: sticky; top: 0; z-index: 35;
+  position: relative; z-index: 10;
   display: flex; align-items: center; gap: 6px;
   margin: 0 0 10px; padding: 6px;
   border-radius: 0 0 10px 10px;
@@ -1545,7 +1540,6 @@
 
   /* Paired / Two-Part Wrapper Groups: Sticky Hierarchy + Single-Bar Inner Collapse */
   .vblock-group {
-    --wrap-head-h: 40px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1556,8 +1550,7 @@
     margin-left: 16px;
   }
   .vblock-group > .vblock-wrap-head {
-    position: sticky;
-    top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px));
+    position: relative;
     margin: 0;
     padding: 8px 11px;
     border-radius: 10px 10px 0 0;
@@ -1610,17 +1603,12 @@
     gap: 8px;
     overflow: visible;
   }
-  /* Regular inner blocks stick BELOW the active paired-block head (never pushing it away) */
-  .vblock-group-inner > .vblock > .vblock-head {
-    top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + var(--wrap-head-h, 40px));
-    z-index: 24;
-  }
-  .vblock-group-inner > .vblock > .inline-bar-grouped {
-    top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + var(--wrap-head-h, 40px) + var(--this-vb-head-h, 40px));
-  }
-  /* Nested paired-block head sticks at the SAME top with higher z-index, cleanly replacing outer paired head */
-  .vblock-group .vblock-group > .vblock-wrap-head {
-    top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px));
+  /* Keep at most 2 sticky layers: .zone-head + focused text block's inline toolbar */
+  .vblock:focus-within > .inline-bar-grouped {
+    position: sticky;
+    top: var(--zone-head-h, 46px);
+    z-index: 22;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
   }
   /* Single-bar collapsed state */
   .vblock-group.is-group-collapsed > .vblock-wrap-start,
@@ -1751,3 +1739,65 @@
     line-height: 28px;
     white-space: nowrap;
   }
+
+/* ---- Visual Blocks Multi-Select & Batch Action Bar ---- */
+.vblock.vblock-multi-selected,
+.vblock-wrap-head.vblock-multi-selected {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 42%, transparent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+}
+.vb-batch-bar {
+  position: sticky;
+  top: calc(var(--zone-head-h, 46px) + 4px);
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--border-accent);
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.34);
+  font-size: 12px;
+}
+.vb-batch-count { color: var(--text); font-weight: 600; }
+.vb-batch-hint { color: var(--muted); font-weight: 400; font-size: 11px; }
+.vb-batch-acts { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+.vb-batch-wrap-sel { height: 26px; padding: 0 8px; font-size: 11.5px; }
+
+/* ---- External Image Drop Highlight ---- */
+.vb-ext-drop-active {
+  outline: 2px dashed var(--accent) !important;
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel)) !important;
+}
+
+/* ---- Staged Media Upload / Delete Card States ---- */
+.media-card.is-staged-up {
+  border-color: var(--accent) !important;
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.media-badge.is-staged-up {
+  background: var(--accent);
+  color: var(--accent-fg, #0b1120);
+}
+.media-card.is-staged-del {
+  opacity: 0.55;
+  border-style: dashed !important;
+  border-color: var(--err, #ef4444) !important;
+}
+.media-card.is-staged-del img {
+  filter: grayscale(0.8);
+}
+.media-badge.is-staged-del {
+  background: var(--err, #ef4444);
+  color: #fff;
+}
+.media-del.is-undo {
+  background: var(--accent) !important;
+  color: var(--accent-fg, #0b1120) !important;
+}
