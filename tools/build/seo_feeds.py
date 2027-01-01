@@ -935,11 +935,6 @@ def _iter_public_content_items(
     """Yield normalized public dated articles (and optionally standalone projects without articles)."""
     if not isinstance(projects_doc, Mapping):
         return
-    cat_labels: dict[str, str] = {}
-    if include_standalone_projects:
-        for cat in projects_doc.get("categories") or ():
-            if isinstance(cat, Mapping) and cat.get("id"):
-                cat_labels[str(cat["id"])] = str(cat.get("title") or cat["id"]).strip()
 
     for project in projects_doc.get("projects") or ():
         if not isinstance(project, Mapping):
@@ -965,7 +960,6 @@ def _iter_public_content_items(
                     "art_id": art_id,
                     "proj_title": proj_title,
                     "title": str(article.get("title") or art_id).strip(),
-                    "subtitle": proj_title,
                     "desc": str(article.get("description") or "").strip(),
                     "date": art_date,
                     "tags": article.get("tags") if isinstance(article.get("tags"), list) else [],
@@ -974,14 +968,12 @@ def _iter_public_content_items(
             proj_date = parse_iso_date(project.get("date"))
             if not proj_date:
                 continue
-            cat_id = str(project.get("category") or "").strip()
             yield {
                 "kind": "project",
                 "proj_id": proj_id,
                 "art_id": None,
                 "proj_title": proj_title,
                 "title": proj_title,
-                "subtitle": cat_labels.get(cat_id) or "專案更新",
                 "desc": str(project.get("description") or "").strip(),
                 "date": proj_date,
                 "tags": project.get("tags") if isinstance(project.get("tags"), list) else [],
@@ -1107,14 +1099,12 @@ def render_atom_feed_xml(
 
 def render_notifications_json(
     projects_doc: Mapping[str, Any] | None,
-    logs_doc: Mapping[str, Any] | None = None,
     *,
     expire_days: int = DEFAULT_NOTIF_EXPIRE_DAYS,
     max_items: int = DEFAULT_NOTIF_MAX_ITEMS,
     generated_at: str | None = None,
 ) -> tuple[str, int]:
     """Render deterministic notifications.json for public content updates (articles & standalone projects); returns (json_text, item_count)."""
-    del logs_doc  # System version updates are handled by version.json boot/background checks.
     limit = max(0, int(max_items))
     safe_expire = max(1, int(expire_days or DEFAULT_NOTIF_EXPIRE_DAYS))
     raw_content: list[dict[str, Any]] = []
@@ -1127,8 +1117,6 @@ def render_notifications_json(
             "id": f"art:{proj_id}/{art_id}" if is_art else f"proj:{proj_id}",
             "kind": item["kind"],
             "title": item["title"],
-            "subtitle": item["subtitle"],
-            "desc": item["desc"],
             "date": item["date"],
             "url": (
                 f"?p={quote(proj_id, safe='')}&a={quote(art_id, safe='')}"
@@ -1188,7 +1176,6 @@ def generate_seo_files(
     )
     notif_json, notif_count = render_notifications_json(
         projects_doc,
-        logs_doc,
         expire_days=expire_days,
     )
 

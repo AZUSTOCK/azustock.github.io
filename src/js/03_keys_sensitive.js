@@ -18,6 +18,72 @@ window.countUnlockedFragments = function(baseId, reqCount = null) {
 };
 
 // 3b. 統一產生鎖定提示文字 (支援碎片進度顯示，取代原本散落 5 處的重複判斷)
+window.getPlainDisplayText = function(raw, context = 'TOOLTIP') {
+    const str = String(raw || '');
+    const parsed = typeof window.parseDynamicText === 'function' ? window.parseDynamicText(str, context) : str;
+    return typeof window.stripHtml === 'function' ? window.stripHtml(parsed) : parsed;
+};
+
+window.parseReadKeySpec = function(rawStr) {
+    if (typeof rawStr !== 'string') return null;
+    const trimmed = rawStr.trim();
+    if (!/^READ:/i.test(trimmed)) return null;
+    const silent = /\|\s*SILENT\s*$/i.test(trimmed);
+    const body = trimmed.replace(/\|\s*SILENT\s*$/i, '').slice(5).trim();
+    if (!body) return null;
+    if (body.endsWith(':*')) {
+        const projectId = body.slice(0, -2).trim();
+        return projectId ? { type: 'project_all', projectId, silent, raw: trimmed } : null;
+    }
+    const countMatch = /^([^:|]+)\|(\d+)$/.exec(body);
+    if (countMatch) {
+        const projectId = countMatch[1].trim();
+        const count = parseInt(countMatch[2], 10);
+        return (projectId && count >= 1) ? { type: 'project_count', projectId, count, silent, raw: trimmed } : null;
+    }
+    const artMatch = /^([^:|]+):([^:|]+)$/.exec(body);
+    if (artMatch) {
+        const projectId = artMatch[1].trim();
+        const articleId = artMatch[2].trim();
+        return (projectId && articleId) ? { type: 'article', projectId, articleId, silent, raw: trimmed } : null;
+    }
+    return null;
+};
+
+window.getProjectReadProgress = function(projectId, options = {}) {
+    const excludeSelfReadKey = !!options.excludeSelfReadKey;
+    const projects = Array.isArray(window.siteProjects) ? window.siteProjects : [];
+    const proj = projects.find(p => p && p.id === projectId) || null;
+    if (!proj || !Array.isArray(proj.articles)) {
+        return { proj, readCount: 0, totalCount: 0 };
+    }
+    const readSet = window.SysStorage.getSet('sys_read_articles');
+    const override = typeof window.isSystemOverrideActive === 'function' && window.isSystemOverrideActive();
+    let readCount = 0;
+    let totalCount = 0;
+    proj.articles.forEach((art, idx) => {
+        if (!art) return;
+        let eligible = false;
+        if (excludeSelfReadKey) {
+            if (!override && art.is_hidden) return;
+            const req = art.required_key;
+            const dependsOnSelfProject = req && window.parseKeyLogic(req).some(grp => grp.some(k => {
+                const rs = window.parseReadKeySpec(k);
+                return rs && rs.type !== 'article' && rs.projectId === projectId;
+            }));
+            if (dependsOnSelfProject) return;
+            if (req && !window.isSecretUnlocked(req)) return;
+            eligible = true;
+        } else {
+            eligible = typeof window.isListingVisible === 'function' ? window.isListingVisible(art) : !art.is_hidden;
+        }
+        if (!eligible) return;
+        totalCount++;
+        if (readSet.has(window.getArticleReadKey(projectId, art, idx))) readCount++;
+    });
+    return { proj, readCount, totalCount };
+};
+
 window.getLockPromptText = function(item) {
     if (!item) return '';
     if (item.lock_prompt) return item.lock_prompt;
@@ -26,6 +92,28 @@ window.getLockPromptText = function(item) {
     const isComplex = Array.isArray(req) || (typeof req === 'string' && (req.includes('||') || req.includes('&&')));
     if (isComplex) return '需要多重金鑰';
     if (typeof req === 'string') {
+        const readSpec = window.parseReadKeySpec(req);
+        if (readSpec) {
+            const projects = Array.isArray(window.siteProjects) ? window.siteProjects : [];
+            const proj = projects.find(p => p && p.id === readSpec.projectId);
+            const projTitle = proj ? window.getPlainDisplayText(proj.title || proj.id) : readSpec.projectId;
+            if (readSpec.type === 'article') {
+                const art = proj && Array.isArray(proj.articles)
+                    ? proj.articles.find(a => a && a.id === readSpec.articleId)
+                    : null;
+                const artVisible = art && !art.is_hidden && !(art.required_key && !window.isSecretUnlocked(art.required_key));
+                return artVisible ? `需要先閱讀「${window.getPlainDisplayText(art.title || art.id)}」` : '需要閱讀指定前置文章';
+            }
+            if (readSpec.type === 'project_count') {
+                const { readCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true });
+                const shown = Math.min(readCount, readSpec.count);
+                return proj ? `需要在「${projTitle}」閱讀 ${readSpec.count} 篇文章 (${shown}/${readSpec.count})` : `需要閱讀 ${readSpec.count} 篇指定文章 (${shown}/${readSpec.count})`;
+            }
+            if (readSpec.type === 'project_all') {
+                const { readCount, totalCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true });
+                return proj ? `需要讀完「${projTitle}」所有章節 (${readCount}/${totalCount})` : '需要讀完指定專案所有章節';
+            }
+        }
         const fragMatch = /^([^|]+)\|(\d+)$/.exec(req.trim());
         if (fragMatch) {
             const baseId = fragMatch[1].trim();
@@ -128,7 +216,18 @@ window.scheduleListingRefresh = function() {
     window._listingRevision++;
     if (!window._keysRefreshFrame) window._keysRefreshFrame = requestAnimationFrame(() => {
         window._keysRefreshFrame = 0;
-        window.refreshHomeKeysUI();
+        if (typeof window.refreshHomeKeysUI === 'function') window.refreshHomeKeysUI();
+        if (typeof window.refreshActiveExplorationModal === 'function') window.refreshActiveExplorationModal();
+        const modal = document.getElementById('modal-overlay');
+        const viewIndex = document.getElementById('view-index');
+        if (modal && modal.classList.contains('open') && viewIndex && viewIndex.classList.contains('active')
+            && viewIndex.dataset.viewMode === 'project' && viewIndex.dataset.projectId
+            && typeof window.openProjectIndex === 'function') {
+            const expectedRev = `${window._listingRevision}:${typeof window.isSystemOverrideActive === 'function' ? window.isSystemOverrideActive() : false}`;
+            if (viewIndex.dataset.listingRevision !== expectedRev) {
+                window.openProjectIndex(viewIndex.dataset.projectId, true);
+            }
+        }
     });
 };
 
@@ -154,6 +253,27 @@ window.parseKeyLogic = function(input) {
 
 window.isSingleKeyUnlocked = function(reqStr) {
     if (!reqStr) return true;
+    const readSpec = window.parseReadKeySpec(String(reqStr));
+    if (readSpec) {
+        const readSet = window.SysStorage.getSet('sys_read_articles');
+        if (readSpec.type === 'article') {
+            return readSet.has(`${readSpec.projectId}:${readSpec.articleId}`);
+        }
+        if (readSpec.type === 'project_count') {
+            const { proj, readCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true });
+            if (proj) return readCount >= readSpec.count;
+            const prefix = `${readSpec.projectId}:`;
+            let fallbackCount = 0;
+            readSet.forEach(k => { if (typeof k === 'string' && k.startsWith(prefix)) fallbackCount++; });
+            return fallbackCount >= readSpec.count;
+        }
+        if (readSpec.type === 'project_all') {
+            const { readCount, totalCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true });
+            return totalCount > 0 && readCount >= totalCount;
+        }
+        return false;
+    }
+
     const parts = String(reqStr).split('|');
     const baseId = parts[0].trim();
     const reqCount = parts.length > 1 ? parseInt(parts[1], 10) : 1;
@@ -447,9 +567,60 @@ window.getArticleReadKey = function(projectId, article, articleIndex) {
     return `${projectId}:${article?.id || articleIndex}`;
 };
 
+window._collectLockedReadKeyTargets = function() {
+    const targets = [];
+    const projects = Array.isArray(window.siteProjects) ? window.siteProjects : [];
+    const override = typeof window.isSystemOverrideActive === 'function' && window.isSystemOverrideActive();
+    const inspect = (item, kind) => {
+        if (!item || !item.required_key) return;
+        if (!override && item.is_hidden) return;
+        const dnf = window.parseKeyLogic(item.required_key);
+        const readSpecs = dnf.flat().map(k => window.parseReadKeySpec(k)).filter(Boolean);
+        if (!readSpecs.length) return;
+        if (!window.isSecretUnlocked(item.required_key)) {
+            const silent = readSpecs.every(rs => rs.silent);
+            targets.push({ item, kind, silent });
+        }
+    };
+    projects.forEach(proj => {
+        if (!proj || (!override && proj.is_hidden)) return;
+        inspect(proj, 'project');
+        if (Array.isArray(proj.articles)) proj.articles.forEach(art => inspect(art, 'article'));
+    });
+    return targets;
+};
+
 window.markArticleRead = function(projectId, article, articleIndex) {
-    if (!projectId || !article) return;
-    window.SysStorage.add('sys_read_articles', window.getArticleReadKey(projectId, article, articleIndex));
+    if (!projectId || !article) return false;
+    const readKey = window.getArticleReadKey(projectId, article, articleIndex);
+    if (window.SysStorage.has('sys_read_articles', readKey)) return false;
+
+    const lockedBefore = window._collectLockedReadKeyTargets();
+    if (!window.SysStorage.add('sys_read_articles', readKey)) return false;
+
+    const newlyUnlocked = lockedBefore.filter(t => window.isSecretUnlocked(t.item.required_key));
+    window.scheduleListingRefresh();
+    if (typeof window.revealUnlockedSecretNodes === 'function') {
+        window.revealUnlockedSecretNodes(document);
+    }
+
+    const visibleUnlocks = newlyUnlocked.filter(t => !t.silent);
+    if (visibleUnlocks.length) {
+        const formatTitle = (item) => window.escapeHtml(window.getPlainDisplayText(item.title || item.id));
+        let msg = `已解鎖 ${visibleUnlocks.length} 項新內容`;
+        let subMsg = visibleUnlocks.map(t => `[${formatTitle(t.item)}]`).join('、');
+        if (visibleUnlocks.length === 1) {
+            msg = visibleUnlocks[0].kind === 'project' ? '已解鎖新專案' : '已解鎖新文章';
+            subMsg = `已解鎖 [${formatTitle(visibleUnlocks[0].item)}]`;
+        }
+        if (typeof window.showSystemToast === 'function') {
+            window.showSystemToast('>_ ACCESS_GRANTED', msg, subMsg, 6000, 'success');
+        }
+        if (typeof window.triggerHaptic === 'function') {
+            window.triggerHaptic('success');
+        }
+    }
+    return true;
 };
 
 window.hasReadArticle = function(projectId, article, articleIndex) {
@@ -569,7 +740,7 @@ window.showSensitiveAgreementModal = function(sensitiveType, onAgreeCallback, on
     const canRemember = !isMain || Boolean(options.mainScopeKey);
     const rememberText = isMain ? '本作品不再詢問' : '在此設備永久放行';
     const recTitle = rec?.article
-        ? window.escapeHtml(window.stripHtml(window.parseDynamicText(String(rec.article.title || rec.article.id || ''), 'TOOLTIP')))
+        ? window.escapeHtml(window.getPlainDisplayText(rec.article.title || rec.article.id))
         : '';
     const jumpUnreadHtml = recTitle ? `
             <button type="button" id="sensitive-jump-unread-btn" class="sensitive-jump-card">

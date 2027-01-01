@@ -5,12 +5,16 @@
 (function () {
     const STORAGE_KEY = 'azu_notif_seen_v1';
     const MAX_SEEN_IDS = 30;
-    const DEFAULT_EXPIRE_DAYS = 14;
-    const BASE_FAVICON_URL = '/assets/favicon-96x96.png';
+    const FALLBACK_FAVICON_URL = './assets/favicon-96x96.png';
+    const getDefaultExpireDays = () => (
+        typeof CONFIG !== 'undefined' && typeof CONFIG?.TAG_EXPIRE_DAYS === 'number' && CONFIG.TAG_EXPIRE_DAYS >= 1
+            ? CONFIG.TAG_EXPIRE_DAYS
+            : 14
+    );
 
     const state = {
         loaded: false,
-        expireDays: DEFAULT_EXPIRE_DAYS,
+        expireDays: getDefaultExpireDays(),
         items: [],
         seenIds: [],
         cardObserver: null,
@@ -37,7 +41,7 @@
         if (!itemDate) return false;
         const today = new Date(nowDate.getFullYear(), nowDate.getMonth(), nowDate.getDate());
         const diffDays = Math.floor((today.getTime() - itemDate.getTime()) / 86400000);
-        const cap = (typeof expireDays === 'number' && expireDays >= 1) ? expireDays : DEFAULT_EXPIRE_DAYS;
+        const cap = (typeof expireDays === 'number' && expireDays >= 1) ? expireDays : getDefaultExpireDays();
         // 保留 -1 天作為跨時區容錯，避免未來排程或異常日期長期誤判為未讀
         return diffDays >= -1 && diffDays <= cap;
     }
@@ -82,11 +86,17 @@
         });
     }
 
+    function getUnreadItems() {
+        return computeUnreadItems(state.items, state.seenIds, state.expireDays);
+    }
+
     function markIdsSeen(ids) {
         if (!Array.isArray(ids) || !ids.length) return false;
         const current = readSeenIds();
         const existing = new Set(current);
-        const toAdd = ids.filter(id => typeof id === 'string' && id.trim() && !existing.has(id.trim()));
+        const toAdd = ids
+            .map(id => (typeof id === 'string' ? id.trim() : ''))
+            .filter(id => id && !existing.has(id));
         if (!toAdd.length) return false;
         writeSeenIds(current.concat(toAdd));
         return true;
@@ -118,6 +128,13 @@
             type: el.getAttribute('type') || '',
         }));
         return state.iconSnapshots;
+    }
+
+    function resolveBaseFaviconUrl() {
+        const snapshots = captureIconSnapshots();
+        const preferred = snapshots.find(s => s.href && (/png/i.test(s.type) || /\.png(\?|$)/i.test(s.href)))
+            || snapshots.find(s => s.href);
+        return preferred ? preferred.href : FALLBACK_FAVICON_URL;
     }
 
     function applyFaviconDataUrl(dataUrl) {
@@ -191,7 +208,7 @@
         img.crossOrigin = 'anonymous';
         img.onload = () => drawDot(img);
         img.onerror = () => drawDot(null);
-        img.src = BASE_FAVICON_URL;
+        img.src = resolveBaseFaviconUrl();
     }
 
     function syncTabFaviconBadge(hasUnread) {
@@ -200,13 +217,12 @@
             return;
         }
         renderBadgedFavicon((dataUrl) => {
-            const currentUnread = computeUnreadItems(state.items, state.seenIds, state.expireDays).length;
-            if (currentUnread > 0) applyFaviconDataUrl(dataUrl);
+            if (getUnreadItems().length > 0) applyFaviconDataUrl(dataUrl);
         });
     }
 
     function updateIndicators() {
-        const unreadCount = computeUnreadItems(state.items, state.seenIds, state.expireDays).length;
+        const unreadCount = getUnreadItems().length;
         syncPwaAppBadge(unreadCount);
         syncTabFaviconBadge(unreadCount > 0);
         return unreadCount;
@@ -219,7 +235,7 @@
             state.cardObserver = null;
         }
         const unreadProjIds = new Set(
-            computeUnreadItems(state.items, state.seenIds, state.expireDays)
+            getUnreadItems()
                 .filter(it => it.id.startsWith('proj:'))
                 .map(it => it.id.slice(5))
         );
@@ -230,17 +246,19 @@
         if (!targets.length) return;
 
         if (typeof IntersectionObserver !== 'function') {
-            targets.forEach(el => window.markNotificationRead?.(`proj:${el.getAttribute('data-project-id')}`));
+            window.markNotificationRead?.(targets.map(el => `proj:${el.getAttribute('data-project-id')}`));
             return;
         }
 
         state.cardObserver = new IntersectionObserver((entries, observer) => {
+            const visibleIds = [];
             for (const entry of entries) {
                 if (!entry.isIntersecting) continue;
                 const pid = entry.target.getAttribute('data-project-id');
-                if (pid) window.markNotificationRead?.(`proj:${pid}`);
+                if (pid) visibleIds.push(`proj:${pid}`);
                 observer.unobserve(entry.target);
             }
+            if (visibleIds.length) window.markNotificationRead?.(visibleIds);
         }, { root: null, threshold: 0.35 });
 
         targets.forEach(card => state.cardObserver.observe(card));
@@ -249,8 +267,8 @@
     window.observeNotificationCards = observeProjectCards;
 
     window.markNotificationRead = function (target) {
-        if (typeof target !== 'string' || !target.trim()) return false;
-        const changed = markIdsSeen([target.trim()]);
+        const ids = Array.isArray(target) ? target : (typeof target === 'string' ? [target] : []);
+        const changed = markIdsSeen(ids);
         if (changed && state.loaded) {
             updateIndicators();
         }
@@ -276,7 +294,7 @@
             if (!data || !Array.isArray(data.items)) return;
             state.expireDays = (typeof data.expire_days === 'number' && data.expire_days >= 1)
                 ? data.expire_days
-                : DEFAULT_EXPIRE_DAYS;
+                : getDefaultExpireDays();
             state.items = data.items.filter(it => it && typeof it.id === 'string' && it.id.trim());
             state.loaded = true;
             updateIndicators();
@@ -300,9 +318,9 @@
         updateIndicators,
         observeProjectCards,
         getUnreadIds() {
-            return computeUnreadItems(state.items, state.seenIds, state.expireDays).map(it => it.id);
+            return getUnreadItems().map(it => it.id);
         },
-        _setItemsForTest(items, expireDays = DEFAULT_EXPIRE_DAYS) {
+        _setItemsForTest(items, expireDays = getDefaultExpireDays()) {
             state.items = Array.isArray(items) ? items : [];
             state.expireDays = expireDays;
             state.loaded = true;

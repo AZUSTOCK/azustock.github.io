@@ -6,8 +6,6 @@
       "id": "proj:azu-workflows",
       "kind": "project",
       "title": "azu-workflows",
-      "subtitle": "Programming",
-      "desc": "多專案整合管理工具",
       "date": "2026-12-30",
       "url": "?p=azu-workflows"
     },
@@ -15,8 +13,6 @@
       "id": "art:kotoba/meter",
       "kind": "article",
       "title": "尺",
-      "subtitle": "端々",
-      "desc": "",
       "date": "2026-12-25",
       "url": "?p=kotoba&a=meter"
     },
@@ -24,8 +20,6 @@
       "id": "proj:azucout",
       "kind": "project",
       "title": "azucout",
-      "subtitle": "Programming",
-      "desc": "輸出管理工具",
       "date": "2026-12-01",
       "url": "?p=azucout"
     },
@@ -33,8 +27,6 @@
       "id": "proj:azusvg",
       "kind": "project",
       "title": "azusvg",
-      "subtitle": "Programming",
-      "desc": "基於 SVG 的繪圖與動畫創作工具",
       "date": "2026-11-23",
       "url": "?p=azusvg"
     },
@@ -42,8 +34,6 @@
       "id": "art:kotoba/days",
       "kind": "article",
       "title": "日子",
-      "subtitle": "端々",
-      "desc": "",
       "date": "2026-11-10",
       "url": "?p=kotoba&a=days"
     },
@@ -51,8 +41,6 @@
       "id": "art:azusa/kimeta",
       "kind": "article",
       "title": "啟程",
-      "subtitle": "梓",
-      "desc": "旅、途",
       "date": "2026-10-25",
       "url": "?p=azusa&a=kimeta"
     },
@@ -60,8 +48,6 @@
       "id": "art:data/vocaloid2",
       "kind": "article",
       "title": "歌声合成企画",
-      "subtitle": "檔案館",
-      "desc": "以介紹企劃之名行推歌之實",
       "date": "2026-09-26",
       "url": "?p=data&a=vocaloid2"
     },
@@ -69,8 +55,6 @@
       "id": "art:kotoba/live",
       "kind": "article",
       "title": "活著",
-      "subtitle": "端々",
-      "desc": "",
       "date": "2026-07-31",
       "url": "?p=kotoba&a=live"
     }

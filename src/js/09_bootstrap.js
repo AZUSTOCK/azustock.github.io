@@ -14,7 +14,7 @@ window.addEventListener('storage', event => {
     if (storage === localStorage && (key === null || key === 'sys_unlocked_secrets')) {
         window.scheduleListingRefresh();
     }
-    if (storage === localStorage && (event.key === null || event.key === 'azu_notif_seen_v1')) {
+    if (storage === localStorage && (event.key === null || event.key === (window.AzuNotifications?.STORAGE_KEY || 'azu_notif_seen_v1'))) {
         window.syncNotificationsFromStorage?.();
     }
 });

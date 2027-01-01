@@ -449,7 +449,7 @@ class SeoValidationTests(unittest.TestCase):
                 {"id": "U1.9.0", "version": "U1.9.0", "date": "2026-12-31", "hidden": True},
             ]
         }
-        raw_json, count = seo_feeds.render_notifications_json(projects_doc, logs_doc, expire_days=14)
+        raw_json, count = seo_feeds.render_notifications_json(projects_doc, expire_days=14)
         doc = json.loads(raw_json)
         self.assertEqual(doc["generated_at"], "2026-12-30")
         self.assertEqual(doc["expire_days"], 14)

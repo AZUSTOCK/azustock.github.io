@@ -49,10 +49,45 @@ scanned = False
 USE_COLOR = sys.stdout.isatty() and 'NO_COLOR' not in os.environ
 
 
-def extract_single_condition(raw):
-    """依前端 isSingleKeyUnlocked 取得條件使用的基礎名稱。"""
+def parse_read_key_spec(raw):
+    """依前端 parseReadKeySpec 解析 READ: 虛擬閱讀金鑰語法。"""
     if not isinstance(raw, str):
         return None
+    trimmed = raw.strip()
+    if not re.match(r'^READ:', trimmed, re.IGNORECASE):
+        return None
+    silent = bool(RE_DETAIL_SILENT.search(trimmed))
+    body = RE_DETAIL_SILENT.sub('', trimmed, count=1)[5:].strip()
+    if not body:
+        return None
+    if body.endswith(':*'):
+        proj_id = body[:-2].strip()
+        if proj_id:
+            return {'type': 'project_all', 'project_id': proj_id, 'silent': silent, 'canonical': f'READ:{proj_id}:*'}
+        return None
+    m_cnt = re.fullmatch(r'([^:|]+)\|(\d+)', body)
+    if m_cnt:
+        proj_id = m_cnt.group(1).strip()
+        cnt = int(m_cnt.group(2))
+        if proj_id and cnt >= 1:
+            return {'type': 'project_count', 'project_id': proj_id, 'count': cnt, 'silent': silent, 'canonical': f'READ:{proj_id}|{cnt}'}
+        return None
+    m_art = re.fullmatch(r'([^:|]+):([^:|]+)', body)
+    if m_art:
+        proj_id = m_art.group(1).strip()
+        art_id = m_art.group(2).strip()
+        if proj_id and art_id:
+            return {'type': 'article', 'project_id': proj_id, 'article_id': art_id, 'silent': silent, 'canonical': f'READ:{proj_id}:{art_id}'}
+    return None
+
+
+def extract_single_condition(raw):
+    """依前端 isSingleKeyUnlocked 取得條件使用的基礎名稱（含 READ: 虛擬金鑰）。"""
+    if not isinstance(raw, str):
+        return None
+    read_spec = parse_read_key_spec(raw)
+    if read_spec:
+        return read_spec['canonical']
     base = raw.split('|', 1)[0].strip()
     if '#' in base:
         base = base.split('#', 1)[0].strip()
@@ -686,6 +721,66 @@ def build_key_graph(projects_dir=None, *, key_results=None):
             key_meta[key_name]['locks'].append(l_info)
             push_edge(nid, key_id, 'requires', blocking=is_blocking,
                       file_rel=frel, line=l_info['line'], raw=raw_str)
+
+    # 若存在 READ: 虛擬閱讀條件，掃描專案與文章 detail.json 並建立對應的自動發放來源
+    read_key_specs = {k: spec for k in key_meta if (spec := parse_read_key_spec(k))}
+    if read_key_specs and root_path.is_dir():
+        proj_by_id = {}
+        art_by_pair = {}
+        arts_by_proj = {}
+        proj_id_by_rel = {}
+        for dpath in sorted(root_path.rglob('detail.json')):
+            if any(part in SKIP_SCAN_DIRS for part in dpath.parts):
+                continue
+            nid, kind, rel_dir, parent_id = _classify_item_dir(str(dpath), root_path)
+            detail = read_detail(rel_dir)
+            item_id = str(detail.get('id') or (rel_dir.split('/')[-1] if rel_dir else '')).strip()
+            if not item_id:
+                continue
+            if kind == 'project':
+                proj_by_id[item_id] = (nid, rel_dir, detail)
+                proj_id_by_rel[rel_dir] = item_id
+            elif kind == 'article' and parent_id:
+                parent_rel = parent_id.split(':', 1)[1]
+                parent_detail = read_detail(parent_rel)
+                proj_id = proj_id_by_rel.get(parent_rel) or str(parent_detail.get('id') or parent_rel.split('/')[-1]).strip()
+                if proj_id:
+                    art_by_pair[(proj_id, item_id)] = (nid, rel_dir, parent_id, detail)
+                    arts_by_proj.setdefault(proj_id, []).append((nid, rel_dir, parent_id, detail))
+
+        for key_name, spec in read_key_specs.items():
+            key_id = f'key:{key_name}'
+            src_node = None
+            raw_desc = f'[AUTO READ] {key_name}'
+            if spec['type'] == 'article':
+                found = art_by_pair.get((spec['project_id'], spec['article_id']))
+                if found:
+                    nid, rel_dir, parent_id, _ = found
+                    src_node = ensure_item(nid, 'article', rel_dir, parent_id)
+            elif spec['type'] in ('project_count', 'project_all'):
+                found = proj_by_id.get(spec['project_id'])
+                proj_arts = arts_by_proj.get(spec['project_id'], [])
+                req_n = spec['count'] if spec['type'] == 'project_count' else 1
+                if found and len(proj_arts) >= req_n:
+                    nid, rel_dir, _ = found
+                    src_node = ensure_item(nid, 'project', rel_dir, None)
+            if src_node:
+                nid = src_node['id']
+                src_node['grants'].add(key_name)
+                g_info = {
+                    'key': key_name,
+                    'item': nid,
+                    'label': src_node['label'],
+                    'file': src_node['edit_path'],
+                    'line': 1,
+                    'silent': False,
+                    'raw': raw_desc,
+                }
+                src_node['grant_records'].append(g_info)
+                key_meta[key_name]['getters'].append(g_info)
+                key_meta[key_name]['granting_items'].add(nid)
+                push_edge(nid, key_id, 'grants', blocking=True, silent=False,
+                          file_rel=src_node['edit_path'], line=1, raw=raw_desc)
 
     # 若父專案有上鎖，建立文章繼承邊
     for nid, item in list(item_nodes.items()):

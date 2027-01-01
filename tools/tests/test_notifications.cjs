@@ -134,4 +134,4 @@ function createHarness({ badgeSpy = null, projectCards = [] } = {}) {
     assert.deepStrictEqual(api.readSeenIds(), saved);
 }
 
-console.log('Project card visibility, article click, changelog prefix, PWA badge, and tab favicon dot passed.');
+console.log('Project card visibility, article click, PWA badge, and tab favicon dot passed.');

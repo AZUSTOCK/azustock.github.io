@@ -33,7 +33,7 @@ window.renderSocialLinks = function() {
     container.querySelectorAll('button[data-social-copy-idx]').forEach(btn => {
         const item = CONFIG.SOCIAL_LINKS[Number(btn.dataset.socialCopyIdx)];
         if (!item || !item.copyUrl) return;
-        btn.addEventListener('click', () => window.handleCopy(btn, item.copyUrl));
+        btn.addEventListener('click', () => window.handleCopy(btn, item.copyUrl, { title: document.title || 'Azustock' }));
     });
 
     window.requestAnimationFrame(() => window.syncSocialIconsLayout());
