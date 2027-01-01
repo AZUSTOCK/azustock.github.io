@@ -401,7 +401,10 @@
         }
       }
 
-      const inspectConditionTokens = (tokens, unknownSet, badReadArr) => {
+      const checkConditionTokens = (tokens, unknownPrefix, badReadPrefix) => {
+        if (!tokens.length) return;
+        const unknownSet = new Set();
+        const badReadArr = [];
         tokens.forEach((tok) => {
           if (/^READ:/i.test(tok)) {
             const err = validateReadVirtualKey(tok, projArticleMap);
@@ -411,56 +414,38 @@
           const base = tok.replace(/\|\s*SILENT\s*$/i, "").replace(/\|\d+$/, "").split("#")[0].trim();
           if (base && knownKeys.size && !knownKeys.has(base)) unknownSet.add(tok);
         });
+        if (unknownSet.size) {
+          warnings.push(`「${label}」${unknownPrefix}尚未出現在現有金鑰庫：${Array.from(unknownSet).join(", ")}`);
+        }
+        if (badReadArr.length) {
+          warnings.push(`「${label}」${badReadPrefix}中的 READ: 虛擬金鑰無效：${badReadArr.join("、")}`);
+        }
       };
 
       // 5c. Check sensitive bypass keys (physical & READ:)
       if (detail.sensitive && typeof detail.sensitive === "object" && !Array.isArray(detail.sensitive)) {
-        const unknownBypass = new Set();
-        const badSensRead = [];
+        const sensTokens = [];
         for (const v of Object.values(detail.sensitive)) {
-          inspectConditionTokens(flattenKeyConditionTokens(v, true), unknownBypass, badSensRead);
+          sensTokens.push(...flattenKeyConditionTokens(v, true));
         }
-        if (unknownBypass.size) {
-          warnings.push(`「${label}」敏感略過金鑰尚未出現在現有金鑰庫：${Array.from(unknownBypass).join(", ")}`);
-        }
-        if (badSensRead.length) {
-          warnings.push(`「${label}」敏感略過條件中的 READ: 虛擬金鑰無效：${badSensRead.join("、")}`);
-        }
+        checkConditionTokens(sensTokens, "敏感略過金鑰", "敏感略過條件");
       }
 
       // 5d. Validate required_key (physical & READ: with strict case check)
       if (detail.required_key) {
-        const unknownReq = new Set();
-        const badReqRead = [];
-        inspectConditionTokens(flattenKeyConditionTokens(detail.required_key), unknownReq, badReqRead);
-        if (unknownReq.size) {
-          warnings.push(`「${label}」解鎖條件 (required_key) 的金鑰尚未出現在現有金鑰庫：${Array.from(unknownReq).join(", ")}`);
-        }
-        if (badReqRead.length) {
-          warnings.push(`「${label}」解鎖條件 (required_key) 中的 READ: 虛擬金鑰無效：${badReqRead.join("、")}`);
-        }
+        checkConditionTokens(flattenKeyConditionTokens(detail.required_key), "解鎖條件 (required_key) 的金鑰", "解鎖條件 (required_key)");
       }
 
       // 5d-2. Validate inline & block Markdown secret conditions (!![...] / ??[...] / :::secret[...] / :::stealth[...])
       if (md) {
         const cleanedForSec = stripMdCode(md);
         const secTokens = [];
-        const secRe = /(?:::secret|::stealth|!!|\?\?)\[([^\]\n]+)\]/gi;
+        const secRe = /(?::::secret|:::stealth|!!|\?\?)\[([^\]\n]+)\]/gi;
         let sm;
         while ((sm = secRe.exec(cleanedForSec)) !== null) {
           secTokens.push(...flattenKeyConditionTokens(sm[1]));
         }
-        if (secTokens.length) {
-          const unknownMd = new Set();
-          const badMdRead = [];
-          inspectConditionTokens(secTokens, unknownMd, badMdRead);
-          if (unknownMd.size) {
-            warnings.push(`「${label}」內文機密語法的金鑰尚未出現在現有金鑰庫：${Array.from(unknownMd).join(", ")}`);
-          }
-          if (badMdRead.length) {
-            warnings.push(`「${label}」內文機密語法中的 READ: 虛擬金鑰無效：${badMdRead.join("、")}`);
-          }
-        }
+        checkConditionTokens(secTokens, "內文機密語法的金鑰", "內文機密語法");
       }
 
       // 5e. Guardrail: READ: virtual keys must not be placed in detail.key (grant field)

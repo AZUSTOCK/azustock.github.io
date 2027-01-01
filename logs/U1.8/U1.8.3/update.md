@@ -21,6 +21,7 @@
 ## adjust
 1. Polished `EXPLORATION_LOG` & Action Sheet transitions: per-tab scroll memory, persistent backdrop across submenus, expandable fragment chips with `X / N` totals, and `--accent-2` highlight for unlocked/hidden projects.
 2. Removed redundant `title-badge` margin inside `.changelog-meta` (`08b_system_modals.js`) so log detail header badges match article headers.
+3. Visually separated the required danger confirmation (`必填`, red-accented card) from the optional backup checkbox (`選填`) in `CONFIRM_FORMAT_MEMORY` (`08b_system_modals.js`, `style.css`).
 
 ## fix
 1. Fixed `robots.txt` media rules bypassed by `?v=` queries (`*.ext?` + case-insensitive) and delegated `.pdf` de-indexing to Cloudflare `X-Robots-Tag: noindex, nofollow`.

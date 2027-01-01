@@ -1391,8 +1391,6 @@
 .cs-find-bar { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:10px; padding:8px 10px; border-radius:8px; background:rgba(30,41,59,0.75); border:1px solid rgba(56,189,248,0.4); }
 .cs-find-bar .inp { padding:4px 8px; font-size:12px; }
 .cs-draft-banner { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; margin-bottom:10px; padding:9px 12px; border-radius:9px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.45); font-size:12.5px; color:var(--text); }
-.cs-precheck-banner { margin-bottom:10px; padding:9px 12px; border-radius:8px; background:rgba(245,158,11,0.14); border:1px solid rgba(245,158,11,0.5); font-size:12px; color:#fde68a; line-height:1.55; }
-.cs-precheck-banner ul { margin:4px 0 0 18px; padding:0; }
 .tree-batch-bar { display:flex; align-items:center; gap:6px; margin-top:6px; padding:6px 8px; border-radius:8px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.4); font-size:11.5px; }
 .tree-batch-cb { margin-right:6px; accent-color:var(--accent); cursor:pointer; flex-shrink:0; }
 .tree-next-ep-btn { font-size:10px; line-height:1.25; padding:1px 5px; border-radius:4px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.12); color:#6ee7b7; cursor:pointer; white-space:nowrap; opacity:0; transition:opacity .15s ease, background .15s ease, color .15s ease; }

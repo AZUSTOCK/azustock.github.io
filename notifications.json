@@ -1,7 +1,14 @@
 {
-  "generated_at": "2026-12-30",
+  "generated_at": "2027-01-01",
   "expire_days": 14,
   "items": [
+    {
+      "id": "art:azusa/numbers",
+      "kind": "article",
+      "title": "数字",
+      "date": "2027-01-01",
+      "url": "?p=azusa&a=numbers"
+    },
     {
       "id": "proj:azu-workflows",
       "kind": "project",
@@ -50,13 +57,6 @@
       "title": "歌声合成企画",
       "date": "2026-09-26",
       "url": "?p=data&a=vocaloid2"
-    },
-    {
-      "id": "art:kotoba/live",
-      "kind": "article",
-      "title": "活著",
-      "date": "2026-07-31",
-      "url": "?p=kotoba&a=live"
     }
   ]
 }

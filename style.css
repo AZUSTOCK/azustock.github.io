@@ -1936,6 +1936,66 @@ body:not(.is-touch-device) [data-tooltip]:not([data-tooltip=""]):hover,
 
 .sys-memory-sheet .pdf-action-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .sys-btn-icon { width: 20px; height: 20px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.sys-memory-options .sys-memory-status:empty { display: none; }
+.sys-memory-options label.sys-format-opt,
+.sys-memory-options label.sys-format-ack-card {
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.75rem;
+    border-radius: 10px;
+    line-height: 1.4;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+}
+.sys-memory-options label.sys-format-opt input[type="checkbox"],
+.sys-memory-options label.sys-format-ack-card input[type="checkbox"] {
+    margin: 0;
+}
+.sys-memory-options label.sys-format-opt:has(input:disabled),
+.sys-memory-options label.sys-format-ack-card:has(input:disabled) {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+.sys-memory-options label.sys-format-opt {
+    background: var(--tag-bg);
+    border: 1px solid var(--card-border);
+    color: var(--muted);
+}
+.sys-memory-options label.sys-format-opt:has(input:checked) { color: var(--text); }
+.sys-memory-options label.sys-format-ack-card {
+    padding-block: 0.65rem;
+    border: 1px solid color-mix(in srgb, var(--error-color) 42%, transparent);
+    background: color-mix(in srgb, var(--error-color) 8%, transparent);
+    color: var(--text);
+    font-weight: 600;
+}
+.sys-memory-options label.sys-format-ack-card input[type="checkbox"] {
+    accent-color: var(--error-color);
+}
+.sys-memory-options label.sys-format-ack-card:has(input:checked) {
+    border-color: color-mix(in srgb, var(--error-color) 82%, transparent);
+    background: color-mix(in srgb, var(--error-color) 14%, transparent);
+}
+.sys-format-tag {
+    margin-left: auto;
+    flex-shrink: 0;
+    font-size: 0.72rem;
+    font-weight: 700;
+    line-height: 1.4;
+    padding: 0.1rem 0.45rem;
+    border-radius: 4px;
+    border: 1px solid transparent;
+    letter-spacing: 0.02em;
+}
+.sys-format-tag.is-opt {
+    color: var(--muted);
+    background: color-mix(in srgb, var(--muted) 14%, transparent);
+}
+.sys-format-tag.is-req {
+    color: var(--error-color);
+    background: color-mix(in srgb, var(--error-color) 16%, transparent);
+    border-color: color-mix(in srgb, var(--error-color) 35%, transparent);
+}
 
 /* 探索檔案面板 (EXPLORATION_LOG)：嚴格限定命名空間，不影響既有版面 */
 .sys-explore-sheet {

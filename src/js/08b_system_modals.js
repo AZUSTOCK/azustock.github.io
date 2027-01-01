@@ -1586,8 +1586,8 @@ window.showSystemFormatMemoryModal = function() {
             <div class="sys-memory-options">
                 <p>此操作將清除目前網域的鑰匙、碎片、已讀、動畫、言葉及永久內容警告同意紀錄，也會清除系統版本快取及暫時狀態。主題與字體大小將保留。</p>
                 <p>若沒有備份，清除後將無法透過本站還原。</p>
-                <label><input type="checkbox" id="sys-format-backup" checked>重置前先下載完整備份（含永久同意紀錄）</label>
-                <label><input type="checkbox" id="sys-format-ack">我已了解，確定要清除系統記憶。</label>
+                <label class="sys-format-opt"><input type="checkbox" id="sys-format-backup" checked><span>重置前先下載完整備份（含永久同意紀錄）</span><span class="sys-format-tag is-opt">選填</span></label>
+                <label class="sys-format-ack-card"><input type="checkbox" id="sys-format-ack" required><span>我已了解，確定要清除系統記憶。</span><span class="sys-format-tag is-req">必填</span></label>
                 <p id="sys-format-status" class="sys-memory-status" role="status" aria-live="polite"></p>
             </div>
             <div class="pdf-btn-group">

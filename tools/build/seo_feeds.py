@@ -87,12 +87,6 @@ DEFAULT_SEO_CONFIG: dict[str, Any] = {
 }
 
 
-def classify_media_type(rel_path: str) -> str | None:
-    """Return canonical media type ('pdf', 'video', 'audio', 'archive', 'image') for a path, else None."""
-    ext = Path(str(rel_path or "")).suffix.lower()
-    return _EXT_TO_MEDIA_TYPE.get(ext)
-
-
 def normalize_extension(raw: Any) -> str:
     """Normalize an extension string like 'mp4' or '.MP4' -> '.mp4'; return '' if invalid."""
     text = str(raw or "").strip().lower()
