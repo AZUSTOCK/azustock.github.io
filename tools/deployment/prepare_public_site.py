@@ -54,7 +54,7 @@ SCOPED_EXCLUDED_SUFFIXES = {
 REQUIRED_FILES = CORE_FILES
 REQUIRED_DIRS = ("api",)
 # 僅於公開打包階段壓縮（去縮排），本機根目錄保留 indent=2 以利人工檢查與 diff。
-COMPACT_STAGE_JSON_KEYS = ("projects", "changelogs")
+COMPACT_STAGE_JSON_KEYS = ("projects", "changelogs", "notifications")
 # 公開打包時自動於站點根目錄補齊 /favicon.ico 與 /apple-touch-icon.png 備援（供 Google 搜尋爬蟲與 iOS Safari 探測）
 ROOT_ICON_MIRRORS = (
     ("assets/favicon.ico", "favicon.ico"),

@@ -406,5 +406,102 @@ class SeoValidationTests(unittest.TestCase):
             site.verify_public_site(site.prepare_public_site(self.root), self.root)
 
 
+    def test_render_notifications_json_filters_sorts_and_caps(self):
+        projects_doc = {
+            "categories": [{"id": "prog", "title": "Programming"}],
+            "projects": [
+                {
+                    "id": "pub",
+                    "title": "Public",
+                    "articles": [
+                        {"id": "a1", "title": "A1", "date": "2026-12-25", "description": "desc1"},
+                        {"id": "wip", "title": "WIP", "date": "2026-12-29", "is_wip": True},
+                        {"id": "hid", "title": "Hidden", "date": "2026-12-29", "is_hidden": True},
+                        {"id": "key", "title": "Locked", "date": "2026-12-29", "required_key": "K"},
+                        {"id": "sen", "title": "Sensitive", "date": "2026-12-29", "is_sensitive": True},
+                        {"id": "nodate", "title": "NoDate"},
+                    ],
+                },
+                {
+                    "id": "standalone",
+                    "title": "Standalone",
+                    "category": "prog",
+                    "date": "2026-12-30",
+                    "description": "tool",
+                    "articles": [],
+                },
+                {
+                    "id": "secret_proj",
+                    "title": "Secret",
+                    "date": "2026-12-31",
+                    "required_key": "K",
+                    "articles": [],
+                },
+            ],
+        }
+        logs_doc = {
+            "logs": [
+                {"id": "U1.8.2", "version": "U1.8.2", "date": "2026-12-26", "description": "v2"},
+                {"id": "U1.8.2.1", "version": "U1.8.2.1", "date": "2026-12-28", "description": "internal"},
+                {"id": "U1.8.1", "version": "U1.8.1", "date": "2026-12-21", "description": "v1"},
+                {"id": "U1.8.0", "version": "U1.8.0", "date": "2026-12-16", "description": "v0"},
+                {"id": "U1.7.9", "version": "U1.7.9", "date": "2026-12-10", "description": "cap-out"},
+                {"id": "U1.9.0", "version": "U1.9.0", "date": "2026-12-31", "hidden": True},
+            ]
+        }
+        raw_json, count = seo_feeds.render_notifications_json(projects_doc, expire_days=14)
+        doc = json.loads(raw_json)
+        self.assertEqual(doc["generated_at"], "2026-12-30")
+        self.assertEqual(doc["expire_days"], 14)
+        self.assertEqual(count, 2)
+        ids = [it["id"] for it in doc["items"]]
+        self.assertEqual(ids, ["proj:standalone", "art:pub/a1"])
+
+    def test_notifications_rejects_non_public_and_invalid(self):
+        bad_wip = json.dumps({
+            "generated_at": "2026-12-05",
+            "expire_days": 14,
+            "items": [{
+                "id": "art:pub/wip",
+                "kind": "article",
+                "title": "WIP",
+                "subtitle": "Public",
+                "desc": "",
+                "date": "2026-12-03",
+                "url": "?p=pub&a=wip",
+            }],
+        })
+        self.put("notifications.json", bad_wip)
+        self.put("data_version.json", json.dumps({
+            k: hashlib.sha256((self.root / path).read_bytes()).hexdigest()[:16]
+            if (self.root / path).is_file() else ""
+            for k, path in release.DATA_VERSION_FILES.items()
+        }))
+        with self.assertRaisesRegex(ValueError, "non-public target"):
+            site.verify_public_site(site.prepare_public_site(self.root), self.root)
+
+        bad_log = json.dumps({
+            "generated_at": "2026-12-05",
+            "expire_days": 14,
+            "items": [{
+                "id": "log:U1.6.9",
+                "kind": "changelog",
+                "title": "U1.6.9",
+                "subtitle": "版本更新",
+                "desc": "",
+                "date": "2026-12-01",
+                "url": "?sys=changelog&v=U1.6.9",
+            }],
+        })
+        self.put("notifications.json", bad_log)
+        self.put("data_version.json", json.dumps({
+            k: hashlib.sha256((self.root / path).read_bytes()).hexdigest()[:16]
+            if (self.root / path).is_file() else ""
+            for k, path in release.DATA_VERSION_FILES.items()
+        }))
+        with self.assertRaisesRegex(ValueError, "Invalid kind"):
+            site.verify_public_site(site.prepare_public_site(self.root), self.root)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,7 +1,7 @@
 {
-  "version": "U1.8.2",
+  "version": "U1.8.3",
   "status": "FEATURE",
-  "date": "2026-12-27",
-  "description": "",
-  "hidden": true
+  "date": "2027-01-01",
+  "description": "更新紅點、探索金鑰、離線快取與編輯器升級",
+  "discord_description": "Update Red-Dot, Exploration Log & READ Keys, PWA Offline Cache & Studio Upgrades"
 }

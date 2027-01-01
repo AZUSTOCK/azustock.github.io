@@ -1,0 +1,62 @@
+{
+  "generated_at": "2027-01-01",
+  "expire_days": 14,
+  "items": [
+    {
+      "id": "art:azusa/numbers",
+      "kind": "article",
+      "title": "数字",
+      "date": "2027-01-01",
+      "url": "?p=azusa&a=numbers"
+    },
+    {
+      "id": "proj:azu-workflows",
+      "kind": "project",
+      "title": "azu-workflows",
+      "date": "2026-12-30",
+      "url": "?p=azu-workflows"
+    },
+    {
+      "id": "art:kotoba/meter",
+      "kind": "article",
+      "title": "尺",
+      "date": "2026-12-25",
+      "url": "?p=kotoba&a=meter"
+    },
+    {
+      "id": "proj:azucout",
+      "kind": "project",
+      "title": "azucout",
+      "date": "2026-12-01",
+      "url": "?p=azucout"
+    },
+    {
+      "id": "proj:azusvg",
+      "kind": "project",
+      "title": "azusvg",
+      "date": "2026-11-23",
+      "url": "?p=azusvg"
+    },
+    {
+      "id": "art:kotoba/days",
+      "kind": "article",
+      "title": "日子",
+      "date": "2026-11-10",
+      "url": "?p=kotoba&a=days"
+    },
+    {
+      "id": "art:azusa/kimeta",
+      "kind": "article",
+      "title": "啟程",
+      "date": "2026-10-25",
+      "url": "?p=azusa&a=kimeta"
+    },
+    {
+      "id": "art:data/vocaloid2",
+      "kind": "article",
+      "title": "歌声合成企画",
+      "date": "2026-09-26",
+      "url": "?p=data&a=vocaloid2"
+    }
+  ]
+}

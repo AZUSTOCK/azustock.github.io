@@ -410,7 +410,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
             `;
         } else {
             let activeStatus = logData ? logData.status : 'UPDATE';
-            let badgeHTML = logData ? `<span class="status-badge title-badge" data-status="${activeStatus}">${logData.status}</span>` : '';
+            let badgeHTML = logData ? `<span class="status-badge" data-status="${activeStatus}">${logData.status}</span>` : '';
 
             const logs = Array.isArray(window.cachedChangelogs) ? window.cachedChangelogs : [];
             const logIndex = logData ? logs.findIndex(l => l.id === logData.id) : -1;
@@ -995,7 +995,7 @@ window.showSystemMemoryModal = function(mode) {
             </div>
             <div class="pdf-btn-group">
                 <button id="sys-memory-confirm" class="pdf-action-btn primary" ${exporting ? '' : 'disabled'}>${exporting ? '下載 JSON 備份' : '確認合併'}</button>
-                <button id="sys-memory-back" class="pdf-action-btn secondary">返回系統維護</button>
+                <button id="sys-memory-back" class="pdf-action-btn secondary">返回系統記憶管理</button>
                 <button class="pdf-action-btn cancel">取消</button>
             </div>
         </div>
@@ -1021,7 +1021,7 @@ window.showSystemMemoryModal = function(mode) {
             preferences.disabled = !data || (data.theme === undefined && data.sys_text_scale === undefined);
         }
     };
-    $('#sys-memory-back').onclick = () => window.showSystemReloadModal();
+    $('#sys-memory-back').onclick = () => window.showSystemMemoryMenuModal();
     let payload = null;
     let readSequence = 0;
     let committed = false;
@@ -1120,11 +1120,10 @@ window.showSystemMemoryModal = function(mode) {
     };
 };
 
-window.showSystemReloadModal = function() {
-    const refreshIcon = GLOBAL_SVGS.refreshLg;
-    const trashIcon = GLOBAL_SVGS.trashLg;
+const renderSysBtnIcon = (svg) => `<span class="sys-btn-icon">${svg}</span>`;
 
-    // 套用與 PDF 彈窗 100% 相同的 HTML 結構 (pdf-action-sheet, pdf-action-btn)
+window.showSystemReloadModal = function() {
+
     const { overlay, close } = openActionSheet(`
         <div class="pdf-action-sheet sys-memory-sheet">
             <div class="pdf-drag-handle"></div>
@@ -1132,38 +1131,450 @@ window.showSystemReloadModal = function() {
             <div class="pdf-sheet-subtitle">SYSTEM MAINTENANCE CONSOLE</div>
             <div class="pdf-btn-group">
                 <button id="sys-btn-soft-reload" class="pdf-action-btn primary">
-                    <span style="width: 20px; height: 20px; display: inline-flex; align-items: center;">${refreshIcon}</span>重新整理系統 (SOFT_RELOAD)
+                    ${renderSysBtnIcon(GLOBAL_SVGS.refreshLg)}重新整理系統 (SOFT_RELOAD)
                 </button>
-                <button id="sys-btn-export-memory" class="pdf-action-btn secondary">
-                    匯出系統記憶 (EXPORT_MEMORY)
+                <button id="sys-btn-explore-log" class="pdf-action-btn secondary">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.compassLg)}探索檔案 (EXPLORATION_LOG)
                 </button>
-                <button id="sys-btn-import-memory" class="pdf-action-btn secondary">
-                    匯入系統記憶 (IMPORT_MEMORY)
-                </button>
-                <button id="sys-btn-format-memory" class="pdf-action-btn secondary" style="color: var(--error-color); border-color: var(--error-shadow); background: var(--card);">
-                    <span style="width: 20px; height: 20px; display: inline-flex; align-items: center;">${trashIcon}</span>重置系統記憶 (FORMAT_MEMORY)
+                <button id="sys-btn-memory-menu" class="pdf-action-btn secondary">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.databaseLg)}系統記憶管理 (MEMORY_MANAGER)
                 </button>
                 <button id="sys-modal-close" class="pdf-action-btn cancel">取消</button>
             </div>
         </div>
     `);
 
-    // 綁定維護操作
     overlay.querySelector('#sys-btn-soft-reload').onclick = (e) => {
         e.stopPropagation();
-        if (typeof window.triggerHaptic === 'function') window.triggerHaptic('selection');
+        window.triggerHaptic?.('selection');
         close();
         setTimeout(() => window.location.reload(), 300);
     };
 
+    overlay.querySelector('#sys-btn-explore-log').onclick = () => window.showExplorationModal();
+    overlay.querySelector('#sys-btn-memory-menu').onclick = () => window.showSystemMemoryMenuModal();
+};
+
+window.clearOfflineCaches = async function() {
+    let deletedCount = 0;
+    const supported = typeof caches !== 'undefined' && typeof caches.keys === 'function';
+    if (supported) {
+        try {
+            const keys = await caches.keys();
+            const targets = keys.filter(k => k.startsWith('azu-'));
+            await Promise.all(targets.map(k => caches.delete(k)));
+            deletedCount = targets.length;
+        } catch (_) {}
+    } else {
+        try {
+            navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_CACHES' });
+        } catch (_) {}
+    }
+    return { supported, deletedCount };
+};
+
+window.showSystemMemoryMenuModal = function() {
+
+    const { overlay, close } = openActionSheet(`
+        <div class="pdf-action-sheet sys-memory-sheet">
+            <div class="pdf-drag-handle"></div>
+            <div class="pdf-sheet-title" style="color: var(--accent); font-family: monospace;">&gt;_ 系統記憶管理</div>
+            <div class="pdf-sheet-subtitle">MEMORY_MANAGER</div>
+            <div class="pdf-btn-group">
+                <button id="sys-btn-export-memory" class="pdf-action-btn secondary">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.download)}匯出系統記憶 (EXPORT_MEMORY)
+                </button>
+                <button id="sys-btn-import-memory" class="pdf-action-btn secondary">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.upload)}匯入系統記憶 (IMPORT_MEMORY)
+                </button>
+                <button id="sys-btn-clear-cache" class="pdf-action-btn secondary">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.refreshLg)}清除離線快取 (CLEAR_OFFLINE_CACHE)
+                </button>
+                <button id="sys-btn-format-memory" class="pdf-action-btn secondary" style="color: var(--error-color); border-color: var(--error-shadow); background: var(--card);">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.trashLg)}重置系統記憶 (FORMAT_MEMORY)
+                </button>
+                <button id="sys-memory-menu-back" class="pdf-action-btn primary">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.arrowLeft)}返回系統維護
+                </button>
+                <button class="pdf-action-btn cancel">取消</button>
+            </div>
+        </div>
+    `);
+
     overlay.querySelector('#sys-btn-export-memory').onclick = () => window.showSystemMemoryModal('export');
     overlay.querySelector('#sys-btn-import-memory').onclick = () => window.showSystemMemoryModal('import');
-
+    overlay.querySelector('#sys-btn-clear-cache').onclick = async (e) => {
+        e.stopPropagation();
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        btn.disabled = true;
+        window.triggerHaptic?.('selection');
+        const { supported, deletedCount } = await window.clearOfflineCaches();
+        close();
+        if (!supported) {
+            window.showSystemToast?.('>_ CACHE_UNAVAILABLE', '不支援離線快取', '環境未啟用 Cache Storage', 3200, 'error');
+        } else if (deletedCount > 0) {
+            window.showSystemToast?.('>_ CACHE_CLEARED', '已清除離線快取', '記憶與進度已保留', 3200, 'success');
+        } else {
+            window.showSystemToast?.('>_ CACHE_CLEARED', '無離線快取', '目前沒有可清除的項目', 3000, 'success');
+        }
+    };
     overlay.querySelector('#sys-btn-format-memory').onclick = (e) => {
         e.stopPropagation();
-        window.triggerHaptic('warning');
+        window.triggerHaptic?.('warning');
         window.showSystemFormatMemoryModal();
     };
+    overlay.querySelector('#sys-memory-menu-back').onclick = () => window.showSystemReloadModal();
+};
+
+window._activeExplorationRefresh = null;
+window.refreshActiveExplorationModal = function() {
+    if (typeof window._activeExplorationRefresh === 'function') {
+        window._activeExplorationRefresh();
+    }
+};
+
+window.collectPublicFragmentTotals = function() {
+    const totals = new Map();
+    const publicIds = new Map();
+    const projects = Array.isArray(window.siteProjects) ? window.siteProjects : [];
+    const isVisible = item => typeof window.isListingVisible === 'function'
+        ? window.isListingVisible(item)
+        : Boolean(item && !item.is_hidden);
+
+    const scanItem = (item) => {
+        if (!item) return;
+        if (item.required_key && typeof window.parseKeyLogic === 'function' && typeof window.parseFragmentThreshold === 'function') {
+            window.parseKeyLogic(item.required_key).forEach(grp => {
+                grp.forEach(token => {
+                    const parsed = window.parseFragmentThreshold(token);
+                    if (parsed) totals.set(parsed.baseId, Math.max(totals.get(parsed.baseId) || 0, parsed.count));
+                });
+            });
+        }
+        if (item.key && typeof window.parseKeySpec === 'function') {
+            const rawList = Array.isArray(item.key) ? item.key : String(item.key).split(',');
+            rawList.forEach(raw => {
+                const spec = window.parseKeySpec(String(raw || ''));
+                if (!spec || !spec.baseId) return;
+                if (spec.hasExplicitTotal && spec.reqCount > 0) {
+                    totals.set(spec.baseId, Math.max(totals.get(spec.baseId) || 0, spec.reqCount));
+                }
+                if (spec.fragIndex) {
+                    if (!publicIds.has(spec.baseId)) publicIds.set(spec.baseId, new Set());
+                    const set = publicIds.get(spec.baseId);
+                    spec.storeKeys.forEach(sk => {
+                        const idx = sk.indexOf('#');
+                        if (idx > 0) set.add(sk.slice(idx + 1));
+                    });
+                }
+            });
+        }
+    };
+
+    projects.forEach(proj => {
+        if (!isVisible(proj)) return;
+        scanItem(proj);
+        if (Array.isArray(proj.articles)) {
+            proj.articles.forEach(art => {
+                if (isVisible(art)) scanItem(art);
+            });
+        }
+    });
+
+    publicIds.forEach((idSet, base) => {
+        if (idSet.size > 0) totals.set(base, Math.max(totals.get(base) || 0, idSet.size));
+    });
+    return totals;
+};
+
+window.showExplorationModal = function(initialTab = 'reading') {
+    const validTabs = ['reading', 'keys', 'kotoba'];
+    let activeTab = validTabs.includes(initialTab) ? initialTab : 'reading';
+    const tabScrollTop = { reading: 0, keys: 0, kotoba: 0 };
+    const expandedFrags = new Set();
+
+    const { overlay, close } = openActionSheet(`
+        <div class="pdf-action-sheet sys-memory-sheet sys-explore-sheet">
+            <div class="pdf-drag-handle"></div>
+            <div class="pdf-sheet-title" style="color: var(--accent); font-family: monospace;">&gt;_ 探索檔案</div>
+            <div class="pdf-sheet-subtitle">EXPLORATION_LOG</div>
+            <div class="sys-explore-tabs" role="tablist" aria-label="探索檔案分類">
+                <button type="button" class="sys-explore-tab" data-tab="reading" role="tab">
+                    <span class="sys-explore-tab-val" id="sys-explore-val-reading">0 / 0</span>
+                    <span class="sys-explore-tab-lbl">${GLOBAL_SVGS.docIcon}<span>閱讀進度</span></span>
+                </button>
+                <button type="button" class="sys-explore-tab" data-tab="keys" role="tab">
+                    <span class="sys-explore-tab-val" id="sys-explore-val-keys">0 項</span>
+                    <span class="sys-explore-tab-lbl">${GLOBAL_SVGS.keySm}<span>鑰匙／碎片</span></span>
+                </button>
+                <button type="button" class="sys-explore-tab" data-tab="kotoba" role="tab">
+                    <span class="sys-explore-tab-val" id="sys-explore-val-kotoba">0 / …</span>
+                    <span class="sys-explore-tab-lbl">${GLOBAL_SVGS.kotobaSm}<span>言葉圖鑑</span></span>
+                </button>
+            </div>
+            <div class="sys-explore-panel" id="sys-explore-panel" role="tabpanel"></div>
+            <div class="pdf-btn-group sys-explore-footer">
+                <button id="sys-explore-back" class="pdf-action-btn primary">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.arrowLeft)}返回系統維護
+                </button>
+                <button class="pdf-action-btn cancel">關閉</button>
+            </div>
+        </div>
+    `);
+
+    const valReading = overlay.querySelector('#sys-explore-val-reading');
+    const valKeys = overlay.querySelector('#sys-explore-val-keys');
+    const valKotoba = overlay.querySelector('#sys-explore-val-kotoba');
+    const panelBox = overlay.querySelector('#sys-explore-panel');
+    const tabBtns = Array.from(overlay.querySelectorAll('.sys-explore-tab'));
+
+    const renderFragmentChips = (frags, publicTotal) => {
+        const collectedSet = new Set(frags.map(String));
+        const chipItems = [];
+        if (publicTotal > 0) {
+            for (let i = 1; i <= publicTotal; i++) {
+                const idStr = String(i);
+                chipItems.push({ id: idStr, got: collectedSet.has(idStr) });
+            }
+            frags.forEach(f => {
+                const fStr = String(f);
+                const num = Number(fStr);
+                if (!Number.isInteger(num) || num < 1 || num > publicTotal) {
+                    chipItems.push({ id: fStr, got: true });
+                }
+            });
+        } else {
+            frags.forEach(f => chipItems.push({ id: String(f), got: true }));
+        }
+        return chipItems.map(c =>
+            `<span class="sys-explore-frag-chip ${c.got ? 'is-got' : 'is-missing'}">#${window.escapeHtml(c.id)}</span>`
+        ).join('');
+    };
+
+    const collectReadingStats = () => {
+        const projects = Array.isArray(window.siteProjects) ? window.siteProjects : [];
+        const rows = [];
+        let totalRead = 0;
+        let totalVisible = 0;
+        projects.forEach(proj => {
+            if (!proj || !Array.isArray(proj.articles) || proj.articles.length === 0) return;
+            if (typeof window.isListingVisible === 'function' && !window.isListingVisible(proj)) return;
+            const { readCount, totalCount } = typeof window.getProjectReadProgress === 'function'
+                ? window.getProjectReadProgress(proj.id)
+                : { readCount: 0, totalCount: proj.articles.length };
+            if (totalCount <= 0) return;
+            totalRead += readCount;
+            totalVisible += totalCount;
+            rows.push({
+                id: proj.id,
+                title: window.getPlainDisplayText(proj.title || proj.id),
+                readCount,
+                totalCount,
+                pct: Math.round((readCount / totalCount) * 100),
+                isSpecial: Boolean(proj.required_key || proj.is_hidden),
+            });
+        });
+        return { rows, totalRead, totalVisible };
+    };
+
+    const collectKeysSummary = () => {
+        const unlocked = Array.from(window.SysStorage.getSet('sys_unlocked_secrets'));
+        const standalone = [];
+        const fragMap = new Map();
+        unlocked.forEach(entry => {
+            const idx = entry.indexOf('#');
+            if (idx > 0) {
+                const base = entry.slice(0, idx);
+                const frag = entry.slice(idx + 1);
+                if (!fragMap.has(base)) fragMap.set(base, []);
+                fragMap.get(base).push(frag);
+            } else {
+                standalone.push(entry);
+            }
+        });
+        const standaloneSet = new Set(standalone);
+        const keys = standalone.sort();
+        const fragments = Array.from(fragMap.keys())
+            .filter(base => !standaloneSet.has(base))
+            .sort()
+            .map(base => {
+                const frags = fragMap.get(base).sort((a, b) => (parseInt(a, 10) || 0) - (parseInt(b, 10) || 0));
+                return { base, count: frags.length, frags };
+            });
+        return { keys, fragments, totalCount: keys.length + fragments.length };
+    };
+
+    const renderAll = () => {
+        if (!document.body.contains(overlay)) {
+            window._activeExplorationRefresh = null;
+            return;
+        }
+        if (panelBox.dataset.renderedTab === activeTab) {
+            tabScrollTop[activeTab] = panelBox.scrollTop;
+        }
+        const { rows, totalRead, totalVisible } = collectReadingStats();
+        const { keys, fragments, totalCount: keyTotalCount } = collectKeysSummary();
+        const kotobaNotes = Array.isArray(window.cachedKotobaList) ? window.cachedKotobaList : null;
+        const clickedKotobaSet = window.SysStorage.getSet('sys_clicked_kotoba');
+        const kotobaProg = typeof window.getKotobaProgress === 'function'
+            ? window.getKotobaProgress(kotobaNotes || [])
+            : { unlocked: clickedKotobaSet.size, total: kotobaNotes ? kotobaNotes.length : 0 };
+        const kotobaValue = kotobaNotes
+            ? `${kotobaProg.unlocked} / ${kotobaProg.total}`
+            : `${clickedKotobaSet.size} / …`;
+
+        valReading.textContent = `${totalRead} / ${totalVisible}`;
+        valKeys.textContent = `${keyTotalCount} 項`;
+        valKotoba.textContent = kotobaValue;
+
+        tabBtns.forEach(btn => {
+            const isActive = btn.dataset.tab === activeTab;
+            btn.classList.toggle('is-active', isActive);
+            btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
+        });
+
+        if (activeTab === 'reading') {
+            if (!rows.length) {
+                panelBox.innerHTML = '<p class="sys-explore-empty">目前尚無可顯示的專案進度。</p>';
+            } else {
+                panelBox.innerHTML = rows.map(row => `
+                    <button type="button" class="sys-explore-row${row.isSpecial ? ' is-special' : ''}" data-project-id="${window.escapeHtml(row.id)}">
+                        <div class="sys-explore-row-top">
+                            <span class="sys-explore-row-title">${row.isSpecial ? `<span class="sys-explore-row-ico" aria-hidden="true">${GLOBAL_SVGS.keySm}</span>` : ''}<span class="sys-explore-row-name">${window.escapeHtml(row.title)}</span></span>
+                            <span class="sys-explore-row-count">${row.readCount} / ${row.totalCount}</span>
+                        </div>
+                        <div class="sys-explore-bar"><span class="sys-explore-bar-fill" style="width:${row.pct}%"></span></div>
+                    </button>
+                `).join('');
+                panelBox.querySelectorAll('.sys-explore-row').forEach(btn => {
+                    btn.onclick = () => {
+                        const pid = btn.dataset.projectId;
+                        if (!pid) return;
+                        window.triggerHaptic?.('selection');
+                        window._activeExplorationRefresh = null;
+                        close();
+                        if (typeof window.openProjectIndex === 'function') {
+                            setTimeout(() => window.openProjectIndex(pid), 200);
+                        }
+                    };
+                });
+            }
+        } else if (activeTab === 'keys') {
+            if (!keyTotalCount) {
+                panelBox.innerHTML = '<p class="sys-explore-empty">尚未取得任何鑰匙或碎片。繼續探索文章與線索吧。</p>';
+            } else {
+                let html = '';
+                if (keys.length) {
+                    html += `<div class="sys-explore-sec-title">完整金鑰 (${keys.length})</div>`;
+                    html += `<div class="sys-explore-key-grid">${keys.map(base => `
+                        <div class="sys-explore-key-card" title="${window.escapeHtml(base)}">
+                            ${GLOBAL_SVGS.keySm}<span class="sys-explore-key-name">${window.escapeHtml(base)}</span>
+                        </div>
+                    `).join('')}</div>`;
+                }
+                if (fragments.length) {
+                    const fragTotals = window.collectPublicFragmentTotals();
+                    html += `<div class="sys-explore-sec-title">碎片收集 (${fragments.length})</div>`;
+                    html += `<div class="sys-explore-frag-list">${fragments.map(item => {
+                        const publicTotal = fragTotals.get(item.base) || 0;
+                        const isComplete = publicTotal > 0 && item.count >= publicTotal;
+                        const badgeText = publicTotal > 0 ? `${item.count} / ${publicTotal}` : `${item.count} 枚`;
+                        const isOpen = expandedFrags.has(item.base);
+                        const chipsHtml = renderFragmentChips(item.frags, publicTotal);
+                        return `
+                            <div class="sys-explore-frag-card${isOpen ? ' is-open' : ''}">
+                                <button type="button" class="sys-explore-frag-row" data-frag-base="${window.escapeHtml(item.base)}" aria-expanded="${isOpen ? 'true' : 'false'}">
+                                    <div class="sys-explore-frag-left">${GLOBAL_SVGS.puzzle}<span class="sys-explore-key-name">${window.escapeHtml(item.base)}</span></div>
+                                    <div class="sys-explore-frag-right">
+                                        <span class="sys-explore-frag-badge${isComplete ? ' is-complete' : ''}">${badgeText}</span>
+                                        <span class="sys-explore-frag-chev" aria-hidden="true">${GLOBAL_SVGS.chevronRight}</span>
+                                    </div>
+                                </button>
+                                <div class="sys-explore-frag-drawer"${isOpen ? '' : ' hidden'}>
+                                    <div class="sys-explore-frag-chips">${chipsHtml}</div>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}</div>`;
+                }
+                panelBox.innerHTML = html;
+                panelBox.querySelectorAll('.sys-explore-frag-row').forEach(btn => {
+                    btn.onclick = () => {
+                        const base = btn.dataset.fragBase;
+                        const card = btn.closest('.sys-explore-frag-card');
+                        const drawer = card ? card.querySelector('.sys-explore-frag-drawer') : null;
+                        if (!base || !card || !drawer) return;
+                        const willOpen = !expandedFrags.has(base);
+                        if (willOpen) expandedFrags.add(base);
+                        else expandedFrags.delete(base);
+                        card.classList.toggle('is-open', willOpen);
+                        btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+                        drawer.hidden = !willOpen;
+                        window.triggerHaptic?.('selection');
+                    };
+                });
+            }
+        } else if (activeTab === 'kotoba') {
+            if (!kotobaNotes) {
+                panelBox.innerHTML = '<p class="sys-explore-empty">載入言葉目錄中…</p>';
+            } else if (!kotobaNotes.length) {
+                panelBox.innerHTML = '<p class="sys-explore-empty">目前尚無可收集的言葉。</p>';
+            } else {
+                panelBox.innerHTML = kotobaNotes.map((note, idx) => {
+                    const num = `${idx + 1}.`;
+                    if (clickedKotobaSet.has(note)) {
+                        return `
+                            <div class="sys-explore-kotoba-item">
+                                <span class="sys-explore-kotoba-num">${num}</span>
+                                <span class="sys-explore-kotoba-text">${window.escapeHtml(note)}</span>
+                            </div>
+                        `;
+                    }
+                    return `
+                        <div class="sys-explore-kotoba-item is-locked" aria-label="第 ${idx + 1} 則言葉尚未解鎖">
+                            <span class="sys-explore-kotoba-num">${num}</span>
+                            <span class="sys-explore-kotoba-locked">${GLOBAL_SVGS.lockSm}<span>？？？</span></span>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+        panelBox.dataset.renderedTab = activeTab;
+        panelBox.scrollTop = tabScrollTop[activeTab] || 0;
+    };
+
+    tabBtns.forEach(btn => {
+        btn.onclick = () => {
+            if (activeTab === btn.dataset.tab) return;
+            tabScrollTop[activeTab] = panelBox.scrollTop;
+            activeTab = btn.dataset.tab;
+            window.triggerHaptic?.('selection');
+            renderAll();
+        };
+    });
+
+    const clearActiveRefresh = () => {
+        if (window._activeExplorationRefresh === renderAll) window._activeExplorationRefresh = null;
+    };
+    const closeAndCleanup = () => {
+        clearActiveRefresh();
+        close();
+    };
+    const cancelBtn = overlay.querySelector('.cancel');
+    if (cancelBtn) cancelBtn.onclick = closeAndCleanup;
+    overlay.onclick = (e) => { if (e.target === overlay) closeAndCleanup(); };
+    overlay.querySelector('#sys-explore-back').onclick = () => {
+        clearActiveRefresh();
+        window.showSystemReloadModal();
+    };
+
+    window._activeExplorationRefresh = renderAll;
+    renderAll();
+
+    if (!Array.isArray(window.cachedKotobaList) && typeof window.getKotobaList === 'function') {
+        window.getKotobaList().then(() => renderAll()).catch(() => {});
+    }
 };
 
 window.showSystemFormatMemoryModal = function() {
@@ -1175,13 +1586,13 @@ window.showSystemFormatMemoryModal = function() {
             <div class="sys-memory-options">
                 <p>此操作將清除目前網域的鑰匙、碎片、已讀、動畫、言葉及永久內容警告同意紀錄，也會清除系統版本快取及暫時狀態。主題與字體大小將保留。</p>
                 <p>若沒有備份，清除後將無法透過本站還原。</p>
-                <label><input type="checkbox" id="sys-format-backup" checked>重置前先下載完整備份（含永久同意紀錄）</label>
-                <label><input type="checkbox" id="sys-format-ack">我已了解，確定要清除系統記憶。</label>
+                <label class="sys-format-opt"><input type="checkbox" id="sys-format-backup" checked><span>重置前先下載完整備份（含永久同意紀錄）</span><span class="sys-format-tag is-opt">選填</span></label>
+                <label class="sys-format-ack-card"><input type="checkbox" id="sys-format-ack" required><span>我已了解，確定要清除系統記憶。</span><span class="sys-format-tag is-req">必填</span></label>
                 <p id="sys-format-status" class="sys-memory-status" role="status" aria-live="polite"></p>
             </div>
             <div class="pdf-btn-group">
                 <button id="sys-format-confirm" class="pdf-action-btn secondary" style="color: var(--error-color); border-color: var(--error-shadow);" disabled>確認重置 (FORMAT_MEMORY)</button>
-                <button id="sys-format-back" class="pdf-action-btn secondary">返回系統維護</button>
+                <button id="sys-format-back" class="pdf-action-btn secondary">返回系統記憶管理</button>
                 <button class="pdf-action-btn cancel">取消</button>
             </div>
         </div>
@@ -1191,7 +1602,7 @@ window.showSystemFormatMemoryModal = function() {
     const confirmBtn = overlay.querySelector('#sys-format-confirm');
     const status = overlay.querySelector('#sys-format-status');
     const reportError = message => { status.textContent = message; status.classList.add('is-error'); };
-    overlay.querySelector('#sys-format-back').onclick = () => window.showSystemReloadModal();
+    overlay.querySelector('#sys-format-back').onclick = () => window.showSystemMemoryMenuModal();
     ack.onchange = () => { confirmBtn.disabled = !ack.checked; };
     let resetting = false;
     confirmBtn.onclick = () => {
@@ -1218,17 +1629,22 @@ window.showSystemFormatMemoryModal = function() {
             const savedTheme = localStorage.getItem('theme');
             const savedTextScale = localStorage.getItem('sys_text_scale');
 
-            // ✨ 徹底清除所有由系統寫入的權限與快取紀錄
-            window.SysStorage.removeLocalSet('sys_unlocked_secrets');
-            window.SysStorage.removeLocalSet('sys_animated_secrets');
+            // ✨ 徹底清除所有由系統寫入的權限、閱讀與快取紀錄
+            const setKeys = window.SysMemory?.SET_KEYS || [
+                'sys_unlocked_secrets', 'sys_read_articles', 'sys_animated_secrets',
+                'sys_agreed_sensitive', 'sys_clicked_kotoba'
+            ];
+            for (const setKey of setKeys) window.SysStorage.removeLocalSet(setKey);
             localStorage.removeItem('sys_data_versions');
-            window.SysStorage.removeLocalSet('sys_agreed_sensitive'); // ✨ 新增：清除永久同意的敏感內容紀錄
-            window.SysStorage.removeLocalSet('sys_read_articles');
-            window.SysStorage.removeLocalSet('sys_clicked_kotoba');
+            localStorage.removeItem(window.AzuNotifications?.STORAGE_KEY || 'azu_notif_seen_v1');
+            localStorage.removeItem(window.ReadingProgress?.STORAGE_KEY || 'azu_reading_progress_v1');
             
             sessionStorage.clear();
             window.SysStorage.clearCache();
             window._agreedSensitiveTypes?.clear();
+            if (typeof window.clearOfflineCaches === 'function') {
+                window.clearOfflineCaches().catch(() => {});
+            }
 
             // 恢復無關權限的外觀偏好設定
             if (savedTheme) localStorage.setItem('theme', savedTheme);

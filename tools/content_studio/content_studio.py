@@ -1,6 +1,7 @@
 """Azustock Content Studio 本機視覺化內容管理與即時預覽伺服器入口。"""
 import argparse
 import mimetypes
+import re
 import secrets
 import subprocess
 import sys
@@ -73,6 +74,21 @@ __all__ = [
 ]
 
 
+_RE_ASSET_URL = re.compile(r'((?:src|href)=["\'])(/assets/([^"?\'#]+))(["\'])')
+
+
+def _inject_asset_versions(html_text: str) -> str:
+    def _repl(m):
+        prefix, url_path, rel_name, suffix = m.group(1), m.group(2), m.group(3), m.group(4)
+        fp = ASSETS_DIR / rel_name
+        try:
+            ver = fp.stat().st_mtime_ns // 1_000_000
+            return f"{prefix}{url_path}?v={ver}{suffix}"
+        except OSError:
+            return m.group(0)
+    return _RE_ASSET_URL.sub(_repl, html_text)
+
+
 def create_handler():
     csrf_token = secrets.token_urlsafe(24)
     csp_header = build_local_csp(allow_local_frame=True)
@@ -95,11 +111,13 @@ def create_handler():
             qs = parse_qs(parsed.query)
 
             if path in ('/', '/index.html'):
-                html = HTML_PATH.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', csrf_token)
-                self._send_html(html.encode('utf-8'), extra_headers=self._common_headers())
+                html = _inject_asset_versions(HTML_PATH.read_text(encoding='utf-8').replace('__CSRF_TOKEN__', csrf_token))
+                hdrs = {**self._common_headers(), 'Cache-Control': 'no-cache, must-revalidate'}
+                self._send_html(html.encode('utf-8'), extra_headers=hdrs)
                 return
             if path.startswith('/assets/'):
-                self._serve_static_dir(ASSETS_DIR, unquote(path[len('/assets/'):]), extra_headers=self._common_headers())
+                hdrs = {**self._common_headers(), 'Cache-Control': 'no-cache, must-revalidate'}
+                self._serve_static_dir(ASSETS_DIR, unquote(path[len('/assets/'):]), extra_headers=hdrs)
                 return
 
             if path == '/preview-frame':

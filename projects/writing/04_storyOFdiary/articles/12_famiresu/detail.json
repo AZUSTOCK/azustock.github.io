@@ -4,6 +4,7 @@
   "date": "2026-12-20",
   "new": "2026-12-20",
   "wip": true,
-  "key": "StoryOFDiary#12|SILENT",
-  "sensitive": "MAIN | StoryOFDiary|11"
+  "sensitive": {
+    "MAIN": "READ:storyOFdiary@main|11"
+  }
 }

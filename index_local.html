@@ -163,10 +163,11 @@
       <img src="./assets/light.png" id="icon-sun" class="theme-img" alt="Sun">
       <img src="./assets/dark.png" id="icon-moon" class="theme-img" alt="Moon">
     </button>
-  <button id="menu-toggle" class="menu-btn">
+  <button id="menu-toggle" class="menu-btn" aria-label="開啟導覽選單與最新動態">
     <span class="bar"></span>
     <span class="bar"></span>
     <span class="bar"></span>
+    <span id="menu-notif-dot" class="menu-notif-dot" aria-hidden="true"></span>
   </button>
 
   <nav id="fullscreen-menu" class="fullscreen-nav" data-nosnippet>
@@ -174,6 +175,26 @@
         <div class="fullscreen-nav-header">
             <span>&gt;_ NAVIGATION_INDEX</span>
         </div>
+
+        <section id="menu-notif-section" class="menu-notif-section" aria-label="最新動態與版本更新" hidden>
+            <div class="menu-notif-bar">
+                <button type="button" id="menu-notif-toggle" class="menu-notif-toggle" aria-expanded="false" aria-controls="menu-notif-panel">
+                    <span class="menu-notif-heading">
+                        <span class="menu-notif-dot-inline" id="menu-notif-inline-dot" aria-hidden="true"></span>
+                        <span>&gt;_ RECENT_UPDATES</span>
+                        <span class="menu-notif-badge" id="menu-notif-count" hidden></span>
+                    </span>
+                    <span class="menu-notif-chevron" aria-hidden="true">▾</span>
+                </button>
+                <button type="button" id="menu-notif-mark-all" class="menu-notif-mark-all" hidden>全部已讀</button>
+            </div>
+            <div id="menu-notif-panel" class="menu-notif-panel" hidden>
+                <ul id="menu-notif-list" class="menu-notif-list"></ul>
+                <div class="menu-notif-footer">
+                    <a href="?sys=changelog" id="menu-notif-all-logs" class="menu-notif-all-logs">查看完整更新日誌 →</a>
+                </div>
+            </div>
+        </section>
 
         <ul class="nav-links" id="dynamic-nav"></ul>
         

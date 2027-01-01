@@ -116,7 +116,7 @@ class Phase12RefactorTests(unittest.TestCase):
         from tools.build.bundle_frontend import assemble_js, bundle_js, has_js_modules, list_js_modules
         from tools.deployment.prepare_public_site import should_exclude
         self.assertTrue(has_js_modules(cfg.ROOT_DIR))
-        self.assertEqual(len(list_js_modules(cfg.ROOT_DIR)), 10)
+        self.assertEqual(len(list_js_modules(cfg.ROOT_DIR)), 11)
         if not (cfg.ROOT_DIR / 'main.js').is_file():
             bundle_js(cfg.ROOT_DIR)
         self.assertEqual(assemble_js(cfg.ROOT_DIR), (cfg.ROOT_DIR / 'main.js').read_text(encoding='utf-8'))

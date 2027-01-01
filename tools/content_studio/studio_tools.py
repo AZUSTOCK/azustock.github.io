@@ -18,7 +18,7 @@ import re
 import secrets
 import threading
 from typing import Any, Sequence
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, unquote, urlparse
 
 from tools.build.seo_feeds import parse_iso_date
 from tools.common.atomic_io import atomic_write_bytes
@@ -196,7 +196,8 @@ def _commit_batch_writes(
 # 1. 標籤自動補全目錄（重用 track_tags.collect_tags）
 # ==========================================================
 def list_tags_catalog() -> dict[str, Any]:
-    _, proj_dir, _ = ops._ctx()
+    site_root_dir, proj_dir, _ = ops._ctx()
+    site_root_path = Path(site_root_dir)
     proj_path = Path(proj_dir)
     sys_upper = {t.upper() for t in (getattr(site_cfg, "SYS_TAGS", ()) or ())}
     flag_upper = {t.upper() for t in (getattr(site_cfg, "METADATA_FLAG_TAGS", ()) or ())}
@@ -735,8 +736,139 @@ def _is_valid_date_field(raw: Any) -> bool:
     return False
 
 
+
+_RE_MD_IMG_REF = re.compile(r'!\[[^\]]*\]\(([^)\s]+)(?:\s+["\'][^"\']*["\'])?\)')
+_RE_MD_LINK_REF = re.compile(r'(?<!!)\[[^\]]*\]\(([^)\s]+)(?:\s+["\'][^"\']*["\'])?\)')
+_RE_HTML_IMG_SRC_REF = re.compile(r'<img\b[^>]*\bsrc\s*=\s*["\']([^"\']+)["\']', re.I)
+_RE_HTML_HREF_REF = re.compile(r'<a\b[^>]*\bhref\s*=\s*["\']([^"\']+)["\']', re.I)
+_RE_AZU_IMG_ATTR = re.compile(r'\b(?:img|image|poster)\s*=\s*["\']([^"\']+)["\']', re.I)
+_RE_IMG_EXT = re.compile(r'\.(?:png|jpe?g|webp|gif|svg|avif|bmp|ico)$', re.I)
+
+
+def _check_relative_media_exists(folder: Path, proj_root: Path, site_root: Path, raw_target: str) -> bool:
+    clean = unquote(str(raw_target or "").strip().split("#", 1)[0].split("?", 1)[0]).strip()
+    if not clean:
+        return True
+    low = clean.lower()
+    if low.startswith(("http://", "https://", "data:", "blob:", "mailto:", "tel:", "javascript:", "#")):
+        return True
+    # Site-root relative path (e.g. /assets/... or /projects/...)
+    if clean.startswith("/"):
+        cand = Path(os.path.normpath(site_root / clean.lstrip("/")))
+        try:
+            if not cand.resolve().is_relative_to(site_root.resolve()):
+                return False
+        except OSError:
+            return False
+        return ops._resolve_media_with_fallback(cand)[0] is not None or cand.is_file()
+    # Folder-relative path
+    cand = Path(os.path.normpath(folder / clean))
+    try:
+        in_scope = cand.resolve().is_relative_to(proj_root.resolve())
+    except OSError:
+        in_scope = False
+    if not in_scope:
+        return False
+    return ops._resolve_media_with_fallback(cand)[0] is not None or cand.is_file()
+
+
+def _audit_markdown_refs(
+    md_text: str,
+    folder: Path,
+    proj_root: Path,
+    site_root: Path,
+    own_anchors: set[str],
+    valid_projects: set[str],
+    valid_articles: dict[tuple[str, str], set[str]],
+    project_anchors: dict[str, set[str]],
+) -> tuple[list[dict[str, str]], int, int]:
+    masked = mask_markdown_code(_normalize_lf(md_text or ""))
+    issues: list[dict[str, str]] = []
+    seen_img: set[str] = set()
+    seen_lnk: set[str] = set()
+    broken_img_cnt = 0
+    broken_lnk_cnt = 0
+
+    # 1. Images (Markdown ![](), HTML <img src>, and explicit image attrs with image extension)
+    img_targets: list[tuple[str, bool]] = []
+    for rx in (_RE_MD_IMG_REF, _RE_HTML_IMG_SRC_REF):
+        for m in rx.finditer(masked):
+            t = m.group(1).strip()
+            if t:
+                img_targets.append((t, False))
+    for m in _RE_AZU_IMG_ATTR.finditer(masked):
+        t = m.group(1).strip()
+        if t:
+            img_targets.append((t, True))
+    for raw_t, require_img_ext in img_targets:
+        clean_key = raw_t.split("#", 1)[0].split("?", 1)[0].strip()
+        if not clean_key or clean_key in seen_img:
+            continue
+        low = clean_key.lower()
+        if low.startswith(("http://", "https://", "data:", "blob:", "#")):
+            continue
+        if require_img_ext and not _RE_IMG_EXT.search(low):
+            continue
+        seen_img.add(clean_key)
+        if not _check_relative_media_exists(folder, proj_root, site_root, raw_t):
+            broken_img_cnt += 1
+            issues.append({"code": "broken_image", "severity": "error", "message": f"內文圖片不存在：{clean_key}"})
+
+    # 2. Internal links & heading anchors
+    lnk_targets: list[str] = []
+    for rx in (_RE_MD_LINK_REF, _RE_HTML_HREF_REF):
+        for m in rx.finditer(masked):
+            t = m.group(1).strip()
+            if t:
+                lnk_targets.append(t)
+    for raw_t in lnk_targets:
+        if raw_t in seen_lnk:
+            continue
+        low = raw_t.lower()
+        if low.startswith(("http://", "https://", "mailto:", "tel:", "javascript:")):
+            continue
+        # Same-page heading anchor
+        if raw_t.startswith("#"):
+            frag = unquote(raw_t[1:]).strip()
+            if not frag:
+                continue
+            seen_lnk.add(raw_t)
+            if frag not in own_anchors:
+                broken_lnk_cnt += 1
+                issues.append({"code": "broken_link", "severity": "warn", "message": f"本頁錨點不存在：#{frag}"})
+            continue
+        # Site internal query route: /?p=... or ?p=... (optional &a=... and #anchor)
+        if raw_t.startswith(("/?", "?")):
+            parsed = urlparse(raw_t)
+            qs = parse_qs(parsed.query)
+            pid = (qs.get("p") or [""])[0].strip()
+            aid = (qs.get("a") or [""])[0].strip()
+            frag = unquote(parsed.fragment or "").strip()
+            if not pid:
+                continue
+            seen_lnk.add(raw_t)
+            if aid:
+                key = (pid, aid)
+                if key not in valid_articles:
+                    broken_lnk_cnt += 1
+                    issues.append({"code": "broken_link", "severity": "error", "message": f"站內文章連結失效：{raw_t}"})
+                elif frag and frag not in valid_articles[key]:
+                    broken_lnk_cnt += 1
+                    issues.append({"code": "broken_link", "severity": "warn", "message": f"站內文章錨點失效：{raw_t}"})
+            else:
+                if pid not in valid_projects:
+                    broken_lnk_cnt += 1
+                    issues.append({"code": "broken_link", "severity": "error", "message": f"站內專案連結失效：{raw_t}"})
+                elif frag and frag not in project_anchors.get(pid, set()):
+                    broken_lnk_cnt += 1
+                    issues.append({"code": "broken_link", "severity": "warn", "message": f"站內專案錨點失效：{raw_t}"})
+
+    return issues, broken_lnk_cnt, broken_img_cnt
+
+
 def audit_content_health() -> dict[str, Any]:
-    _, proj_dir, _ = ops._ctx()
+    site_root_dir, proj_dir, _ = ops._ctx()
+    site_root_path = Path(site_root_dir)
     proj_path = Path(proj_dir)
     summary = {
         "scanned_items": 0,
@@ -747,6 +879,8 @@ def audit_content_health() -> dict[str, Any]:
         "invalid_date": 0,
         "expired_tag": 0,
         "missing_markdown": 0,
+        "broken_link": 0,
+        "broken_image": 0,
         "invalid_json": 0,
     }
     if not proj_path.is_dir():
@@ -754,6 +888,12 @@ def audit_content_health() -> dict[str, Any]:
 
     expire_days = track_tags.detect_tag_expire_days()
     flagged: list[dict[str, Any]] = []
+
+    # 單次走訪建立全站專案／文章 ID、錨點與內文快取，避免重複 os.walk 與重複讀檔
+    valid_projects: set[str] = set()
+    valid_articles: dict[tuple[str, str], set[str]] = {}
+    project_anchors: dict[str, set[str]] = {}
+    scanned_records: list[dict[str, Any]] = []
 
     for cur_root, dirs, files in os.walk(proj_path):
         cp = Path(cur_root)
@@ -766,6 +906,42 @@ def audit_content_health() -> dict[str, Any]:
             continue  # 略過分類資料夾
         kind = "article" if "articles" in parts else "project"
         rel_norm = ops._norm_rel(cp)
+
+        md_file = ops._find_md_file(cp)
+        md_body: str | None = None
+        anchors_set: set[str] = set()
+        if md_file is not None and md_file.is_file():
+            try:
+                md_body = md_file.read_text(encoding="utf-8-sig")
+                anchors_set = {h["id"] for h in extract_markdown_headings(md_body)}
+            except (OSError, UnicodeError):
+                md_body = None
+
+        try:
+            item_kind, pid, aid, _ = _derive_ids_for_folder(cp)
+            if item_kind == "article" and pid and aid:
+                valid_projects.add(pid)
+                valid_articles[(pid, aid)] = anchors_set
+            elif pid:
+                valid_projects.add(pid)
+                project_anchors[pid] = anchors_set
+        except Exception:
+            pass
+
+        scanned_records.append({
+            "cp": cp,
+            "kind": kind,
+            "rel_norm": rel_norm,
+            "md_file": md_file,
+            "md_body": md_body,
+            "anchors": anchors_set,
+        })
+
+    proj_resolved = proj_path.resolve()
+    for rec in scanned_records:
+        cp = rec["cp"]
+        kind = rec["kind"]
+        rel_norm = rec["rel_norm"]
         summary["scanned_items"] += 1
         issues: list[dict[str, str]] = []
 
@@ -794,7 +970,6 @@ def audit_content_health() -> dict[str, Any]:
             summary["missing_cover"] += 1
         elif not cover_val.lower().startswith(("http://", "https://")):
             cover_candidate = Path(os.path.normpath(cp / cover_val))
-            proj_resolved = proj_path.resolve()
             try:
                 in_scope = cover_candidate.resolve().is_relative_to(proj_resolved)
             except OSError:
@@ -828,10 +1003,25 @@ def audit_content_health() -> dict[str, Any]:
             issues.append({"code": "invalid_date", "severity": "error", "message": f"日期格式不合法：{data.get('date')!r}"})
             summary["invalid_date"] += 1
 
-        # 文章缺少 Markdown
-        if kind == "article" and ops._find_md_file(cp) is None:
+        # 文章缺少 Markdown / 掃描站內連結、錨點與圖片斷連
+        if kind == "article" and rec["md_file"] is None:
             issues.append({"code": "missing_markdown", "severity": "error", "message": "文章資料夾缺少 .md 內文檔"})
             summary["missing_markdown"] += 1
+        elif rec["md_body"] is not None:
+            ref_issues, b_lnk, b_img = _audit_markdown_refs(
+                rec["md_body"],
+                cp,
+                proj_path,
+                site_root_path,
+                rec["anchors"],
+                valid_projects,
+                valid_articles,
+                project_anchors,
+            )
+            if ref_issues:
+                issues.extend(ref_issues)
+                summary["broken_link"] += b_lnk
+                summary["broken_image"] += b_img
 
         if issues:
             summary["items_with_issues"] += 1

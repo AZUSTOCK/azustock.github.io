@@ -30,7 +30,7 @@ from tools.build.seo_feeds import (
 SITE_URL = SITE_ORIGIN + "/"
 HASH_HEX_LENGTH = 16
 CORE_FILES = (
-    "index.html", "404.html", "robots.txt", "sitemap.xml", "feed.xml",
+    "index.html", "404.html", "robots.txt", "sitemap.xml", "feed.xml", "notifications.json",
     "main.min.js", "style.min.css", "all_projects.json",
     "version.json", "data_version.json", "changelogs.json", "assets/site.webmanifest",
 )
@@ -39,6 +39,7 @@ DATA_VERSION_FILES = {
     "projects": "all_projects.json",
     **RESOURCE_PATHS,
     "changelogs": "changelogs.json",
+    "notifications": "notifications.json",
     "main.min.js": "main.min.js",
     "style.min.css": "style.min.css",
 }
@@ -533,6 +534,36 @@ class Validator:
                     ver = (qs.get('v') or [''])[0].strip()
                     if ver and ver not in public_log_versions:
                         raise ValueError(f"feed.xml references non-public changelog version: {ver}")
+
+        # 5. notifications.json (unread update feed)
+        notif_doc = read_json(self.stage / 'notifications.json', dict)
+        notif_items = notif_doc.get('items')
+        if not isinstance(notif_items, list):
+            raise ValueError("notifications.json missing items list")
+        expire_days = notif_doc.get('expire_days')
+        if not isinstance(expire_days, int) or isinstance(expire_days, bool) or expire_days < 1:
+            raise ValueError(f"Invalid expire_days in notifications.json: {expire_days!r}")
+        excluded_notif_spa = collect_excluded_spa_targets(projects_doc, include_wip=False)
+        seen_notif_ids = set()
+        for item in notif_items:
+            if not isinstance(item, dict):
+                raise ValueError("notifications.json item must be an object")
+            item_id = str(item.get('id') or '').strip()
+            item_kind = str(item.get('kind') or '').strip()
+            item_url = str(item.get('url') or '').strip()
+            item_date = parse_iso_date(item.get('date'))
+            if not item_id or item_id in seen_notif_ids:
+                raise ValueError(f"Invalid or duplicate id in notifications.json: {item_id!r}")
+            seen_notif_ids.add(item_id)
+            if item_kind not in ('article', 'project'):
+                raise ValueError(f"Invalid kind in notifications.json: {item_kind!r}")
+            if not item_date:
+                raise ValueError(f"Invalid date in notifications.json for {item_id}: {item.get('date')!r}")
+            qs = parse_qs(urlsplit(item_url).query)
+            p_id = (qs.get('p') or [''])[0].strip()
+            a_id = (qs.get('a') or [None])[0]
+            if not p_id or (p_id, a_id) in excluded_notif_spa or (p_id, None) in excluded_notif_spa:
+                raise ValueError(f"notifications.json contains non-public target: {item_url}")
 
 
 class RobotsMetaCheck(HTMLParser):

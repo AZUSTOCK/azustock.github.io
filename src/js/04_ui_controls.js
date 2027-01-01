@@ -563,43 +563,114 @@ window.initPWAPullToRefresh = function() {
     });
 };
 
-window.handleCopy = function(element, shareUrl) {
-    if (element.classList.contains('copied') || window.isCopying) return;
+window.copyTextToClipboard = function(text) {
+    const fallbackCopy = () => new Promise((resolve, reject) => {
+        try {
+            const ta = document.createElement('textarea');
+            ta.value = String(text ?? '');
+            ta.setAttribute('readonly', '');
+            ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+            document.body.appendChild(ta);
+            ta.select();
+            const ok = document.execCommand && document.execCommand('copy');
+            ta.remove();
+            if (ok) resolve();
+            else reject(new Error('execCommand copy failed'));
+        } catch (err) {
+            reject(err);
+        }
+    });
+    if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(String(text ?? '')).catch(fallbackCopy);
+    }
+    return fallbackCopy();
+};
+
+window.shouldUseNativeShare = function() {
+    return Boolean(
+        typeof navigator !== 'undefined'
+        && typeof navigator.share === 'function'
+        && (window.matchMedia?.('(pointer: coarse)').matches || window.DEBUG_FORCE_TOUCH)
+    );
+};
+
+window.getShareButtonConfig = function() {
+    const nativeShare = window.shouldUseNativeShare();
+    return {
+        label: nativeShare ? '分享網頁' : '複製連結',
+        icon: nativeShare ? (GLOBAL_SVGS.shareSm || GLOBAL_SVGS.socialShare) : GLOBAL_SVGS.link,
+    };
+};
+
+window.handleCopy = function(element, shareUrl, shareMeta = null) {
+    if (!element || element.classList.contains('copied') || window.isCopying) return;
     window.isCopying = true;
 
     const originalContent = element.innerHTML;
     const originalTooltip = element.getAttribute('data-tooltip');
     const isIconOnly = element.classList.contains('icon-only-copy') || Boolean(element.closest('.is-icon-only'));
-
-    // 僅在文字模式鎖定版面寬度（使用不受 transform 縮放影響的 offsetWidth），避免縮放/切純圖示時擠壓按鈕
-    if (!isIconOnly && element.offsetWidth > 0) {
-        element.style.width = `${element.offsetWidth}px`;
-    }
-
     const checkSvg = isIconOnly ? GLOBAL_SVGS.checkBold16 : GLOBAL_SVGS.checkBold14;
 
-    navigator.clipboard.writeText(shareUrl).then(() => {
-        element.classList.add('copied');
-
-        if (isIconOnly) {
-            element.innerHTML = checkSvg;
-            if (originalTooltip) element.setAttribute('data-tooltip', '已複製！');
-        } else {
-            // 直接沿用按鈕本身的 flex 與 gap，避免額外包 div 造成圖文間距跳動
-            element.innerHTML = `${checkSvg}<span class="btn-text-hideable">已複製</span>`;
+    const runClipboardCopy = () => {
+        // 僅在文字模式鎖定版面寬度（使用不受 transform 縮放影響的 offsetWidth），避免縮放/切純圖示時擠壓按鈕
+        if (!isIconOnly && element.offsetWidth > 0) {
+            element.style.width = `${element.offsetWidth}px`;
         }
+        window.copyTextToClipboard(shareUrl).then(() => {
+            element.classList.add('copied');
+            window.triggerHaptic?.('selection');
 
-        setTimeout(() => {
-            element.classList.remove('copied');
-            element.innerHTML = originalContent;
+            if (isIconOnly) {
+                element.innerHTML = checkSvg;
+                if (originalTooltip) element.setAttribute('data-tooltip', '已複製！');
+            } else {
+                // 直接沿用按鈕本身的 flex 與 gap，避免額外包 div 造成圖文間距跳動
+                element.innerHTML = `${checkSvg}<span class="btn-text-hideable">已複製</span>`;
+            }
+
+            setTimeout(() => {
+                element.classList.remove('copied');
+                element.innerHTML = originalContent;
+                element.style.width = '';
+                if (isIconOnly && originalTooltip) element.setAttribute('data-tooltip', originalTooltip);
+                window.isCopying = false;
+            }, 2000);
+        }).catch(() => {
             element.style.width = '';
-            if (isIconOnly && originalTooltip) element.setAttribute('data-tooltip', originalTooltip);
             window.isCopying = false;
-        }, 2000);
-    }).catch(() => {
-        element.style.width = '';
-        window.isCopying = false;
-    });
+        });
+    };
+
+    const prefersNativeShare = Boolean(shareMeta && window.shouldUseNativeShare());
+
+    if (prefersNativeShare) {
+        const sanitize = (val) => {
+            if (!val) return '';
+            const raw = typeof window.parseDynamicText === 'function'
+                ? window.parseDynamicText(String(val), 'TOOLTIP')
+                : String(val);
+            return (typeof window.stripHtml === 'function' ? window.stripHtml(raw) : raw).trim();
+        };
+        const payload = { url: shareUrl };
+        const cleanTitle = sanitize(shareMeta.title);
+        const cleanText = sanitize(shareMeta.text);
+        if (cleanTitle) payload.title = cleanTitle;
+        if (cleanText) payload.text = cleanText;
+
+        Promise.resolve(navigator.share(payload)).then(() => {
+            window.triggerHaptic?.('selection');
+            window.isCopying = false;
+        }).catch((err) => {
+            if (err && err.name === 'AbortError') {
+                window.isCopying = false;
+                return;
+            }
+            runClipboardCopy();
+        });
+        return;
+    }
+
+    runClipboardCopy();
 };
 
 window.simulateHoverFlash = function(element, duration = 700) {
@@ -1220,11 +1291,16 @@ window.initProgressBar = function(mountEl, scrollEl, type, existingBarId = null)
 // ==========================================
 function openActionSheet(markup) {
     const previous = document.getElementById('pdf-action-modal');
+    const keepBackdrop = Boolean(previous && !previous.dataset.closing);
     const overlay = document.createElement('div');
     overlay.id = 'pdf-action-modal';
     overlay.setAttribute('inert', '');
     overlay.innerHTML = markup;
     const sheet = overlay.querySelector('.pdf-action-sheet');
+    if (keepBackdrop) {
+        overlay.style.transition = 'none';
+        overlay.style.opacity = '1';
+    }
     if (previous) previous.replaceWith(overlay);
     else document.body.appendChild(overlay);
     window.lockScroll();
@@ -1244,6 +1320,7 @@ function openActionSheet(markup) {
     const enterTimer = setTimeout(() => {
         if (!overlay.isConnected) return;
         setInteractiveLayer(overlay, true, 'is-active');
+        if (keepBackdrop) overlay.style.transition = '';
         overlay.style.opacity = '1';
         sheet.style.transform = 'translateY(0)';
     }, 10);
@@ -1256,6 +1333,7 @@ function openActionSheet(markup) {
         overlay.dataset.closing = 'true';
         setInteractiveLayer(overlay, false, 'is-active');
         sheet.querySelectorAll('button').forEach(button => { button.disabled = true; });
+        overlay.style.transition = '';
         overlay.style.opacity = '0';
         sheet.style.transform = 'translateY(100%)';
         setTimeout(() => {

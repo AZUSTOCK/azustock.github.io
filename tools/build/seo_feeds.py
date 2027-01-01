@@ -5,6 +5,7 @@ Python 3.9+, stdlib only. Used by generate_projects.py and release_validation.py
 from __future__ import annotations
 
 from datetime import date as _date
+import json
 from pathlib import Path
 import re
 from typing import Any, Callable, Mapping, Sequence
@@ -19,6 +20,8 @@ ATOM_NS = "http://www.w3.org/2005/Atom"
 DEFAULT_MAX_FEED_ENTRIES = 30
 DEFAULT_RESERVED_ARTICLES = 15
 DEFAULT_FEED_TIMEZONE = "+08:00"
+DEFAULT_NOTIF_MAX_ITEMS = 8
+DEFAULT_NOTIF_EXPIRE_DAYS = 14
 DEFAULT_SITE_TITLE = "風川梓 | Azustock"
 DEFAULT_SITE_SUBTITLE = "程式、金融、像素、音符、字詞。"
 DEFAULT_AUTHOR_NAME = "風川梓"
@@ -82,12 +85,6 @@ DEFAULT_SEO_CONFIG: dict[str, Any] = {
         "custom_disallow": [],
     },
 }
-
-
-def classify_media_type(rel_path: str) -> str | None:
-    """Return canonical media type ('pdf', 'video', 'audio', 'archive', 'image') for a path, else None."""
-    ext = Path(str(rel_path or "")).suffix.lower()
-    return _EXT_TO_MEDIA_TYPE.get(ext)
 
 
 def normalize_extension(raw: Any) -> str:
@@ -924,6 +921,78 @@ def _dedupe_categories(values: Sequence[Any]) -> list[str]:
     return result
 
 
+def _iter_public_content_items(
+    projects_doc: Mapping[str, Any] | None,
+    *,
+    include_standalone_projects: bool = False,
+):
+    """Yield normalized public dated articles (and optionally standalone projects without articles)."""
+    if not isinstance(projects_doc, Mapping):
+        return
+
+    for project in projects_doc.get("projects") or ():
+        if not isinstance(project, Mapping):
+            continue
+        proj_id = str(project.get("id") or "").strip()
+        if not proj_id or not is_public_indexable(project, include_wip=False):
+            continue
+        proj_title = str(project.get("title") or proj_id).strip()
+        articles = project.get("articles") or ()
+        if articles:
+            for article in articles:
+                if not isinstance(article, Mapping):
+                    continue
+                art_id = str(article.get("id") or "").strip()
+                if not art_id or not is_public_indexable(project, article, include_wip=False):
+                    continue
+                art_date = parse_iso_date(article.get("date"))
+                if not art_date:
+                    continue
+                yield {
+                    "kind": "article",
+                    "proj_id": proj_id,
+                    "art_id": art_id,
+                    "proj_title": proj_title,
+                    "title": str(article.get("title") or art_id).strip(),
+                    "desc": str(article.get("description") or "").strip(),
+                    "date": art_date,
+                    "tags": article.get("tags") if isinstance(article.get("tags"), list) else [],
+                }
+        elif include_standalone_projects:
+            proj_date = parse_iso_date(project.get("date"))
+            if not proj_date:
+                continue
+            yield {
+                "kind": "project",
+                "proj_id": proj_id,
+                "art_id": None,
+                "proj_title": proj_title,
+                "title": proj_title,
+                "desc": str(project.get("description") or "").strip(),
+                "date": proj_date,
+                "tags": project.get("tags") if isinstance(project.get("tags"), list) else [],
+            }
+
+
+def _iter_public_log_items(logs_doc: Mapping[str, Any] | None):
+    """Yield normalized public dated changelog records."""
+    if not isinstance(logs_doc, Mapping):
+        return
+    for rec in logs_doc.get("logs") or ():
+        if not _is_public_log_record(rec):
+            continue
+        version = str(rec.get("version") or rec.get("id") or "").strip()
+        log_date = parse_iso_date(rec.get("date"))
+        if not version or not log_date:
+            continue
+        yield {
+            "version": version,
+            "date": log_date,
+            "status": str(rec.get("status") or "").strip(),
+            "desc": str(rec.get("description") or "").strip(),
+        }
+
+
 def render_atom_feed_xml(
     projects_doc: Mapping[str, Any] | None,
     logs_doc: Mapping[str, Any] | None,
@@ -942,68 +1011,48 @@ def render_atom_feed_xml(
     raw_articles: list[dict[str, Any]] = []
     raw_logs: list[dict[str, Any]] = []
 
-    if isinstance(projects_doc, Mapping):
-        for project in projects_doc.get("projects") or ():
-            if not isinstance(project, Mapping):
-                continue
-            proj_id = str(project.get("id") or "")
-            if not proj_id or not is_public_indexable(project, include_wip=False):
-                continue
-            proj_title = str(project.get("title") or proj_id).strip()
-            for article in project.get("articles") or ():
-                if not isinstance(article, Mapping):
-                    continue
-                art_id = str(article.get("id") or "")
-                if not art_id or not is_public_indexable(project, article, include_wip=False):
-                    continue
-                art_date = parse_iso_date(article.get("date"))
-                if not art_date:
-                    continue
-                art_title = str(article.get("title") or art_id).strip()
-                display_title = (
-                    f"{art_title} — {proj_title}"
-                    if proj_title and proj_title != art_title
-                    else art_title
-                )
-                href = article_share_url(origin, proj_id, art_id)
-                tags = article.get("tags") if isinstance(article.get("tags"), list) else []
-                raw_articles.append({
-                    "kind": "article",
-                    "date": art_date,
-                    "sort_id": f"{proj_id}/{art_id}",
-                    "title": display_title,
-                    "id": href,
-                    "link": href,
-                    "updated": f"{art_date}T00:00:00{tz_offset}",
-                    "summary": str(article.get("description") or "").strip(),
-                    "categories": _dedupe_categories(tags),
-                })
+    for item in _iter_public_content_items(projects_doc, include_standalone_projects=False):
+        proj_id = item["proj_id"]
+        art_id = item["art_id"]
+        art_title = item["title"]
+        proj_title = item["proj_title"]
+        display_title = (
+            f"{art_title} — {proj_title}"
+            if proj_title and proj_title != art_title
+            else art_title
+        )
+        href = article_share_url(origin, proj_id, art_id)
+        raw_articles.append({
+            "kind": "article",
+            "date": item["date"],
+            "sort_id": f"{proj_id}/{art_id}",
+            "title": display_title,
+            "id": href,
+            "link": href,
+            "updated": f"{item['date']}T00:00:00{tz_offset}",
+            "summary": item["desc"],
+            "categories": _dedupe_categories(item["tags"]),
+        })
 
-    if isinstance(logs_doc, Mapping):
-        for rec in logs_doc.get("logs") or ():
-            if not _is_public_log_record(rec):
-                continue
-            version = str(rec.get("version") or rec.get("id") or "").strip()
-            log_date = parse_iso_date(rec.get("date"))
-            if not version or not log_date:
-                continue
-            status = str(rec.get("status") or "").strip()
-            display_title = f"[{status}] {version}" if status else version
-            href = changelog_url(origin, version)
-            cats = ["changelog"]
-            if status:
-                cats.append(status.lower())
-            raw_logs.append({
-                "kind": "changelog",
-                "date": log_date,
-                "sort_id": version,
-                "title": display_title,
-                "id": href,
-                "link": href,
-                "updated": f"{log_date}T00:00:00{tz_offset}",
-                "summary": str(rec.get("description") or "").strip(),
-                "categories": _dedupe_categories(cats),
-            })
+    for rec in _iter_public_log_items(logs_doc):
+        version = rec["version"]
+        status = rec["status"]
+        display_title = f"[{status}] {version}" if status else version
+        href = changelog_url(origin, version)
+        cats = ["changelog"]
+        if status:
+            cats.append(status.lower())
+        raw_logs.append({
+            "kind": "changelog",
+            "date": rec["date"],
+            "sort_id": version,
+            "title": display_title,
+            "id": href,
+            "link": href,
+            "updated": f"{rec['date']}T00:00:00{tz_offset}",
+            "summary": rec["desc"],
+            "categories": _dedupe_categories(cats),
+        })
 
     sort_key = lambda item: (item["date"], 1 if item["kind"] == "changelog" else 0, item["sort_id"])
     raw_articles.sort(key=sort_key, reverse=True)
@@ -1042,6 +1091,49 @@ def render_atom_feed_xml(
     return "\n".join(lines) + "\n", len(entries)
 
 
+def render_notifications_json(
+    projects_doc: Mapping[str, Any] | None,
+    *,
+    expire_days: int = DEFAULT_NOTIF_EXPIRE_DAYS,
+    max_items: int = DEFAULT_NOTIF_MAX_ITEMS,
+    generated_at: str | None = None,
+) -> tuple[str, int]:
+    """Render deterministic notifications.json for public content updates (articles & standalone projects); returns (json_text, item_count)."""
+    limit = max(0, int(max_items))
+    safe_expire = max(1, int(expire_days or DEFAULT_NOTIF_EXPIRE_DAYS))
+    raw_content: list[dict[str, Any]] = []
+
+    for item in _iter_public_content_items(projects_doc, include_standalone_projects=True):
+        proj_id = item["proj_id"]
+        art_id = item["art_id"]
+        is_art = item["kind"] == "article"
+        raw_content.append({
+            "id": f"art:{proj_id}/{art_id}" if is_art else f"proj:{proj_id}",
+            "kind": item["kind"],
+            "title": item["title"],
+            "date": item["date"],
+            "url": (
+                f"?p={quote(proj_id, safe='')}&a={quote(art_id, safe='')}"
+                if is_art
+                else f"?p={quote(proj_id, safe='')}"
+            ),
+        })
+
+    raw_content.sort(key=lambda item: (item["date"], item["id"]), reverse=True)
+    items = raw_content[:limit]
+
+    resolved_generated_at = (
+        parse_iso_date(generated_at)
+        or (items[0]["date"] if items else "")
+    )
+    payload = {
+        "generated_at": resolved_generated_at,
+        "expire_days": safe_expire,
+        "items": items,
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2) + "\n", len(items)
+
+
 def generate_seo_files(
     root: Path | str,
     projects_doc: Mapping[str, Any] | None,
@@ -1051,8 +1143,9 @@ def generate_seo_files(
     seo_config: Mapping[str, Any] | None = None,
     write_fn: Callable[[str, str], bool] | None = None,
     max_feed_entries: int = DEFAULT_MAX_FEED_ENTRIES,
+    expire_days: int = DEFAULT_NOTIF_EXPIRE_DAYS,
 ) -> dict[str, Any]:
-    """Write robots.txt, sitemap.xml, and feed.xml (UTF-8, LF) under root."""
+    """Write robots.txt, sitemap.xml, feed.xml, and notifications.json (UTF-8, LF) under root."""
     root_path = Path(root)
 
     def _write(filename: str, text: str) -> bool:
@@ -1075,13 +1168,19 @@ def generate_seo_files(
         site_url,
         max_entries=max_feed_entries,
     )
+    notif_json, notif_count = render_notifications_json(
+        projects_doc,
+        expire_days=expire_days,
+    )
 
     robots_changed = _write("robots.txt", robots_text)
     sitemap_changed = _write("sitemap.xml", sitemap_xml)
     feed_changed = _write("feed.xml", feed_xml)
+    notif_changed = _write("notifications.json", notif_json)
 
     return {
         "robots": {"changed": robots_changed},
         "sitemap": {"changed": sitemap_changed, "count": url_count},
         "feed": {"changed": feed_changed, "count": entry_count},
+        "notifications": {"changed": notif_changed, "count": notif_count},
     }

@@ -212,12 +212,16 @@
       out.required_key = out.required_key.map((s) => bumpTrailingNumber(String(s || "")));
     }
     if (out.sensitive && typeof out.sensitive === "object" && !Array.isArray(out.sensitive)) {
+      const bumpSensToken = (raw) => {
+        const s = String(raw || "").trim();
+        return /^READ:/i.test(s) ? s : bumpTrailingNumber(s);
+      };
       const nextSens = {};
       for (const [k, v] of Object.entries(out.sensitive)) {
         if (typeof v === "string" && v.trim()) {
-          nextSens[k] = v.split(",").map((s) => bumpTrailingNumber(s.trim())).join(", ");
+          nextSens[k] = v.split(",").map(bumpSensToken).join(", ");
         } else if (Array.isArray(v)) {
-          nextSens[k] = v.map((s) => bumpTrailingNumber(String(s || "")));
+          nextSens[k] = v.map(bumpSensToken);
         } else {
           nextSens[k] = v;
         }
@@ -228,16 +232,132 @@
   }
 
   /* ---- 5. Pre-Save Sanity Checks ---- */
+  function buildProjectArticleIndex(treeData) {
+    const map = new Map(); // lowerProjId -> { exact: string, articles: Map<lowerArtId, exactArtId>, groups: Map<lowerGrpId, exactGrpId> }
+    if (!treeData || !Array.isArray(treeData.categories)) return map;
+    for (const c of treeData.categories) {
+      for (const p of c.projects || []) {
+        const pExact = String(p.id || p.folder || "").trim();
+        const pLow = pExact.toLowerCase();
+        if (!pLow) continue;
+        if (!map.has(pLow)) map.set(pLow, { exact: pExact, articles: new Map(), groups: new Map() });
+        const rec = map.get(pLow);
+        if (p.groups && typeof p.groups === "object") {
+          for (const gExact of Object.keys(p.groups)) {
+            const gLow = String(gExact || "").trim().toLowerCase();
+            if (gLow && !rec.groups.has(gLow)) rec.groups.set(gLow, String(gExact).trim());
+          }
+        }
+        for (const a of p.articles || []) {
+          const aExact = String(a.id || a.folder || "").trim();
+          const aLow = aExact.toLowerCase();
+          if (aLow && !rec.articles.has(aLow)) rec.articles.set(aLow, aExact);
+          const ag = String(a.group || "").trim();
+          if (ag && !rec.groups.has(ag.toLowerCase())) rec.groups.set(ag.toLowerCase(), ag);
+        }
+      }
+    }
+    return map;
+  }
+
+  function stripMdCode(md) {
+    return String(md || "").replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "");
+  }
+
+  function flattenKeyConditionTokens(val, allowComma = false) {
+    const out = [];
+    const sepRe = allowComma ? /,|\|\||[+&]/ : /\|\||[+&]/;
+    const walk = (item) => {
+      if (Array.isArray(item)) { item.forEach(walk); return; }
+      if (typeof item !== "string") return;
+      item.split(sepRe).forEach((part) => {
+        const tok = part.trim().replace(/^\(+|\)+$/g, "").trim();
+        if (tok) out.push(tok);
+      });
+    };
+    walk(val);
+    return out;
+  }
+
+  function validateReadVirtualKey(rawToken, projArticleMap) {
+    const clean = String(rawToken || "").trim().replace(/\|\s*SILENT\s*$/i, "").trim();
+    if (!/^READ:/i.test(clean)) return null;
+    const body = clean.slice(5).trim();
+    if (!body) return "缺少專案與文章目標";
+    const splitProjTarget = (s) => {
+      const atIdx = s.indexOf("@");
+      if (atIdx === -1) return { pId: s.trim(), gId: null, valid: Boolean(s.trim()) };
+      const pId = s.slice(0, atIdx).trim();
+      const gId = s.slice(atIdx + 1).trim();
+      return { pId, gId, valid: Boolean(pId && gId && !gId.includes("@")) };
+    };
+    const checkProjAndGroup = (pId, gId, tail) => {
+      if (!projArticleMap.size) return null;
+      const entry = projArticleMap.get(pId.toLowerCase());
+      if (!entry) return `找不到專案 "${pId}"`;
+      if (entry.exact !== pId) return `大小寫不符，正確為 "READ:${entry.exact}${gId ? "@" + gId : ""}${tail}"`;
+      if (gId) {
+        const exactGrp = entry.groups && entry.groups.get(gId.toLowerCase());
+        if (!exactGrp) return `專案 "${pId}" 找不到群組 "${gId}"`;
+        if (exactGrp !== gId) return `大小寫不符，正確為 "READ:${entry.exact}@${exactGrp}${tail}"`;
+      }
+      return null;
+    };
+    const threshMatch = body.match(/^([^:|]+)\|(\d+)$/);
+    if (threshMatch) {
+      const target = splitProjTarget(threshMatch[1]);
+      const count = parseInt(threshMatch[2], 10);
+      if (!target.valid) return "專案或群組名稱格式無效";
+      if (count < 1) return "篇數門檻須 >= 1";
+      return checkProjAndGroup(target.pId, target.gId, `|${count}`);
+    }
+    const colonIdx = body.indexOf(":");
+    if (colonIdx === -1) return "格式應為 READ:<proj>:<art>、READ:<proj>[@<group>]|<N> 或 READ:<proj>[@<group>]:*";
+    const target = splitProjTarget(body.slice(0, colonIdx));
+    const aId = body.slice(colonIdx + 1).trim();
+    if (!target.valid || !aId) return "缺少專案、群組或文章 ID";
+    if (target.gId && aId !== "*") return "指定 @群組 時僅支援 :* 或 |<N>";
+    const pgErr = checkProjAndGroup(target.pId, target.gId, `:${aId}`);
+    if (pgErr) return pgErr;
+    if (projArticleMap.size && aId !== "*") {
+      const entry = projArticleMap.get(target.pId.toLowerCase());
+      const exactArt = entry.articles.get(aId.toLowerCase());
+      if (!exactArt) return `專案 "${target.pId}" 找不到文章 "${aId}"`;
+      if (exactArt !== aId) return `大小寫不符，正確為 "READ:${entry.exact}:${exactArt}"`;
+    }
+    return null;
+  }
+
   function runPreSaveChecks(stagedDrafts, treeData, currentItem) {
     const warnings = [];
     const svgMap = (window.AZU_SVGS && typeof window.AZU_SVGS === "object") ? window.AZU_SVGS : null;
-    const knownKeys = new Set(Array.isArray(treeData && treeData.known_keys) ? treeData.known_keys : []);
+    const knownKeys = new Set();
+    const addKnownKey = (raw) => {
+      const s = String(raw || "").trim().replace(/\|\s*SILENT\s*$/i, "").trim();
+      if (!s || /^READ:/i.test(s)) return;
+      knownKeys.add(s);
+      const base = s.split("#")[0].trim();
+      if (base) knownKeys.add(base);
+    };
+    if (Array.isArray(treeData && treeData.known_keys)) {
+      treeData.known_keys.forEach(addKnownKey);
+    }
+    const projArticleMap = buildProjectArticleIndex(treeData);
 
-    // Collect newly granted keys in staged drafts so we don't false-positive on brand-new keys
+    // Collect newly granted keys in staged drafts (detail.key + inline ++[KEY:...] / ++KEY:... in index.md)
     for (const st of stagedDrafts.values()) {
       const gk = st && st.detail && st.detail.key;
       const arr = Array.isArray(gk) ? gk : (typeof gk === "string" ? gk.split(",") : []);
-      arr.forEach((x) => { const s = String(x || "").trim(); if (s) knownKeys.add(s); });
+      arr.forEach(addKnownKey);
+      const stMd = String((st && st.md) || "");
+      if (stMd) {
+        const cleanedMd = stripMdCode(stMd);
+        const inlineKeyRe = /\+\+(?:\[\s*KEY:([^\]\n]+)\]|KEY:([^+\n]+))/gi;
+        let km;
+        while ((km = inlineKeyRe.exec(cleanedMd)) !== null) {
+          addKnownKey(km[1] || km[2]);
+        }
+      }
     }
 
     for (const [relPath, st] of stagedDrafts.entries()) {
@@ -247,7 +367,7 @@
 
       // 5a. Check :svg[name...]: against AZU_SVGS
       if (svgMap && md) {
-        const cleaned = md.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "");
+        const cleaned = stripMdCode(md);
         const badSvgs = new Set();
         const re = /:svg\[([A-Za-z_][A-Za-z0-9_-]*)(?:\|[^\]]*)?\]:/g;
         let m;
@@ -281,54 +401,63 @@
         }
       }
 
-      // 5c. Check sensitive bypass keys against known_keys (skip fragment expressions like KEY|10)
-      if (detail.sensitive && typeof detail.sensitive === "object" && !Array.isArray(detail.sensitive) && knownKeys.size) {
-        const unknownBypass = new Set();
-        for (const v of Object.values(detail.sensitive)) {
-          const arr = Array.isArray(v) ? v : (typeof v === "string" ? v.split(",") : []);
-          arr.forEach((raw) => {
-            const k = String(raw || "").trim();
-            if (!k || k.includes("|")) return; // fragment threshold or modifier
-            if (!knownKeys.has(k)) unknownBypass.add(k);
-          });
+      const checkConditionTokens = (tokens, unknownPrefix, badReadPrefix) => {
+        if (!tokens.length) return;
+        const unknownSet = new Set();
+        const badReadArr = [];
+        tokens.forEach((tok) => {
+          if (/^READ:/i.test(tok)) {
+            const err = validateReadVirtualKey(tok, projArticleMap);
+            if (err) badReadArr.push(`${tok}（${err}）`);
+            return;
+          }
+          const base = tok.replace(/\|\s*SILENT\s*$/i, "").replace(/\|\d+$/, "").split("#")[0].trim();
+          if (base && knownKeys.size && !knownKeys.has(base)) unknownSet.add(tok);
+        });
+        if (unknownSet.size) {
+          warnings.push(`「${label}」${unknownPrefix}尚未出現在現有金鑰庫：${Array.from(unknownSet).join(", ")}`);
         }
-        if (unknownBypass.size) {
-          warnings.push(`「${label}」敏感略過金鑰尚未出現在現有金鑰庫：${Array.from(unknownBypass).join(", ")}`);
+        if (badReadArr.length) {
+          warnings.push(`「${label}」${badReadPrefix}中的 READ: 虛擬金鑰無效：${badReadArr.join("、")}`);
+        }
+      };
+
+      // 5c. Check sensitive bypass keys (physical & READ:)
+      if (detail.sensitive && typeof detail.sensitive === "object" && !Array.isArray(detail.sensitive)) {
+        const sensTokens = [];
+        for (const v of Object.values(detail.sensitive)) {
+          sensTokens.push(...flattenKeyConditionTokens(v, true));
+        }
+        checkConditionTokens(sensTokens, "敏感略過金鑰", "敏感略過條件");
+      }
+
+      // 5d. Validate required_key (physical & READ: with strict case check)
+      if (detail.required_key) {
+        checkConditionTokens(flattenKeyConditionTokens(detail.required_key), "解鎖條件 (required_key) 的金鑰", "解鎖條件 (required_key)");
+      }
+
+      // 5d-2. Validate inline & block Markdown secret conditions (!![...] / ??[...] / :::secret[...] / :::stealth[...])
+      if (md) {
+        const cleanedForSec = stripMdCode(md);
+        const secTokens = [];
+        const secRe = /(?::::secret|:::stealth|!!|\?\?)\[([^\]\n]+)\]/gi;
+        let sm;
+        while ((sm = secRe.exec(cleanedForSec)) !== null) {
+          secTokens.push(...flattenKeyConditionTokens(sm[1]));
+        }
+        checkConditionTokens(secTokens, "內文機密語法的金鑰", "內文機密語法");
+      }
+
+      // 5e. Guardrail: READ: virtual keys must not be placed in detail.key (grant field)
+      if (detail.key) {
+        const grantArr = Array.isArray(detail.key) ? detail.key : (typeof detail.key === "string" ? detail.key.split(",") : []);
+        const badGrantRead = grantArr.map((x) => String(x || "").trim()).filter((x) => /^READ:/i.test(x));
+        if (badGrantRead.length) {
+          warnings.push(`「${label}」的授予金鑰 (key) 不應包含 READ: 虛擬金鑰（${badGrantRead.join(", ")}），請改填於解鎖條件 (required_key) 或敏感略過條件。`);
         }
       }
     }
     return warnings;
-  }
-
-  /* ---- 6. Clipboard Image Paste Handler ---- */
-  function attachClipboardImagePaste() {
-    const handlePaste = async (e) => {
-      const ta = e.target;
-      if (!ta || ta.tagName !== "TEXTAREA") return;
-      if (ta.id !== "f_md" && !ta.closest("#visualBlocksMount")) return;
-      const items = e.clipboardData && e.clipboardData.items;
-      if (!items || !items.length) return;
-      const imgFiles = [];
-      const ts = new Date();
-      const stamp = `${ts.getFullYear()}${String(ts.getMonth() + 1).padStart(2, "0")}${String(ts.getDate()).padStart(2, "0")}_${String(ts.getHours()).padStart(2, "0")}${String(ts.getMinutes()).padStart(2, "0")}${String(ts.getSeconds()).padStart(2, "0")}`;
-      let seq = 1;
-      for (const item of Array.from(items)) {
-        if (item.kind === "file" && item.type && item.type.startsWith("image/")) {
-          const blob = item.getAsFile();
-          if (!blob) continue;
-          const ext = (item.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/[^a-z0-9]/gi, "") || "png";
-          const fname = (blob.name && blob.name !== "image.png") ? blob.name : `paste_${stamp}${seq > 1 ? "_" + seq : ""}.${ext}`;
-          seq++;
-          imgFiles.push(new File([blob], fname, { type: blob.type || "image/png" }));
-        }
-      }
-      if (!imgFiles.length) return;
-      e.preventDefault();
-      if (typeof window.csUploadAndInsertImages === "function") {
-        await window.csUploadAndInsertImages(imgFiles, ta);
-      }
-    };
-    document.addEventListener("paste", handlePaste);
   }
 
   /* ---- 7. Wire UI Controls ---- */
@@ -506,7 +635,6 @@
       }
     });
 
-    attachClipboardImagePaste();
   }
 
   window.StudioUX = {

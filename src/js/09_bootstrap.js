@@ -11,8 +11,11 @@ window.addEventListener('storage', event => {
     if (storage === localStorage && window.isKotobaActive && (key === null || key === 'sys_clicked_kotoba')) {
         window.updateFilterToast?.();
     }
-    if (storage === localStorage && (key === null || key === 'sys_unlocked_secrets')) {
+    if (storage === localStorage && (key === null || key === 'sys_unlocked_secrets' || key === 'sys_read_articles')) {
         window.scheduleListingRefresh();
+    }
+    if (storage === localStorage && (event.key === null || event.key === (window.AzuNotifications?.STORAGE_KEY || 'azu_notif_seen_v1'))) {
+        window.syncNotificationsFromStorage?.();
     }
 });
 
@@ -894,6 +897,7 @@ document.addEventListener('DOMContentLoaded', () => {
     checkSystemVersionAndBoot().then(() => {
         window.getMermaidStyles();
         initSystemQuote();
+        window.initNotifications?.();
     });
     document.documentElement.classList.toggle('is-debug-pwa', Boolean(window.DEBUG_FORCE_PWA));
     window.initPWAPullToRefresh();
@@ -1099,6 +1103,13 @@ document.addEventListener('DOMContentLoaded', () => {
         )) {
             navigator.serviceWorker.register('./sw.js').catch(() => {});
         }
+
+        window.addEventListener('offline', () => {
+            window.showSystemToast?.('>_ OFFLINE_MODE', '離線模式', '已瀏覽內容仍可離線閱讀', 3600, 'error');
+        });
+        window.addEventListener('online', () => {
+            window.showSystemToast?.('>_ ONLINE_RESTORED', '網路已恢復', '可重新載入最新內容', 3200, 'success');
+        });
 
         const forcedPrompt = (window.DEBUG_FORCE_PWA_PROMPT === 'native' || window.DEBUG_FORCE_PWA_PROMPT === 'ios')
             ? window.DEBUG_FORCE_PWA_PROMPT

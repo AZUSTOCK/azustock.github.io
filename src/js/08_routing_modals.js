@@ -859,6 +859,7 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
             const visibleCount = window.getVisibleArticleCount(proj);
 
             const shareUrl = window.updateRouteState(projectId);
+            const shareBtnCfg = window.getShareButtonConfig();
 
             // 2. 將目錄標題與功能按鈕直接注入 modal-top-left
             document.getElementById('modal-top-left').innerHTML = `
@@ -870,9 +871,9 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
                             ${GLOBAL_SVGS.sortArrows}
                             <span id="sort-btn-text" class="btn-text-hideable"></span>
                         </button>
-                        <button class="share-link-btn responsive-share-btn" id="index-share-btn" style="margin: 0;" data-tooltip="複製連結">
-                            ${GLOBAL_SVGS.link}
-                            <span class="btn-text-hideable">複製連結</span>
+                        <button class="share-link-btn responsive-share-btn" id="index-share-btn" style="margin: 0;" data-tooltip="${shareBtnCfg.label}">
+                            ${shareBtnCfg.icon}
+                            <span class="btn-text-hideable">${shareBtnCfg.label}</span>
                         </button>
                     </div>
                 </div>
@@ -893,7 +894,7 @@ window.openProjectIndex = function(projectId, restoreScroll = false) {
 
             const shareBtn = document.getElementById('index-share-btn');
             if (shareBtn) {
-                shareBtn.addEventListener('click', function() { window.handleCopy(this, shareUrl); });
+                shareBtn.addEventListener('click', function() { window.handleCopy(this, shareUrl, { title: proj.title, text: proj.description }); });
             }
 
             const listContainer = viewIndex.querySelector('#article-list-container');
@@ -1222,6 +1223,8 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
         );
         return;
     }
+
+    if (article.id) window.markNotificationRead?.(`art:${proj.id}/${article.id}`);
 
     // 警告全部通過後才寫入歷史，避免每確認一次就重複加入同一篇文章。
     if (!isFromHistory) {
@@ -1567,9 +1570,10 @@ window.openArticle = async function(projectId, articleIndex, isFromHistory = fal
                 // ✨ 替換這兩行，將文章內的複製按鈕升級為無氣泡的響應式
                 const shareBtn = document.createElement('button');
                 shareBtn.className = 'share-link-btn responsive-share-btn';
-                shareBtn.setAttribute('data-tooltip', '複製連結');
-                shareBtn.innerHTML = `${GLOBAL_SVGS.link} <span class="btn-text-hideable">複製連結</span>`;
-                shareBtn.addEventListener('click', function() { window.handleCopy(this, shareUrl); });
+                const shareBtnCfg = window.getShareButtonConfig();
+                shareBtn.setAttribute('data-tooltip', shareBtnCfg.label);
+                shareBtn.innerHTML = `${shareBtnCfg.icon} <span class="btn-text-hideable">${shareBtnCfg.label}</span>`;
+                shareBtn.addEventListener('click', function() { window.handleCopy(this, shareUrl, { title: article.title, text: article.description }); });
 
                 rightGroup.appendChild(shareBtn);
                 wrapper.appendChild(rightGroup);

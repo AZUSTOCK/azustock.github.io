@@ -246,7 +246,7 @@ window.copyCodeBlock = function(btn) {
     const originalHtml = btn.innerHTML;
     const checkIcon = GLOBAL_SVGS.check;
 
-    navigator.clipboard.writeText(textToCopy).then(() => {
+    window.copyTextToClipboard(textToCopy).then(() => {
         // 成功時切換狀態與文字
         btn.classList.add('copied');
         btn.innerHTML = `${checkIcon} <span class="copy-text">Copied!</span>`;

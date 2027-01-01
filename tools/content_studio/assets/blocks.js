@@ -166,6 +166,173 @@ function _resolveBlockCardEl(el) {
   return null;
 }
 
+const multiSelectedBlocks = new Set();
+
+function _sanitizeMultiSelectedBlocks() {
+  for (const idx of Array.from(multiSelectedBlocks)) {
+    if (idx < 0 || idx >= parsedBlocks.length) multiSelectedBlocks.delete(idx);
+  }
+}
+
+function _getBlockDupRange(i) {
+  const { pairByStart, tabPanelByStart } = computePairedWrapRanges(parsedBlocks);
+  const wp = pairByStart.get(i);
+  if (wp && wp.end >= wp.start) return { start: wp.start, end: wp.end, isRange: true };
+  const tp = tabPanelByStart.get(i);
+  if (tp && tp.end >= tp.start) return { start: tp.start, end: tp.end, isRange: true };
+  return { start: i, end: i, isRange: false };
+}
+
+function duplicateVisualBlock(i) {
+  if (i < 0 || i >= parsedBlocks.length) return;
+  const rng = _getBlockDupRange(i);
+  const clones = parsedBlocks.slice(rng.start, rng.end + 1).map((blk) => deepClone(blk));
+  if (clones[0] && clones[0].type === "tabs_start" && typeof _nextTabGroupName === "function") {
+    clones[0].group = _nextTabGroupName();
+  }
+  const insertAt = rng.end + 1;
+  parsedBlocks.splice(insertAt, 0, ...clones);
+  if (typeof shiftBlockUiState === "function") shiftBlockUiState(insertAt, 0, clones.length);
+  const lbl = BLOCK_META[clones[0]?.type]?.[0] || "積木";
+  multiSelectedBlocks.clear();
+  syncFromVisualBlocks(insertAt, `已複製${rng.isRange ? "群組" : ""}：${lbl} → #${insertAt + 1}`, true);
+}
+
+function _renderMultiBlockBatchBarHtml() {
+  _sanitizeMultiSelectedBlocks();
+  if (multiSelectedBlocks.size < 2) return "";
+  const idxs = Array.from(multiSelectedBlocks).sort((a, b) => a - b);
+  const canUp = idxs[0] > 0;
+  const canDown = idxs[idxs.length - 1] < parsedBlocks.length - 1;
+  return `
+    <div class="vb-batch-bar" id="vbBatchBar">
+      <span class="vb-batch-count">已多選 <strong>${idxs.length}</strong> 個積木 <span class="vb-batch-hint">（Ctrl／Shift 點擊標題列可加減選）</span></span>
+      <div class="vb-batch-acts">
+        <select class="sel vb-batch-wrap-sel" id="vbBatchWrapSel" title="選擇打包容器類型">
+          <option value="highlight_pair">醒目亮點盒</option>
+          <option value="tabs">分頁群組</option>
+          <option value="lang">語言區塊</option>
+          <option value="vertical">直書區塊</option>
+          <option value="stealth">偽裝防雷盒</option>
+        </select>
+        <button type="button" class="btn small primary" data-vb-batch="wrap" title="將所選積木打包進指定容器">打包進容器</button>
+        <button type="button" class="btn small" data-vb-batch="dup" title="複製所有已選積木並插入於後方">批次複製</button>
+        <button type="button" class="btn small" data-vb-batch="up" ${canUp ? "" : "disabled"} title="將所選積木整體上移一格">上移</button>
+        <button type="button" class="btn small" data-vb-batch="down" ${canDown ? "" : "disabled"} title="將所選積木整體下移一格">下移</button>
+        <button type="button" class="btn small danger" data-vb-batch="del" title="刪除所有已選積木">批次刪除</button>
+        <button type="button" class="btn small" data-vb-batch="clear" title="取消多選 (Esc)">取消</button>
+      </div>
+    </div>`;
+}
+
+function _expandBatchWithPairedRanges(idxs) {
+  const { pairByStart, pairByEnd, tabPanelByStart } = computePairedWrapRanges(parsedBlocks);
+  const expanded = new Set(idxs);
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (const idx of Array.from(expanded)) {
+      const pStart = pairByStart.get(idx);
+      if (pStart && pStart.end >= pStart.start) {
+        for (let k = pStart.start; k <= pStart.end; k++) {
+          if (!expanded.has(k)) { expanded.add(k); changed = true; }
+        }
+      }
+      const pEnd = pairByEnd.get(idx);
+      if (pEnd && pEnd.end >= pEnd.start) {
+        for (let k = pEnd.start; k <= pEnd.end; k++) {
+          if (!expanded.has(k)) { expanded.add(k); changed = true; }
+        }
+      }
+      const tStart = tabPanelByStart.get(idx);
+      if (tStart && tStart.end >= tStart.start) {
+        for (let k = tStart.start; k <= tStart.end; k++) {
+          if (!expanded.has(k)) { expanded.add(k); changed = true; }
+        }
+      }
+    }
+  }
+  return Array.from(expanded).sort((a, b) => a - b);
+}
+
+function _renderBlockActionsHtml(i, extraBeforeHtml = "") {
+  return `<div class="vblock-actions">
+            ${extraBeforeHtml}
+            <button type="button" class="btn small" data-vb-dup="${i}" title="複製此積木並插入下方">複製</button>
+            <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
+            <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
+            <button type="button" class="btn small danger" data-vb-del="${i}" title="刪除區塊">${svgIcon("trashLg", "")}</button>
+          </div>`;
+}
+
+function runVisualBlockBatchAction(action) {
+  _sanitizeMultiSelectedBlocks();
+  const rawIdxs = Array.from(multiSelectedBlocks).sort((a, b) => a - b);
+  if (!rawIdxs.length) return;
+  const idxs = (action === "clear") ? rawIdxs : _expandBatchWithPairedRanges(rawIdxs);
+  if (action === "clear") {
+    multiSelectedBlocks.clear();
+    renderVisualBlocks();
+    return;
+  }
+  if (action === "del") {
+    const cnt = idxs.length;
+    for (let k = idxs.length - 1; k >= 0; k--) {
+      parsedBlocks.splice(idxs[k], 1);
+    }
+    multiSelectedBlocks.clear();
+    syncFromVisualBlocks(Math.max(0, idxs[0] - 1), `已批次刪除 ${cnt} 個積木`, true);
+    return;
+  }
+  if (action === "dup") {
+    const clones = idxs.map((idx) => deepClone(parsedBlocks[idx]));
+    const insertAt = idxs[idxs.length - 1] + 1;
+    parsedBlocks.splice(insertAt, 0, ...clones);
+    multiSelectedBlocks.clear();
+    for (let k = 0; k < clones.length; k++) multiSelectedBlocks.add(insertAt + k);
+    syncFromVisualBlocks(insertAt, `已批次複製 ${clones.length} 個積木`, true);
+    return;
+  }
+  if (action === "up" && idxs[0] > 0) {
+    const nextSel = new Set();
+    for (const idx of idxs) {
+      [parsedBlocks[idx - 1], parsedBlocks[idx]] = [parsedBlocks[idx], parsedBlocks[idx - 1]];
+      nextSel.add(idx - 1);
+    }
+    multiSelectedBlocks.clear();
+    nextSel.forEach((x) => multiSelectedBlocks.add(x));
+    syncFromVisualBlocks(idxs[0] - 1, `已整組上移 ${idxs.length} 個積木`, true);
+    return;
+  }
+  if (action === "down" && idxs[idxs.length - 1] < parsedBlocks.length - 1) {
+    const nextSel = new Set();
+    for (let k = idxs.length - 1; k >= 0; k--) {
+      const idx = idxs[k];
+      [parsedBlocks[idx + 1], parsedBlocks[idx]] = [parsedBlocks[idx], parsedBlocks[idx + 1]];
+      nextSel.add(idx + 1);
+    }
+    multiSelectedBlocks.clear();
+    nextSel.forEach((x) => multiSelectedBlocks.add(x));
+    syncFromVisualBlocks(idxs[0] + 1, `已整組下移 ${idxs.length} 個積木`, true);
+    return;
+  }
+  if (action === "wrap") {
+    const selEl = document.getElementById("vbBatchWrapSel");
+    const wrapType = selEl ? selEl.value : "highlight_pair";
+    const gathered = idxs.map((idx) => deepClone(parsedBlocks[idx]));
+    const wrapped = typeof createWrappedBlocksAroundBlocks === "function"
+      ? createWrappedBlocksAroundBlocks(wrapType, gathered)
+      : gathered;
+    const firstIdx = idxs[0];
+    for (let k = idxs.length - 1; k >= 0; k--) {
+      parsedBlocks.splice(idxs[k], 1);
+    }
+    parsedBlocks.splice(firstIdx, 0, ...wrapped);
+    multiSelectedBlocks.clear();
+    syncFromVisualBlocks(firstIdx, `已將 ${idxs.length} 個積木打包進容器`, true);
+  }
+}
+
 function renderVisualBlocks() {
   const mount = $("visualBlocksMount");
   if (!parsedBlocks.length) {
@@ -177,7 +344,8 @@ function renderVisualBlocks() {
   const tabPanelCounts = [];
   const tabPanelOpenStack = [];
   let groupDepth = 0;
-  mount.innerHTML = parsedBlocks.map((b, i) => {
+  _sanitizeMultiSelectedBlocks();
+  mount.innerHTML = _renderMultiBlockBatchBarHtml() + parsedBlocks.map((b, i) => {
     let [label, bCls, icoKey] = BLOCK_META[b.type] || ["區塊", "", "docIcon"];
     let wrapCls = "";
     let tabPanelOrdinal = 0;
@@ -358,7 +526,7 @@ function renderVisualBlocks() {
 
     }
 
-    const selCls = i === selectedBlockIdx ? " selected-block" : "";
+    const selCls = (i === selectedBlockIdx ? " selected-block" : "") + (multiSelectedBlocks.has(i) ? " vblock-multi-selected" : "");
     const foldCls = foldedBlockIndices.has(i) ? " vblock-folded" : "";
     const tbCollapsed = b.type === "text" && collapsedToolbarIndices.has(i);
     const tbFoldCls = tbCollapsed ? " vblock-tb-collapsed" : "";
@@ -404,13 +572,7 @@ function renderVisualBlocks() {
             ${grpSum}
             ${selPill}
           </div>
-          <div class="vblock-actions">
-            ${grpFoldBtn}
-            ${selfFoldBtn}
-            <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
-            <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
-            <button type="button" class="btn small danger" data-vb-del="${i}" title="刪除區塊">${svgIcon("trashLg", "")}</button>
-          </div>
+          ${_renderBlockActionsHtml(i, grpFoldBtn + selfFoldBtn)}
         </div>
         <div class="vblock${wrapCls} vblock-wrap-start${selCls}${foldCls}" data-block-card="${i}" data-wrap-start="${i}">
           ${bodyHtml}
@@ -448,12 +610,7 @@ function renderVisualBlocks() {
             ${panelPill}
             ${selPill}
           </div>
-          <div class="vblock-actions">
-            ${panelFoldBtn}
-            <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
-            <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
-            <button type="button" class="btn small danger" data-vb-del="${i}" title="刪除區塊">${svgIcon("trashLg", "")}</button>
-          </div>
+          ${_renderBlockActionsHtml(i, panelFoldBtn)}
         </div>
         <div class="vblock-group-inner azu-sticky-group-inner">`;
     }
@@ -469,12 +626,7 @@ function renderVisualBlocks() {
             ${sumHtml}
             ${selPill}
           </div>
-          <div class="vblock-actions">
-            ${foldBtn}
-            <button type="button" class="btn small" data-vb-move="${i}:-1" ${i === 0 ? "disabled" : ""} title="上移">${svgIcon("jumpUp", "↑")}</button>
-            <button type="button" class="btn small" data-vb-move="${i}:1" ${i === parsedBlocks.length - 1 ? "disabled" : ""} title="下移">${svgIcon("jumpDown", "↓")}</button>
-            <button type="button" class="btn small danger" data-vb-del="${i}" title="刪除區塊">${svgIcon("trashLg", "")}</button>
-          </div>
+          ${_renderBlockActionsHtml(i, foldBtn)}
         </div>
         ${bodyHtml}
       </div>`;
@@ -1335,49 +1487,34 @@ function _autoSizeBlockTa(ta) {
 }
 function _syncStickyBarOffsets() {
   const colMain = document.querySelector(".col-main");
-  const tabs = document.getElementById("editorZoneTabs");
-  const tabsH = (tabs && tabs.offsetParent !== null) ? Math.floor(tabs.getBoundingClientRect().height) : 0;
+  const edTabs = document.querySelector(".cs-editor-tabs");
+  const edTabsH = (edTabs && edTabs.offsetParent !== null && getComputedStyle(edTabs).position === "sticky")
+    ? Math.floor(edTabs.getBoundingClientRect().height)
+    : 0;
   if (colMain) {
-    colMain.style.setProperty("--ed-tabs-h", `${tabsH}px`);
-    colMain.style.setProperty("--azu-sticky-top", `${tabsH}px`);
+    colMain.style.setProperty("--ed-tabs-h", `${edTabsH}px`);
+    colMain.style.setProperty("--azu-sticky-top", `${edTabsH}px`);
   }
 
   document.querySelectorAll(".zone-card").forEach((z) => {
-    z.style.setProperty("--ed-tabs-h", `${tabsH}px`);
     const zHead = z.querySelector(":scope > .zone-head");
     if (zHead && z.offsetParent !== null) {
       const isStickyHead = getComputedStyle(zHead).position === "sticky";
       const zh = isStickyHead ? Math.floor(zHead.getBoundingClientRect().height) : 0;
       z.style.setProperty("--zone-head-h", `${zh}px`);
-      z.style.setProperty("--azu-sticky-top", `${tabsH + zh}px`);
+      z.style.setProperty("--azu-sticky-top", `${edTabsH + zh}px`);
     }
   });
 
   if (!vbMount || vbMount.offsetParent === null) return;
-  vbMount.querySelectorAll(".vblock-group").forEach((grp) => {
-    if (grp.classList.contains("is-group-collapsed")) {
-      grp.style.setProperty("--wrap-head-h", "0px");
-      return;
-    }
-    const wHead = grp.querySelector(":scope > .vblock-wrap-head");
-    const wh = wHead ? Math.floor(wHead.getBoundingClientRect().height) : 0;
-    if (wh > 0) grp.style.setProperty("--wrap-head-h", `${wh}px`);
-  });
-  const cards = vbMount.querySelectorAll(".vblock");
-  cards.forEach((card) => {
-    const vhEl = card.querySelector(":scope > .vblock-head");
-    if (vhEl) {
-      const vh = Math.floor(vhEl.getBoundingClientRect().height);
-      if (vh > 0) card.style.setProperty("--this-vb-head-h", `${vh}px`);
-    }
+  vbMount.querySelectorAll(".vblock").forEach((card) => {
     if (card.classList.contains("vblock-tb-collapsed") || card.classList.contains("vblock-folded")) {
       card.style.setProperty("--this-inline-bar-h", "0px");
-    } else {
-      const barEl = card.querySelector(":scope > .inline-bar-grouped");
-      const isStickyBar = Boolean(barEl && getComputedStyle(barEl).position === "sticky");
-      const bh = isStickyBar ? Math.ceil(barEl.getBoundingClientRect().height) : 0;
-      card.style.setProperty("--this-inline-bar-h", `${bh}px`);
+      return;
     }
+    const barEl = card.querySelector(":scope > .inline-bar-grouped");
+    const bh = barEl ? Math.ceil(barEl.getBoundingClientRect().height) : 0;
+    card.style.setProperty("--this-inline-bar-h", `${bh}px`);
   });
 }
 window.csSyncStickyOffsets = _syncStickyBarOffsets;
@@ -1460,10 +1597,14 @@ function scrollCardIntoViewSmart(card, alignTop = false) {
 
 function syncSelectedBlockDom() {
   vbMount.querySelectorAll("[data-block-card]").forEach((el) => {
-    el.classList.toggle("selected-block", Number(el.dataset.blockCard) === selectedBlockIdx);
+    const bi = Number(el.dataset.blockCard);
+    el.classList.toggle("selected-block", bi === selectedBlockIdx);
+    el.classList.toggle("vblock-multi-selected", multiSelectedBlocks.has(bi));
   });
   vbMount.querySelectorAll("[data-wrap-head-for]").forEach((el) => {
-    el.classList.toggle("selected-block", Number(el.dataset.wrapHeadFor) === selectedBlockIdx);
+    const bi = Number(el.dataset.wrapHeadFor);
+    el.classList.toggle("selected-block", bi === selectedBlockIdx);
+    el.classList.toggle("vblock-multi-selected", multiSelectedBlocks.has(bi));
   });
 }
 function selectVisualBlock(idx, scrollToCard = true, jumpPreview = true, allowToggleDeselect = false, alignTop = false) {
@@ -1564,6 +1705,29 @@ vbMount.addEventListener("click", (e) => {
     const wrapHead = !card ? e.target.closest("[data-wrap-head-for]") : null;
     const hitIdx = card ? Number(card.dataset.blockCard) : (wrapHead ? Number(wrapHead.dataset.wrapHeadFor) : NaN);
     if (!Number.isNaN(hitIdx) && !["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName)) {
+      if (e.ctrlKey || e.metaKey) {
+        if (multiSelectedBlocks.size === 0 && selectedBlockIdx >= 0 && selectedBlockIdx !== hitIdx) {
+          multiSelectedBlocks.add(selectedBlockIdx);
+        }
+        if (multiSelectedBlocks.has(hitIdx)) multiSelectedBlocks.delete(hitIdx);
+        else multiSelectedBlocks.add(hitIdx);
+        selectedBlockIdx = hitIdx;
+        renderVisualBlocks();
+        return;
+      }
+      if (e.shiftKey) {
+        const anchorIdx = selectedBlockIdx >= 0 ? selectedBlockIdx : hitIdx;
+        const lo = Math.min(anchorIdx, hitIdx);
+        const hi = Math.max(anchorIdx, hitIdx);
+        for (let k = lo; k <= hi; k++) multiSelectedBlocks.add(k);
+        selectedBlockIdx = hitIdx;
+        renderVisualBlocks();
+        return;
+      }
+      if (multiSelectedBlocks.size) {
+        multiSelectedBlocks.clear();
+        renderVisualBlocks();
+      }
       selectVisualBlock(hitIdx, true, true, true);
     }
     return;
@@ -1724,6 +1888,10 @@ vbMount.addEventListener("click", (e) => {
       ta.scrollTop = prevTaScroll;
       if (mainCol) mainCol.scrollTop = prevMainScroll;
     }
+  } else if (btn.dataset.vbBatch) {
+    runVisualBlockBatchAction(btn.dataset.vbBatch);
+  } else if (btn.dataset.vbDup !== undefined) {
+    duplicateVisualBlock(Number(btn.dataset.vbDup));
   } else if (btn.dataset.vbMove) {
     const [i, d] = btn.dataset.vbMove.split(":").map(Number);
     const ni = i + d;
@@ -2096,3 +2264,10 @@ function closeAllInlineDrawers() {
     if (e.key === "Escape") closeAllInlineDrawers();
   });
 })();
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && multiSelectedBlocks.size > 0) {
+    multiSelectedBlocks.clear();
+    renderVisualBlocks();
+  }
+});

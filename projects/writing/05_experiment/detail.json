@@ -3,11 +3,14 @@
   "category": "writing",
   "meta": "Experiment",
   "description": "しゃべる",
-  "tags": ["Shaberu"],
+  "lang": "ja",
+  "min_sys_version": "1.8.3",
   "default_sort": "asc",
-  "required_key": "kimeta",
+  "tags": [
+    "Shaberu"
+  ],
   "hidden": true,
-  "sensitive": "DEFAULT || INSIDE",
+  "required_key": "READ:azusa:kimeta",
   "lock_mode": "visible",
-  "lang": "ja"
+  "sensitive": "DEFAULT || INSIDE"
 }

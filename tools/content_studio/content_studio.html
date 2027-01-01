@@ -47,7 +47,7 @@
           <div class="tb-more-grid tb-more-grid-3">
             <button type="button" class="btn small" id="normalizeAllBtn" role="menuitem" title="批次整理所有 detail.json 鍵值順序並移除重複狀態標籤（寫入前自動備份）">整理 JSON</button>
             <button type="button" class="btn small" id="searchReplaceBtn" role="menuitem" title="跨文章搜尋取代、跨專案標籤批次改名與整批備份還原">搜尋取代</button>
-            <button type="button" class="btn small" id="auditHealthBtn" role="menuitem" title="檢查缺封面、缺簡介、空標籤、異常日期與過期狀態標籤">健康檢查</button>
+            <button type="button" class="btn small" id="auditHealthBtn" role="menuitem" title="檢查缺封面、缺簡介、空標籤、異常日期、過期標籤與站內連結／圖片斷連">健康檢查</button>
           </div>
         </div>
         <div class="tb-more-sec">
@@ -85,7 +85,10 @@
     <div id="sidebarTreeView" class="sidebar-tree-wrap">
       <div class="tree-sticky-header">
         <div class="tree-top-cta-row">
-          <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤… (Ctrl+K 快跳)" />
+          <div class="tree-search-wrap">
+            <input class="search" id="treeSearch" placeholder="搜尋標題、資料夾、金鑰…" title="支援空白分詞、dir:資料夾、key:金鑰、tag:標籤、group:分組、-排除（Ctrl+K 快跳）" />
+            <button type="button" class="tree-search-clear" id="treeSearchClear" title="清除搜尋 (Esc)" aria-label="清除搜尋" style="display:none;">×</button>
+          </div>
           <button class="btn small primary tree-new-cta" id="newItemBtn" title="新增分類／專案／文章（支援 Alt+N 行內快速新增）">+ 新增</button>
         </div>
         <div class="filter-bar" id="filterBar">
@@ -403,14 +406,14 @@
               </div>
             </div>
           </div>
-          <div class="cs-ux-strip" onclick="event.stopPropagation()">
-            <button type="button" class="btn small" id="csPrevArtBtn" title="切換至同專案上一篇文章 (Alt+←)" style="display:none;">← 上篇</button>
-            <button type="button" class="btn small" id="csNextArtBtn" title="切換至同專案下一篇文章 (Alt+→)" style="display:none;">下篇 →</button>
-            <select class="sel cs-toc-sel" id="csTocJumpSelect" title="快速跳轉至文章標題段落"><option value="">大綱跳轉 (0)</option></select>
-            <button type="button" class="btn small" id="csFindReplaceBtn" title="單篇搜尋與取代 (Ctrl+H)">搜尋／取代</button>
-            <span style="flex:1"></span>
-            <span id="csWordStats" class="cs-word-stats">0 字 · 0 行 · 約 0 分鐘</span>
-          </div>
+        </div>
+        <div class="cs-ux-strip" onclick="event.stopPropagation()">
+          <button type="button" class="btn small" id="csPrevArtBtn" title="切換至同專案上一篇文章 (Alt+←)" style="display:none;">← 上篇</button>
+          <button type="button" class="btn small" id="csNextArtBtn" title="切換至同專案下一篇文章 (Alt+→)" style="display:none;">下篇 →</button>
+          <select class="sel cs-toc-sel" id="csTocJumpSelect" title="快速跳轉至文章標題段落"><option value="">大綱跳轉 (0)</option></select>
+          <button type="button" class="btn small" id="csFindReplaceBtn" title="單篇搜尋與取代 (Ctrl+H)">搜尋／取代</button>
+          <span style="flex:1"></span>
+          <span id="csWordStats" class="cs-word-stats">0 字 · 0 行 · 約 0 分鐘</span>
         </div>
         <div class="zone-body">
           <div id="csFindBar" class="cs-find-bar" style="display:none;">
@@ -644,9 +647,14 @@
 <div class="toast" id="toast"></div>
 
 <script>window.__AZU_CSRF_TOKEN__ = "__CSRF_TOKEN__";</script>
+<script src="/assets/studio_state.js"></script>
+<script src="/assets/studio_media_stage.js"></script>
+<script src="/assets/live_shift.js"></script>
+<script src="/assets/tree_ordering.js"></script>
 <script src="/assets/app.js"></script>
 <script src="/assets/parser.js"></script>
 <script src="/assets/blocks.js"></script>
+<script src="/assets/studio_media_drop.js"></script>
 <script src="/assets/media_crop.js"></script>
 <script src="/assets/studio_tools.js"></script>
 <script src="/assets/studio_ux.js"></script>
