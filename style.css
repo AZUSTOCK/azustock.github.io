@@ -1323,7 +1323,7 @@ body.is-page-hidden .marquee-content { animation-play-state: paused !important; 
 
 /* 狀態徽章與特殊標籤特效 */
 @keyframes badge-sweep { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
-.status-badge, .tag.status-tag { isolation: isolate; display: inline-flex; align-items: center; font-size: 11px; font-weight: bold; line-height: 1; height: 20px; padding: 0 6px; box-sizing: border-box; border-radius: 4px; vertical-align: middle; cursor: default; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; transition: transform 0.4s ease, box-shadow 0.4s ease; background-image: linear-gradient(110deg, var(--s-color) 35%, rgba(255,255,255,0.4) 50%, var(--s-color) 65%) !important; background-color: var(--s-color) !important; background-size: 200% 100% !important; color: #fff !important; box-shadow: 0 0 8px var(--s-shadow); border: none !important; animation: badge-sweep 2.5s infinite linear; }
+.status-badge, .tag.status-tag { isolation: isolate; display: inline-flex; align-items: center; justify-content: center; font-size: 0.625rem; font-weight: bold; line-height: 1; height: auto; padding: 0.3125rem 0.375rem; box-sizing: border-box; border-radius: 4px; vertical-align: middle; cursor: default; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; transition: transform 0.4s ease, box-shadow 0.4s ease; background-image: linear-gradient(110deg, var(--s-color) 35%, rgba(255,255,255,0.4) 50%, var(--s-color) 65%) !important; background-color: var(--s-color) !important; background-size: 200% 100% !important; color: #fff !important; box-shadow: 0 0 8px var(--s-shadow); border: none !important; animation: badge-sweep 2.5s infinite linear; }
 /* 彈窗或全螢幕選單開啟時暫停背景主頁與跑馬燈徽章掃光，保留彈窗內徽章動畫 */
 body.has-scroll-lock :is(main, .marquee-container) :is(.status-badge, .tag.status-tag),
 #modal-body.content-fade-out .status-badge,
@@ -2155,7 +2155,7 @@ body:not(.is-touch-device) [data-tooltip]:not([data-tooltip=""]):hover,
     border: 1px solid var(--card-border);
     border-radius: 10px;
     overflow: hidden;
-    transition: border-color 0.2s ease, background-color 0.2s ease;
+    transition: border-color 0.2s ease;
 }
 .sys-explore-frag-card:hover,
 .sys-explore-frag-card.is-open {

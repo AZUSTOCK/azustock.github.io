@@ -1,8 +1,10 @@
 {
   "title": "#7開學",
   "description": "",
-  "wip": true,
   "date": "2026-08-13",
-  "sensitive": "MAIN | StoryOFDiary|6 || sara",
-  "key": "StoryOFDiary#7|SILENT"
+  "wip": true,
+  "key": "StoryOFDiary#7|SILENT",
+  "sensitive": {
+    "MAIN": "StoryOFDiary|6 || sara, READ:storyOFdiary@main|6"
+  }
 }

@@ -28,6 +28,8 @@
   }
   .pill.dirty { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
   .pill.saved { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+  .pill.saving { background: var(--accent-soft); color: var(--accent); border-color: var(--border-accent); }
+  #saveBtn.is-saving { opacity: 0.58; cursor: wait; pointer-events: none; }
 
   .btn, .sel {
     font-family: inherit; font-size: 12px; font-weight: 600; line-height: 1; padding: 6px 10px; border-radius: 7px;
@@ -147,7 +149,15 @@
     background: var(--field); color: var(--text); border: 1px solid var(--border); font: inherit; font-size: 12.5px;
   }
   .tree-top-cta-row { display: flex; align-items: center; gap: 6px; }
-  .tree-top-cta-row .search { flex: 1; min-width: 0; }
+  .tree-search-wrap { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+  .tree-search-wrap .search { width: 100%; min-width: 0; padding-right: 26px; }
+  .tree-search-clear {
+    position: absolute; right: 5px; width: 18px; height: 18px; border-radius: 50%;
+    border: none; background: rgba(148, 163, 184, 0.2); color: var(--muted);
+    font-size: 13px; line-height: 1; cursor: pointer; display: inline-flex;
+    align-items: center; justify-content: center; padding: 0;
+  }
+  .tree-search-clear:hover { background: rgba(148, 163, 184, 0.35); color: var(--text); }
   .tree-new-cta { flex-shrink: 0; padding: 6px 10px; font-weight: 700; white-space: nowrap; }
   .filter-bar { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .tree-tools-bar {
@@ -163,8 +173,8 @@
   .tree-group { margin-bottom: 6px; }
   .tree-row {
     position: relative; overflow: hidden; min-height: 36px;
-    display: flex; align-items: center; flex-wrap: nowrap; gap: 6px;
-    padding: 5px 6px; border-radius: 7px;
+    display: flex; align-items: flex-start; flex-wrap: nowrap; gap: 6px;
+    padding: 6px 6px; border-radius: 7px;
     cursor: pointer; border: 1px solid transparent; font-size: 12.5px; user-select: none;
   }
   .tree-row:hover { background: rgba(255,255,255,0.05); }
@@ -172,7 +182,7 @@
   .tree-row.indent-1 { margin-left: 10px; }
   .tree-row.indent-2 { margin-left: 18px; font-size: 12px; }
   .tree-chev {
-    width: 18px; height: 18px; display: grid; place-items: center; flex-shrink: 0;
+    width: 18px; height: 18px; margin-top: 4px; display: grid; place-items: center; flex-shrink: 0;
     border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 0; font-size: 11px;
     transition: transform .15s; border-radius: 4px;
   }
@@ -185,26 +195,30 @@
     display: inline-flex; align-items: center; justify-content: center; color: var(--muted);
   }
   .tree-meta { flex: 1; min-width: 0; overflow: hidden; }
-  .tree-title-row { display: flex; align-items: baseline; gap: 5px; min-width: 0; }
+  .tree-title-row { display: flex; align-items: baseline; gap: 5px; min-width: 0; transition: padding-right .12s ease; }
+  .tree-row:hover .tree-title-row,
+  .tree-row.active .tree-title-row,
+  .tree-row.selected-tree .tree-title-row,
+  .tree-row:focus-within .tree-title-row { padding-right: 26px; }
   .tree-ord {
     flex: 0 0 auto; font-size: 10.5px; font-weight: 600; color: var(--muted);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   .tree-title { flex: 1 1 0; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
   .tree-badges {
-    display: flex; align-items: center; gap: 3px; flex-wrap: nowrap;
-    margin-top: 2px; min-width: 0; max-width: 100%; overflow: hidden;
+    display: flex; align-items: center; gap: 3px 4px; flex-wrap: wrap;
+    margin-top: 3px; min-width: 0; max-width: 100%;
   }
   .mini {
     display: inline-flex; align-items: center; gap: 2px; font-size: 10px; line-height: 1.2; padding: 1px 5px;
     border-radius: 4px; background: var(--field); color: var(--muted); border: 1px solid var(--border);
     flex-shrink: 0; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .mini.mini-key { max-width: 82px; flex-shrink: 1; }
+  .mini.mini-key { max-width: 118px; flex-shrink: 0; }
   .mini .ico-svg { flex-shrink: 0; }
   /* Tree grip & floating hover actions */
   .tree-grip {
-    flex: 0 0 auto; width: 10px; display: inline-flex; align-items: center; justify-content: center;
+    flex: 0 0 auto; width: 10px; margin-top: 6px; display: inline-flex; align-items: center; justify-content: center;
     font-size: 11px; letter-spacing: -1.5px; line-height: 1; color: var(--muted);
     opacity: 0; cursor: grab; user-select: none; transition: opacity .14s ease, color .14s ease;
   }
@@ -213,10 +227,10 @@
   .tree-row.selected-tree .tree-grip { opacity: 0.72; }
   .tree-row:hover .tree-grip:hover { opacity: 1; color: var(--accent); }
   .tree-row-actions {
-    position: absolute; right: 5px; top: 50%; transform: translateY(-50%);
+    position: absolute; right: 5px; top: 4px;
     display: inline-flex; flex-direction: row; align-items: center; gap: 3px;
-    padding: 2px 2px 2px 14px; border-radius: 6px;
-    background: linear-gradient(90deg, transparent 0%, var(--panel) 24%);
+    padding: 1px 2px 1px 10px; border-radius: 6px;
+    background: linear-gradient(90deg, transparent 0%, var(--panel) 28%);
     opacity: 0; pointer-events: none; transition: opacity .14s ease; z-index: 3;
   }
   .tree-row.active > .tree-row-actions,
@@ -228,7 +242,7 @@
   .tree-row.selected-tree > .tree-row-actions,
   .tree-row:focus-within > .tree-row-actions { opacity: 1; pointer-events: auto; }
   .tree-more-btn {
-    width: 22px; height: 26px; display: inline-flex; align-items: center; justify-content: center;
+    width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center;
     padding: 0; border-radius: 5px; border: 1px solid var(--border);
     background: var(--panel-2, rgba(15, 23, 42, 0.72)); color: var(--text-soft);
     font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1; cursor: pointer; transition: border-color .12s, color .12s, background .12s;
@@ -336,7 +350,7 @@
 
   /* Two Visually Distinct Collapsible Zones: Common Settings (Top) vs Article Blocks (Bottom) */
   .zone-card {
-    --azu-ta-sticky-top: calc(var(--zone-head-h, 46px) + 6px);
+    --azu-ta-sticky-top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + 6px);
     border-radius: 12px; margin-bottom: 14px; overflow: visible;
     border: 1.5px solid var(--border); background: var(--panel);
   }
@@ -349,7 +363,7 @@
     background: linear-gradient(180deg, rgba(56, 189, 248, 0.07), rgba(19, 24, 35, 0.96) 90px);
   }
   .zone-head {
-    position: sticky; top: 0; z-index: 30;
+    position: sticky; top: var(--ed-tabs-h, 0px); z-index: 30;
     margin: 0; padding: 9px 14px; font-size: 13.5px; font-weight: 800;
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
     cursor: pointer; user-select: none;
@@ -687,7 +701,7 @@
   .ta-drop-cut-pill.is-wrap-pill { background: var(--warn); color: var(--accent-fg); }
 
   .wrap-pick-hud {
-    position: sticky; top: 0; z-index: 40;
+    position: sticky; top: var(--ed-tabs-h, 0px); z-index: 40;
     display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
     padding: 8px 12px; margin-bottom: 8px; border-radius: 9px;
     background: color-mix(in srgb, var(--warn) 18%, var(--panel));
@@ -1458,7 +1472,7 @@
 
 /* ---- Middle Pane Editor Zone Tabs (detail.json / index.md) ---- */
 .cs-editor-tabs {
-  position: relative; z-index: 10;
+  position: sticky; top: 0; z-index: 35;
   display: flex; align-items: center; gap: 6px;
   margin: 0 0 10px; padding: 6px;
   border-radius: 0 0 10px 10px;
@@ -1550,7 +1564,9 @@
     margin-left: 16px;
   }
   .vblock-group > .vblock-wrap-head {
-    position: relative;
+    position: relative !important;
+    top: auto !important;
+    bottom: auto !important;
     margin: 0;
     padding: 8px 11px;
     border-radius: 10px 10px 0 0;
@@ -1606,7 +1622,7 @@
   /* Keep at most 2 sticky layers: .zone-head + focused text block's inline toolbar */
   .vblock:focus-within > .inline-bar-grouped {
     position: sticky;
-    top: var(--zone-head-h, 46px);
+    top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px));
     z-index: 22;
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.24);
   }
@@ -1749,7 +1765,7 @@
 }
 .vb-batch-bar {
   position: sticky;
-  top: calc(var(--zone-head-h, 46px) + 4px);
+  top: calc(var(--ed-tabs-h, 0px) + var(--zone-head-h, 46px) + 4px);
   z-index: 28;
   display: flex;
   align-items: center;

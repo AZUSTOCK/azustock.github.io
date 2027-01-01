@@ -49,8 +49,20 @@ scanned = False
 USE_COLOR = sys.stdout.isatty() and 'NO_COLOR' not in os.environ
 
 
+def _split_read_proj_target(raw_proj):
+    s = str(raw_proj or '').strip()
+    if not s:
+        return None, None
+    if '@' not in s:
+        return s, None
+    parts = s.split('@')
+    if len(parts) != 2 or not parts[0].strip() or not parts[1].strip():
+        return None, None
+    return parts[0].strip(), parts[1].strip()
+
+
 def parse_read_key_spec(raw):
-    """依前端 parseReadKeySpec 解析 READ: 虛擬閱讀金鑰語法。"""
+    """依前端 parseReadKeySpec 解析 READ: 虛擬閱讀金鑰語法（含 @group）。"""
     if not isinstance(raw, str):
         return None
     trimmed = raw.strip()
@@ -61,23 +73,25 @@ def parse_read_key_spec(raw):
     if not body:
         return None
     if body.endswith(':*'):
-        proj_id = body[:-2].strip()
+        proj_id, group_id = _split_read_proj_target(body[:-2])
         if proj_id:
-            return {'type': 'project_all', 'project_id': proj_id, 'silent': silent, 'canonical': f'READ:{proj_id}:*'}
+            target_s = f'{proj_id}@{group_id}' if group_id else proj_id
+            return {'type': 'project_all', 'project_id': proj_id, 'group_id': group_id, 'silent': silent, 'canonical': f'READ:{target_s}:*'}
         return None
     m_cnt = re.fullmatch(r'([^:|]+)\|(\d+)', body)
     if m_cnt:
-        proj_id = m_cnt.group(1).strip()
+        proj_id, group_id = _split_read_proj_target(m_cnt.group(1))
         cnt = int(m_cnt.group(2))
         if proj_id and cnt >= 1:
-            return {'type': 'project_count', 'project_id': proj_id, 'count': cnt, 'silent': silent, 'canonical': f'READ:{proj_id}|{cnt}'}
+            target_s = f'{proj_id}@{group_id}' if group_id else proj_id
+            return {'type': 'project_count', 'project_id': proj_id, 'group_id': group_id, 'count': cnt, 'silent': silent, 'canonical': f'READ:{target_s}|{cnt}'}
         return None
-    m_art = re.fullmatch(r'([^:|]+):([^:|]+)', body)
+    m_art = re.fullmatch(r'([^:|@]+):([^:|@]+)', body)
     if m_art:
         proj_id = m_art.group(1).strip()
         art_id = m_art.group(2).strip()
         if proj_id and art_id:
-            return {'type': 'article', 'project_id': proj_id, 'article_id': art_id, 'silent': silent, 'canonical': f'READ:{proj_id}:{art_id}'}
+            return {'type': 'article', 'project_id': proj_id, 'group_id': None, 'article_id': art_id, 'silent': silent, 'canonical': f'READ:{proj_id}:{art_id}'}
     return None
 
 
@@ -760,6 +774,11 @@ def build_key_graph(projects_dir=None, *, key_results=None):
             elif spec['type'] in ('project_count', 'project_all'):
                 found = proj_by_id.get(spec['project_id'])
                 proj_arts = arts_by_proj.get(spec['project_id'], [])
+                group_id = spec.get('group_id')
+                if found and group_id:
+                    p_groups = found[2].get('groups') if isinstance(found[2].get('groups'), dict) else {}
+                    def_grp = next((gid for gid, ginfo in p_groups.items() if isinstance(ginfo, dict) and ginfo.get('default')), '')
+                    proj_arts = [a for a in proj_arts if (str(a[3].get('group') or '').strip() or def_grp) == group_id]
                 req_n = spec['count'] if spec['type'] == 'project_count' else 1
                 if found and len(proj_arts) >= req_n:
                     nid, rel_dir, _ = found

@@ -181,7 +181,7 @@
                 }
 
                 // 右上角紅點與對比外框
-                const r = 8;
+                const r = 9;
                 const border = 2;
                 const cx = size - r - border - 1;
                 const cy = r + border + 1;

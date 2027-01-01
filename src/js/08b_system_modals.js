@@ -410,7 +410,7 @@ window.showChangelogModal = async function(isSystemFallback = false, targetLogId
             `;
         } else {
             let activeStatus = logData ? logData.status : 'UPDATE';
-            let badgeHTML = logData ? `<span class="status-badge title-badge" data-status="${activeStatus}">${logData.status}</span>` : '';
+            let badgeHTML = logData ? `<span class="status-badge" data-status="${activeStatus}">${logData.status}</span>` : '';
 
             const logs = Array.isArray(window.cachedChangelogs) ? window.cachedChangelogs : [];
             const logIndex = logData ? logs.findIndex(l => l.id === logData.id) : -1;
@@ -1146,7 +1146,7 @@ window.showSystemReloadModal = function() {
 
     overlay.querySelector('#sys-btn-soft-reload').onclick = (e) => {
         e.stopPropagation();
-        if (typeof window.triggerHaptic === 'function') window.triggerHaptic('selection');
+        window.triggerHaptic?.('selection');
         close();
         setTimeout(() => window.location.reload(), 300);
     };
@@ -1155,9 +1155,27 @@ window.showSystemReloadModal = function() {
     overlay.querySelector('#sys-btn-memory-menu').onclick = () => window.showSystemMemoryMenuModal();
 };
 
+window.clearOfflineCaches = async function() {
+    let deletedCount = 0;
+    const supported = typeof caches !== 'undefined' && typeof caches.keys === 'function';
+    if (supported) {
+        try {
+            const keys = await caches.keys();
+            const targets = keys.filter(k => k.startsWith('azu-'));
+            await Promise.all(targets.map(k => caches.delete(k)));
+            deletedCount = targets.length;
+        } catch (_) {}
+    } else {
+        try {
+            navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_CACHES' });
+        } catch (_) {}
+    }
+    return { supported, deletedCount };
+};
+
 window.showSystemMemoryMenuModal = function() {
 
-    const { overlay } = openActionSheet(`
+    const { overlay, close } = openActionSheet(`
         <div class="pdf-action-sheet sys-memory-sheet">
             <div class="pdf-drag-handle"></div>
             <div class="pdf-sheet-title" style="color: var(--accent); font-family: monospace;">&gt;_ 系統記憶管理</div>
@@ -1168,6 +1186,9 @@ window.showSystemMemoryMenuModal = function() {
                 </button>
                 <button id="sys-btn-import-memory" class="pdf-action-btn secondary">
                     ${renderSysBtnIcon(GLOBAL_SVGS.upload)}匯入系統記憶 (IMPORT_MEMORY)
+                </button>
+                <button id="sys-btn-clear-cache" class="pdf-action-btn secondary">
+                    ${renderSysBtnIcon(GLOBAL_SVGS.refreshLg)}清除離線快取 (CLEAR_OFFLINE_CACHE)
                 </button>
                 <button id="sys-btn-format-memory" class="pdf-action-btn secondary" style="color: var(--error-color); border-color: var(--error-shadow); background: var(--card);">
                     ${renderSysBtnIcon(GLOBAL_SVGS.trashLg)}重置系統記憶 (FORMAT_MEMORY)
@@ -1182,9 +1203,25 @@ window.showSystemMemoryMenuModal = function() {
 
     overlay.querySelector('#sys-btn-export-memory').onclick = () => window.showSystemMemoryModal('export');
     overlay.querySelector('#sys-btn-import-memory').onclick = () => window.showSystemMemoryModal('import');
+    overlay.querySelector('#sys-btn-clear-cache').onclick = async (e) => {
+        e.stopPropagation();
+        const btn = e.currentTarget;
+        if (btn.disabled) return;
+        btn.disabled = true;
+        window.triggerHaptic?.('selection');
+        const { supported, deletedCount } = await window.clearOfflineCaches();
+        close();
+        if (!supported) {
+            window.showSystemToast?.('>_ CACHE_UNAVAILABLE', '不支援離線快取', '環境未啟用 Cache Storage', 3200, 'error');
+        } else if (deletedCount > 0) {
+            window.showSystemToast?.('>_ CACHE_CLEARED', '已清除離線快取', '記憶與進度已保留', 3200, 'success');
+        } else {
+            window.showSystemToast?.('>_ CACHE_CLEARED', '無離線快取', '目前沒有可清除的項目', 3000, 'success');
+        }
+    };
     overlay.querySelector('#sys-btn-format-memory').onclick = (e) => {
         e.stopPropagation();
-        if (typeof window.triggerHaptic === 'function') window.triggerHaptic('warning');
+        window.triggerHaptic?.('warning');
         window.showSystemFormatMemoryModal();
     };
     overlay.querySelector('#sys-memory-menu-back').onclick = () => window.showSystemReloadModal();
@@ -1207,15 +1244,11 @@ window.collectPublicFragmentTotals = function() {
 
     const scanItem = (item) => {
         if (!item) return;
-        if (item.required_key && typeof window.parseKeyLogic === 'function') {
+        if (item.required_key && typeof window.parseKeyLogic === 'function' && typeof window.parseFragmentThreshold === 'function') {
             window.parseKeyLogic(item.required_key).forEach(grp => {
                 grp.forEach(token => {
-                    if (/^READ:/i.test(token)) return;
-                    const m = /^([^|]+)\|(\d+)$/.exec(token);
-                    if (!m) return;
-                    const base = m[1].trim();
-                    const num = parseInt(m[2], 10);
-                    if (base && num > 0) totals.set(base, Math.max(totals.get(base) || 0, num));
+                    const parsed = window.parseFragmentThreshold(token);
+                    if (parsed) totals.set(parsed.baseId, Math.max(totals.get(parsed.baseId) || 0, parsed.count));
                 });
             });
         }
@@ -1296,7 +1329,28 @@ window.showExplorationModal = function(initialTab = 'reading') {
     const panelBox = overlay.querySelector('#sys-explore-panel');
     const tabBtns = Array.from(overlay.querySelectorAll('.sys-explore-tab'));
 
-
+    const renderFragmentChips = (frags, publicTotal) => {
+        const collectedSet = new Set(frags.map(String));
+        const chipItems = [];
+        if (publicTotal > 0) {
+            for (let i = 1; i <= publicTotal; i++) {
+                const idStr = String(i);
+                chipItems.push({ id: idStr, got: collectedSet.has(idStr) });
+            }
+            frags.forEach(f => {
+                const fStr = String(f);
+                const num = Number(fStr);
+                if (!Number.isInteger(num) || num < 1 || num > publicTotal) {
+                    chipItems.push({ id: fStr, got: true });
+                }
+            });
+        } else {
+            frags.forEach(f => chipItems.push({ id: String(f), got: true }));
+        }
+        return chipItems.map(c =>
+            `<span class="sys-explore-frag-chip ${c.got ? 'is-got' : 'is-missing'}">#${window.escapeHtml(c.id)}</span>`
+        ).join('');
+    };
 
     const collectReadingStats = () => {
         const projects = Array.isArray(window.siteProjects) ? window.siteProjects : [];
@@ -1397,7 +1451,7 @@ window.showExplorationModal = function(initialTab = 'reading') {
                     btn.onclick = () => {
                         const pid = btn.dataset.projectId;
                         if (!pid) return;
-                        if (typeof window.triggerHaptic === 'function') window.triggerHaptic('selection');
+                        window.triggerHaptic?.('selection');
                         window._activeExplorationRefresh = null;
                         close();
                         if (typeof window.openProjectIndex === 'function') {
@@ -1427,26 +1481,7 @@ window.showExplorationModal = function(initialTab = 'reading') {
                         const isComplete = publicTotal > 0 && item.count >= publicTotal;
                         const badgeText = publicTotal > 0 ? `${item.count} / ${publicTotal}` : `${item.count} 枚`;
                         const isOpen = expandedFrags.has(item.base);
-                        const collectedSet = new Set(item.frags.map(String));
-                        const chipItems = [];
-                        if (publicTotal > 0) {
-                            for (let i = 1; i <= publicTotal; i++) {
-                                const idStr = String(i);
-                                chipItems.push({ id: idStr, got: collectedSet.has(idStr) });
-                            }
-                            item.frags.forEach(f => {
-                                const fStr = String(f);
-                                const num = Number(fStr);
-                                if (!Number.isInteger(num) || num < 1 || num > publicTotal) {
-                                    chipItems.push({ id: fStr, got: true });
-                                }
-                            });
-                        } else {
-                            item.frags.forEach(f => chipItems.push({ id: String(f), got: true }));
-                        }
-                        const chipsHtml = chipItems.map(c =>
-                            `<span class="sys-explore-frag-chip ${c.got ? 'is-got' : 'is-missing'}">#${window.escapeHtml(c.id)}</span>`
-                        ).join('');
+                        const chipsHtml = renderFragmentChips(item.frags, publicTotal);
                         return `
                             <div class="sys-explore-frag-card${isOpen ? ' is-open' : ''}">
                                 <button type="button" class="sys-explore-frag-row" data-frag-base="${window.escapeHtml(item.base)}" aria-expanded="${isOpen ? 'true' : 'false'}">
@@ -1476,7 +1511,7 @@ window.showExplorationModal = function(initialTab = 'reading') {
                         card.classList.toggle('is-open', willOpen);
                         btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
                         drawer.hidden = !willOpen;
-                        if (typeof window.triggerHaptic === 'function') window.triggerHaptic('selection');
+                        window.triggerHaptic?.('selection');
                     };
                 });
             }
@@ -1509,24 +1544,28 @@ window.showExplorationModal = function(initialTab = 'reading') {
         panelBox.scrollTop = tabScrollTop[activeTab] || 0;
     };
 
-    panelBox.addEventListener('scroll', () => {
-        if (panelBox.dataset.renderedTab === activeTab) {
-            tabScrollTop[activeTab] = panelBox.scrollTop;
-        }
-    }, { passive: true });
-
     tabBtns.forEach(btn => {
         btn.onclick = () => {
             if (activeTab === btn.dataset.tab) return;
             tabScrollTop[activeTab] = panelBox.scrollTop;
             activeTab = btn.dataset.tab;
-            if (typeof window.triggerHaptic === 'function') window.triggerHaptic('selection');
+            window.triggerHaptic?.('selection');
             renderAll();
         };
     });
 
+    const clearActiveRefresh = () => {
+        if (window._activeExplorationRefresh === renderAll) window._activeExplorationRefresh = null;
+    };
+    const closeAndCleanup = () => {
+        clearActiveRefresh();
+        close();
+    };
+    const cancelBtn = overlay.querySelector('.cancel');
+    if (cancelBtn) cancelBtn.onclick = closeAndCleanup;
+    overlay.onclick = (e) => { if (e.target === overlay) closeAndCleanup(); };
     overlay.querySelector('#sys-explore-back').onclick = () => {
-        window._activeExplorationRefresh = null;
+        clearActiveRefresh();
         window.showSystemReloadModal();
     };
 
@@ -1590,18 +1629,22 @@ window.showSystemFormatMemoryModal = function() {
             const savedTheme = localStorage.getItem('theme');
             const savedTextScale = localStorage.getItem('sys_text_scale');
 
-            // ✨ 徹底清除所有由系統寫入的權限與快取紀錄
-            window.SysStorage.removeLocalSet('sys_unlocked_secrets');
-            window.SysStorage.removeLocalSet('sys_animated_secrets');
+            // ✨ 徹底清除所有由系統寫入的權限、閱讀與快取紀錄
+            const setKeys = window.SysMemory?.SET_KEYS || [
+                'sys_unlocked_secrets', 'sys_read_articles', 'sys_animated_secrets',
+                'sys_agreed_sensitive', 'sys_clicked_kotoba'
+            ];
+            for (const setKey of setKeys) window.SysStorage.removeLocalSet(setKey);
             localStorage.removeItem('sys_data_versions');
-            window.SysStorage.removeLocalSet('sys_agreed_sensitive'); // ✨ 新增：清除永久同意的敏感內容紀錄
-            window.SysStorage.removeLocalSet('sys_read_articles');
-            window.SysStorage.removeLocalSet('sys_clicked_kotoba');
             localStorage.removeItem(window.AzuNotifications?.STORAGE_KEY || 'azu_notif_seen_v1');
+            localStorage.removeItem(window.ReadingProgress?.STORAGE_KEY || 'azu_reading_progress_v1');
             
             sessionStorage.clear();
             window.SysStorage.clearCache();
             window._agreedSensitiveTypes?.clear();
+            if (typeof window.clearOfflineCaches === 'function') {
+                window.clearOfflineCaches().catch(() => {});
+            }
 
             // 恢復無關權限的外觀偏好設定
             if (savedTheme) localStorage.setItem('theme', savedTheme);

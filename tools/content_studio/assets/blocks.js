@@ -1487,7 +1487,14 @@ function _autoSizeBlockTa(ta) {
 }
 function _syncStickyBarOffsets() {
   const colMain = document.querySelector(".col-main");
-  if (colMain) colMain.style.setProperty("--azu-sticky-top", "0px");
+  const edTabs = document.querySelector(".cs-editor-tabs");
+  const edTabsH = (edTabs && edTabs.offsetParent !== null && getComputedStyle(edTabs).position === "sticky")
+    ? Math.floor(edTabs.getBoundingClientRect().height)
+    : 0;
+  if (colMain) {
+    colMain.style.setProperty("--ed-tabs-h", `${edTabsH}px`);
+    colMain.style.setProperty("--azu-sticky-top", `${edTabsH}px`);
+  }
 
   document.querySelectorAll(".zone-card").forEach((z) => {
     const zHead = z.querySelector(":scope > .zone-head");
@@ -1495,7 +1502,7 @@ function _syncStickyBarOffsets() {
       const isStickyHead = getComputedStyle(zHead).position === "sticky";
       const zh = isStickyHead ? Math.floor(zHead.getBoundingClientRect().height) : 0;
       z.style.setProperty("--zone-head-h", `${zh}px`);
-      z.style.setProperty("--azu-sticky-top", `${zh}px`);
+      z.style.setProperty("--azu-sticky-top", `${edTabsH + zh}px`);
     }
   });
 

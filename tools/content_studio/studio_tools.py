@@ -867,7 +867,8 @@ def _audit_markdown_refs(
 
 
 def audit_content_health() -> dict[str, Any]:
-    _, proj_dir, _ = ops._ctx()
+    site_root_dir, proj_dir, _ = ops._ctx()
+    site_root_path = Path(site_root_dir)
     proj_path = Path(proj_dir)
     summary = {
         "scanned_items": 0,

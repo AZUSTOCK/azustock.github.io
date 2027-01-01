@@ -205,6 +205,7 @@ This English paragraph uses `<div id="lang-en" class="no-format">`, applying the
 | **解鎖金鑰** | `++[KEY:代碼]文字++` | 滾動進入視野時觸發解鎖並彈出系統通知 |
 | **金鑰碎片** | `++[KEY:代碼#1/3]文字++` | 碎片收集系統，支援指定總數 `/N` 或單純編號 `#1` |
 | **靜音金鑰** | `++[KEY:代碼\|SILENT]++` | 不彈出提示窗；若不填文字則化為 0px 隱形觸發點 |
+| **閱讀進度金鑰** *(虛擬)* | `READ:專案ID:文章ID` / `READ:專案ID\|N` / `READ:專案ID:*` | 依閱讀紀錄自動判定解鎖（可用於機密條件與 `required_key`，支援 `\|SILENT`） |
 | **區塊高光** | `:::highlight[標籤]`<br>`多行內容`<br>`:::` | 帶有發光邊框的多行透視區塊 |
 | **摺疊區塊** | `:::details[標題]`<br>`多行內容`<br>`:::` | 點擊展開的收合區塊 (Accordion) |
 | **語言區塊** | `:::lang[語言\|no-format]`<br>`多行內容`<br>`:::` | 套用專屬字體；加上 `\|no-format` 則保留預設行距 |
@@ -217,7 +218,7 @@ This English paragraph uses `<div id="lang-en" class="no-format">`, applying the
 
 > **💡 提示：**
 > * 高光的 `[標籤]`、Ruby 的 `[lang]` 與機密的 `"偽裝文字"` 可省略；有解鎖條件的機密仍須指定有效金鑰。
-> * `[金鑰邏輯]` 支援 `A || (B && C)` 多重邏輯與 `KEY_ID|3`（需集滿 `#1`~`#3` 碎片）驗證。
+> * `[金鑰邏輯]` 支援 `A || (B && C)` 多重邏輯、`KEY_ID|3`（需集滿 `#1`~`#3` 碎片）與 `READ:` 閱讀進度虛擬金鑰驗證。
 
 ---
 
@@ -363,6 +364,9 @@ GitHub 上常見的小徽章與自訂實體按鈕測試：
 !![SYNTAX_DEMO_RANGE|3] "尚未取得三個碎片" 三個碎片已全部取得 !!
 
 ++[KEY:SYNTAX_DEMO_RANGE#1~3/3]批次授予測試碎片（滾動進入視野觸發）++
+
+- `READ:<proj>:<art>` / `READ:<proj>|<N>` / `READ:<proj>:*`：依使用者的實際閱讀紀錄自動判定解鎖（不需手動授予，亦不應填入 `key` 欄位）。
+- `READ:<proj>|<N>` 會計算該專案下已讀文章數（適合連載中專案）；加上 `|SILENT` 後綴（例如 `READ:demo|3|SILENT`）可在達成門檻時抑制解鎖 Toast。
 
 ### 11.3 自訂標題錨點 {#syntax-demo-anchor}
 
@@ -567,6 +571,18 @@ flowchart LR
 
 同一組 OR/AND 條件也可寫成二維陣列，例如 `[["KEY_A"], ["KEY_B", "KEY_C|2"]]`。一維陣列代表 OR。
 
+閱讀進度虛擬金鑰（依實際已讀文章自動解鎖，支援單篇、連載安全篇數門檻與全篇讀完）：
+
+```json
+{
+  "required_key": "READ:storyOFdiary:ch01 || READ:storyOFdiary|3|SILENT",
+  "lock_mode": "hidden"
+}
+```
+
+- `READ:<proj>:<art>`（讀完指定文章）、`READ:<proj>|<N>`（讀滿該專案 N 篇公開文章）、`READ:<proj>:*`（讀完該專案所有公開文章）；`track_keys.py` 會自動辨識為有效來源並偵測自我鎖死（Deadlock）。
+- 僅能用於解鎖條件（`required_key`、`sensitive` 略過條件或 Markdown 機密語法），請勿寫入 `key` 授予欄位。
+
 > 注意：這些是前端閱讀體驗與防雷機制，不是伺服器端的存取控制。公開部署的資料仍可能被直接讀取，不應存放真正機密或個資。
 
 ### 13.4 多重內容警告
@@ -614,6 +630,8 @@ python -m tools.config.site_config --check
 
 # 測試、建置、發布驗證
 python -m unittest discover -s tools/tests -v
+node tools/tests/test_stage2_explore_read_keys.cjs
+node tools/tests/test_sw_offline.cjs
 python generate_projects.py
 python -m tools.deployment.prepare_public_site
 ```
@@ -629,4 +647,14 @@ python -m tools.deployment.prepare_public_site
 5. 在兩個同網域分頁中測試金鑰同步；同時確認 System Override 不略過金鑰限制。
 
 測試請使用獨立的 DEMO 金鑰，避免改變其他文章的閱讀流程。
+
+### 14.2 探索檔案、通知紅點、分享路由與離線快取回歸測試 (U1.8.3)
+
+1. **探索檔案 (`EXPLORATION_LOG`)**：由 `>_ 系統維護控制台` 開啟，確認 3 張 KPI-Tab 卡片可切換並各自保留捲動位置；切換子選單時背景遮罩不閃爍。
+2. **閱讀進度與碎片展開**：確認已解鎖／隱藏專案（`required_key` 或 `is_hidden`）帶有 `--accent-2` 左側條紋與金鑰圖示；點擊碎片列可原地展開編號晶片與 `X / N` 公開總數，點擊專案列可直接跳轉。
+3. **`READ:` 虛擬金鑰**：閱讀目標文章或達指定篇數門檻後，確認對應機密區塊／隱藏文章即時刷新並彈出解鎖提示（加上 `|SILENT` 則靜音不彈窗）；執行 `FORMAT_MEMORY` 後重新上鎖。
+4. **智慧分享／複製按鈕**：桌面版與桌面 PWA 顯示「複製連結」並直接寫入剪貼簿；行動觸控裝置（或於 Console 設 `window.DEBUG_FORCE_TOUCH = true` 後重開視窗）顯示「分享網頁」並呼叫 Web Share API。
+5. **內容更新紅點通知**：透過 Console `AzuNotifications._setItemsForTest(...)` 與 `AzuNotifications.updateIndicators()` 驗證分頁 Favicon 紅點與 PWA Badge 顯示，開啟文章或捲動至單頁專案卡片後自動清除。
+6. **PWA 離線快取與記憶管理**：切斷網路後確認出現「離線模式」Toast、已快取的 `?v=` 文章可離線閱讀、恢復連線後顯示「網路已恢復」Toast；`MEMORY_MANAGER` 的「清除離線快取」僅清快取不影響閱讀紀錄與金鑰，`FORMAT_MEMORY` 則一併清空 `azu-*` 快取。
+7. **狀態徽章對齊與縮放 (`.status-badge`)**：切換全站字體大小（100% / 110% / 125%），確認 `OC`、`FANART`、`NEW` 等徽章文字垂直置中無像素偏移，且隨全站字級等比例縮放。
 

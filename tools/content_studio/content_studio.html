@@ -85,7 +85,10 @@
     <div id="sidebarTreeView" class="sidebar-tree-wrap">
       <div class="tree-sticky-header">
         <div class="tree-top-cta-row">
-          <input class="search" id="treeSearch" placeholder="搜尋分類、專案、文章或標籤… (Ctrl+K 快跳)" />
+          <div class="tree-search-wrap">
+            <input class="search" id="treeSearch" placeholder="搜尋標題、資料夾、金鑰…" title="支援空白分詞、dir:資料夾、key:金鑰、tag:標籤、group:分組、-排除（Ctrl+K 快跳）" />
+            <button type="button" class="tree-search-clear" id="treeSearchClear" title="清除搜尋 (Esc)" aria-label="清除搜尋" style="display:none;">×</button>
+          </div>
           <button class="btn small primary tree-new-cta" id="newItemBtn" title="新增分類／專案／文章（支援 Alt+N 行內快速新增）">+ 新增</button>
         </div>
         <div class="filter-bar" id="filterBar">

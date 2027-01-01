@@ -2,15 +2,8 @@
 /* 3. 金鑰、權限與敏感內容引擎 (Key-Lock & Sensitive Content)                           */
 /* ========================================================================== */
 
-window.countUnlockedFragments = function(baseId, reqCount = null) {
+window.countUnlockedFragments = function(baseId) {
     const unlockedSet = window.SysStorage.getSet('sys_unlocked_secrets');
-    if (typeof reqCount === 'number' && reqCount >= 1) {
-        let count = 0;
-        for (let i = 1; i <= reqCount; i++) {
-            if (unlockedSet.has(`${baseId}#${i}`)) count++;
-        }
-        return count;
-    }
     let count = 0;
     const prefix = baseId + '#';
     unlockedSet.forEach(k => { if (k.startsWith(prefix)) count++; });
@@ -24,6 +17,17 @@ window.getPlainDisplayText = function(raw, context = 'TOOLTIP') {
     return typeof window.stripHtml === 'function' ? window.stripHtml(parsed) : parsed;
 };
 
+window._splitReadProjectTarget = function(rawProj) {
+    const s = String(rawProj || '').trim();
+    if (!s) return null;
+    const atIdx = s.indexOf('@');
+    if (atIdx === -1) return { projectId: s, groupId: null };
+    const projectId = s.slice(0, atIdx).trim();
+    const groupId = s.slice(atIdx + 1).trim();
+    if (!projectId || !groupId || groupId.includes('@')) return null;
+    return { projectId, groupId };
+};
+
 window.parseReadKeySpec = function(rawStr) {
     if (typeof rawStr !== 'string') return null;
     const trimmed = rawStr.trim();
@@ -32,16 +36,22 @@ window.parseReadKeySpec = function(rawStr) {
     const body = trimmed.replace(/\|\s*SILENT\s*$/i, '').slice(5).trim();
     if (!body) return null;
     if (body.endsWith(':*')) {
-        const projectId = body.slice(0, -2).trim();
-        return projectId ? { type: 'project_all', projectId, silent, raw: trimmed } : null;
+        const target = window._splitReadProjectTarget(body.slice(0, -2));
+        if (!target) return null;
+        return target.groupId
+            ? { type: 'project_all', projectId: target.projectId, groupId: target.groupId, silent, raw: trimmed }
+            : { type: 'project_all', projectId: target.projectId, silent, raw: trimmed };
     }
     const countMatch = /^([^:|]+)\|(\d+)$/.exec(body);
     if (countMatch) {
-        const projectId = countMatch[1].trim();
+        const target = window._splitReadProjectTarget(countMatch[1]);
         const count = parseInt(countMatch[2], 10);
-        return (projectId && count >= 1) ? { type: 'project_count', projectId, count, silent, raw: trimmed } : null;
+        if (!target || count < 1) return null;
+        return target.groupId
+            ? { type: 'project_count', projectId: target.projectId, groupId: target.groupId, count, silent, raw: trimmed }
+            : { type: 'project_count', projectId: target.projectId, count, silent, raw: trimmed };
     }
-    const artMatch = /^([^:|]+):([^:|]+)$/.exec(body);
+    const artMatch = /^([^:|@]+):([^:|@]+)$/.exec(body);
     if (artMatch) {
         const projectId = artMatch[1].trim();
         const articleId = artMatch[2].trim();
@@ -50,26 +60,58 @@ window.parseReadKeySpec = function(rawStr) {
     return null;
 };
 
+window.parseFragmentThreshold = function(token) {
+    if (typeof token !== 'string') return null;
+    const trimmed = token.trim();
+    if (!trimmed || /^READ:/i.test(trimmed)) return null;
+    const m = /^([^|]+)\|(\d+)$/.exec(trimmed);
+    if (!m) return null;
+    const baseId = m[1].trim();
+    const count = parseInt(m[2], 10);
+    return (baseId && count >= 1) ? { baseId, count } : null;
+};
+
+window.expandDetailKeyEntries = function(spec) {
+    const rawEntries = Array.isArray(spec) ? spec.flat() : [spec];
+    const out = [];
+    for (const item of rawEntries) {
+        if (typeof item !== 'string' || !item.trim()) continue;
+        item.split(',').forEach(part => { const t = part.trim(); if (t) out.push(t); });
+    }
+    return out;
+};
+
+window.getDefaultProjectGroupId = function(proj) {
+    if (!proj || !proj.groups || typeof proj.groups !== 'object') return null;
+    return Object.keys(proj.groups).find(gid => proj.groups[gid] && proj.groups[gid].default) || null;
+};
+
 window.getProjectReadProgress = function(projectId, options = {}) {
     const excludeSelfReadKey = !!options.excludeSelfReadKey;
+    const groupId = options.groupId ? String(options.groupId).trim() : null;
     const projects = Array.isArray(window.siteProjects) ? window.siteProjects : [];
     const proj = projects.find(p => p && p.id === projectId) || null;
     if (!proj || !Array.isArray(proj.articles)) {
         return { proj, readCount: 0, totalCount: 0 };
     }
+    const defaultGroupId = window.getDefaultProjectGroupId(proj);
     const readSet = window.SysStorage.getSet('sys_read_articles');
     const override = typeof window.isSystemOverrideActive === 'function' && window.isSystemOverrideActive();
     let readCount = 0;
     let totalCount = 0;
     proj.articles.forEach((art, idx) => {
         if (!art) return;
+        if (groupId) {
+            const effGroup = (art.group && String(art.group).trim()) || defaultGroupId;
+            if (effGroup !== groupId) return;
+        }
         let eligible = false;
         if (excludeSelfReadKey) {
             if (!override && art.is_hidden) return;
             const req = art.required_key;
             const dependsOnSelfProject = req && window.parseKeyLogic(req).some(grp => grp.some(k => {
                 const rs = window.parseReadKeySpec(k);
-                return rs && rs.type !== 'article' && rs.projectId === projectId;
+                return rs && rs.type !== 'article' && rs.projectId === projectId && (!groupId || !rs.groupId || rs.groupId === groupId);
             }));
             if (dependsOnSelfProject) return;
             if (req && !window.isSecretUnlocked(req)) return;
@@ -104,24 +146,24 @@ window.getLockPromptText = function(item) {
                 const artVisible = art && !art.is_hidden && !(art.required_key && !window.isSecretUnlocked(art.required_key));
                 return artVisible ? `需要先閱讀「${window.getPlainDisplayText(art.title || art.id)}」` : '需要閱讀指定前置文章';
             }
+            const groupTitle = (readSpec.groupId && proj && proj.groups && proj.groups[readSpec.groupId] && proj.groups[readSpec.groupId].title)
+                ? window.getPlainDisplayText(proj.groups[readSpec.groupId].title)
+                : readSpec.groupId;
+            const scopeTitle = groupTitle ? `${projTitle}・${groupTitle}` : projTitle;
             if (readSpec.type === 'project_count') {
-                const { readCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true });
+                const { readCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true, groupId: readSpec.groupId });
                 const shown = Math.min(readCount, readSpec.count);
-                return proj ? `需要在「${projTitle}」閱讀 ${readSpec.count} 篇文章 (${shown}/${readSpec.count})` : `需要閱讀 ${readSpec.count} 篇指定文章 (${shown}/${readSpec.count})`;
+                return proj ? `需要在「${scopeTitle}」閱讀 ${readSpec.count} 篇文章 (${shown}/${readSpec.count})` : `需要閱讀 ${readSpec.count} 篇指定文章 (${shown}/${readSpec.count})`;
             }
             if (readSpec.type === 'project_all') {
-                const { readCount, totalCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true });
-                return proj ? `需要讀完「${projTitle}」所有章節 (${readCount}/${totalCount})` : '需要讀完指定專案所有章節';
+                const { readCount, totalCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true, groupId: readSpec.groupId });
+                return proj ? `需要讀完「${scopeTitle}」所有章節 (${readCount}/${totalCount})` : '需要讀完指定專案所有章節';
             }
         }
-        const fragMatch = /^([^|]+)\|(\d+)$/.exec(req.trim());
-        if (fragMatch) {
-            const baseId = fragMatch[1].trim();
-            const reqCount = parseInt(fragMatch[2], 10);
-            if (baseId && reqCount >= 1) {
-                const current = window.countUnlockedFragments(baseId, reqCount);
-                return `需要收集 [${baseId}] 碎片 (${current}/${reqCount})`;
-            }
+        const fragThreshold = window.parseFragmentThreshold(req);
+        if (fragThreshold) {
+            const current = Math.min(window.countUnlockedFragments(fragThreshold.baseId), fragThreshold.count);
+            return `需要收集 [${fragThreshold.baseId}] 碎片 (${current}/${fragThreshold.count})`;
         }
     }
     return `需要金鑰 [${req}]`;
@@ -260,15 +302,16 @@ window.isSingleKeyUnlocked = function(reqStr) {
             return readSet.has(`${readSpec.projectId}:${readSpec.articleId}`);
         }
         if (readSpec.type === 'project_count') {
-            const { proj, readCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true });
+            const { proj, readCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true, groupId: readSpec.groupId });
             if (proj) return readCount >= readSpec.count;
+            if (readSpec.groupId) return false;
             const prefix = `${readSpec.projectId}:`;
             let fallbackCount = 0;
             readSet.forEach(k => { if (typeof k === 'string' && k.startsWith(prefix)) fallbackCount++; });
             return fallbackCount >= readSpec.count;
         }
         if (readSpec.type === 'project_all') {
-            const { readCount, totalCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true });
+            const { readCount, totalCount } = window.getProjectReadProgress(readSpec.projectId, { excludeSelfReadKey: true, groupId: readSpec.groupId });
             return totalCount > 0 && readCount >= totalCount;
         }
         return false;
@@ -283,10 +326,7 @@ window.isSingleKeyUnlocked = function(reqStr) {
     
     if (parts.length > 1) {
         if (isNaN(reqCount) || reqCount < 1) return false;
-        for (let i = 1; i <= reqCount; i++) {
-            if (!unlockedSet.has(`${baseId}#${i}`)) return false; 
-        }
-        return true; 
+        return window.countUnlockedFragments(baseId) >= reqCount;
     }
     return false;
 };
@@ -307,7 +347,7 @@ window.unlockSecret = function(rawKey) {
     for (const key of storeKeys) {
         if (window.SysStorage.add('sys_unlocked_secrets', key)) addedCount++;
     }
-    const currentCount = window.countUnlockedFragments(baseId, hasExplicitTotal ? reqCount : null);
+    const currentCount = window.countUnlockedFragments(baseId);
 
     if (addedCount === 0) {
         return { status: 'ALREADY_HAVE', baseId, currentCount, reqCount, hasExplicitTotal, fragIndex, isRange, rangeStart, rangeEnd, addedCount: 0 };
@@ -329,10 +369,9 @@ window.unlockSecret = function(rawKey) {
 };
 
 window.grantDetailKeys = function(spec) {
-    const entries = Array.isArray(spec) ? spec.flat() : [spec];
+    const entries = window.expandDetailKeyEntries(spec);
     const received = [];
     for (const entry of entries) {
-        if (typeof entry !== 'string' || !entry.trim()) continue;
         const parsed = window.parseKeySpec(entry);
         if (!parsed) {
             console.warn('[SYS] 已略過無效的 detail.json key 設定。');
@@ -658,9 +697,15 @@ window.findFirstUnreadArticleForMain = function(projectId, currentArticleIndex =
         }
         return indexed;
     };
-    const articleGrantsKey = (art, targetStoreKey) => {
+    const articleGrantsKey = (art, targetStoreKey, unlockedSet = null) => {
         if (!art?.key) return false;
-        const entries = Array.isArray(art.key) ? art.key.flat() : [art.key];
+        const entries = window.expandDetailKeyEntries(art.key);
+        if (targetStoreKey.endsWith('#')) {
+            return entries.some(entry => {
+                const parsed = window.parseKeySpec(entry);
+                return parsed && parsed.storeKeys.some(k => k.startsWith(targetStoreKey) && (!unlockedSet || !unlockedSet.has(k)));
+            });
+        }
         return entries.some(entry => {
             const parsed = window.parseKeySpec(entry);
             return parsed && parsed.storeKeys.includes(targetStoreKey);
@@ -669,7 +714,7 @@ window.findFirstUnreadArticleForMain = function(projectId, currentArticleIndex =
 
     const currentOrdered = getReadingOrder(currentProj);
 
-    // 1. 優先依 MAIN 綁定的略過金鑰反查：找出第一把尚未取得的金鑰對應的文章（先找本專案，再找其他專案）
+    // 1. 優先依 MAIN 綁定的略過金鑰反查：支援 READ: (含 @group) 與實體金鑰／碎片
     if (bypassCondition) {
         const dnf = window.parseKeyLogic(bypassCondition);
         const targetGroup = dnf.find(group => !group.every(k => window.isSingleKeyUnlocked(k)));
@@ -678,24 +723,45 @@ window.findFirstUnreadArticleForMain = function(projectId, currentArticleIndex =
             const missingKeys = [];
             for (const reqStr of targetGroup) {
                 if (window.isSingleKeyUnlocked(reqStr)) continue;
-                const parts = String(reqStr).split('|');
-                const baseId = parts[0].trim();
-                if (parts.length > 1) {
-                    const reqCount = parseInt(parts[1], 10);
-                    if (!isNaN(reqCount) && reqCount >= 1) {
-                        for (let i = 1; i <= reqCount; i++) {
-                            const fragKey = `${baseId}#${i}`;
-                            if (!unlockedSet.has(fragKey)) missingKeys.push(fragKey);
+                const readSpec = window.parseReadKeySpec(reqStr);
+                if (readSpec) {
+                    const targetProj = projects.find(p => p && p.id === readSpec.projectId);
+                    if (targetProj && isProjAccessible(targetProj)) {
+                        const ordered = targetProj.id === currentProj.id ? currentOrdered : getReadingOrder(targetProj);
+                        if (readSpec.type === 'article') {
+                            const hit = ordered.find(({ art, idx }) =>
+                                art.id === readSpec.articleId
+                                && !(targetProj.id === currentProj.id && idx === currentArticleIndex)
+                                && isArtAccessible(art)
+                            );
+                            if (hit) return { projectId: targetProj.id, articleIndex: hit.idx, article: hit.art };
+                        } else {
+                            const defGrp = window.getDefaultProjectGroupId(targetProj);
+                            const hit = ordered.find(({ art, idx }) => {
+                                if (targetProj.id === currentProj.id && idx === currentArticleIndex) return false;
+                                if (readSpec.groupId) {
+                                    const effGrp = (art.group && String(art.group).trim()) || defGrp;
+                                    if (effGrp !== readSpec.groupId) return false;
+                                }
+                                return isArtAccessible(art) && !window.hasReadArticle(targetProj.id, art, idx);
+                            });
+                            if (hit) return { projectId: targetProj.id, articleIndex: hit.idx, article: hit.art };
                         }
                     }
-                } else if (baseId) {
-                    missingKeys.push(baseId);
+                    continue;
+                }
+                const fragSpec = window.parseFragmentThreshold(reqStr);
+                if (fragSpec) {
+                    missingKeys.push(`${fragSpec.baseId}#`);
+                } else {
+                    const baseId = String(reqStr).split('|')[0].trim();
+                    if (baseId) missingKeys.push(baseId);
                 }
             }
 
             for (const missingKey of missingKeys) {
                 const matchInCurrent = currentOrdered.find(({ art, idx }) =>
-                    idx !== currentArticleIndex && isArtAccessible(art) && articleGrantsKey(art, missingKey)
+                    idx !== currentArticleIndex && isArtAccessible(art) && articleGrantsKey(art, missingKey, unlockedSet)
                 );
                 if (matchInCurrent) {
                     return { projectId: currentProj.id, articleIndex: matchInCurrent.idx, article: matchInCurrent.art };
@@ -705,7 +771,7 @@ window.findFirstUnreadArticleForMain = function(projectId, currentArticleIndex =
                 for (const otherProj of projects) {
                     if (otherProj.id === currentProj.id || !isProjAccessible(otherProj)) continue;
                     const matchInOther = getReadingOrder(otherProj).find(({ art }) =>
-                        isArtAccessible(art) && articleGrantsKey(art, missingKey)
+                        isArtAccessible(art) && articleGrantsKey(art, missingKey, unlockedSet)
                     );
                     if (matchInOther) {
                         return { projectId: otherProj.id, articleIndex: matchInOther.idx, article: matchInOther.art };

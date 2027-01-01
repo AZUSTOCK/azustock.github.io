@@ -96,5 +96,25 @@ class TestTrackerReadKeys(unittest.TestCase):
             self.assertTrue(len(graph["diagnostics"]["unreachable_grants"]) >= 2)
 
 
+    def test_group_scoped_read_keys_count_only_matching_group(self):
+        self.assertEqual(track_keys.extract_single_condition("READ:diary@main|2|SILENT"), "READ:diary@main|2")
+        self.assertEqual(track_keys.extract_single_condition("READ:diary@main:*"), "READ:diary@main:*")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_json(root / "01_cat/01_diary/detail.json", {
+                "id": "diary",
+                "title": "Diary",
+                "groups": {"main": {"title": "主線", "default": True}, "extra": {"title": "設定集"}},
+            })
+            _write_json(root / "01_cat/01_diary/articles/01_intro/detail.json", {"id": "intro", "title": "Intro", "group": "extra"})
+            _write_json(root / "01_cat/01_diary/articles/02_ep1/detail.json", {"id": "ep1", "title": "EP1", "group": "main"})
+            _write_json(root / "01_cat/02_ok/detail.json", {"id": "ok", "title": "OK", "required_key": "READ:diary@main|1"})
+            _write_json(root / "01_cat/03_too_many/detail.json", {"id": "too_many", "title": "TooMany", "required_key": "READ:diary@main|2"})
+            graph = track_keys.build_key_graph(str(root))
+            missing = {m["key"] for m in graph["diagnostics"]["missing_sources"]}
+            self.assertNotIn("READ:diary@main|1", missing)
+            self.assertIn("READ:diary@main|2", missing)
+
+
 if __name__ == "__main__":
     unittest.main()

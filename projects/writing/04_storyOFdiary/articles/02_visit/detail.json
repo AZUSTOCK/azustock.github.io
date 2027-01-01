@@ -1,8 +1,10 @@
 {
   "title": "#2拜訪",
   "description": "",
-  "wip": true,
   "date": "2026-06-02",
-  "sensitive": "MAIN | StoryOFDiary|1 || sara",
-  "key": "StoryOFDiary#2|SILENT"
+  "wip": true,
+  "key": "StoryOFDiary#2|SILENT",
+  "sensitive": {
+    "MAIN": "StoryOFDiary|1 || sara, READ:storyOFdiary@main|1"
+  }
 }

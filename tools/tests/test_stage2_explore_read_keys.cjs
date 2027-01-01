@@ -226,4 +226,87 @@ test('08b_system_modals.js contains streamlined console, memory menu, and explor
     assert.ok(src.includes('返回系統記憶管理'));
 });
 
+test('grantDetailKeys splits comma-separated strings and KEY|N accepts any N distinct fragments', () => {
+    const { window, toasts } = createMockEnv();
+    assert.strictEqual(window.grantDetailKeys('KEY_A, KEY_B|SILENT'), true);
+    assert.strictEqual(window.isSecretUnlocked('KEY_A'), true);
+    assert.strictEqual(window.isSecretUnlocked('KEY_B'), true);
+    assert.strictEqual(toasts.length, 1);
+    assert.ok(toasts[0].subMsg.includes('KEY_A') && !toasts[0].subMsg.includes('KEY_B'));
+
+    // Non-consecutive fragments (#2 and #4) satisfy FRAG|2
+    window.grantDetailKeys('FRAG#2|SILENT');
+    assert.strictEqual(window.isSecretUnlocked('FRAG|2'), false);
+    assert.strictEqual(window.getLockPromptText({ required_key: 'FRAG|2' }), '需要收集 [FRAG] 碎片 (1/2)');
+    window.grantDetailKeys('FRAG#4|SILENT');
+    assert.strictEqual(window.isSecretUnlocked('FRAG|2'), true);
+});
+
+test('READ:<proj>@<group>|N and :* only count articles in the specified group', () => {
+    const { window } = createMockEnv();
+    window.siteProjects = [
+        {
+            id: 'storyOFdiary',
+            title: '日記的故事',
+            groups: {
+                main: { title: '主線', default: true },
+                extra: { title: '設定集' },
+            },
+            articles: [
+                { id: 'intro', title: '人物設定', group: 'extra' },
+                { id: 'ep1', title: '#1 開始', group: 'main' },
+                { id: 'ep2', title: '#2 拜訪' }, // inherits default group 'main'
+            ],
+        },
+    ];
+    // Reading an 'extra' article must NOT satisfy @main|1
+    window.SysStorage.add('sys_read_articles', 'storyOFdiary:intro');
+    assert.strictEqual(window.isSecretUnlocked('READ:storyOFdiary@main|1'), false);
+    assert.strictEqual(window.getLockPromptText({ required_key: 'READ:storyOFdiary@main|1' }), '需要在「日記的故事・主線」閱讀 1 篇文章 (0/1)');
+
+    // Reading one 'main' article unlocks @main|1, but not @main:*
+    window.SysStorage.add('sys_read_articles', 'storyOFdiary:ep1');
+    assert.strictEqual(window.isSecretUnlocked('READ:storyOFdiary@main|1'), true);
+    assert.strictEqual(window.isSecretUnlocked('READ:storyOFdiary@main:*'), false);
+    assert.strictEqual(window.getLockPromptText({ required_key: 'READ:storyOFdiary@main:*' }), '需要讀完「日記的故事・主線」所有章節 (1/2)');
+
+    // Reading default-grouped ep2 completes @main:*
+    window.SysStorage.add('sys_read_articles', 'storyOFdiary:ep2');
+    assert.strictEqual(window.isSecretUnlocked('READ:storyOFdiary@main:*'), true);
+});
+
+test('findFirstUnreadArticleForMain resolves READ:<proj>@<group>|N and cross-project READ:<proj>:<art>', () => {
+    const { window } = createMockEnv();
+    window.siteProjects = [
+        {
+            id: 'storyOFdiary',
+            title: '日記的故事',
+            groups: { extra: { title: '設定集' }, main: { title: '主線' } },
+            articles: [
+                { id: 'intro', title: '人物設定', group: 'extra' },
+                { id: 'ep1', title: '#1 開始', group: 'main' },
+                { id: 'ep2', title: '#2 拜訪', group: 'main' },
+            ],
+        },
+        {
+            id: 'azusa',
+            title: 'Azusa',
+            articles: [
+                { id: 'kimeta', title: '決定了' },
+            ],
+        },
+    ];
+    // For @main|1 on ep2 (idx=2), must jump to ep1 (idx=1 in @main), NOT intro (idx=0 in extra)
+    const jumpGroup = window.findFirstUnreadArticleForMain('storyOFdiary', 2, 'READ:storyOFdiary@main|1');
+    assert.ok(jumpGroup);
+    assert.strictEqual(jumpGroup.projectId, 'storyOFdiary');
+    assert.strictEqual(jumpGroup.article.id, 'ep1');
+
+    // For cross-project READ:azusa:kimeta, must jump directly to azusa:kimeta
+    const jumpCross = window.findFirstUnreadArticleForMain('storyOFdiary', 2, 'READ:azusa:kimeta');
+    assert.ok(jumpCross);
+    assert.strictEqual(jumpCross.projectId, 'azusa');
+    assert.strictEqual(jumpCross.article.id, 'kimeta');
+});
+
 console.log(`All ${passed} Stage 2 JS tests passed.`);

@@ -1,8 +1,10 @@
 {
   "title": "#8服飾店",
   "description": "",
-  "wip": true,
   "date": "2026-09-06",
-  "sensitive": "MAIN | StoryOFDiary|7 || sara",
-  "key": "StoryOFDiary#8|SILENT"
+  "wip": true,
+  "key": "StoryOFDiary#8|SILENT",
+  "sensitive": {
+    "MAIN": "StoryOFDiary|7 || sara, READ:storyOFdiary@main|7"
+  }
 }

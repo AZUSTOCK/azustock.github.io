@@ -137,6 +137,7 @@ function canonicalizeDetail(obj) {
   });
   return out;
 }
+function canonicalJson(val, isDetail = false) { return JSON.stringify(isDetail ? canonicalizeDetail(val) : _canonicalizeNested(val)); }
 function _normMdForSnapshot(md) { return typeof md === "string" ? md.replace(/\r\n/g, "\n") : md; }
 function snapshotStr() { return JSON.stringify({ detail: canonicalizeDetail(draftDetail), md: _normMdForSnapshot(draftMd) }); }
 function updateUndoButtons() { $("undoBtn").disabled = !undoStack.length; $("redoBtn").disabled = !redoStack.length; }
@@ -166,6 +167,10 @@ function commitHistory() {
   }
 }
 function scheduleHistory() { clearTimeout(histTimer); histTimer = setTimeout(commitHistory, 250); }
+let _saveDiffLoading = false;
+let _isSaving = false;
+let _saveProgress = { done: 0, total: 0 };
+
 function updateStageButtons() {
   let standaloneDraftCount = 0;
   for (const k of stagedDrafts.keys()) {
@@ -173,19 +178,37 @@ function updateStageButtons() {
   }
   const count = standaloneDraftCount + stagedOps.size + countStagedMediaEntries();
   const pill = $("dirtyPill");
-  if (count > 0) {
-    pill.textContent = `暫存變更 (${count})`;
-    pill.className = "pill dirty";
+  const saveBtn = $("saveBtn");
+  const saveLbl = $("saveBtnLabel");
+  if (_isSaving) {
+    const prog = _saveProgress.total > 1 ? ` (${_saveProgress.done}/${_saveProgress.total})` : "";
+    pill.textContent = count > 0 ? `儲存中${prog}・暫存 (${count})` : `儲存中${prog}…`;
+    pill.className = "pill saving";
+    saveBtn.disabled = true;
+    saveBtn.classList.add("is-saving");
+    saveLbl.textContent = `儲存中${prog}…`;
+  } else if (_saveDiffLoading) {
+    pill.textContent = count > 0 ? `比對中・暫存 (${count})` : "比對中…";
+    pill.className = "pill saving";
+    saveBtn.disabled = true;
+    saveBtn.classList.add("is-saving");
+    saveLbl.textContent = "比對中…";
   } else {
-    pill.textContent = "已同步";
-    pill.className = "pill saved";
+    if (count > 0) {
+      pill.textContent = `暫存變更 (${count})`;
+      pill.className = "pill dirty";
+    } else {
+      pill.textContent = "已同步";
+      pill.className = "pill saved";
+    }
+    saveBtn.classList.remove("is-saving");
+    saveBtn.disabled = count === 0;
+    saveLbl.textContent = count > 1 ? `儲存 (${count})` : "儲存";
   }
-  $("saveBtn").disabled = count === 0;
-  $("saveBtnLabel").textContent = count > 1 ? `儲存 (${count})` : "儲存";
   const curHasStage = Boolean(
     currentItem && (stagedDrafts.has(currentItem.rel_path) || stagedOps.has("del:" + currentItem.rel_path) || hasStagedMediaFor(currentItem.rel_path))
   );
-  $("discardStageBtn").disabled = !curHasStage && stagedOps.size === 0 && countStagedMediaEntries() === 0;
+  $("discardStageBtn").disabled = _isSaving || (!curHasStage && stagedOps.size === 0 && countStagedMediaEntries() === 0);
   const dirtyChip = $("filterDirtyChip");
   if (dirtyChip) {
     dirtyChip.textContent = count > 0 ? `暫存 (${count})` : "暫存";
@@ -458,15 +481,99 @@ function isNodeDirty(node) {
   if (!node || !node.rel_path) return false;
   return stagedDrafts.has(node.rel_path) || stagedOps.has("del:" + node.rel_path) || stagedOps.has("ren:" + node.rel_path);
 }
-function matchesFilter(node) {
-  const q = $("treeSearch").value.trim().toLowerCase();
-  if (activeFilter === "dirty" && !isNodeDirty(node)) return false;
-  if (activeFilter === "pinned" && !node.pinned) return false;
-  if (activeFilter === "hidden" && !node.hidden) return false;
-  if (activeFilter === "locked" && !node.required_key) return false;
-  if (activeFilter === "sensitive" && !node.sensitive) return false;
-  if (!q) return true;
-  return [node.title, node.folder, node.description, ...(node.tags || [])].join(" ").toLowerCase().includes(q);
+function parseTreeSearchQuery(rawQuery) {
+  const raw = String(rawQuery || "").trim();
+  if (!raw) return { hasQuery: false, terms: [] };
+  const terms = [];
+  for (const part of raw.split(/\s+/)) {
+    if (!part) continue;
+    let tok = part;
+    let negate = false;
+    if (tok.startsWith("-") && tok.length > 1) {
+      negate = true;
+      tok = tok.slice(1);
+    }
+    let scope = "all";
+    const pref = tok.match(/^(dir|folder|path|key|tag|group):(.*)$/i);
+    if (pref) {
+      const k = pref[1].toLowerCase();
+      scope = (k === "folder" || k === "path") ? "dir" : k;
+      tok = pref[2];
+    }
+    const text = tok.trim().toLowerCase();
+    if (text) terms.push({ negate, scope, text });
+  }
+  return { hasQuery: terms.length > 0, terms };
+}
+
+function flattenValToSearchStr(v) {
+  if (!v) return "";
+  if (Array.isArray(v)) return v.map(flattenValToSearchStr).filter(Boolean).join(" ");
+  if (typeof v === "object") return Object.values(v).map(flattenValToSearchStr).filter(Boolean).join(" ");
+  return String(v);
+}
+
+function buildNodeSearchFields(node) {
+  const st = (typeof stagedDrafts !== "undefined" && node && node.rel_path) ? stagedDrafts.get(node.rel_path) : null;
+  const det = st && st.detail;
+  const ren = (typeof stagedOps !== "undefined" && node && node.rel_path) ? stagedOps.get("ren:" + node.rel_path) : null;
+  const renFolder = ren && ren.payload && ren.payload.new_folder_name ? ren.payload.new_folder_name : "";
+  const title = (det && det.title != null ? det.title : node.title) || "";
+  const desc = (det && det.description != null ? det.description : node.description) || "";
+  const tags = (det && Array.isArray(det.tags) ? det.tags : (node.tags || [])).join(" ");
+  const dir = [node.folder, node.id, node.rel_path, renFolder].filter(Boolean).join(" ");
+  const key = [
+    det ? flattenValToSearchStr(det.required_key) : "",
+    det ? flattenValToSearchStr(det.key) : "",
+    det ? flattenValToSearchStr(det.sensitive) : "",
+    node.required_key || "",
+    node.search_keys || "",
+  ].filter(Boolean).join(" ");
+  const group = [(det && det.group) || node.group || "", node.group_title || ""].filter(Boolean).join(" ");
+  return {
+    dir: dir.toLowerCase(),
+    key: key.toLowerCase(),
+    tag: tags.toLowerCase(),
+    group: group.toLowerCase(),
+    all: [title, desc, dir, key, tags, group].filter(Boolean).join(" ").toLowerCase(),
+  };
+}
+
+function matchesSearchQuery(fields, parsedQuery) {
+  if (!parsedQuery || !parsedQuery.hasQuery) return true;
+  for (const term of parsedQuery.terms) {
+    const hay = fields[term.scope] !== undefined ? fields[term.scope] : fields.all;
+    const hit = hay.includes(term.text);
+    if (term.negate ? hit : !hit) return false;
+  }
+  return true;
+}
+
+function matchesActiveFilterFlags(flags) {
+  if (activeFilter === "dirty" && !flags.dirty) return false;
+  if (activeFilter === "pinned" && !flags.pinned) return false;
+  if (activeFilter === "hidden" && !flags.hidden) return false;
+  if (activeFilter === "locked" && !flags.locked) return false;
+  if (activeFilter === "sensitive" && !flags.sensitive) return false;
+  return true;
+}
+
+function matchesFilter(node, parsedQuery) {
+  const pq = parsedQuery || parseTreeSearchQuery($("treeSearch") ? $("treeSearch").value : "");
+  const st = (typeof stagedDrafts !== "undefined" && node && node.rel_path) ? stagedDrafts.get(node.rel_path) : null;
+  const det = st && st.detail;
+  const flags = {
+    dirty: isNodeDirty(node),
+    pinned: det && det.pinned !== undefined ? Boolean(det.pinned) : Boolean(node.pinned),
+    hidden: det && det.hidden !== undefined ? Boolean(det.hidden) : Boolean(node.hidden),
+    locked: det
+      ? Boolean(flattenValToSearchStr(det.required_key).trim() || flattenValToSearchStr(det.key).trim())
+      : Boolean(node.required_key),
+    sensitive: det && det.sensitive !== undefined
+      ? Boolean(det.sensitive && (typeof det.sensitive !== "object" || Object.keys(det.sensitive).length > 0))
+      : Boolean(node.sensitive),
+  };
+  return matchesActiveFilterFlags(flags) && matchesSearchQuery(buildNodeSearchFields(node), pq);
 }
 
 function parseFolderMetaJS(folderName) {
@@ -609,15 +716,37 @@ function _sortCombinedEntries(entries, opts = {}) {
 
 function renderTree() {
   if (!treeData) return;
+  const parsedQuery = parseTreeSearchQuery($("treeSearch") ? $("treeSearch").value : "");
+  const clearBtn = $("treeSearchClear");
+  if (clearBtn) clearBtn.style.display = parsedQuery.hasQuery ? "inline-flex" : "none";
+  const forceExpand = parsedQuery.hasQuery || activeFilter !== "all";
   const chunks = [];
   const allCreates = Array.from(stagedOps.values()).filter(o => o.op === "create");
   const placedCreateIds = new Set();
   const stagedMatchesFilter = (op) => {
-    const q = ($("treeSearch").value || "").trim().toLowerCase();
-    if (activeFilter === "pinned" || activeFilter === "hidden" || activeFilter === "locked" || activeFilter === "sensitive") return false;
-    if (!q) return true;
-    const draftDet = stagedDrafts.get(op.id)?.detail;
-    return [draftDet?.title || op.title, op.customFolderName, draftDet?.description || op.payload?.description].join(" ").toLowerCase().includes(q);
+    const draftDet = stagedDrafts.get(op.id)?.detail || op.payload || {};
+    const flags = {
+      dirty: true,
+      pinned: Boolean(draftDet.pinned),
+      hidden: Boolean(draftDet.hidden),
+      locked: Boolean(flattenValToSearchStr(draftDet.required_key).trim() || flattenValToSearchStr(draftDet.key).trim()),
+      sensitive: Boolean(draftDet.sensitive && (typeof draftDet.sensitive !== "object" || Object.keys(draftDet.sensitive).length > 0)),
+    };
+    if (!matchesActiveFilterFlags(flags)) return false;
+    if (!parsedQuery.hasQuery) return true;
+    const dir = [op.customFolderName, op.parent_rel, op.id].filter(Boolean).join(" ");
+    const key = [flattenValToSearchStr(draftDet.required_key), flattenValToSearchStr(draftDet.key), flattenValToSearchStr(draftDet.sensitive)].filter(Boolean).join(" ");
+    const tag = Array.isArray(draftDet.tags) ? draftDet.tags.join(" ") : "";
+    const group = String(draftDet.group || "");
+    const title = String(draftDet.title || op.title || "");
+    const desc = String(draftDet.description || "");
+    return matchesSearchQuery({
+      dir: dir.toLowerCase(),
+      key: key.toLowerCase(),
+      tag: tag.toLowerCase(),
+      group: group.toLowerCase(),
+      all: [title, desc, dir, key, tag, group].filter(Boolean).join(" ").toLowerCase(),
+    }, parsedQuery);
   };
 
   const catEntries = [
@@ -664,15 +793,19 @@ function renderTree() {
         }),
       ];
       const sortedArtEntries = _sortCombinedEntries(artEntries, { includePinned: true, desc: isArtDesc, byGroup: true });
-      const visibleArtEntries = sortedArtEntries.filter(ae => {
+      const pMatches = matchesFilter(p, parsedQuery);
+      let visibleArtEntries = sortedArtEntries.filter(ae => {
         if (ae.isStaged) {
           placedCreateIds.add(ae.op.id);
           return stagedMatchesFilter(ae.op);
         }
-        return matchesFilter(ae.node);
+        return matchesFilter(ae.node, parsedQuery);
       });
-      const pCol = collapsedPaths.has(p.rel_path);
-      if (matchesFilter(p) || visibleArtEntries.length) {
+      if (parsedQuery.hasQuery && pMatches && !visibleArtEntries.length) {
+        visibleArtEntries = sortedArtEntries.filter(ae => ae.isStaged ? activeFilter === "all" || activeFilter === "dirty" : matchesFilter(ae.node, { hasQuery: false, terms: [] }));
+      }
+      const pCol = !forceExpand && collapsedPaths.has(p.rel_path);
+      if (pMatches || visibleArtEntries.length) {
         const artHtml = visibleArtEntries.map((ae) => {
           if (ae.isStaged) return renderStagedOpRowHtml(ae.op, "indent-2", p.groups || null);
           const a = ae.node;
@@ -687,8 +820,8 @@ function renderTree() {
         );
       }
     }
-    if (activeFilter === "all" || projBlocks.length || matchesFilter(cat)) {
-      const cCol = collapsedPaths.has(cat.rel_path);
+    if ((!parsedQuery.hasQuery && activeFilter === "all") || projBlocks.length || matchesFilter(cat, parsedQuery)) {
+      const cCol = !forceExpand && collapsedPaths.has(cat.rel_path);
       const hasCatChildren = (cat.projects || []).length > 0 || catStagedProjs.length > 0;
       chunks.push(
         `<div class="tree-group">` +
@@ -863,7 +996,7 @@ window.csReorderCurrentSibling = (delta) => {
 
 function _isDraftSameAsDisk(st) {
   if (!st) return true;
-  return JSON.stringify(canonicalizeDetail(st.detail)) === JSON.stringify(canonicalizeDetail(st.origDetail)) && st.md === st.origMd;
+  return canonicalJson(st.detail, true) === canonicalJson(st.origDetail, true) && st.md === st.origMd;
 }
 
 function _applyOrderToDetail(detailObj, origDetailObj, relPath, newOrder) {
@@ -1054,7 +1187,7 @@ function getSiblingsInfo(kind, parentRel = "") {
   return { kind, parentRel, siblings };
 }
 
-function getNextSiblingOrder(info) {
+function getNextSiblingOrder(info, excludeRelPath = null) {
   let maxOrd = 0;
   const pushOrd = (val) => {
     if (val === undefined || val === null || val === "" || typeof val === "boolean") return;
@@ -1062,12 +1195,21 @@ function getNextSiblingOrder(info) {
     if (Number.isFinite(n) && n !== 999 && n > maxOrd) maxOrd = Math.floor(n);
   };
   if (info && Array.isArray(info.siblings)) {
-    for (const sib of info.siblings) pushOrd(sib.order);
+    for (const sib of info.siblings) {
+      if (excludeRelPath && sib.rel_path === excludeRelPath) continue;
+      const renOp = stagedOps.get(`ren:${sib.rel_path}`);
+      if (renOp && renOp.payload && renOp.payload.new_folder_name) {
+        const rm = parseFolderMetaJS(renOp.payload.new_folder_name);
+        if (rm.order !== null) { pushOrd(rm.order); continue; }
+      }
+      pushOrd(sib.order);
+    }
   }
   const parentRel = info ? (info.parentRel || "") : "";
   const kind = info ? info.kind : "";
   for (const op of stagedOps.values()) {
     if (op.op !== "duplicate" && op.op !== "create") continue;
+    if (excludeRelPath && (op.id === excludeRelPath || op.rel_path === excludeRelPath)) continue;
     if (kind && op.kind !== kind) continue;
     const opParent = getStagedOpParentRel(op);
     if (opParent !== parentRel) continue;
@@ -1422,14 +1564,12 @@ function renderSensitiveList() {
     const isVis = inp.style.display !== "none";
     let w = null;
     if (typeof window.azuCreateTagInput === "function") {
-      w = window.azuCreateTagInput(inp, {
-        suggestions: keys,
-        suggestMode: "menu",
-        suggestMenuLabel: "常用金鑰",
+      w = attachConditionKeyCombobox(window.azuCreateTagInput(inp, {
+        suggestions: [],
         placeholder: "輸入金鑰按 Enter 或逗號新增（逗號=OR）",
         caseInsensitive: false,
         onChange: () => mutateSensitiveMap((m) => { m[k] = parseSensitiveBypass(inp.value); }),
-      });
+      }));
       setSensCustomVisible(inp, w, isVis);
       rowWidgets.set(k, w);
       sensRowWidgets.push(w);
@@ -1473,10 +1613,7 @@ function populateMetadataDropdowns() {
   refreshTagSuggestions();
   renderTagQuickBar();
   syncTagInputState();
-  const keys = getSortedKnownKeys();
-  if (sensBypassTagInput) sensBypassTagInput.setSuggestions(keys);
-  if (grantKeyTagInput) grantKeyTagInput.setSuggestions(keys);
-  updateReqKeySuggestions(keys);
+  refreshKeySuggestions();
   const sensTpls = (treeData && treeData.sensitive_templates) || ["DEFAULT"];
   $("sensSelect").innerHTML = sensTpls.map((s) => `<option value="${esc(s)}">${esc(s)}</option>`).join("");
   if ($("sensSelect")._azuColorSelect) $("sensSelect")._azuColorSelect.sync();
@@ -1484,16 +1621,31 @@ function populateMetadataDropdowns() {
 }
 
 function collectKnownKeys() {
-  const keys = new Set((treeData && treeData.known_keys) || []);
+  const keys = new Set();
+  const addPhysKey = (raw) => {
+    if (Array.isArray(raw)) { raw.forEach(addPhysKey); return; }
+    if (typeof raw !== "string") return;
+    raw.split(/\|\||&&|[+,]/).forEach((part) => {
+      const tok = part.trim().replace(/^\(+|\)+$/g, "").trim();
+      if (!tok || /^READ:/i.test(tok)) return;
+      const clean = tok.replace(/\|\s*SILENT\s*$/i, "").replace(/\|\d+$/, "").trim();
+      if (clean) keys.add(clean);
+    });
+  };
+  ((treeData && treeData.known_keys) || []).forEach(addPhysKey);
   const scanText = (txt) => {
     if (typeof txt !== "string") return;
-    for (const m of txt.matchAll(/(?:::secret|::stealth|!!|\?\?)\[([^\]]+)\]/gi)) {
-      if (m[1].trim()) keys.add(m[1].trim());
+    const cleaned = txt.replace(/```[\s\S]*?```/g, "").replace(/`[^`\n]+`/g, "");
+    for (const m of cleaned.matchAll(/(?:::secret|::stealth|!!|\?\?)\[([^\]]+)\]/gi)) {
+      addPhysKey(m[1]);
+    }
+    for (const m of cleaned.matchAll(/\+\+(?:\[\s*KEY:([^\]\n]+)\]|KEY:([^+\n]+))/gi)) {
+      addPhysKey(m[1] || m[2]);
     }
   };
   if (draftDetail) {
-    const rk = draftDetail.required_key || draftDetail.key;
-    if (rk) String(rk).split(/\|\||[+&]/).forEach((k) => { if (k.trim()) keys.add(k.trim()); });
+    addPhysKey(draftDetail.required_key);
+    addPhysKey(draftDetail.key);
     scanText(draftDetail.title);
     scanText(draftDetail.description);
   }
@@ -1502,6 +1654,331 @@ function collectKnownKeys() {
 }
 function getSortedKnownKeys() {
   return sortKeysNewestFirst((treeData && treeData.known_keys) || []);
+}
+function getGrantKeySuggestions() {
+  return getSortedKnownKeys().filter((k) => !/^READ:/i.test(String(k || "").trim()));
+}
+function getActiveProjectIdForSuggestions() {
+  const rel = currentItem && currentItem.rel_path;
+  if (!rel || !treeData) return "";
+  for (const c of treeData.categories || []) {
+    for (const p of c.projects || []) {
+      if (p.rel_path === rel || (p.articles || []).some((a) => a.rel_path === rel)) {
+        return String(p.id || p.folder || "").trim();
+      }
+    }
+  }
+  return "";
+}
+function queryConditionKeyItems(query) {
+  const raw = String(query || "").trim();
+  const needle = raw.toLowerCase();
+  const activeProjId = getActiveProjectIdForSuggestions();
+
+  // Build project index from treeData (only projects with articles)
+  const projects = [];
+  if (treeData && Array.isArray(treeData.categories)) {
+    for (const c of treeData.categories) {
+      for (const p of c.projects || []) {
+        const pId = String(p.id || p.folder || "").trim();
+        const arts = Array.isArray(p.articles) ? p.articles : [];
+        if (!pId || !arts.length) continue;
+        projects.push({ id: pId, title: String(p.title || pId).trim(), articles: arts, groups: (p.groups && typeof p.groups === "object") ? p.groups : {} });
+      }
+    }
+  }
+
+  // Tier 2: READ:<proj>[@<group>][:|]<subQuery> or READ:<proj>@<groupQuery>
+  const tier2 = raw.match(/^READ:([^:|@]+)(?:@([^:|]*))?([:|])(.*)$/i) || raw.match(/^READ:([^:|@]+)@([^:|]*)$/i);
+  if (tier2) {
+    const projNeedle = tier2[1].trim().toLowerCase();
+    const grpRaw = (tier2[2] || "").trim();
+    const sep = tier2[3] || "@";
+    const subRaw = (tier2[4] || "").trim();
+    const subNeedle = subRaw.toLowerCase();
+    const proj = projects.find((p) => p.id.toLowerCase() === projNeedle);
+    if (proj) {
+      const out = [];
+      const groupEntries = Object.entries(proj.groups || {}).map(([gid, ginfo]) => {
+        const gTitle = String((ginfo && ginfo.title) || gid).trim();
+        const cnt = proj.articles.filter((a) => String(a.group || "").trim() === gid).length;
+        return { id: gid, title: gTitle, count: cnt };
+      });
+      const matchedGrp = grpRaw ? groupEntries.find((g) => g.id.toLowerCase() === grpRaw.toLowerCase()) : null;
+      const scopeId = matchedGrp ? `${proj.id}@${matchedGrp.id}` : proj.id;
+      const scopeTitle = matchedGrp ? `${proj.title}・${matchedGrp.title}` : proj.title;
+      const scopeTotal = matchedGrp ? matchedGrp.count : proj.articles.length;
+
+      if (!subNeedle && sep !== "@") {
+        out.push({ value: "READ:", label: "← 返回專案清單", meta: scopeTitle, keepOpen: true, isBack: true });
+      }
+      const buildGroupReadItems = (g) => [
+        { value: `READ:${proj.id}@${g.id}|1`, label: `READ:${proj.id}@${g.id}|1`, meta: `${proj.title}・${g.title} · 群組讀滿篇數 (${g.count} 篇)`, kind: "read_threshold" },
+        { value: `READ:${proj.id}@${g.id}:*`, label: `READ:${proj.id}@${g.id}:*`, meta: `${proj.title}・${g.title} · 群組全部讀完 (${g.count} 篇)`, kind: "read_all" },
+      ];
+      if (sep === "@") {
+        const gq = grpRaw.toLowerCase();
+        if (!gq) out.push({ value: `READ:${proj.id}:`, label: "← 返回專案文章清單", meta: proj.title, keepOpen: true, isBack: true });
+        for (const g of groupEntries) {
+          if (gq && !g.id.toLowerCase().includes(gq) && !g.title.toLowerCase().includes(gq)) continue;
+          out.push(...buildGroupReadItems(g));
+        }
+        return out;
+      }
+      if (sep === "|") {
+        const seen = new Set();
+        const pushThresh = (v, meta) => {
+          if (seen.has(v)) return;
+          seen.add(v);
+          out.push({ value: v, label: v, meta, kind: "read_threshold" });
+        };
+        if (/^\d+$/.test(subRaw) && parseInt(subRaw, 10) >= 1) {
+          pushThresh(`READ:${scopeId}|${subRaw}`, `${scopeTitle} · 讀滿 ${subRaw} 篇`);
+          pushThresh(`READ:${scopeId}|${subRaw}|SILENT`, `${scopeTitle} · 讀滿 ${subRaw} 篇（靜音）`);
+        } else if (/^\d+\|/i.test(subRaw)) {
+          const num = subRaw.split("|")[0];
+          if (parseInt(num, 10) >= 1) {
+            pushThresh(`READ:${scopeId}|${num}|SILENT`, `${scopeTitle} · 讀滿 ${num} 篇（靜音）`);
+          }
+        }
+        const presets = [1, Math.min(3, scopeTotal), scopeTotal].filter((n, i, arr) => n >= 1 && arr.indexOf(n) === i);
+        for (const n of presets) {
+          const cand = `READ:${scopeId}|${n}`;
+          if (!subNeedle || String(n).startsWith(subNeedle) || cand.toLowerCase().includes(needle)) {
+            pushThresh(cand, `${scopeTitle} · 讀滿 ${n} 篇`);
+          }
+        }
+        return out;
+      }
+      // sep === ":" -> wildcard, count shortcuts (project + groups), and article list (search by ID or title)
+      if (matchedGrp) {
+        const sp = { value: `READ:${scopeId}:*`, label: `READ:${scopeId}:*`, meta: `${scopeTitle} · 群組全部讀完 (${scopeTotal} 篇)`, kind: "read_all" };
+        if (!subNeedle || sp.value.toLowerCase().includes(subNeedle) || "*".includes(subNeedle)) out.push(sp);
+        return out;
+      }
+      const specials = [
+        { value: `READ:${proj.id}:*`, label: `READ:${proj.id}:*`, meta: `${proj.title} · 全部讀完 (${proj.articles.length} 篇)`, kind: "read_all" },
+        { value: `READ:${proj.id}|1`, label: `READ:${proj.id}|1`, meta: `${proj.title} · 讀滿指定篇數（可改數字）`, kind: "read_threshold" },
+        ...groupEntries.flatMap(buildGroupReadItems),
+      ];
+      for (const sp of specials) {
+        if (!subNeedle || sp.value.toLowerCase().includes(subNeedle) || sp.meta.toLowerCase().includes(subNeedle)) {
+          out.push(sp);
+        }
+      }
+      for (const a of proj.articles) {
+        const aId = String(a.id || a.folder || "").trim();
+        if (!aId) continue;
+        const aTitle = String(a.title || aId).trim();
+        const val = `READ:${proj.id}:${aId}`;
+        if (!subNeedle || aId.toLowerCase().includes(subNeedle) || aTitle.toLowerCase().includes(subNeedle) || val.toLowerCase().includes(needle)) {
+          out.push({ value: val, label: val, meta: aTitle, kind: "read_article" });
+        }
+      }
+      return out;
+    }
+  }
+
+  // Tier 1: Physical keys + 1 entry per Project (active project first)
+  const physItems = getGrantKeySuggestions()
+    .filter((k) => !needle || k.toLowerCase().includes(needle))
+    .map((k) => ({ value: k, label: k, meta: "既有金鑰", kind: "key" }));
+
+  const activeProjs = [];
+  const otherProjs = [];
+  const projNeedle = needle.startsWith("read:") ? needle.slice(5) : needle;
+  const isReadIntent = needle.startsWith("read");
+  for (const p of projects) {
+    const val = `READ:${p.id}:`;
+    const matches = !needle
+      || (isReadIntent && (!projNeedle || p.id.toLowerCase().includes(projNeedle) || p.title.toLowerCase().includes(projNeedle)))
+      || val.toLowerCase().includes(needle)
+      || p.id.toLowerCase().includes(needle)
+      || p.title.toLowerCase().includes(needle);
+    if (!matches) continue;
+    const item = {
+      value: val,
+      label: val,
+      meta: `${p.title} · ${p.articles.length} 篇 ▸`,
+      keepOpen: true,
+      kind: "read_project",
+    };
+    if (activeProjId && p.id === activeProjId) activeProjs.push(item);
+    else otherProjs.push(item);
+  }
+  const projItems = [...activeProjs, ...otherProjs];
+  return isReadIntent ? [...projItems, ...physItems] : [...physItems, ...projItems];
+}
+window.azuQueryConditionKeyItems = queryConditionKeyItems;
+
+function attachConditionKeyCombobox(widget) {
+  if (!widget || !widget.entry || widget._csCondComboBound) return widget;
+  widget._csCondComboBound = true;
+  const inp = widget.entry;
+  const wrap = document.createElement("span");
+  wrap.className = "azu-combo-wrap";
+  wrap.style.flex = "1 1 120px";
+  wrap.style.minWidth = "100px";
+  if (inp.parentNode) {
+    inp.parentNode.insertBefore(wrap, inp);
+    wrap.appendChild(inp);
+  }
+  const caret = document.createElement("span");
+  caret.className = "azu-combo-caret";
+  caret.textContent = "▾";
+  wrap.appendChild(caret);
+
+  const menu = document.createElement("div");
+  menu.className = "azu-combo-menu";
+  document.body.appendChild(menu);
+
+  let filtered = [];
+  let activeIdx = -1;
+
+  const positionMenu = () => {
+    const anchor = widget.box || inp;
+    const r = anchor.getBoundingClientRect();
+    const w = Math.max(r.width, 240);
+    menu.style.left = Math.max(6, Math.min(r.left, window.innerWidth - w - 8)) + "px";
+    menu.style.width = w + "px";
+    const spaceBelow = window.innerHeight - r.bottom - 10;
+    if (spaceBelow < 160 && r.top > spaceBelow) {
+      menu.style.top = "auto";
+      menu.style.bottom = (window.innerHeight - r.top + 4) + "px";
+      menu.style.maxHeight = Math.min(280, r.top - 12) + "px";
+    } else {
+      menu.style.bottom = "auto";
+      menu.style.top = (r.bottom + 4) + "px";
+      menu.style.maxHeight = Math.min(280, Math.max(120, spaceBelow)) + "px";
+    }
+  };
+
+  const close = () => { menu.classList.remove("open"); activeIdx = -1; };
+
+  const renderMenu = (q) => {
+    if (inp.disabled || inp.readOnly) { close(); return; }
+    const existing = new Set((typeof widget.getValues === "function" ? widget.getValues() : []).map((t) => String(t).toLowerCase()));
+    const dyn = queryConditionKeyItems(String(q || "")) || [];
+    filtered = dyn.filter((it) => {
+      if (!it) return false;
+      if (!it.keepOpen) {
+        const vk = String(it.value != null ? it.value : it.label || "").toLowerCase();
+        if (existing.has(vk)) return false;
+      }
+      return true;
+    });
+    if (!filtered.length) { close(); return; }
+    if (activeIdx >= filtered.length) activeIdx = filtered.length - 1;
+    menu.innerHTML = filtered.slice(0, 120).map((it, idx) =>
+      `<div class="azu-combo-item${idx === activeIdx ? " is-active" : ""}" data-cidx="${idx}"><span>${esc(it.label || it.value)}</span>${it.meta ? `<span class="azu-combo-meta">${esc(it.meta)}</span>` : ""}</div>`
+    ).join("");
+    positionMenu();
+    menu.classList.add("open");
+  };
+
+  const choose = (it) => {
+    if (!it || inp.disabled || inp.readOnly) return;
+    if (it.keepOpen) {
+      inp.value = it.value != null ? it.value : (it.label || "");
+      activeIdx = -1;
+      inp.focus();
+      try { inp.setSelectionRange(inp.value.length, inp.value.length); } catch {}
+      renderMenu(inp.value);
+      return;
+    }
+    const val = it.value || it.label || "";
+    inp.value = "";
+    close();
+    if (val && typeof widget.add === "function") widget.add(val);
+    if (inp.isConnected) inp.focus();
+  };
+
+  const onFocus = () => renderMenu(inp.value);
+  const onBlur = () => {
+    if (/^READ:[^:|@]+[:@]$/i.test(String(inp.value || "").trim())) {
+      inp.value = "";
+    }
+    close();
+  };
+  const onInput = () => { activeIdx = -1; renderMenu(inp.value); };
+  const onKeydown = (e) => {
+    if (!menu.classList.contains("open")) {
+      if (e.key === "ArrowDown") { e.preventDefault(); e.stopImmediatePropagation(); renderMenu(inp.value); }
+      return;
+    }
+    const syncActiveRow = () => {
+      const rows = menu.querySelectorAll("[data-cidx]");
+      rows.forEach((r, i) => {
+        const on = i === activeIdx;
+        r.classList.toggle("is-active", on);
+        if (on && typeof r.scrollIntoView === "function") r.scrollIntoView({ block: "nearest" });
+      });
+    };
+    if (e.key === "ArrowDown") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      activeIdx = Math.min(filtered.length - 1, activeIdx + 1);
+      syncActiveRow();
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      activeIdx = Math.max(0, activeIdx - 1);
+      syncActiveRow();
+    } else if (e.key === "Enter" && activeIdx >= 0 && filtered[activeIdx]) {
+      e.preventDefault(); e.stopImmediatePropagation();
+      choose(filtered[activeIdx]);
+    } else if (e.key === "Escape") {
+      e.preventDefault(); e.stopImmediatePropagation();
+      close();
+    }
+  };
+  const onMenuDown = (e) => {
+    const row = e.target && e.target.closest("[data-cidx]");
+    if (!row) return;
+    e.preventDefault();
+    e.stopPropagation();
+    const idx = Number(row.dataset.cidx);
+    if (filtered[idx]) choose(filtered[idx]);
+  };
+  const onDocDown = (e) => {
+    if (!wrap.isConnected) { cleanup(); return; }
+    const path = typeof e.composedPath === "function" ? e.composedPath() : null;
+    const inside = path ? (path.includes(wrap) || path.includes(menu)) : (wrap.contains(e.target) || menu.contains(e.target));
+    if (!inside) close();
+  };
+  const onWinScroll = () => {
+    if (!wrap.isConnected) { cleanup(); return; }
+    if (menu.classList.contains("open")) positionMenu();
+  };
+
+  inp.addEventListener("focus", onFocus);
+  inp.addEventListener("blur", onBlur, true);
+  inp.addEventListener("input", onInput);
+  inp.addEventListener("keydown", onKeydown, true);
+  menu.addEventListener("mousedown", onMenuDown);
+  document.addEventListener("mousedown", onDocDown);
+  window.addEventListener("scroll", onWinScroll, true);
+
+  const cleanup = () => {
+    close();
+    inp.removeEventListener("focus", onFocus);
+    inp.removeEventListener("blur", onBlur, true);
+    inp.removeEventListener("input", onInput);
+    inp.removeEventListener("keydown", onKeydown, true);
+    menu.removeEventListener("mousedown", onMenuDown);
+    document.removeEventListener("mousedown", onDocDown);
+    window.removeEventListener("scroll", onWinScroll, true);
+    if (menu.parentNode) menu.parentNode.removeChild(menu);
+  };
+  const origDestroy = widget.destroy;
+  widget.destroy = () => {
+    cleanup();
+    if (typeof origDestroy === "function") origDestroy();
+  };
+  return widget;
+}
+
+function refreshKeySuggestions() {
+  const grantKeys = getGrantKeySuggestions();
+  if (grantKeyTagInput) grantKeyTagInput.setSuggestions(grantKeys);
 }
 function sortKeysNewestFirst(arr) {
   const splitParts = (s) => String(s || "").split(/(\d+)/);
@@ -2043,7 +2520,7 @@ function applyLoadedItem(item, newTree = null, autoOpenPalette = false) {
   if (!staged && !item.is_staged_op) {
     const savedLocal = readLocalDraft(item.rel_path);
     if (savedLocal) {
-      const sameDetail = canonicalJson(savedLocal.detail || {}) === canonicalJson(draftDetail || {});
+      const sameDetail = canonicalJson(savedLocal.detail || {}, true) === canonicalJson(draftDetail || {}, true);
       const sameMd = _normMdForSnapshot(savedLocal.md) === _normMdForSnapshot(draftMd);
       if (!sameDetail || !sameMd) {
         const dt = savedLocal.ts ? new Date(savedLocal.ts).toLocaleString("zh-TW", { hour12: false }) : "先前";
@@ -2314,6 +2791,10 @@ $("f_folder_name").addEventListener("input", () => {
     stagedOps.delete(renKey);
     updateFolderAndOrderHints(origFolder, false);
   } else {
+    const affectedReadRefs = findReadKeyRefsForRename(currentItem, origFolder, raw);
+    const refWarn = affectedReadRefs.length
+      ? `；⚠️ 注意：有 ${affectedReadRefs.length} 個項目引用舊 READ: ID（${affectedReadRefs.slice(0, 4).join("、")}${affectedReadRefs.length > 4 ? "…" : ""}）`
+      : "";
     stagedOps.set(renKey, {
       id: renKey,
       op: "rename",
@@ -2321,12 +2802,66 @@ $("f_folder_name").addEventListener("input", () => {
       rel_path: currentItem.rel_path,
       title: `${origFolder} → ${raw}`,
       payload: { rel_path: currentItem.rel_path, new_folder_name: raw },
-      summary: `重新命名資料夾：${origFolder} → ${raw}（套用後建議執行一次建置更新 all_projects.json）`,
+      summary: `重新命名資料夾：${origFolder} → ${raw}（套用後建議執行一次建置更新 all_projects.json${refWarn}）`,
     });
     updateFolderAndOrderHints(raw, true);
   }
   updateStageButtons();
   renderTree();
+});
+
+function findReadKeyRefsForRename(item, origFolder, newFolder) {
+  if (!item || !origFolder || !newFolder || (item.kind !== "project" && item.kind !== "article")) return [];
+  const oldSlug = parseFolderMetaJS(origFolder).slug;
+  const newSlug = parseFolderMetaJS(newFolder).slug;
+  if (!oldSlug || oldSlug === newSlug) return [];
+  const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  let re;
+  if (item.kind === "project") {
+    re = new RegExp(`\\bREAD:${escRe(oldSlug)}(?:[:|@]|$)`, "i");
+  } else {
+    const projId = getActiveProjectIdForSuggestions();
+    if (!projId) return [];
+    re = new RegExp(`\\bREAD:${escRe(projId)}:${escRe(oldSlug)}(?:\\||$|[^A-Za-z0-9_-])`, "i");
+  }
+  const hits = new Set();
+  const checkText = (txt, label) => {
+    if (typeof txt === "string" && re.test(txt)) hits.add(label);
+  };
+  if (treeData && Array.isArray(treeData.categories)) {
+    for (const c of treeData.categories) {
+      for (const p of c.projects || []) {
+        if (p.rel_path !== item.rel_path) {
+          checkText(`${p.required_key || ""} ${p.search_keys || ""}`, p.title || p.folder);
+        }
+        for (const a of p.articles || []) {
+          if (a.rel_path !== item.rel_path) {
+            checkText(`${a.required_key || ""} ${a.search_keys || ""}`, a.title || a.folder);
+          }
+        }
+      }
+    }
+  }
+  if (typeof stagedDrafts !== "undefined") {
+    for (const [rp, st] of stagedDrafts.entries()) {
+      if (rp === item.rel_path || !st) continue;
+      const lbl = (st.detail && st.detail.title) || rp.split("/").pop();
+      checkText(flattenValToSearchStr(st.detail && st.detail.required_key), lbl);
+      checkText(flattenValToSearchStr(st.detail && st.detail.sensitive), lbl);
+      checkText(st.md || "", lbl);
+    }
+  }
+  return Array.from(hits);
+}
+
+$("f_folder_name").addEventListener("change", () => {
+  if (!currentItem || currentItem.is_staged_op) return;
+  const origFolder = currentItem.rel_path.split("/").pop() || "";
+  const raw = $("f_folder_name").value.trim();
+  const hits = findReadKeyRefsForRename(currentItem, origFolder, raw);
+  if (hits.length) {
+    toast(`⚠️ 改動英文名稱會影響 ${hits.length} 個引用 READ: 的項目：${hits.slice(0, 4).join("、")}${hits.length > 4 ? "…" : ""}`, true);
+  }
 });
 
 $("padFolderPrefixBtn").addEventListener("click", () => {
@@ -2342,23 +2877,16 @@ $("padFolderPrefixBtn").addEventListener("click", () => {
   } else {
     info = findTreeNodeByPath(currentItem.rel_path);
   }
-  const nextOrd = getNextSiblingOrder(info);
+  const nextOrd = getNextSiblingOrder(info, currentItem.rel_path);
   const padded = `${formatOrderPrefix(nextOrd)}_${slug}`;
+  if (curVal === padded) {
+    toast(`已經是末位前綴：${padded}`);
+    return;
+  }
   $("f_folder_name").value = padded;
   $("f_folder_name").dispatchEvent(new Event("input", { bubbles: true }));
   toast(`已補上兩位數末位前綴：${padded}`);
 });
-
-function renderColorDiff(diffText) {
-  if (!diffText) return "";
-  const html = diffText.split("\n").map((line) => {
-    if (line.startsWith("+") && !line.startsWith("+++")) return `<span class="diff-add">${esc(line)}</span>`;
-    if (line.startsWith("-") && !line.startsWith("---")) return `<span class="diff-del">${esc(line)}</span>`;
-    if (line.startsWith("@@") || line.startsWith("---") || line.startsWith("+++")) return `<span class="diff-hdr">${esc(line)}</span>`;
-    return esc(line);
-  }).join("\n");
-  return `<pre class="diff-pre">${html}</pre>`;
-}
 
 function _restoreAfterHistory(focusVbIdx, prevMainScroll, prevTaScroll, prevSelEnd) {
   const mainCol = document.querySelector(".col-main");
@@ -2811,7 +3339,7 @@ function initStudioTagWidgets() {
       grantKeyTagInput = window.azuCreateTagInput($("f_grant_key"), {
         placeholder: "輸入金鑰按 Enter 或逗號新增（如 KEY_A）",
         morePlaceholder: "繼續新增金鑰…",
-        suggestions: getSortedKnownKeys(),
+        suggestions: getGrantKeySuggestions(),
         suggestMode: "menu",
         suggestMenuLabel: "常用金鑰",
         caseInsensitive: false,
@@ -2819,14 +3347,12 @@ function initStudioTagWidgets() {
       });
     }
     if ($("sensBypassInput")) {
-      sensBypassTagInput = window.azuCreateTagInput($("sensBypassInput"), {
+      sensBypassTagInput = attachConditionKeyCombobox(window.azuCreateTagInput($("sensBypassInput"), {
         placeholder: "輸入金鑰按 Enter 或逗號新增（逗號=OR）",
         morePlaceholder: "繼續新增金鑰…",
-        suggestions: getSortedKnownKeys(),
-        suggestMode: "menu",
-        suggestMenuLabel: "常用金鑰",
+        suggestions: [],
         caseInsensitive: false,
-      });
+      }));
       setSensCustomVisible($("sensBypassInput"), sensBypassTagInput, $("sensBypassSelect") && $("sensBypassSelect").value === "__CUSTOM__");
     }
   }
@@ -2866,17 +3392,13 @@ function commitReqKeyFromBuilder() {
   syncKeySubboxStatus();
 }
 
-function updateReqKeySuggestions(keys) {
-  reqKeyGroupWidgets.forEach((w) => { if (w) w.setSuggestions(keys || []); });
-}
-
 function renderReqKeyBuilder() {
   const host = $("reqKeyBuilder");
   if (!host) return;
   reqKeyGroupWidgets.forEach((w) => { try { if (w) w.destroy(); } catch {} });
   reqKeyGroupWidgets = [];
   host.innerHTML = "";
-  const knownKeys = getSortedKnownKeys();
+  // reqKeyBuilder & sensBypassTagInput dynamically query queryConditionKeyItems()
   reqKeyGroups.forEach((grp, gIdx) => {
     if (gIdx > 0) {
       const sep = document.createElement("div");
@@ -2892,20 +3414,18 @@ function renderReqKeyBuilder() {
     row.appendChild(backing);
     host.appendChild(row);
     if (typeof window.azuCreateTagInput === "function") {
-      const widget = window.azuCreateTagInput(backing, {
+      const widget = attachConditionKeyCombobox(window.azuCreateTagInput(backing, {
         separator: " && ",
         splitRegex: /(?:\s*&&\s*|[,，\n]+)/,
         placeholder: gIdx === 0 ? "留空表示公開；輸入金鑰按 Enter 新增（同組為 &&）" : "輸入替代解鎖金鑰按 Enter 新增（同組為 &&）",
         morePlaceholder: "再加 && 金鑰…",
-        suggestions: knownKeys,
-        suggestMode: "menu",
-        suggestMenuLabel: "常用金鑰",
+        suggestions: [],
         caseInsensitive: false,
         onChange: (nextTags) => {
           reqKeyGroups[gIdx] = nextTags;
           commitReqKeyFromBuilder();
         },
-      });
+      }));
       reqKeyGroupWidgets.push(widget);
     }
     if (reqKeyGroups.length > 1) {
@@ -3433,7 +3953,6 @@ $("discardStageBtn").addEventListener("click", async () => {
   }
 });
 
-let _saveDiffLoading = false;
 
 function buildAzuReviewPreviewNode(it) {
   const entry = it && it._entry;
@@ -3477,24 +3996,72 @@ function buildAzuReviewPreviewNode(it) {
   return wrap;
 }
 
+function _reconcileSavedDraftAfterWrite(relPath, savedDetail, savedMd, serverItem, migrateFromKey = null) {
+  const savedDetCanon = canonicalJson(savedDetail || {}, true);
+  const savedMdNorm = _normMdForSnapshot(savedMd);
+  const lookupKey = migrateFromKey || relPath;
+  const curDraft = stagedDrafts.get(lookupKey);
+  if (!curDraft) {
+    clearLocalDraft(lookupKey);
+    return false;
+  }
+  const modifiedDuringSave = (
+    canonicalJson(curDraft.detail || {}, true) !== savedDetCanon ||
+    _normMdForSnapshot(curDraft.md) !== savedMdNorm
+  );
+  if (!modifiedDuringSave) {
+    stagedDrafts.delete(lookupKey);
+    clearLocalDraft(lookupKey);
+    return false;
+  }
+  const nextDraft = {
+    ...curDraft,
+    origDetail: serverItem ? JSON.parse(JSON.stringify(serverItem.detail || {})) : curDraft.origDetail,
+    origMd: serverItem ? serverItem.md_text : curDraft.origMd,
+  };
+  if (migrateFromKey && migrateFromKey !== relPath) {
+    stagedDrafts.delete(migrateFromKey);
+    clearLocalDraft(migrateFromKey);
+  }
+  if (_isDraftSameAsDisk(nextDraft)) {
+    stagedDrafts.delete(relPath);
+    clearLocalDraft(relPath);
+    return false;
+  }
+  stagedDrafts.set(relPath, nextDraft);
+  saveLocalDraft(relPath, nextDraft);
+  return true;
+}
+
 async function applyConfirmDiffDecisions(entries) {
   let lastTree = null;
   let updatedCurrent = null;
+  let updatedCurrentPrevPath = null;
+  let updatedCurrentNeedsReload = false;
   let appliedCount = 0;
   let revertedCount = 0;
   let curDeleted = false;
+  let anyPreservedConcurrentEdit = false;
+  const execOrder = (op) => ({ media: 1, edit: 2, rename: 3, create: 4, duplicate: 5, delete: 6 }[op] || 9);
+  const orderedDiffList = [...entries].sort((a, b) => execOrder(a.op) - execOrder(b.op));
+  _isSaving = true;
+  _saveProgress = { done: 0, total: orderedDiffList.length };
+  updateStageButtons();
   try {
-    const execOrder = (op) => ({ media: 1, edit: 2, rename: 3, create: 4, duplicate: 5, delete: 6 }[op] || 9);
-    const orderedDiffList = [...entries].sort((a, b) => execOrder(a.op) - execOrder(b.op));
     let anyRenamed = false;
     for (const entry of orderedDiffList) {
       if (entry.accept === false) {
         if (entry.op === "media") {
           clearStagedMediaFor(entry.rel_path);
         } else if (entry.op === "edit") {
-          stagedDrafts.delete(entry.rel_path);
-          clearLocalDraft(entry.rel_path);
-          if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = currentItem;
+          const keptNew = _reconcileSavedDraftAfterWrite(entry.rel_path, entry.staged && entry.staged.detail, entry.staged && entry.staged.md, null);
+          if (keptNew) {
+            anyPreservedConcurrentEdit = true;
+          } else if (currentItem && currentItem.rel_path === entry.rel_path) {
+            updatedCurrent = currentItem;
+            updatedCurrentPrevPath = entry.rel_path;
+            updatedCurrentNeedsReload = true;
+          }
         } else if (entry.opId) {
           stagedOps.delete(entry.opId);
           stagedDrafts.delete(entry.opId);
@@ -3502,6 +4069,8 @@ async function applyConfirmDiffDecisions(entries) {
           clearStagedMediaFor(entry.opId);
         }
         revertedCount++;
+        _saveProgress.done++;
+        updateStageButtons();
         continue;
       }
       if (entry.op === "media") {
@@ -3511,72 +4080,72 @@ async function applyConfirmDiffDecisions(entries) {
           if (currentItem && currentItem.rel_path === entry.rel_path && mRes.item) {
             currentItem.media = mRes.item.media;
             updatedCurrent = mRes.item;
+            updatedCurrentPrevPath = entry.rel_path;
           }
           appliedCount++;
         }
+        _saveProgress.done++;
+        updateStageButtons();
         continue;
       }
       if (entry.op === "edit") {
         const effDetail = entry.overrideDetail !== undefined ? entry.overrideDetail : entry.staged.detail;
         const effMd = entry.overrideMd !== undefined ? entry.overrideMd : entry.staged.md;
         const data = await apiPost("/api/save", { rel_path: entry.rel_path, detail: effDetail, md_text: effMd });
-        stagedDrafts.delete(entry.rel_path);
-        clearLocalDraft(entry.rel_path);
+        const keptNew = _reconcileSavedDraftAfterWrite(entry.rel_path, effDetail, effMd, data.item);
+        if (keptNew) anyPreservedConcurrentEdit = true;
         lastTree = data.tree;
-        if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = data.item;
-        appliedCount++;
-      } else if (entry.op === "create") {
-        const createPayload = { ...entry.payload };
-        if (entry.stagedDraft && entry.stagedDraft.detail) {
-          if (entry.stagedDraft.detail.title) createPayload.title = entry.stagedDraft.detail.title;
-          if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") createPayload.order = entry.stagedDraft.detail.order;
+        if (currentItem && currentItem.rel_path === entry.rel_path) {
+          updatedCurrent = data.item;
+          updatedCurrentPrevPath = entry.rel_path;
         }
-        let data = await apiPost("/api/create", createPayload);
+        appliedCount++;
+      } else if (entry.op === "create" || entry.op === "duplicate") {
+        const isCreate = entry.op === "create";
+        const opPayload = { ...entry.payload };
+        if (isCreate) {
+          if (entry.stagedDraft && entry.stagedDraft.detail) {
+            if (entry.stagedDraft.detail.title) opPayload.title = entry.stagedDraft.detail.title;
+            if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") opPayload.order = entry.stagedDraft.detail.order;
+          }
+        } else if (entry.stagedDraft) {
+          if (entry.stagedDraft.detail) {
+            opPayload.detail_override = entry.stagedDraft.detail;
+            if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") opPayload.order = entry.stagedDraft.detail.order;
+            else delete opPayload.order;
+          }
+          if (typeof entry.stagedDraft.md === "string") opPayload.md_text_override = entry.stagedDraft.md;
+        }
+        let data = await apiPost(isCreate ? "/api/create" : "/api/duplicate", opPayload);
         if (data.item && data.item.rel_path && hasStagedMediaFor(entry.opId)) {
           const mRes = await flushStagedMediaBucket(entry.opId, data.item.rel_path);
           if (mRes && mRes.item) data = mRes;
         }
-        if (entry.stagedDraft && data.item && data.item.rel_path) {
+        if (isCreate && entry.stagedDraft && data.item && data.item.rel_path) {
           data = await apiPost("/api/save", { rel_path: data.item.rel_path, detail: entry.stagedDraft.detail, md_text: entry.stagedDraft.md });
         }
         stagedOps.delete(entry.opId);
-        stagedDrafts.delete(entry.opId);
-        clearLocalDraft(entry.opId);
+        const keptNew = data.item && data.item.rel_path
+          ? _reconcileSavedDraftAfterWrite(data.item.rel_path, entry.stagedDraft && entry.stagedDraft.detail, entry.stagedDraft && entry.stagedDraft.md, data.item, entry.opId)
+          : (stagedDrafts.delete(entry.opId), clearLocalDraft(entry.opId), false);
+        if (keptNew) anyPreservedConcurrentEdit = true;
         lastTree = data.tree;
-        updatedCurrent = data.item;
+        if (!currentItem || currentItem.rel_path === entry.opId) {
+          updatedCurrent = data.item;
+          updatedCurrentPrevPath = entry.opId;
+          updatedCurrentNeedsReload = true;
+        }
         appliedCount++;
       } else if (entry.op === "rename") {
         const data = await apiPost("/api/rename", entry.payload);
         stagedOps.delete(entry.opId);
         lastTree = data.tree;
-        if (currentItem && currentItem.rel_path === entry.rel_path) updatedCurrent = data.item;
+        if (currentItem && currentItem.rel_path === entry.rel_path) {
+          updatedCurrent = data.item;
+          updatedCurrentPrevPath = entry.rel_path;
+          updatedCurrentNeedsReload = true;
+        }
         anyRenamed = true;
-        appliedCount++;
-      } else if (entry.op === "duplicate") {
-        const dupPayload = { ...entry.payload };
-        if (entry.stagedDraft) {
-          if (entry.stagedDraft.detail) {
-            dupPayload.detail_override = entry.stagedDraft.detail;
-            if (entry.stagedDraft.detail.order !== undefined && entry.stagedDraft.detail.order !== "") {
-              dupPayload.order = entry.stagedDraft.detail.order;
-            } else {
-              delete dupPayload.order;
-            }
-          }
-          if (typeof entry.stagedDraft.md === "string") {
-            dupPayload.md_text_override = entry.stagedDraft.md;
-          }
-        }
-        let data = await apiPost("/api/duplicate", dupPayload);
-        if (data.item && data.item.rel_path && hasStagedMediaFor(entry.opId)) {
-          const mRes = await flushStagedMediaBucket(entry.opId, data.item.rel_path);
-          if (mRes && mRes.item) data = mRes;
-        }
-        stagedOps.delete(entry.opId);
-        stagedDrafts.delete(entry.opId);
-        clearLocalDraft(entry.opId);
-        lastTree = data.tree;
-        updatedCurrent = data.item;
         appliedCount++;
       } else if (entry.op === "delete") {
         const data = await apiPost("/api/delete", entry.payload);
@@ -3589,17 +4158,39 @@ async function applyConfirmDiffDecisions(entries) {
         }
         appliedCount++;
       }
+      _saveProgress.done++;
+      updateStageButtons();
     }
     if (curDeleted) {
       currentItem = null;
       if (lastTree) { treeData = lastTree; populateMetadataDropdowns(); }
-      renderTree(); updateStageButtons();
-    } else if (updatedCurrent) {
-      applyLoadedItem(updatedCurrent, lastTree, false);
+      renderTree();
+    } else if (updatedCurrent && (!currentItem || currentItem.rel_path === updatedCurrent.rel_path || currentItem.rel_path === updatedCurrentPrevPath)) {
+      const nextSavedSnap = JSON.stringify({
+        detail: canonicalizeDetail(updatedCurrent.detail || {}),
+        md: _normMdForSnapshot(updatedCurrent.md_text),
+      });
+      const syncCurrentReferenceSilently = (preserveDirty) => {
+        currentItem = updatedCurrent;
+        savedSnapshot = nextSavedSnap;
+        if (lastTree) { treeData = lastTree; populateMetadataDropdowns(); }
+        renderBackupSelect(updatedCurrent.backups || []);
+        renderMediaGrid();
+        if (preserveDirty) syncDirtyFromState();
+        else isDirty = false;
+        renderTree();
+      };
+      if (stagedDrafts.has(updatedCurrent.rel_path)) {
+        syncCurrentReferenceSilently(true);
+      } else if (updatedCurrentNeedsReload || !currentItem || snapshotStr() !== nextSavedSnap) {
+        applyLoadedItem(updatedCurrent, lastTree, false);
+      } else {
+        syncCurrentReferenceSilently(false);
+      }
     } else if (lastTree) {
-      treeData = lastTree; populateMetadataDropdowns(); renderTree(); updateStageButtons();
+      treeData = lastTree; populateMetadataDropdowns(); renderTree();
     } else {
-      renderTree(); updateStageButtons();
+      renderTree();
     }
     const parts = [];
     if (appliedCount) {
@@ -3609,15 +4200,25 @@ async function applyConfirmDiffDecisions(entries) {
       parts.push(`已套用 ${appliedCount} 項變更`);
     }
     if (revertedCount) parts.push(`保留原版 ${revertedCount} 項`);
-    toast((parts.join("、") || "完成") + (anyRenamed ? "（資料夾已改名，請記得重新建置以更新索引）" : ""));
-  } catch (err) { toast(err.message, true); }
+    const extraNotes = [];
+    if (anyPreservedConcurrentEdit) extraNotes.push("儲存期間的新編輯已保留於暫存區並更新最新參照");
+    if (anyRenamed) extraNotes.push("資料夾已改名，請記得重新建置以更新索引");
+    toast((parts.join("、") || "完成") + (extraNotes.length ? `（${extraNotes.join("；")}）` : ""));
+  } catch (err) {
+    toast(err.message, true);
+  } finally {
+    _isSaving = false;
+    _saveProgress = { done: 0, total: 0 };
+    updateStageButtons();
+  }
 }
 
 $("saveBtn").addEventListener("click", async () => {
-  if (_saveDiffLoading) return;
+  if (_saveDiffLoading || _isSaving) return;
   commitHistory();
   if (!stagedDrafts.size && !stagedOps.size && !stagedMedia.size) { toast("目前沒有任何暫存變更"); return; }
   _saveDiffLoading = true;
+  updateStageButtons();
   try {
     const nextDiffList = [];
     for (const [relPath, st] of stagedDrafts.entries()) {
@@ -3781,7 +4382,14 @@ $("saveBtn").addEventListener("click", async () => {
       }
       await applyConfirmDiffDecisions(finalEntries);
       if (normalizeFracAfterSave && finalEntries.some((e) => e.accept !== false)) {
-        await normalizeAndCommitFractionalBuckets();
+        _isSaving = true;
+        updateStageButtons();
+        try {
+          await normalizeAndCommitFractionalBuckets();
+        } finally {
+          _isSaving = false;
+          updateStageButtons();
+        }
       }
       return;
     }
@@ -3791,6 +4399,7 @@ $("saveBtn").addEventListener("click", async () => {
     toast(err.message, true);
   } finally {
     _saveDiffLoading = false;
+    updateStageButtons();
   }
 });
 
@@ -4706,6 +5315,20 @@ document.addEventListener("keydown", (e) => {
 });
 
 $("treeSearch").addEventListener("input", renderTree);
+$("treeSearch").addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && $("treeSearch").value) {
+    e.preventDefault();
+    $("treeSearch").value = "";
+    renderTree();
+  }
+});
+if ($("treeSearchClear")) {
+  $("treeSearchClear").addEventListener("click", () => {
+    $("treeSearch").value = "";
+    renderTree();
+    $("treeSearch").focus();
+  });
+}
 $("filterBar").querySelectorAll("[data-filter]").forEach((btn) => {
   btn.addEventListener("click", () => {
     activeFilter = btn.dataset.filter;
@@ -5003,9 +5626,10 @@ if (window.azuInitUnifiedBackBtn) {
 }
 if (window.azuBindSaveGuard) {
   window.azuBindSaveGuard({
-    isDirty: () => (window.CSState ? window.CSState.hasUnsavedChanges() : (isDirty || stagedDrafts.size > 0 || stagedOps.size > 0)),
+    isDirty: () => _isSaving || (window.CSState ? window.CSState.hasUnsavedChanges() : (isDirty || stagedDrafts.size > 0 || stagedOps.size > 0)),
     isBlocked: () => Boolean(document.querySelector(".azu-diff-backdrop")),
     onSave: () => {
+      if (_isSaving || _saveDiffLoading) { toast("正在儲存中，完成後可再次儲存"); return; }
       const sb = $("saveBtn");
       if (sb && !sb.disabled) sb.click();
       else toast("目前沒有未寫入的暫存變更");

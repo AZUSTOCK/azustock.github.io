@@ -46,7 +46,7 @@
     { label: "/stealth", badge: "互動", desc: "偽裝替換區塊 :::stealth[KEY]", insert: ":::stealth[KEY]\n表面內容\n---\n真實內容\n:::", caretOffset: 11, caretLen: 3 },
     { label: "/ruby", badge: "互動", desc: "注音標註 ^^文字|注音|ja^^", insert: "^^文字|注音|ja^^", caretOffset: 2, caretLen: 2 },
     { label: "/spoiler", badge: "互動", desc: "防雷黑幕 ||文字||", insert: "||防雷內容||", caretOffset: 2, caretLen: 4 },
-    { label: "/key", badge: "互動", desc: "授與金鑰 ++KEY:名稱++", insert: "++KEY:名稱++", caretOffset: 6, caretLen: 2, retrigger: true },
+    { label: "/key", badge: "互動", desc: "授與金鑰 ++[KEY:名稱]高光文字++", insert: "++[KEY:名稱]高光文字++", caretOffset: 7, caretLen: 2, retrigger: true },
     { label: "/btn", badge: "連結", desc: '實體按鈕 [文字](網址 "btn btn-fill")', insert: '[按鈕文字](https:// "btn btn-fill")', caretOffset: 1, caretLen: 4 },
   ];
 
@@ -84,11 +84,44 @@
       const raw = (typeof treeData !== "undefined" && treeData && Array.isArray(treeData.known_keys))
         ? treeData.known_keys
         : [];
-      if (typeof sortKeysNewestFirst === "function") return sortKeysNewestFirst(raw);
-      return raw.slice();
+      const sorted = (typeof sortKeysNewestFirst === "function") ? sortKeysNewestFirst(raw) : raw.slice();
+      return sorted.filter((k) => !/^READ:/i.test(String(k || "").trim()));
     } catch {
       return [];
     }
+  }
+
+  function extractLastConditionToken(inner) {
+    const s = String(inner || "");
+    let splitAt = 0;
+    const re = /&&|\|\||[+(]/g;
+    let m;
+    while ((m = re.exec(s)) !== null) {
+      splitAt = m.index + m[0].length;
+    }
+    const tail = s.slice(splitAt);
+    const leadingWs = tail.length - tail.trimStart().length;
+    return {
+      token: tail.trimStart(),
+      tokenStartOffset: splitAt + leadingWs,
+    };
+  }
+
+  function getConditionKeyCompletions(query, closeBracket) {
+    const rawItems = typeof window.azuQueryConditionKeyItems === "function"
+      ? window.azuQueryConditionKeyItems(query)
+      : rankFilter(getKnownKeys(), query, (k) => k, 20).map((k) => ({ value: k, label: k, meta: "專案既有金鑰", kind: "key" }));
+    return rawItems.slice(0, 28).map((it) => {
+      const isTierStep = Boolean(it.keepOpen);
+      const badge = it.isBack ? "返回" : (it.kind && it.kind.startsWith("read_") ? "READ" : "KEY");
+      return {
+        label: it.label || it.value,
+        badge,
+        desc: it.meta || "",
+        insert: isTierStep ? it.value : (it.value + closeBracket),
+        retrigger: isTierStep,
+      };
+    });
   }
 
   function getLocalMedia() {
@@ -222,18 +255,15 @@
     const blockKeyMatch = lineBefore.match(/^:::\s*(secret|stealth)\[([^\]\n]*)$/i);
     if (blockKeyMatch) {
       const kind = blockKeyMatch[1].toLowerCase();
-      const q = blockKeyMatch[2];
-      const keys = rankFilter(getKnownKeys(), q, (k) => k, 20);
+      const inner = blockKeyMatch[2];
+      const { token, tokenStartOffset } = extractLastConditionToken(inner);
+      const innerStart = pos - inner.length;
+      const closeBracket = after.startsWith("]") ? "" : "]";
       return {
-        sigHtml: `:::${escHtml(kind)}[<b>KEY</b>] ${kind === "secret" ? '"遮罩文字"' : ""}`,
-        replaceStart: pos - q.length,
+        sigHtml: `:::${escHtml(kind)}[<b>KEY / READ:專案:文章</b>] ${kind === "secret" ? '"遮罩文字"' : ""}`,
+        replaceStart: innerStart + tokenStartOffset,
         replaceEnd: pos,
-        items: keys.map((k) => ({
-          label: k,
-          badge: "KEY",
-          desc: "專案既有金鑰",
-          insert: k + (after.startsWith("]") ? "" : "]"),
-        })),
+        items: getConditionKeyCompletions(token, closeBracket),
       };
     }
 
@@ -257,11 +287,11 @@
       };
     }
 
-    // 3a. ++KEY:name|SILENT++
-    const keySilentMatch = before.match(/\+\+KEY:([^+\|\n]+)\|([^+\n]*)$/i);
+    // 3a. ++[KEY:name|SILENT]文字++
+    const keySilentMatch = before.match(/\+\+\[\s*KEY:([^\]\|\n]+)\|([^\]\n]*)$/i);
     if (keySilentMatch) {
       const q = keySilentMatch[2];
-      const closeTail = /^[^+\n]*\+\+/.test(after) ? "" : "++";
+      const closeTail = after.startsWith("]") ? "" : "]";
       const items = rankFilter([{ label: "SILENT", desc: "靜默授與金鑰（不顯示解鎖通知）" }], q, (x) => x.label, 5).map((x) => ({
         label: x.label,
         badge: "旗標",
@@ -269,20 +299,20 @@
         insert: x.label + closeTail,
       }));
       return {
-        sigHtml: '++KEY:名稱 | <b>SILENT</b>++',
+        sigHtml: '++[KEY:名稱 | <b>SILENT</b>]高光文字++',
         replaceStart: pos - q.length,
         replaceEnd: pos,
         items,
       };
     }
 
-    const keyMatch = before.match(/\+\+KEY:([^+\|\n]*)$/i);
+    const keyMatch = before.match(/\+\+\[\s*KEY:([^\]\|\n]*)$/i);
     if (keyMatch) {
       const q = keyMatch[1];
-      const closeTail = /^[^+\n]*\+\+/.test(after) ? "" : "++";
+      const closeTail = after.startsWith("]") ? "" : "]";
       const keys = rankFilter(getKnownKeys(), q, (k) => k, 20);
       return {
-        sigHtml: '++KEY:<b>金鑰名稱</b> <span class="cs-is-dim">| SILENT</span>++',
+        sigHtml: '++[KEY:<b>金鑰名稱</b> <span class="cs-is-dim">| SILENT</span>]高光文字++',
         replaceStart: pos - q.length,
         replaceEnd: pos,
         items: keys.map((k) => ({
@@ -296,70 +326,53 @@
 
     if (/(?:^|[^\+])\+\+$/.test(before) && !after.startsWith("++")) {
       return {
-        sigHtml: '++<b>文字</b>++ <span class="cs-is-dim">或</span> ++KEY:<b>名稱</b>|SILENT++',
+        sigHtml: '++<b>文字</b>++ <span class="cs-is-dim">或</span> ++[KEY:<b>名稱</b>|SILENT]高光文字++',
         replaceStart: pos - 2,
         replaceEnd: pos,
         items: [
           { label: "++高光文字++", badge: "高光", desc: "螢光標記", insert: "++高光文字++", caretOffset: 2, caretLen: 4 },
-          { label: "++KEY:名稱++", badge: "金鑰", desc: "閱讀後授與金鑰", insert: "++KEY:++", caretOffset: 6, retrigger: true },
-          { label: "++KEY:名稱|SILENT++", badge: "金鑰", desc: "靜默授與金鑰", insert: "++KEY:|SILENT++", caretOffset: 6, retrigger: true },
+          { label: "++[KEY:名稱]高光文字++", badge: "金鑰", desc: "閱讀後授與金鑰", insert: "++[KEY:]高光文字++", caretOffset: 7, retrigger: true },
+          { label: "++[KEY:名稱|SILENT]高光文字++", badge: "金鑰", desc: "靜默授與金鑰", insert: "++[KEY:|SILENT]高光文字++", caretOffset: 7, retrigger: true },
         ],
       };
     }
 
-    // 3b. !![KEY|cover] or ??[KEY|cover]
-    const inlineSecCover = before.match(/(\!\!|\?\?)\[[^\]\|\n]+\|([^\]\n]*)$/);
-    if (inlineSecCover) {
-      const isStealth = inlineSecCover[1] === "??";
-      return {
-        sigHtml: isStealth
-          ? '??[KEY | <b>表面偽裝文字</b>] 真實內容??'
-          : '!![KEY | <b>鎖定遮罩文字</b>] 機密內容!!',
-        replaceStart: pos,
-        replaceEnd: pos,
-        items: [],
-      };
-    }
-
-    const inlineSecKey = before.match(/(\!\!|\?\?)\[([^\]\|\n]*)$/);
+    // 3b. !![KEY] "cover" content !! or ??[KEY] "cover" content ??
+    const inlineSecKey = before.match(/(\!\!|\?\?)\[([^\]\n]*)$/);
     if (inlineSecKey) {
       const isStealth = inlineSecKey[1] === "??";
-      const q = inlineSecKey[2];
-      const keys = rankFilter(getKnownKeys(), q, (k) => k, 20);
+      const inner = inlineSecKey[2];
+      const { token, tokenStartOffset } = extractLastConditionToken(inner);
+      const innerStart = pos - inner.length;
+      const closeBracket = after.startsWith("]") ? "" : "]";
       return {
         sigHtml: isStealth
-          ? '??[<b>KEY</b> | 表面文字] 真實內容??'
-          : '!![<b>KEY</b> | 遮罩文字] 機密內容!!',
-        replaceStart: pos - q.length,
+          ? '??[<b>KEY / READ:專案:文章</b>] "表面文字" 真實內容 ??'
+          : '!![<b>KEY / READ:專案:文章</b>] "遮罩文字" 機密內容 !!',
+        replaceStart: innerStart + tokenStartOffset,
         replaceEnd: pos,
-        items: keys.map((k) => ({
-          label: k,
-          badge: "KEY",
-          desc: isStealth ? "偽裝解鎖金鑰" : "機密解鎖金鑰",
-          insert: k + "|",
-          retrigger: true,
-        })),
+        items: getConditionKeyCompletions(token, closeBracket),
       };
     }
 
     if (/(?:^|[^!])!!$/.test(before) && !after.startsWith("!!")) {
       return {
-        sigHtml: '!![<b>KEY</b> | 遮罩文字] 機密內容!!',
+        sigHtml: '!![<b>KEY / READ:專案:文章</b>] "遮罩文字" 機密內容 !!',
         replaceStart: pos - 2,
         replaceEnd: pos,
         items: [
-          { label: "!![KEY|遮罩] 機密!!", badge: "機密", desc: "行內鎖定文字", insert: "!![|已鎖定] 機密內容!!", caretOffset: 3, retrigger: true },
+          { label: '!![KEY] "已鎖定" 機密內容 !!', badge: "機密", desc: "行內鎖定文字", insert: '!![] "已鎖定" 機密內容 !!', caretOffset: 3, retrigger: true },
         ],
       };
     }
 
     if (/(?:^|[^?])\?\?$/.test(before) && !after.startsWith("??")) {
       return {
-        sigHtml: '??[<b>KEY</b> | 表面文字] 真實內容??',
+        sigHtml: '??[<b>KEY / READ:專案:文章</b>] "表面文字" 真實內容 ??',
         replaceStart: pos - 2,
         replaceEnd: pos,
         items: [
-          { label: "??[KEY|表面] 真實??", badge: "偽裝", desc: "解鎖前後顯示不同文字", insert: "??[|表面文字] 真實內容??", caretOffset: 3, retrigger: true },
+          { label: '??[KEY] "表面文字" 真實內容 ??', badge: "偽裝", desc: "解鎖前後顯示不同文字", insert: '??[] "表面文字" 真實內容 ??', caretOffset: 3, retrigger: true },
         ],
       };
     }
@@ -536,8 +549,9 @@
     popupEl.setAttribute("role", "listbox");
     popupEl.hidden = true;
     popupEl.addEventListener("mousedown", (e) => {
-      // Keep focus on textarea
+      // Keep focus on textarea and prevent document-level dismiss before retrigger
       e.preventDefault();
+      e.stopPropagation();
       const row = e.target.closest(".cs-is-item");
       if (!row || !activeState) return;
       const idx = Number(row.dataset.idx);

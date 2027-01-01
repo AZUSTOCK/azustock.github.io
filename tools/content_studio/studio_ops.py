@@ -180,6 +180,70 @@ def _extract_key(detail: dict) -> str:
     return ''
 
 
+_MD_FENCE_RE = re.compile(r'```[\s\S]*?```|`[^`\n]+`')
+_MD_INLINE_KEY_RE = re.compile(r'\+\+(?:\[\s*KEY:([^\]\n]+)\]|KEY:([^+\n]+))', re.IGNORECASE)
+
+
+def _normalize_known_key_tokens(raw_val, out: set[str], is_condition: bool = False) -> None:
+    if raw_val is None:
+        return
+    if isinstance(raw_val, list):
+        for item in raw_val:
+            _normalize_known_key_tokens(item, out, is_condition=is_condition)
+        return
+    if not isinstance(raw_val, str):
+        return
+    parts = re.split(r'\|\||&&|[+,]', raw_val) if is_condition else raw_val.split(',')
+    for part in parts:
+        tok = part.strip().strip('()').strip()
+        if not tok or tok.upper().startswith('READ:'):
+            continue
+        cleaned = re.sub(r'\|\s*SILENT\s*$', '', tok, flags=re.IGNORECASE).strip()
+        if not cleaned:
+            continue
+        if is_condition:
+            cleaned = re.sub(r'\|\d+$', '', cleaned).strip()
+        if not cleaned:
+            continue
+        out.add(cleaned)
+        base = cleaned.split('#', 1)[0].strip()
+        if base:
+            out.add(base)
+
+
+def _extract_search_keys_text(detail: dict) -> str:
+    parts: list[str] = []
+    def _push(v):
+        if isinstance(v, list):
+            for x in v:
+                _push(x)
+        elif isinstance(v, dict):
+            for x in v.values():
+                _push(x)
+        elif isinstance(v, str) and v.strip():
+            parts.append(v.strip())
+    _push(detail.get('required_key'))
+    _push(detail.get('key'))
+    _push(detail.get('sensitive'))
+    return ' '.join(parts)
+
+
+def _collect_known_keys(detail: dict, md_path: Path | None = None) -> set[str]:
+    out: set[str] = set()
+    _normalize_known_key_tokens(detail.get('key'), out, is_condition=False)
+    _normalize_known_key_tokens(detail.get('required_key'), out, is_condition=True)
+    if md_path and md_path.is_file():
+        try:
+            md_text = _MD_FENCE_RE.sub('', md_path.read_text(encoding='utf-8', errors='ignore'))
+            for m in _MD_INLINE_KEY_RE.finditer(md_text):
+                raw_k = (m.group(1) or m.group(2) or '').strip()
+                if raw_k:
+                    _normalize_known_key_tokens(raw_k, out, is_condition=False)
+        except OSError:
+            pass
+    return out
+
+
 def _parse_order_num(val) -> float:
     if val is None or isinstance(val, bool):
         return 999999.0
@@ -222,6 +286,7 @@ def _build_tree_node(kind: str, folder: Path, detail: dict, cover_info: dict, **
             'hidden': bool(detail.get('hidden')),
             'sensitive': bool(detail.get('sensitive')),
             'required_key': _extract_key(detail),
+            'search_keys': _extract_search_keys_text(detail),
             'tags': tags,
         })
     return node
@@ -318,8 +383,7 @@ def scan_content_tree() -> dict:
             for proj_dir in sorted(proj_dirs):
                 _, p_clean = parse_folder_meta(proj_dir.name)
                 p_detail = _read_detail(proj_dir / 'detail.json')
-                if p_key := _extract_key(p_detail):
-                    known_keys.add(p_key)
+                known_keys.update(_collect_known_keys(p_detail, _find_md_file(proj_dir)))
                 p_cover = _resolve_cover_media(proj_dir, str(p_detail.get('cover') or ''), f'api/{p_clean}/cover_thumb.webp', allow_auto=('cover' not in p_detail))
 
                 articles = []
@@ -333,8 +397,7 @@ def scan_content_tree() -> dict:
                     for art_dir in sorted(art_dirs):
                         _, a_clean = parse_folder_meta(art_dir.name)
                         a_detail = _read_detail(art_dir / 'detail.json')
-                        if a_key := _extract_key(a_detail):
-                            known_keys.add(a_key)
+                        known_keys.update(_collect_known_keys(a_detail, _find_md_file(art_dir)))
                         a_cover = _resolve_cover_media(art_dir, str(a_detail.get('cover') or ''), f'api/{p_clean}/{a_clean}/cover_thumb.webp', allow_auto=('cover' not in a_detail))
                         p_groups = p_detail.get('groups') if isinstance(p_detail.get('groups'), dict) else {}
                         default_grp = next((gid for gid, ginfo in p_groups.items() if isinstance(ginfo, dict) and ginfo.get('default')), '')
