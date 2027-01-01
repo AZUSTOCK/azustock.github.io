@@ -32,9 +32,16 @@ function createMockCaches() {
                     bucket.delete(key); // refresh insertion order for FIFO
                     bucket.set(key, res);
                 },
-                async match(req) {
+                async match(req, opts = {}) {
                     const key = typeof req === 'string' ? req : req.url;
-                    return bucket.get(key) || undefined;
+                    if (bucket.has(key)) return bucket.get(key);
+                    if (opts && opts.ignoreSearch) {
+                        const base = key.split('?')[0];
+                        for (const [k, v] of bucket.entries()) {
+                            if (k.split('?')[0] === base) return v;
+                        }
+                    }
+                    return undefined;
                 },
                 async keys() {
                     return Array.from(bucket.keys()).map((url) => ({ url }));
@@ -237,6 +244,16 @@ async function runTests() {
     assert.strictEqual(afterKeys.includes('https://azustock.com/projects/p/a155.md?v=1'), true);
     console.log('  ok - Tier 3 FIFO cap trims oldest entries to 150');
 
+    // 5b. Offline fallback when ?v= hash differs (e.g. data_version.json offline -> falls back to CONFIG.VERSION)
+    online = true;
+    const rProjOnline = await sw.dispatchFetch({ url: 'https://azustock.com/all_projects.json?v=abc12345', method: 'GET' });
+    assert.strictEqual(rProjOnline.response.body, 'BODY:https://azustock.com/all_projects.json?v=abc12345');
+    online = false;
+    const rProjOffline = await sw.dispatchFetch({ url: 'https://azustock.com/all_projects.json?v=U1.8.3', method: 'GET' });
+    assert.strictEqual(rProjOffline.response.body, 'BODY:https://azustock.com/all_projects.json?v=abc12345');
+    online = true;
+    console.log('  ok - Tier 3 offline ignoreSearch fallback serves cached all_projects.json across ?v= fallback');
+
     // 6. CLEAR_CACHES message wipes azu-* caches only
     const reply = await sw.dispatchMessage({ type: 'CLEAR_CACHES' });
     assert.strictEqual(reply.ok, true);
@@ -247,7 +264,7 @@ async function runTests() {
     assert.strictEqual(remaining.includes('other-app-v1'), true);
     console.log('  ok - CLEAR_CACHES message wipes all azu-* caches while preserving non-azu caches');
 
-    console.log('All 6 Stage 3 SW offline tests passed.');
+    console.log('All 7 Stage 3 SW offline tests passed.');
 }
 
 runTests().catch((err) => {

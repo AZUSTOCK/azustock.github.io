@@ -112,7 +112,8 @@ async function handleShellRequest(request, url) {
             evictSamePath: !isNav,
         });
     } catch (err) {
-        const cached = (await cache.match(request)) || (isNav ? await cache.match(SHELL_INDEX_URL) : undefined);
+        const cached = (await cache.match(request))
+            || (isNav ? await cache.match(SHELL_INDEX_URL) : await cache.match(request, { ignoreSearch: true }));
         if (cached) return cached;
         throw err;
     }
@@ -122,10 +123,16 @@ async function handleContentCacheFirst(request, url) {
     const cache = await caches.open(CONTENT_CACHE);
     const cached = await cache.match(request);
     if (cached) return cached;
-    return fetchAndCache(cache, request, url, {
-        evictSamePath: true,
-        maxEntries: MAX_CONTENT_ENTRIES,
-    });
+    try {
+        return await fetchAndCache(cache, request, url, {
+            evictSamePath: true,
+            maxEntries: MAX_CONTENT_ENTRIES,
+        });
+    } catch (err) {
+        const fallback = await cache.match(request, { ignoreSearch: true });
+        if (fallback) return fallback;
+        throw err;
+    }
 }
 
 async function handleNetworkFirstContent(request, url) {

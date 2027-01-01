@@ -9,7 +9,7 @@
 3. Exploration Log panel (`EXPLORATION_LOG`) in `08b_system_modals.js`: clickable KPI tabs for Reading Progress (with direct jump), sectioned Keys/Fragments, and ordered `kotoba.md` Compendium.
 4. `READ:` virtual key engine in `03_keys_sensitive.js` (`READ:<proj>:<art>`, `READ:<proj>[@<group>]|<N>`, `READ:<proj>[@<group>]:*`, `|SILENT`, retroactive unlock, live refresh & Toast) + `tools/tracker/track_keys.py` auto-source & deadlock detection.
 5. Content Studio `READ:` integration (`app.js`, `studio_ux.js`, `studio_intellisense.js`): two-tier Project → Article/Group search for `required_key`, `sensitive` bypass, and Markdown secret blocks (excluding grant fields), plus strict case-sensitive pre-save validation and grant-field guardrail.
-6. Three-tier PWA offline caching in `sw.js` (Network-Only dynamic endpoints, Network-First App Shell + `marked.min.js`, Cache-First `?v=` assets with 150-entry FIFO cap), offline/online Toasts (`09_bootstrap.js`), and `CLEAR_OFFLINE_CACHE` / auto-cleanup on `FORMAT_MEMORY` (`08b_system_modals.js`).
+6. Three-tier PWA offline caching in `sw.js` (Network-Only dynamic endpoints, Network-First App Shell + `marked.min.js`, Cache-First `?v=` assets with 150-entry FIFO cap & offline `ignoreSearch` fallback), offline/online Toasts (`09_bootstrap.js`), and `CLEAR_OFFLINE_CACHE` / auto-cleanup on `FORMAT_MEMORY` (`08b_system_modals.js`).
 
 ## change / update
 1. Upgraded share/copy buttons (`04_ui_controls.js`, `07_homepage.js`, `08_routing_modals.js`): touch uses Web Share API (`分享網頁`); desktop copies URL directly (`複製連結`).
